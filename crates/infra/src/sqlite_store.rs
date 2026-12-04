@@ -48,6 +48,7 @@ impl SqliteNoteStore {
             "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;",
         )?;
         conn.execute_batch(MIGRATION_V1_SQL)?;
+        let _ = conn.execute("ALTER TABLE notes ADD COLUMN audio_blob_id TEXT", []);
 
         let applied: i64 = conn.query_row(
             "SELECT COUNT(*) FROM schema_migrations WHERE version = ?1",
@@ -115,7 +116,7 @@ impl NoteStore for SqliteNoteStore {
                     is_todo, todo_completed, todo_due, is_starred, is_trashed, trashed_at,
                     is_conflict, sync_state, stt_status, audio_duration_secs,
                     tags_json, resources_json, source_note_ids_json,
-                    user_created_time, user_updated_time, extra_meta_json, rev, seq
+                    user_created_time, user_updated_time, extra_meta_json, rev, seq, audio_blob_id
              FROM notes ORDER BY user_updated_time DESC",
         ) else {
             return Vec::new();
@@ -228,10 +229,10 @@ impl NoteStore for SqliteNoteStore {
                 is_todo, todo_completed, todo_due, is_starred, is_trashed, trashed_at,
                 is_conflict, sync_state, stt_status, audio_duration_secs,
                 tags_json, resources_json, source_note_ids_json,
-                user_created_time, user_updated_time, extra_meta_json, rev, seq
+                user_created_time, user_updated_time, extra_meta_json, rev, seq, audio_blob_id
              ) VALUES (
                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
-                ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24
+                ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25
              )
              ON CONFLICT(id) DO UPDATE SET
                 folder_id = excluded.folder_id, title = excluded.title,
@@ -246,7 +247,8 @@ impl NoteStore for SqliteNoteStore {
                 source_note_ids_json = excluded.source_note_ids_json,
                 user_updated_time = excluded.user_updated_time,
                 extra_meta_json = excluded.extra_meta_json,
-                rev = excluded.rev, seq = excluded.seq",
+                rev = excluded.rev, seq = excluded.seq,
+                audio_blob_id = excluded.audio_blob_id",
             params![
                 note.id, note.folder_id, note.title, note.body_smart, note.body_verbatim,
                 note.markup_language as i64, i64::from(note.is_todo), note.todo_completed,
@@ -255,6 +257,7 @@ impl NoteStore for SqliteNoteStore {
                 stt_status_to_str(note.stt_status), i64::from(note.audio_duration_secs),
                 tags_json, resources_json, sources_json, note.user_created_time,
                 note.user_updated_time, meta_json, note.rev as i64, note.seq as i64,
+                note.audio_blob_id,
             ],
         )?;
         Self::rebuild_fts_entry(&conn, &note)?;

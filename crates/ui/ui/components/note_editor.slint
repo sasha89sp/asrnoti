@@ -13,6 +13,7 @@ export component NoteEditorPane inherits Rectangle {
     in property <bool> selected-is-conflict: false;
     in property <bool> selected-has-audio: false;
     in property <bool> is-audio-playing: false;
+    in property <float> audio-play-progress: 0.0;
     in property <bool> selected-has-summary-sources: false;
     in property <int> selected-summary-source-count: 0;
     in property <string> editor-view-mode: "edit";
@@ -48,6 +49,7 @@ export component NoteEditorPane inherits Rectangle {
     callback copy-note-body();
     callback open-conflicts-scope();
     callback toggle-audio-play();
+    callback attach-file();
     callback open-internal-link(string);
     callback trash-summary-sources();
 
@@ -205,6 +207,7 @@ export component NoteEditorPane inherits Rectangle {
                     FluentButton { label: "---"; compact: true; clicked => { root.apply-md("hr"); } }
                     FluentButton { label: "[ ]"; compact: true; clicked => { root.apply-md("todo"); } }
                     FluentButton { label: ":/id"; compact: true; clicked => { root.copy-internal-link(); } }
+                    FluentButton { label: "📎"; compact: true; clicked => { root.attach-file(); } }
                 }
 
                 HorizontalLayout {
@@ -318,7 +321,7 @@ export component NoteEditorPane inherits Rectangle {
                         Rectangle {
                             x: 0px;
                             y: 0px;
-                            width: root.is-audio-playing ? parent.width * 0.45 : parent.width * 0.15;
+                            width: parent.width * max(0.03, min(1.0, root.audio-play-progress));
                             height: parent.height;
                             border-radius: 3px;
                             background: Theme.accent;

@@ -3,6 +3,14 @@
 Все заметные изменения проекта **VoiceNote** фиксируются в этом файле.
 Этот файл вшивается в нативный бинарник на этапе компиляции и отображается в «Настройки → Диагностика».
 
+## [0.5.0] - 2026-12-04
+### Добавлено (Завершение всех функций: аудиоплеер, офлайн-STT, Win32-диалоги, хоткеи, Linux/macOS)
+- **Реальное воспроизведение аудио в памяти**: добавлен `AudioPlaybackController` (`cpal` на Windows с линейным ресемплингом, расшифровка AES-256-GCM только в RAM без временных файлов) с живой шкалой прогресса и сохранением `audio_blob_id` в SQLite.
+- **Загрузка и локальный запуск офлайн-STT**: добавлена фоновая загрузка моделей (`Sherpa-ONNX GigaAM`, `Parakeet`, `whisper.cpp`, `Vosk`) с отображением `%` в UI и локальный раннер `local_stt` (`whisper-cli`, `sherpa-onnx-offline`, `vosk-transcriber`) с гарантированной очисткой временного буфера.
+- **Нативные диалоги ОС и вложения**: добавлены Win32 `GetOpenFileNameW` / `GetSaveFileNameW` для импорта/экспорта Joplin `.jex` и прикрепления зашифрованных файлов (`📎`) к заметкам, а также кнопка `Открыть UserData/` (`ShellExecuteW` / `xdg-open` / `open`).
+- **Настраиваемые хоткеи, микрофон, пакетные действия и язык**: реализован редактор глобальных хоткеев Windows с живой перерегистрацией (`parse_hotkey_chord` + `PostThreadMessageW`), переключение микрофонов и живой RMS-тест уровня, модальное окно массового переноса в блокнот и добавления тега (`BatchActionModal`), а также переключатель языка `RU / EN`.
+- **Linux / macOS и CI `sqlcipher`**: добавлен адаптер `UnixDesktopPlatform` (`XDG_DATA_HOME` / `Application Support`) и опциональный параметр `enable_sqlcipher` в `build-windows.yml` и `build-android.yml`.
+
 ## [0.4.0] - 2026-12-04
 ### Добавлено (Шаг 6 — Глубокие интеграции Windows/Android и Диагностика)
 - **Windows (Win32)**: реализованы `SingleInstanceGuard` (Named Mutex с фокусировкой открытого окна), DPAPI-хранилище секретов (`CryptProtectData`/`CryptUnprotectData`), нативный системный трей (`Shell_NotifyIconW`) со сворачиванием по «X», глобальные хоткеи (`Ctrl+Alt+Space`, `Ctrl+Alt+H`, `Ctrl+Alt+V`) с диагностикой конфликтов ОС, автовставка результата в запомненное активное окно (`SendInput` + `CF_UNICODETEXT`), автоприглушение звука (`WindowsAutoDucker`), автозапуск с автопочинкой портативного пути, определение темы/акцента Windows и приём аудио/Joplin `.jex` через Drag & Drop / CLI.

@@ -5,6 +5,11 @@ on:
     branches: [main, master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      enable_sqlcipher:
+        description: "Включить полное шифрование SQLite через SQLCipher"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,8 +55,12 @@ jobs:
       - name: Compile Rust + Slint native library (arm64-v8a)
         run: |
           mkdir -p android/app/src/main/jniLibs
+          EXTRA_FEATURES=""
+          if [ "${{ inputs.enable_sqlcipher }}" = "true" ]; then
+            EXTRA_FEATURES="--features voicenote-infra/sqlcipher"
+          fi
           cargo ndk -t arm64-v8a --platform 26 -o android/app/src/main/jniLibs \
-            build --release --package voicenote-app --lib
+            build --release --package voicenote-app --lib ${EXTRA_FEATURES}
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4

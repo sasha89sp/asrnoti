@@ -2,12 +2,15 @@ use crate::audio_controller::trigger_daily_summary;
 use crate::controller::refresh;
 use crate::state::{AppState, PendingUndo};
 use crate::vault_controller::trigger_webdav_sync;
-use crate::workers::spawn_gemini_test;
+use crate::workers::{spawn_gemini_test, spawn_model_download};
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
-use voicenote_core::{OfflineSttMode, PasteMode, ScopeFilter};
-use voicenote_infra::{save_json_atomic, validate_proxy_url};
-use voicenote_platform::{save_dpapi_secrets, sync_windows_autostart, StoredSecrets};
+use voicenote_core::{HotkeyConfig, Language, OfflineSttMode, PasteMode, ScopeFilter};
+use voicenote_infra::{save_json_atomic, validate_proxy_url, AudioCaptureController};
+use voicenote_platform::{
+    open_directory_in_shell, parse_hotkey_chord, save_dpapi_secrets, start_windows_hotkeys,
+    sync_windows_autostart, StoredSecrets,
+};
 use voicenote_ui::MainWindow;
 
 pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
@@ -40,6 +43,14 @@ pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
         PasteMode::ClipboardCtrlV
     } else {
         PasteMode::DirectInput
+    };
+    state.config.windows.hotkeys.primary = ui.get_hotkey_primary().to_string();
+    state.config.windows.hotkeys.secondary_history = ui.get_hotkey_secondary().to_string();
+    state.config.windows.hotkeys.paste_last = ui.get_hotkey_paste_last().to_string();
+    state.config.language = if ui.get_ui_language().as_str() == "en" {
+        Language::En
+    } else {
+        Language::Ru
     };
     state.config.android.show_bottom_nav = ui.get_show_mobile_bottom_nav();
 
@@ -241,6 +252,153 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             };
         }
         refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_set_language(move |lang| {
+        if let Ok(mut s) = st.lock() {
+            s.config.language = if lang.as_str() == "en" {
+                Language::En
+            } else {
+                Language::Ru
+            };
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+            s.set_toast(
+                if s.config.language == Language::En {
+                    "Interface language set to English"
+                } else {
+                    "Язык интерфейса: Русский"
+                },
+                None,
+            );
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_cycle_microphone(move || {
+        if let Ok(mut s) = st.lock() {
+            let devices = AudioCaptureController::list_input_devices();
+            if !devices.is_empty() {
+                s.available_mics = devices;
+            }
+            if !s.available_mics.is_empty() {
+                let idx = s
+                    .available_mics
+                    .iter()
+                    .position(|d| d == &s.config.windows.selected_microphone)
+                    .map(|i| (i + 1) % s.available_mics.len())
+                    .unwrap_or(0);
+                let chosen = s.available_mics[idx].clone();
+                s.config.windows.selected_microphone = chosen.clone();
+                let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+                s.set_toast(format!("Микрофон: {chosen}"), None);
+            }
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_apply_hotkeys(move || {
+        if let Some(w) = weak.upgrade() {
+            if let Ok(mut s) = st.lock() {
+                let p = w.get_hotkey_primary().to_string();
+                let h = w.get_hotkey_secondary().to_string();
+                let v = w.get_hotkey_paste_last().to_string();
+                if parse_hotkey_chord(&p).is_none()
+                    || parse_hotkey_chord(&h).is_none()
+                    || parse_hotkey_chord(&v).is_none()
+                {
+                    s.set_toast(
+                        "Неверный формат комбинации (пример: Ctrl + Alt + Space)",
+                        None,
+                    );
+                } else {
+                    s.config.windows.hotkeys.primary = p;
+                    s.config.windows.hotkeys.secondary_history = h;
+                    s.config.windows.hotkeys.paste_last = v;
+                    let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+                    if !s.platform.is_mobile() {
+                        s.hotkey_status = start_windows_hotkeys(&s.config.windows.hotkeys);
+                    }
+                    let summary = s.hotkey_status.summary.clone();
+                    s.push_log(format!("Горячие клавиши обновлены: {summary}"));
+                    s.set_toast(format!("Применено: {summary}"), None);
+                }
+            }
+            refresh(&st, &weak);
+        }
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_reset_hotkeys(move || {
+        if let Ok(mut s) = st.lock() {
+            s.config.windows.hotkeys = HotkeyConfig::default();
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+            if !s.platform.is_mobile() {
+                s.hotkey_status = start_windows_hotkeys(&s.config.windows.hotkeys);
+            }
+            s.set_toast("Горячие клавиши сброшены по умолчанию", None);
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_open_data_dir(move || {
+        if let Ok(mut s) = st.lock() {
+            let root = s.platform.paths().data_root.clone();
+            match open_directory_in_shell(&root) {
+                Ok(()) => s.set_toast(format!("Открыта папка: {}", root.display()), None),
+                Err(err) => s.set_toast(err, None),
+            }
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_download_offline_model(move |id| {
+        let task = if let Ok(mut s) = st.lock() {
+            let id_str = id.to_string();
+            if s.model_download_progress.contains_key(&id_str) {
+                s.set_toast("Эта модель уже скачивается…", None);
+                None
+            } else if let Some(info) = s
+                .model_manager
+                .list_models()
+                .into_iter()
+                .find(|m| m.id == id_str)
+            {
+                if info.download_url.is_empty() {
+                    s.set_toast("Системный движок уже встроен в ОС", None);
+                    None
+                } else {
+                    s.model_download_progress.insert(id_str.clone(), 1);
+                    s.push_log(format!("Запущена загрузка модели: {}", info.display_name));
+                    s.set_toast(format!("Загрузка {}…", info.display_name), None);
+                    Some((
+                        id_str,
+                        info.display_name,
+                        info.download_url,
+                        s.config.gemini.proxy_url.clone(),
+                        s.platform.paths().models_dir.clone(),
+                    ))
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        refresh(&st, &weak);
+        if let Some((mid, name, url, proxy, models_dir)) = task {
+            spawn_model_download(mid, name, url, proxy, models_dir, st.clone(), weak.clone());
+        }
     });
 
     let st = state.clone();

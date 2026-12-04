@@ -1,5 +1,5 @@
 use chrono::{Local, Utc};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::time::Instant;
 use voicenote_core::{
     apply_markdown_action, generate_joplin_id, replace_all_in_note, AppConfig, EditorViewMode,
@@ -8,13 +8,13 @@ use voicenote_core::{
 };
 use voicenote_infra::{
     check_schema_compatibility, load_json_or_default, save_json_atomic, scan_interrupted_sessions,
-    ConflictRecord, OfflineModelManager, SchemaCompatibility, SqliteNoteStore, VaultManager,
-    VersionMeta, CURRENT_SCHEMA_VERSION,
+    AudioCaptureController, AudioPlaybackController, ConflictRecord, OfflineModelManager,
+    SchemaCompatibility, SqliteNoteStore, VaultManager, VersionMeta, CURRENT_SCHEMA_VERSION,
 };
 use voicenote_platform::{
     collect_process_diagnostics, install_panic_crash_logger, load_dpapi_secrets,
-    read_crash_log_tail, sanitize_log_text, sync_windows_autostart, AndroidPermissionState,
-    HotkeyStatus, PlatformAdapter, ProcessDiagnostics,
+    read_crash_log_tail, sanitize_log_text, start_windows_hotkeys, sync_windows_autostart,
+    AndroidPermissionState, HotkeyStatus, PlatformAdapter, ProcessDiagnostics,
 };
 
 #[derive(Debug, Clone)]
@@ -40,6 +40,10 @@ pub struct AppState {
     pub view_mode: EditorViewMode,
     pub is_recording: bool,
     pub is_audio_playing: bool,
+    pub mic_testing: bool,
+    pub available_mics: Vec<String>,
+    pub playback: AudioPlaybackController,
+    pub model_download_progress: HashMap<String, u8>,
     pub append_recording: bool,
     pub recording_started_at: Option<Instant>,
     pub last_foreground_hwnd: isize,
@@ -65,7 +69,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn bootstrap(platform: Box<dyn PlatformAdapter>, hotkey_status: HotkeyStatus) -> Self {
+    pub fn bootstrap(platform: Box<dyn PlatformAdapter>) -> Self {
         let started_at = Instant::now();
         let paths = platform.paths().clone();
         let _ = paths.ensure_dirs();
@@ -76,6 +80,12 @@ impl AppState {
             event_log.push(format!("[boot] config fallback: {err}"));
             AppConfig::default()
         });
+
+        let hotkey_status = if !platform.is_mobile() {
+            start_windows_hotkeys(&config.windows.hotkeys)
+        } else {
+            HotkeyStatus::default()
+        };
 
         // Self-heal portable Windows autostart Registry path if enabled.
         if config.windows.autostart_enabled && config.windows.auto_repair_portable_path {
@@ -151,6 +161,10 @@ impl AppState {
             view_mode: EditorViewMode::Edit,
             is_recording: false,
             is_audio_playing: false,
+            mic_testing: false,
+            available_mics: AudioCaptureController::list_input_devices(),
+            playback: AudioPlaybackController::new(),
+            model_download_progress: HashMap::new(),
             append_recording: false,
             recording_started_at: None,
             last_foreground_hwnd: 0,

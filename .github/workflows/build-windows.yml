@@ -5,6 +5,11 @@ on:
     branches: [main, master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      enable_sqlcipher:
+        description: "Включить полное шифрование SQLite через SQLCipher"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,7 +33,10 @@ jobs:
         run: cargo test --package voicenote-core --package voicenote-infra --package voicenote-platform
 
       - name: Build Windows release portable binary (no console window)
-        run: cargo build --release --package voicenote-app --bin voicenote --target x86_64-pc-windows-msvc
+        shell: pwsh
+        run: |
+          $extra = if ("${{ inputs.enable_sqlcipher }}" -eq "true") { "--features voicenote-infra/sqlcipher" } else { "" }
+          Invoke-Expression "cargo build --release --package voicenote-app --bin voicenote --target x86_64-pc-windows-msvc $extra"
 
       - name: Package portable distribution
         shell: pwsh

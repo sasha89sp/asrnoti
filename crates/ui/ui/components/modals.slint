@@ -1,6 +1,6 @@
 import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { CmdPaletteItem, RevisionItem } from "../types.slint";
+import { CmdPaletteItem, FolderItem, RevisionItem } from "../types.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
 
 export component CommandPaletteModal inherits Rectangle {
@@ -247,6 +247,72 @@ export component QuickResultOverlay inherits Rectangle {
             FluentButton { label: "+ Додиктовать"; accent: true; compact: true; clicked => { root.append-voice(); } }
             FluentButton { label: "Копировать"; compact: true; clicked => { root.copy-result(); } }
             FluentButton { label: "Закрыть"; compact: true; clicked => { root.close(); } }
+        }
+    }
+}
+
+export component BatchActionModal inherits Rectangle {
+    in property <string> mode: "move"; // "move" | "tag"
+    in property <[FolderItem]> folders;
+    in-out property <string> tag-input: "";
+    callback apply-move(string);
+    callback apply-tag(string);
+    callback close();
+
+    background: #09090bcc;
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: Theme.is-mobile ? 330px : 400px;
+        height: root.mode == "move" ? 300px : 175px;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: root.mode == "move" ? "Перенести выделенные в блокнот" : "Добавить тег выделенным";
+                    font-size: 13.5px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                FluentButton { label: "✕"; compact: true; clicked => { root.close(); } }
+            }
+
+            if root.mode == "move" : ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 4px;
+                    for f in root.folders : FluentButton {
+                        label: (f.is_nested ? "  └ 📁 " : "📁 ") + f.name;
+                        compact: true;
+                        clicked => { root.apply-move(f.id); }
+                    }
+                }
+            }
+
+            if root.mode == "tag" : VerticalLayout {
+                spacing: 10px;
+                LineEdit {
+                    text <=> root.tag-input;
+                    placeholder-text: "Имя тега (например: проект)…";
+                    accepted => { root.apply-tag(root.tag-input); }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 6px;
+                    FluentButton { label: "Отмена"; compact: true; clicked => { root.close(); } }
+                    FluentButton { label: "Добавить тег"; accent: true; compact: true; clicked => { root.apply-tag(root.tag-input); } }
+                }
+            }
         }
     }
 }

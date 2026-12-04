@@ -253,6 +253,7 @@ pub fn parse_joplin_raw(content: &str) -> Option<JoplinItem> {
                 sync_state: SyncState::PendingUpload,
                 stt_status: voicenote_core::SttStatus::Ready,
                 audio_duration_secs: 0,
+                audio_blob_id: None,
                 tags: Vec::new(),
                 resources: Vec::new(),
                 source_note_ids: Vec::new(),

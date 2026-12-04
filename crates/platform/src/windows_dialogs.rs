@@ -1,0 +1,154 @@
+use std::path::{Path, PathBuf};
+
+/// Opens a native OS Open-File dialog (Win32 `GetOpenFileNameW` on Windows).
+/// Returns `None` if cancelled or on mobile/non-desktop targets.
+pub fn pick_open_file(title: &str, filter_desc: &str, filter_pattern: &str) -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::OsString;
+        use std::os::windows::ffi::OsStringExt;
+        use windows_sys::Win32::UI::Controls::Dialogs::{
+            GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
+        };
+
+        let mut filter_w: Vec<u16> = Vec::new();
+        filter_w.extend(filter_desc.encode_utf16());
+        filter_w.push(0);
+        filter_w.extend(filter_pattern.encode_utf16());
+        filter_w.push(0);
+        filter_w.extend("Все файлы (*.*)".encode_utf16());
+        filter_w.push(0);
+        filter_w.extend("*.*".encode_utf16());
+        filter_w.push(0);
+        filter_w.push(0);
+
+        let title_w: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+        let mut file_buf = vec![0u16; 4096];
+
+        let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+        ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+        ofn.lpstrFilter = filter_w.as_ptr();
+        ofn.lpstrFile = file_buf.as_mut_ptr();
+        ofn.nMaxFile = file_buf.len() as u32;
+        ofn.lpstrTitle = title_w.as_ptr();
+        ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+
+        let ok = unsafe { GetOpenFileNameW(&mut ofn) != 0 };
+        if !ok {
+            return None;
+        }
+        let end = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
+        let os = OsString::from_wide(&file_buf[..end]);
+        Some(PathBuf::from(os))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (title, filter_desc, filter_pattern);
+        None
+    }
+}
+
+/// Opens a native OS Save-File dialog (Win32 `GetSaveFileNameW` on Windows).
+pub fn pick_save_file(
+    title: &str,
+    default_name: &str,
+    filter_desc: &str,
+    filter_pattern: &str,
+    default_ext: &str,
+) -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::OsString;
+        use std::os::windows::ffi::OsStringExt;
+        use windows_sys::Win32::UI::Controls::Dialogs::{
+            GetSaveFileNameW, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OPENFILENAMEW,
+        };
+
+        let mut filter_w: Vec<u16> = Vec::new();
+        filter_w.extend(filter_desc.encode_utf16());
+        filter_w.push(0);
+        filter_w.extend(filter_pattern.encode_utf16());
+        filter_w.push(0);
+        filter_w.push(0);
+
+        let title_w: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+        let ext_w: Vec<u16> = default_ext.encode_utf16().chain(Some(0)).collect();
+        let mut file_buf = vec![0u16; 4096];
+        for (i, ch) in default_name.encode_utf16().take(file_buf.len() - 1).enumerate() {
+            file_buf[i] = ch;
+        }
+
+        let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+        ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+        ofn.lpstrFilter = filter_w.as_ptr();
+        ofn.lpstrFile = file_buf.as_mut_ptr();
+        ofn.nMaxFile = file_buf.len() as u32;
+        ofn.lpstrTitle = title_w.as_ptr();
+        ofn.lpstrDefExt = ext_w.as_ptr();
+        ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
+
+        let ok = unsafe { GetSaveFileNameW(&mut ofn) != 0 };
+        if !ok {
+            return None;
+        }
+        let end = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
+        let os = OsString::from_wide(&file_buf[..end]);
+        Some(PathBuf::from(os))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (title, default_name, filter_desc, filter_pattern, default_ext);
+        None
+    }
+}
+
+/// Opens a directory in the OS file manager (Windows Explorer / xdg-open / Finder).
+pub fn open_directory_in_shell(dir: &Path) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+        let op: Vec<u16> = "open\0".encode_utf16().collect();
+        let target: Vec<u16> = dir
+            .to_string_lossy()
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        let rc = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                op.as_ptr(),
+                target.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        } as isize;
+        if rc <= 32 {
+            return Err(format!("ShellExecuteW вернул код {rc}"));
+        }
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(dir)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(dir)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    {
+        let _ = dir;
+        Err("Открытие проводника недоступно на мобильной ОС".into())
+    }
+}

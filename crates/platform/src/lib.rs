@@ -1,7 +1,9 @@
 pub mod android;
 pub mod diagnostics;
 pub mod fallback;
+pub mod unix_desktop;
 pub mod windows;
+pub mod windows_dialogs;
 pub mod windows_hotkeys;
 pub mod windows_paste;
 pub mod windows_secrets;
@@ -21,7 +23,8 @@ pub use diagnostics::{
     current_process_ram_mb, read_crash_log_tail, sanitize_log_text, verify_dir_writable,
     ProcessDiagnostics,
 };
-pub use windows_hotkeys::start_windows_hotkeys;
+pub use windows_dialogs::{open_directory_in_shell, pick_open_file, pick_save_file};
+pub use windows_hotkeys::{parse_hotkey_chord, start_windows_hotkeys};
 pub use windows_paste::{capture_foreground_window, copy_text_to_clipboard, paste_into_window};
 pub use windows_secrets::{load_dpapi_secrets, save_dpapi_secrets, StoredSecrets};
 pub use windows_sys_ops::{
@@ -204,7 +207,16 @@ pub fn create_platform_adapter(override_data_dir: Option<PathBuf>) -> Box<dyn Pl
     {
         Box::new(android::AndroidPlatform::new(override_data_dir))
     }
-    #[cfg(not(any(target_os = "windows", target_os = "android")))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        Box::new(unix_desktop::UnixDesktopPlatform::new(override_data_dir))
+    }
+    #[cfg(not(any(
+        target_os = "windows",
+        target_os = "android",
+        target_os = "linux",
+        target_os = "macos"
+    )))]
     {
         Box::new(fallback::FallbackPlatform::new(override_data_dir))
     }

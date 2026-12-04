@@ -40,9 +40,11 @@
 - `crates/infra/src/sqlite_store.rs` — персистентное хранилище `SqliteNoteStore` (WAL, FTS5, параметризованные запросы, `VACUUM INTO`, опциональный `sqlcipher`).
 - `crates/infra/src/audio_stream.rs` — потоковая запись PCM чанками, восстановление прерванных сессий, WAV-кодирование, импорт внешних аудиофайлов.
 - `crates/infra/src/audio_capture.rs` — захват микрофона Windows WASAPI (`cpal`) и приём внешнего PCM-потока (Android/тесты).
-- `crates/infra/src/stt.rs` — трейт `SttEngine`, каталог офлайн-моделей (`Sherpa-ONNX`, `Whisper`, `Vosk`, системный), валидация Base URL и прокси.
+- `crates/infra/src/audio_playback.rs` — неблокирующее воспроизведение расшифрованного WAV-аудио в оперативной памяти (`cpal` на Windows с линейным ресемплингом, таймерный fallback на прочих ОС).
+- `crates/infra/src/stt.rs` — трейт `SttEngine`, каталог офлайн-моделей (`Sherpa-ONNX`, `Whisper`, `Vosk`, системный) с URL загрузки, валидация Base URL и прокси.
+- `crates/infra/src/local_stt.rs` — локальный раннер офлайн-движков STT (`whisper-cli`, `sherpa-onnx-offline`, `vosk-transcriber`) поверх установленных моделей `UserData/models/`.
 - `crates/infra/src/gemini_client.rs` — реальный REST-клиент Gemini API (`gemini-3.5-transcribe`, `gemini-4-hydrogen`, тест API, ИИ-сводки, HTTP/SOCKS5-прокси).
-- `crates/infra/src/stt_manager.rs` — менеджер офлайн-моделей `UserData/models/` (сканирование, скачивание с прогрессом, удаление) и маршрутизация `QueueOnly`/`LocalEngine`/`Hybrid`.
+- `crates/infra/src/stt_manager.rs` — менеджер офлайн-моделей `UserData/models/` (сканирование, скачивание с прогрессом, удаление) и маршрутизация `QueueOnly`/`LocalEngine`/`Hybrid` с вызовом `local_stt`.
 
 ## `crates/platform` — Адаптеры ОС и диагностика
 - `crates/platform/Cargo.toml` — манифест крейта `voicenote-platform` (с `windows-sys` для Windows).
@@ -51,11 +53,13 @@
 - `crates/platform/src/windows.rs` — адаптер Windows (`UserData/` рядом с `.exe`, определение темы и акцента ОС).
 - `crates/platform/src/windows_sys_ops.rs` — `SingleInstanceGuard` (Named Mutex), чтение темы/акцента Windows из реестра, автозапуск с автопочинкой пути и `WindowsAutoDucker`.
 - `crates/platform/src/windows_secrets.rs` — шифрование секретов (`gemini_api_key`, `webdav_password`) через Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`) с затиранием в памяти.
-- `crates/platform/src/windows_hotkeys.rs` — глобальные хоткеи `Ctrl+Alt+Space`, `Ctrl+Alt+H`, `Ctrl+Alt+V` с диагностикой конфликтов ОС.
+- `crates/platform/src/windows_hotkeys.rs` — настраиваемые глобальные хоткеи (`parse_hotkey_chord`, горячая перерегистрация через `PostThreadMessageW`) с диагностикой конфликтов ОС.
+- `crates/platform/src/windows_dialogs.rs` — нативные диалоги открытия/сохранения файлов Win32 (`GetOpenFileNameW`/`GetSaveFileNameW`) и открытие `UserData/` (`ShellExecuteW`/`xdg-open`/`open`).
 - `crates/platform/src/windows_tray.rs` — нативная иконка системного трея (`Shell_NotifyIconW`) с контекстным меню.
 - `crates/platform/src/windows_paste.rs` — запоминание активного `HWND`, системный буфер обмена `CF_UNICODETEXT` и автовставка `Ctrl+V` (`SendInput`) без потери фокуса.
 - `crates/platform/src/android.rs` — адаптер Android, атомарный статус записи для Quick Settings Tile и диспетчер JNI-действий.
-- `crates/platform/src/fallback.rs` — модульный задел под Linux/macOS/iOS.
+- `crates/platform/src/unix_desktop.rs` — адаптер Linux (`XDG_DATA_HOME`) и macOS (`Application Support`).
+- `crates/platform/src/fallback.rs` — модульный резервный адаптер для прочих платформ (iOS/тесты).
 
 ## `crates/ui` — Нативный интерфейс на Slint
 - `crates/ui/Cargo.toml` — манифест крейта `voicenote-ui`.
@@ -70,22 +74,24 @@
 - `crates/ui/ui/components/diagnostics_view.slint` — вкладка «Диагностика» (RAM/аптайм, статус хоткеев, проверка `UserData/`, `crash.log`, безопасный отчёт) и модальное окно разрешений Android.
 - `crates/ui/ui/components/notes_view.slint` — панель быстрой записи, баннер восстановления, экран конфликтов, пакетная панель и лента заметок.
 - `crates/ui/ui/components/note_editor.slint` — Markdown/HTML-редактор, оглавление (TOC), поиск/замена, Undo/Redo, кликабельные ссылки `:/<id>` и вложения.
-- `crates/ui/ui/components/modals.slint` — модальные окна: Палитра команд (`Ctrl+K`), История версий (`Note Revisions`), Управление блокнотом.
-- `crates/ui/ui/components/settings_view.slint` — 5 вкладок Настроек: Общие/ОС, Запись/STT, WebDAV/E2EE/Бэкапы `.vnbak`, Joplin `.jex`/`.md`, Диагностика.
+- `crates/ui/ui/components/modals.slint` — модальные окна: Палитра команд (`Ctrl+K`), История версий (`Note Revisions`), Управление блокнотом, Пакетный перенос / добавление тега (`BatchActionModal`).
+- `crates/ui/ui/components/settings_general.slint` — вкладка «Общие и ОС»: тема, акцент, шрифт, язык `RU / EN`, редактор хоткеев, выбор/тест микрофона, `Открыть UserData/`, переключатели Windows и Android.
+- `crates/ui/ui/components/settings_view.slint` — 5 вкладок Настроек: Общие/ОС, Запись/STT (с кнопкой загрузки моделей и `%`), WebDAV/E2EE/Бэкапы `.vnbak`, Joplin `.jex`/`.md`, Диагностика.
 - `crates/ui/ui/components/mobile_chrome.slint` — мобильный заголовок, выдвижное 3-зонное меню, нижняя панель из 5 действий и мобильный статус-бар.
 - `crates/ui/ui/app_window.slint` — корневое окно `MainWindow` (Desktop + Mobile адаптивность, статус-бар, модальные окна, блокировка и тосты).
 
 ## `crates/app` — Координатор и точки входа
 - `crates/app/Cargo.toml` — манифест крейта `voicenote-app` (`bin` + `cdylib` с `jni` для Android).
 - `crates/app/src/android_jni.rs` — экспортируемые `#[no_mangle]` JNI-функции (`Java_app_voicenote_NativeBridge_*`) в `libvoicenote_app.so`.
-- `crates/app/src/platform_controller.rs` — 250ms-насос событий ОС (`PlatformEvent`), таймер записи, Drag & Drop CLI, автосинхронизация WebDAV и обработчики «Диагностики».
-- `crates/app/src/state.rs` — состояние приложения поверх `SqliteNoteStore`, `VaultManager`, DPAPI-секретов и живой диагностики.
-- `crates/app/src/presenter.rs` — проекция состояния, FTS5, TOC, конфликтов, бэкапов `.vnbak`, ссылок `:/<id>`, диагностики и разрешений в Slint UI.
-- `crates/app/src/controller.rs` — связывание колбэков навигации, Markdown-редактора и буфера обмена.
-- `crates/app/src/audio_controller.rs` — связывание потоковой записи (с E2EE, Auto-Ducking, запоминанием `HWND` и статусом Android Tile), восстановления сессий и ИИ-сводок Gemini.
-- `crates/app/src/settings_controller.rs` — связывание настроек, сохранения `config.json` + DPAPI + автозапуска Windows, модальных окон, `Ctrl+K` и тостов с отменой.
-- `crates/app/src/vault_controller.rs` — обработчики E2EE-ключа/разблокировки, WebDAV-теста/синхронизации, конфликтов, `.vnbak` и Joplin `.jex`/`.md`.
-- `crates/app/src/workers.rs` — фоновые потоки для Gemini API, STT и автовставки результата в активное окно Windows.
+- `crates/app/src/platform_controller.rs` — 250ms-насос событий ОС (`PlatformEvent`), реальный RMS-уровень микрофона и прогресс воспроизведения, Drag & Drop CLI, автосинхронизация WebDAV и обработчики «Диагностики».
+- `crates/app/src/state.rs` — состояние приложения поверх `SqliteNoteStore`, `VaultManager`, `AudioPlaybackController`, DPAPI-секретов и живой диагностики.
+- `crates/app/src/presenter.rs` — проекция состояния, FTS5, TOC, конфликтов, бэкапов `.vnbak`, ссылок `:/<id>`, прогресса загрузки моделей, диагностики и разрешений в Slint UI.
+- `crates/app/src/controller.rs` — связывание колбэков навигации, Markdown-редактора, пакетных операций и буфера обмена.
+- `crates/app/src/note_actions.rs` — пакетные операции (перенос в папку, массовый тег, объединение, корзина) и прикрепление зашифрованных файлов `📎`.
+- `crates/app/src/audio_controller.rs` — связывание потоковой записи (с сохранением `audio_blob_id`, E2EE, Auto-Ducking, запоминанием `HWND`), воспроизведения в памяти, теста микрофона, восстановления сессий и ИИ-сводок Gemini.
+- `crates/app/src/settings_controller.rs` — связывание настроек, языка `RU / EN`, переключения микрофона, горячих клавиш, открытия `UserData/`, загрузки офлайн-моделей, сохранения `config.json` + DPAPI и тостов с отменой.
+- `crates/app/src/vault_controller.rs` — обработчики E2EE-ключа/разблокировки, WebDAV-теста/синхронизации, конфликтов, `.vnbak` и Joplin `.jex`/`.md` (с нативными диалогами файлов).
+- `crates/app/src/workers.rs` — фоновые потоки для Gemini API, STT (Gemini + `local_stt`), загрузки офлайн-моделей с `%` и автовставки результата в активное окно Windows.
 - `crates/app/src/sync_workers.rs` — фоновые потоки для проверки WebDAV и двусторонней E2EE-синхронизации.
 - `crates/app/src/lib.rs` — общая функция запуска `run_app` (с треем, хоткеями, сворачиванием по «X») и точка входа Android (`android_main`).
 - `crates/app/src/main.rs` — точка входа Desktop с `SingleInstanceGuard`, CLI Drag & Drop и режимом `--minimized` (без консольного окна в release-сборке Windows).

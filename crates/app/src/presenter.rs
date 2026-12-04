@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 use voicenote_core::{
     compute_stats, extract_internal_links, extract_toc, filter_and_sort_notes,
-    JoplinImportStrategy, MarkupLanguage, Note, NoteVariant, Notebook, OfflineSttMode, ScopeFilter,
-    SortOrder, SttStatus, SyncState,
+    JoplinImportStrategy, Language, MarkupLanguage, Note, NoteVariant, Notebook, OfflineSttMode,
+    ScopeFilter, SortOrder, SttStatus, SyncState,
 };
 use voicenote_infra::list_vnbak_backups;
 use voicenote_ui::{
@@ -251,7 +251,8 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
         ui.set_selected_is_html(note.markup_language == MarkupLanguage::Html);
         ui.set_selected_is_conflict(note.is_conflict);
         ui.set_selected_has_audio(note.audio_duration_secs > 0 || note.audio_blob_id.is_some());
-        ui.set_is_audio_playing(state.is_audio_playing);
+        ui.set_is_audio_playing(state.playback.is_playing());
+        ui.set_audio_play_progress(state.playback.progress_fraction());
         ui.set_selected_has_summary_sources(!note.source_note_ids.is_empty());
         ui.set_selected_summary_source_count(note.source_note_ids.len() as i32);
         ui.set_word_char_stats(format!("{} слов · {} симв.", stats.words, stats.chars).into());
@@ -308,6 +309,14 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     ui.set_diag_uptime_label(format_uptime(state.diagnostics.uptime_secs).into());
     ui.set_hotkey_status_text(state.hotkey_status.summary.clone().into());
     ui.set_hotkey_ok(state.hotkey_status.registered);
+    ui.set_hotkey_primary(state.config.windows.hotkeys.primary.clone().into());
+    ui.set_hotkey_secondary(state.config.windows.hotkeys.secondary_history.clone().into());
+    ui.set_hotkey_paste_last(state.config.windows.hotkeys.paste_last.clone().into());
+    ui.set_ui_language(match state.config.language {
+        Language::En => "en".into(),
+        Language::Ru => "ru".into(),
+    });
+    ui.set_mic_testing(state.mic_testing);
     ui.set_data_dir_writable(state.diagnostics.data_dir_writable);
     ui.set_perm_mic_granted(state.android_permissions.record_audio_granted);
     ui.set_perm_notif_granted(state.android_permissions.notifications_granted);
@@ -357,17 +366,24 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
         .model_manager
         .list_models()
         .into_iter()
-        .map(|m| OfflineModelItem {
-            id: m.id.into(),
-            display_name: m.display_name.into(),
-            language_hint: m.language_hint.into(),
-            size_label: if m.size_mb == 0 {
-                "Встроен".into()
-            } else {
-                format!("{} МБ", m.size_mb).into()
-            },
-            installed: m.installed,
-            progress_pct: i32::from(m.download_progress_pct),
+        .map(|m| {
+            let live_pct = state
+                .model_download_progress
+                .get(&m.id)
+                .copied()
+                .unwrap_or(m.download_progress_pct);
+            OfflineModelItem {
+                id: m.id.into(),
+                display_name: m.display_name.into(),
+                language_hint: m.language_hint.into(),
+                size_label: if m.size_mb == 0 {
+                    "Встроен".into()
+                } else {
+                    format!("{} МБ", m.size_mb).into()
+                },
+                installed: m.installed,
+                progress_pct: i32::from(live_pct),
+            }
         })
         .collect();
     ui.set_offline_models(ModelRc::from(Rc::new(VecModel::from(models))));

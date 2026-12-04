@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS notes (
     user_updated_time INTEGER NOT NULL,
     extra_meta_json TEXT NOT NULL DEFAULT '{}',
     rev INTEGER NOT NULL DEFAULT 1,
-    seq INTEGER NOT NULL DEFAULT 1
+    seq INTEGER NOT NULL DEFAULT 1,
+    audio_blob_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS note_revisions (
@@ -171,6 +172,7 @@ pub fn row_to_note(row: &Row<'_>) -> rusqlite::Result<Note> {
         sync_state: str_to_sync_state(&row.get::<_, String>(13)?),
         stt_status: str_to_stt_status(&row.get::<_, String>(14)?),
         audio_duration_secs: row.get::<_, i64>(15)?.max(0) as u32,
+        audio_blob_id: row.get(24).ok().flatten(),
         tags: serde_json::from_str::<Vec<String>>(&tags_json).unwrap_or_default(),
         resources: serde_json::from_str::<Vec<Resource>>(&res_json).unwrap_or_default(),
         source_note_ids: serde_json::from_str::<Vec<String>>(&src_json).unwrap_or_default(),

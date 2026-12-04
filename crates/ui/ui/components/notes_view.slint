@@ -31,6 +31,7 @@ export component NotesWorkspace inherits Rectangle {
     in property <bool> selected-is-conflict: false;
     in property <bool> selected-has-audio: false;
     in property <bool> is-audio-playing: false;
+    in property <float> audio-play-progress: 0.0;
     in property <bool> selected-has-summary-sources: false;
     in property <int> selected-summary-source-count: 0;
     in property <string> editor-view-mode: "edit";
@@ -60,6 +61,8 @@ export component NotesWorkspace inherits Rectangle {
     callback toggle-note-checked(string);
     callback batch-summarize();
     callback batch-merge();
+    callback open-batch-move();
+    callback open-batch-tag();
     callback batch-trash();
     callback close-mobile-editor();
     callback title-edited(string);
@@ -81,6 +84,7 @@ export component NotesWorkspace inherits Rectangle {
     callback copy-note-body();
     callback open-conflicts-scope();
     callback toggle-audio-play();
+    callback attach-file();
     callback open-internal-link(string);
     callback trash-summary-sources();
 
@@ -246,6 +250,8 @@ export component NotesWorkspace inherits Rectangle {
                                 spacing: 4px;
                                 FluentButton { label: "✨ Сводка"; accent: true; compact: true; clicked => { root.batch-summarize(); } }
                                 FluentButton { label: "Объединить"; compact: true; clicked => { root.batch-merge(); } }
+                                FluentButton { label: "Перенести"; compact: true; clicked => { root.open-batch-move(); } }
+                                FluentButton { label: "+ Тег"; compact: true; clicked => { root.open-batch-tag(); } }
                                 FluentButton { label: "В корзину"; danger: true; compact: true; clicked => { root.batch-trash(); } }
                             }
                         }
@@ -355,6 +361,7 @@ export component NotesWorkspace inherits Rectangle {
                 selected-is-conflict: root.selected-is-conflict;
                 selected-has-audio: root.selected-has-audio;
                 is-audio-playing: root.is-audio-playing;
+                audio-play-progress: root.audio-play-progress;
                 selected-has-summary-sources: root.selected-has-summary-sources;
                 selected-summary-source-count: root.selected-summary-source-count;
                 editor-view-mode: root.editor-view-mode;
@@ -389,6 +396,7 @@ export component NotesWorkspace inherits Rectangle {
                 copy-note-body => { root.copy-note-body(); }
                 open-conflicts-scope => { root.open-conflicts-scope(); }
                 toggle-audio-play => { root.toggle-audio-play(); }
+                attach-file => { root.attach-file(); }
                 open-internal-link(id) => { root.open-internal-link(id); }
                 trash-summary-sources => { root.trash-summary-sources(); }
             }

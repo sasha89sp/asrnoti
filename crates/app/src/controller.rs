@@ -1,4 +1,8 @@
 use crate::audio_controller::bind_audio_and_ai_callbacks;
+use crate::note_actions::{
+    attach_file_to_selected, batch_add_tag_checked, batch_merge_checked, batch_move_checked,
+    batch_trash_checked, trash_summary_sources,
+};
 use crate::platform_controller::bind_diagnostics_and_platform;
 use crate::presenter::project_to_ui;
 use crate::settings_controller::bind_settings_and_modals;
@@ -9,7 +13,7 @@ use slint::{ComponentHandle, Weak};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use voicenote_core::{EditorViewMode, Note, NoteVariant, ScopeFilter, SortOrder};
+use voicenote_core::{EditorViewMode, NoteVariant, ScopeFilter, SortOrder};
 use voicenote_infra::{AudioCaptureController, StreamingRecorder};
 use voicenote_ui::MainWindow;
 
@@ -19,8 +23,11 @@ pub fn refresh(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>) {
     }
 }
 
-pub fn bind_callbacks(ui: &MainWindow, state: Arc<Mutex<AppState>>) {
-    let capture = Rc::new(RefCell::new(AudioCaptureController::new()));
+pub fn bind_callbacks(
+    ui: &MainWindow,
+    state: Arc<Mutex<AppState>>,
+    capture: Rc<RefCell<AudioCaptureController>>,
+) {
     let recorder: Rc<RefCell<Option<StreamingRecorder>>> = Rc::new(RefCell::new(None));
 
     bind_navigation_callbacks(ui, &state);
@@ -120,6 +127,24 @@ fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_batch_merge(move || {
         if let Ok(mut s) = st.lock() {
             batch_merge_checked(&mut s);
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_batch_move_to_folder(move |folder_id| {
+        if let Ok(mut s) = st.lock() {
+            batch_move_checked(&mut s, folder_id.as_str());
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_batch_add_tag(move |tag| {
+        if let Ok(mut s) = st.lock() {
+            batch_add_tag_checked(&mut s, tag.as_str());
         }
         refresh(&st, &weak);
     });
@@ -335,25 +360,17 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
 
     let st = state.clone();
     let weak = ui.as_weak();
-    ui.on_toggle_audio_play(move || {
+    ui.on_attach_file(move || {
+        let picked = voicenote_platform::pick_open_file(
+            "Прикрепить файл к заметке",
+            "Все файлы (*.*)",
+            "*.*",
+        );
+        let Some(path) = picked else {
+            return;
+        };
         if let Ok(mut s) = st.lock() {
-            s.is_audio_playing = !s.is_audio_playing;
-            if s.is_audio_playing {
-                if let Some(note) = s.selected_note() {
-                    if let Some(blob_id) = note.audio_blob_id {
-                        let blob_path = s.platform.paths().blobs_dir.join(&blob_id);
-                        if let Ok(raw) = std::fs::read(&blob_path) {
-                            if let Some(vault) = s.vault_manager.vault() {
-                                let _ = vault.decrypt(&raw);
-                            }
-                        }
-                    }
-                }
-                s.push_log("Воспроизведение аудио (расшифровка в памяти AES-256-GCM)");
-                s.set_toast("Воспроизведение аудио…", None);
-            } else {
-                s.set_toast("Воспроизведение на паузе", None);
-            }
+            attach_file_to_selected(&mut s, &path);
         }
         refresh(&st, &weak);
     });
@@ -378,79 +395,4 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         }
         refresh(&st, &weak);
     });
-}
-
-fn batch_merge_checked(s: &mut AppState) {
-    let selected: Vec<Note> = s
-        .store
-        .list_notes()
-        .into_iter()
-        .filter(|n| s.checked_ids.contains(&n.id))
-        .collect();
-    if selected.len() < 2 {
-        s.set_toast("Выберите минимум 2 заметки для объединения", None);
-        return;
-    }
-    let mut combined = Note::new_text(
-        s.default_folder_id(),
-        format!("Объединённая заметка ({} шт.)", selected.len()),
-        false,
-    );
-    let mut body = String::new();
-    for n in &selected {
-        body.push_str(&format!("## {}\n{}\n\n", n.title, n.body_smart.trim()));
-    }
-    combined.body_smart = body;
-    let id = combined.id.clone();
-    let _ = s.store.upsert_note(combined);
-    s.selected_note_id = Some(id);
-    s.checked_ids.clear();
-    s.set_toast("Заметки объединены", None);
-}
-
-fn batch_trash_checked(s: &mut AppState) {
-    let ids: Vec<String> = s.checked_ids.iter().cloned().collect();
-    if ids.is_empty() {
-        return;
-    }
-    let now = Utc::now().timestamp_millis();
-    for mut n in s.store.list_notes() {
-        if ids.contains(&n.id) {
-            n.is_trashed = true;
-            n.trashed_at = Some(now);
-            n.touch();
-            let _ = s.store.upsert_note(n);
-        }
-    }
-    let count = ids.len();
-    s.checked_ids.clear();
-    s.set_toast(
-        format!("Перенесено в корзину: {count} шт."),
-        Some(PendingUndo::RestoreTrash(ids)),
-    );
-}
-
-fn trash_summary_sources(s: &mut AppState) {
-    let Some(summary) = s.selected_note() else {
-        return;
-    };
-    if summary.source_note_ids.is_empty() {
-        return;
-    }
-    let ids = summary.source_note_ids.clone();
-    let now = Utc::now().timestamp_millis();
-    for mut n in s.store.list_notes() {
-        if ids.contains(&n.id) {
-            n.is_trashed = true;
-            n.trashed_at = Some(now);
-            n.touch();
-            let _ = s.store.upsert_note(n);
-        }
-    }
-    let count = ids.len();
-    s.push_log(format!("Исходники сводки ({count} шт.) перенесены в корзину"));
-    s.set_toast(
-        format!("Исходники ({count} шт.) убраны в корзину"),
-        Some(PendingUndo::RestoreTrash(ids)),
-    );
 }

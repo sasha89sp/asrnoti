@@ -89,13 +89,11 @@ impl Notebook {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Resource {
     pub id: String,
-    pub note_id: String,
     pub title: String,
     pub mime: String,
+    pub filename: String,
     pub size_bytes: u64,
-    pub is_audio: bool,
-    pub encrypted_blob_name: String,
-    pub created_at: i64,
+    pub encrypted_blob_path: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,6 +124,8 @@ pub struct Note {
     pub sync_state: SyncState,
     pub stt_status: SttStatus,
     pub audio_duration_secs: u32,
+    #[serde(default)]
+    pub audio_blob_id: Option<String>,
     pub tags: Vec<String>,
     pub resources: Vec<Resource>,
     pub source_note_ids: Vec<String>,
@@ -156,6 +156,7 @@ impl Note {
             sync_state: SyncState::PendingUpload,
             stt_status: SttStatus::Ready,
             audio_duration_secs: 0,
+            audio_blob_id: None,
             tags: Vec::new(),
             resources: Vec::new(),
             source_note_ids: Vec::new(),

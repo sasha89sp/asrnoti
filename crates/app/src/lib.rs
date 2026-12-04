@@ -1,6 +1,7 @@
 pub mod android_jni;
 pub mod audio_controller;
 pub mod controller;
+pub mod note_actions;
 pub mod platform_controller;
 pub mod presenter;
 pub mod settings_controller;
@@ -10,30 +11,23 @@ pub mod vault_controller;
 pub mod workers;
 
 use slint::{CloseRequestResponse, ComponentHandle};
+use std::cell::RefCell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use voicenote_platform::{
-    create_platform_adapter, start_windows_hotkeys, start_windows_tray,
-};
+use voicenote_infra::AudioCaptureController;
+use voicenote_platform::{create_platform_adapter, start_windows_tray};
 use voicenote_ui::{MainWindow, Theme};
 
 pub fn run_app(override_data_dir: Option<PathBuf>, start_minimized: bool) -> Result<(), slint::PlatformError> {
     let platform = create_platform_adapter(override_data_dir);
     let is_desktop = !platform.is_mobile();
     let prefers_dark = platform.os_prefers_dark();
-    let hotkey_status = if is_desktop {
-        start_windows_hotkeys()
-    } else {
-        voicenote_platform::HotkeyStatus::default()
-    };
     if is_desktop {
         let _ = start_windows_tray();
     }
 
-    let app_state = Arc::new(Mutex::new(state::AppState::bootstrap(
-        platform,
-        hotkey_status,
-    )));
+    let app_state = Arc::new(Mutex::new(state::AppState::bootstrap(platform)));
 
     let window = MainWindow::new()?;
     window.global::<Theme>().set_is_dark(prefers_dark);
@@ -43,7 +37,9 @@ pub fn run_app(override_data_dir: Option<PathBuf>, start_minimized: bool) -> Res
         window.set_webdav_password(s.webdav_password.clone().into());
         presenter::project_to_ui(&s, &window);
     }
-    controller::bind_callbacks(&window, app_state.clone());
+
+    let capture = Rc::new(RefCell::new(AudioCaptureController::new()));
+    controller::bind_callbacks(&window, app_state.clone(), capture.clone());
 
     if is_desktop {
         let st_close = app_state.clone();
@@ -65,7 +61,7 @@ pub fn run_app(override_data_dir: Option<PathBuf>, start_minimized: bool) -> Res
         });
     }
 
-    let _pump_timer = platform_controller::start_platform_event_pump(&window, app_state);
+    let _pump_timer = platform_controller::start_platform_event_pump(&window, app_state, capture);
     if is_desktop {
         if !start_minimized {
             window.show()?;

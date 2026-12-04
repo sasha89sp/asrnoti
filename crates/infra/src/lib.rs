@@ -1,11 +1,13 @@
 pub mod atomic_fs;
 pub mod audio_capture;
+pub mod audio_playback;
 pub mod audio_stream;
 pub mod backup;
 pub mod crypto;
 pub mod gemini_client;
 pub mod joplin_format;
 pub mod joplin_io;
+pub mod local_stt;
 pub mod sqlite_schema;
 pub mod sqlite_store;
 pub mod storage;
@@ -20,10 +22,12 @@ pub use atomic_fs::{
     write_atomic, FsError, SchemaCompatibility, VersionMeta,
 };
 pub use audio_capture::AudioCaptureController;
+pub use audio_playback::{parse_wav_pcm16, AudioPlaybackController};
 pub use audio_stream::{
     encode_pcm16_to_wav, ingest_external_audio_file, recover_session_wav,
     scan_interrupted_sessions, AudioStreamError, FinalizedAudio, StreamingRecorder,
 };
+pub use local_stt::{run_local_offline_stt, LocalTranscript};
 pub use backup::{
     create_vnbak_backup, list_vnbak_backups, restore_vnbak_backup, BackupError,
 };

@@ -137,11 +137,13 @@ pub struct RoutedTranscript {
     pub engine_label: String,
 }
 
-/// Routes transcription across Gemini API and offline policies (`QueueOnly`, `LocalEngine`, `Hybrid`).
+/// Routes transcription across Gemini API, installed local STT runtimes (`UserData/models/`),
+/// and offline policies (`QueueOnly`, `LocalEngine`, `Hybrid`).
 pub fn route_transcription(
     api_key: &str,
     gemini_cfg: &GeminiConfig,
     audio_policy: &AudioPolicyConfig,
+    models_dir: &Path,
     request: &SttRequest,
 ) -> Result<RoutedTranscript, SttError> {
     let codeword = audio_policy
@@ -171,6 +173,22 @@ pub fn route_transcription(
         }
     }
 
+    if audio_policy.offline_mode != OfflineSttMode::QueueOnly {
+        if let Ok(Some(local)) = crate::local_stt::run_local_offline_stt(models_dir, request, codeword) {
+            let status = if audio_policy.offline_mode == OfflineSttMode::LocalEngine {
+                SttStatus::Ready
+            } else {
+                SttStatus::OfflineDraft
+            };
+            return Ok(RoutedTranscript {
+                smart_text: local.text.clone(),
+                verbatim_text: local.text,
+                stt_status: status,
+                engine_label: format!("Офлайн ({})", local.engine_name),
+            });
+        }
+    }
+
     match audio_policy.offline_mode {
         OfflineSttMode::QueueOnly => Ok(RoutedTranscript {
             smart_text: "⏳ Аудио сохранено и ждёт распознавания в очереди (нет сети или API-ключа).".into(),
@@ -179,7 +197,7 @@ pub fn route_transcription(
             engine_label: "Офлайн-очередь".into(),
         }),
         OfflineSttMode::LocalEngine => Ok(RoutedTranscript {
-            smart_text: "🎙️ Аудио сохранено для локального движка STT (подключите установленную модель).".into(),
+            smart_text: "🎙️ Аудио сохранено для локального движка STT (скачайте модель в Настройки → Запись и STT).".into(),
             verbatim_text: String::new(),
             stt_status: SttStatus::OfflineDraft,
             engine_label: "Локальный STT".into(),

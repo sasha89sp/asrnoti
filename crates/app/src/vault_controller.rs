@@ -270,9 +270,20 @@ pub fn bind_vault_sync_and_joplin(ui: &MainWindow, state: &Arc<Mutex<AppState>>)
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_export_jex(move || {
+        let chosen = voicenote_platform::pick_save_file(
+            "Экспорт базы в формат Joplin (.jex)",
+            "voicenote_export.jex",
+            "Joplin Archive (*.jex)",
+            "*.jex",
+            "jex",
+        );
         if let Ok(mut s) = st.lock() {
             let paths = s.platform.paths().clone();
-            let dest = paths.backups_dir.join("voicenote_export.jex");
+            let dest = match chosen {
+                Some(p) => p,
+                None if cfg!(target_os = "windows") => return,
+                None => paths.backups_dir.join("voicenote_export.jex"),
+            };
             match export_jex_archive(s.store.as_ref(), &paths.blobs_dir, &dest, s.vault_manager.vault()) {
                 Ok(rep) => {
                     let msg = format!(
@@ -292,9 +303,18 @@ pub fn bind_vault_sync_and_joplin(ui: &MainWindow, state: &Arc<Mutex<AppState>>)
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_import_jex(move || {
+        let chosen = voicenote_platform::pick_open_file(
+            "Импорт архива Joplin (.jex)",
+            "Joplin Archive (*.jex)",
+            "*.jex",
+        );
         if let Ok(mut s) = st.lock() {
             let paths = s.platform.paths().clone();
-            let src = paths.backups_dir.join("voicenote_export.jex");
+            let src = match chosen {
+                Some(p) => p,
+                None if cfg!(target_os = "windows") => return,
+                None => paths.backups_dir.join("voicenote_export.jex"),
+            };
             let strategy = s.config.joplin_import_strategy;
             let vault = s.vault_manager.vault_arc();
             match import_jex_archive(s.store.as_mut(), &paths.blobs_dir, &src, strategy, vault.as_deref()) {

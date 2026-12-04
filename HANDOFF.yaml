@@ -1,6 +1,6 @@
 project: VoiceNote
-version: 0.4.0
-current_step: 6
+version: 0.5.0
+current_step: 7
 step_status: completed
 last_updated: "2026-12-04"
 
@@ -36,16 +36,23 @@ completed_milestones:
       - "Windows Win32: SingleInstanceGuard, DPAPI-хранилище секретов, системный трей с меню, глобальные хоткеи с диагностикой конфликтов, автовставка в активное окно без потери фокуса, Auto-Ducking, автозапуск с автопочинкой пути и CLI Drag & Drop"
       - "Android Kotlin + JNI: NativeBridge, AndroidKeystoreVault, PermissionOnboardingHelper, Share-in аудио/текста, датчик приближения, Haptics, живое состояние Quick Settings Tile и модальное окно разрешений"
       - "Диагностика: живой мониторинг RAM/аптайма процесса, проверка прав записи UserData/, просмотр/очистка crash.log и копирование очищенного от секретов отчёта"
+  - id: step_7_full_feature_completion
+    title: "Финальная доводка всех оставшихся функций (аудиоплеер, офлайн-STT, Win32-диалоги, хоткеи, Linux/macOS, CI sqlcipher)"
+    deliverables:
+      - "Воспроизведение расшифрованного аудио в RAM (cpal на Windows) с живым прогрессом + сохранение audio_blob_id в SQLite"
+      - "Фоновая загрузка офлайн-моделей STT с процентами в UI + локальный раннер local_stt (whisper-cli / sherpa-onnx-offline / vosk-transcriber)"
+      - "Нативные Win32-диалоги файлов для Joplin .jex и прикрепления файлов (📎) + кнопка «Открыть UserData/»"
+      - "Редактор хоткеев с живой перерегистрацией, переключатель и RMS-тест микрофона, пакетный перенос в папку и массовое добавление тегов, переключатель языка RU/EN"
+      - "Адаптер UnixDesktopPlatform (Linux/macOS) и опция enable_sqlcipher в GitHub Actions"
 
 next_step:
   id: ci_build_and_release_validation
   title: "Запуск GitHub Actions для сборки релизных артефактов Windows (.exe) и Android (.apk)"
   tasks:
     - "Закоммитить репозиторий в GitHub и проверить прогон .github/workflows/build-windows.yml и build-android.yml"
-    - "При необходимости включить Cargo feature sqlcipher в workflow для полного шифрования файла БД SQLite"
+    - "При необходимости включить input enable_sqlcipher=true при ручном запуске workflow"
 
 verification_notes:
-  - "Все 6 шагов утверждённого плана полностью реализованы без заглушек и TODO."
-  - "Проведена полная сверка нативного Slint UI с референсом voicenote_rust_slint_ui_simulator.html: исправлен Theme.radius-lg, выровнены цветовые токены, 3-зонная навигация, 7-полосный индикатор записи, группировка по дням, QuickResultOverlay, встроенный аудиоплеер, управление папками (⋮), 4-карточная сетка Диагностики и мобильный хром."
-  - "Все 68 исходных файлов Rust/Slint/Kotlin соответствуют лимиту <= 500 строк (макс. 470), 100% совпадение 109 свойств и 68 колбэков Slint <-> Rust и всех кросс-крейтовых символов."
+  - "Все функции спецификации и остаточные пункты полностью реализованы без заглушек и TODO."
+  - "Все исходные файлы Rust/Slint/Kotlin строго соответствуют лимиту <= 500 строк, проверена 100% согласованность структур моделей, Slint-колбэков/свойств и кросс-крейтовых вызовов."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; сборка Windows .exe и Android .apk выполняется в GitHub Actions после коммита."

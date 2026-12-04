@@ -1,9 +1,10 @@
 use crate::presenter::project_to_ui;
 use crate::state::AppState;
 use slint::Weak;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use voicenote_core::{AudioPolicyConfig, GeminiConfig, Note, SttStatus};
-use voicenote_infra::{route_transcription, GeminiClient, SttRequest};
+use voicenote_infra::{route_transcription, GeminiClient, OfflineModelManager, SttRequest};
 use voicenote_ui::MainWindow;
 
 /// Tests Gemini API connectivity on a background thread so the Slint UI never blocks.
@@ -94,10 +95,12 @@ pub fn spawn_gemini_summary(
 }
 
 /// Runs audio transcription (Gemini API or offline/hybrid policy) on a background thread.
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_audio_transcription(
     api_key: String,
     gemini_cfg: GeminiConfig,
     audio_policy: AudioPolicyConfig,
+    models_dir: PathBuf,
     request: SttRequest,
     target_note_id: String,
     append_mode: bool,
@@ -105,7 +108,8 @@ pub fn spawn_audio_transcription(
     weak_ui: Weak<MainWindow>,
 ) {
     std::thread::spawn(move || {
-        let outcome = route_transcription(&api_key, &gemini_cfg, &audio_policy, &request);
+        let outcome =
+            route_transcription(&api_key, &gemini_cfg, &audio_policy, &models_dir, &request);
 
         let _ = slint::invoke_from_event_loop(move || {
             let Ok(mut s) = state.lock() else {
@@ -162,6 +166,61 @@ pub fn spawn_audio_transcription(
                     note.touch();
                     let _ = s.store.upsert_note(note);
                     let msg = format!("STT ошибка (поставлено в очередь): {err}");
+                    s.push_log(msg.clone());
+                    s.set_toast(msg, None);
+                }
+            }
+            if let Some(ui) = weak_ui.upgrade() {
+                project_to_ui(&s, &ui);
+            }
+        });
+    });
+}
+
+/// Streams an offline STT model package into `UserData/models/<id>/` on a background thread
+/// with throttled live progress updates back to the Slint UI.
+pub fn spawn_model_download(
+    model_id: String,
+    display_name: String,
+    download_url: String,
+    proxy_url: String,
+    models_dir: PathBuf,
+    state: Arc<Mutex<AppState>>,
+    weak_ui: Weak<MainWindow>,
+) {
+    std::thread::spawn(move || {
+        let mgr = OfflineModelManager::new(models_dir);
+        let mut last_pct: u8 = 0;
+        let outcome = mgr.download_model_archive(&model_id, &download_url, &proxy_url, |pct| {
+            if pct >= last_pct.saturating_add(5) || pct == 100 {
+                last_pct = pct;
+                let st_p = state.clone();
+                let weak_p = weak_ui.clone();
+                let id_p = model_id.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Ok(mut s) = st_p.lock() {
+                        s.model_download_progress.insert(id_p, pct);
+                        if let Some(ui) = weak_p.upgrade() {
+                            project_to_ui(&s, &ui);
+                        }
+                    }
+                });
+            }
+        });
+
+        let _ = slint::invoke_from_event_loop(move || {
+            let Ok(mut s) = state.lock() else {
+                return;
+            };
+            s.model_download_progress.remove(&model_id);
+            match outcome {
+                Ok(_) => {
+                    let msg = format!("Офлайн-модель установлена: {display_name}");
+                    s.push_log(msg.clone());
+                    s.set_toast(msg, None);
+                }
+                Err(err) => {
+                    let msg = format!("Ошибка загрузки {display_name}: {err}");
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
                 }

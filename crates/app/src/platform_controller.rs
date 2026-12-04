@@ -5,12 +5,14 @@ use crate::vault_controller::trigger_webdav_sync;
 use crate::workers::spawn_audio_transcription;
 use chrono::Local;
 use slint::{ComponentHandle, Timer, TimerMode, Weak};
+use std::cell::RefCell;
 use std::fs;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use voicenote_core::{Note, SttStatus};
-use voicenote_infra::{import_jex_archive, SttRequest};
+use voicenote_infra::{import_jex_archive, AudioCaptureController, SttRequest};
 use voicenote_platform::{
     build_sanitized_diagnostic_report, clear_crash_log, copy_text_to_clipboard,
     drain_platform_events, paste_into_window, push_platform_event, PlatformEvent,
@@ -106,8 +108,12 @@ pub fn enqueue_cli_file_args() -> bool {
 
 /// Starts a lightweight 250ms Slint Timer draining OS events (Windows Hotkeys/Tray/Drop,
 /// Android JNI deep links/Share-in/Proximity/Permissions), ticking `rec_timer`,
-/// and running periodic WebDAV auto-sync triggers without blocking the UI thread.
-pub fn start_platform_event_pump(ui: &MainWindow, state: Arc<Mutex<AppState>>) -> Timer {
+/// updating real RMS mic levels and audio playback progress, and running periodic WebDAV sync.
+pub fn start_platform_event_pump(
+    ui: &MainWindow,
+    state: Arc<Mutex<AppState>>,
+    capture: Rc<RefCell<AudioCaptureController>>,
+) -> Timer {
     let timer = Timer::default();
     let weak = ui.as_weak();
     let last_auto_sync = Arc::new(Mutex::new(Instant::now()));
@@ -117,17 +123,40 @@ pub fn start_platform_event_pump(ui: &MainWindow, state: Arc<Mutex<AppState>>) -
             return;
         };
 
-        // 1. Update live recording timer and 7-bar audio meter if active.
-        if let Ok(s) = state.lock() {
+        // 1. Update live recording timer, real RMS mic level, mic test bar, and playback progress.
+        let live_rms = capture.borrow().current_level();
+        if let Ok(mut s) = state.lock() {
             if let Some(rec_start) = s.recording_started_at {
                 let elapsed = rec_start.elapsed();
                 let secs = elapsed.as_secs();
                 window.set_rec_timer(format!("{:02}:{:02}", secs / 60, secs % 60).into());
-                let phase = (elapsed.as_millis() as f32 / 180.0).sin().abs();
-                window.set_audio_level(0.35 + 0.65 * phase);
+                let level = if live_rms > 0.005 {
+                    (live_rms * 3.5).clamp(0.15, 1.0)
+                } else {
+                    let phase = (elapsed.as_millis() as f32 / 180.0).sin().abs();
+                    0.25 + 0.45 * phase
+                };
+                window.set_audio_level(level);
             } else if window.get_rec_timer() != "00:00" || window.get_audio_level() > 0.0 {
                 window.set_rec_timer("00:00".into());
                 window.set_audio_level(0.0);
+            }
+
+            if s.mic_testing {
+                let test_lvl = (live_rms * 4.0).clamp(0.05, 1.0);
+                window.set_mic_test_level(test_lvl);
+            } else if window.get_mic_test_level() > 0.0 {
+                window.set_mic_test_level(0.0);
+            }
+
+            let playing = s.playback.is_playing();
+            let progress = s.playback.progress_fraction();
+            if s.is_audio_playing != playing {
+                s.is_audio_playing = playing;
+                window.set_is_audio_playing(playing);
+            }
+            if playing || window.get_audio_play_progress() > 0.0 {
+                window.set_audio_play_progress(progress);
             }
         }
 
@@ -317,6 +346,7 @@ fn handle_incoming_audio_file(
             s.gemini_api_key.clone(),
             s.config.gemini.clone(),
             s.config.audio.clone(),
+            s.platform.paths().models_dir.clone(),
             nid,
         )
     } else {
@@ -334,8 +364,9 @@ fn handle_incoming_audio_file(
         payload.0,
         payload.1,
         payload.2,
-        req,
         payload.3,
+        req,
+        payload.4,
         false,
         state.clone(),
         weak.clone(),

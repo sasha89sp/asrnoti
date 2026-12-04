@@ -3,12 +3,12 @@ import {
     BackupItem, CmdPaletteItem, ConflictItem, FolderItem, InternalLinkItem, NoteCardItem,
     OfflineModelItem, ResourceItem, RevisionItem, TagItem, TocItem,
 } from "types.slint";
-import { FluentButton, StatusBadge } from "components/widgets.slint";
+import { DesktopStatusBar, FluentButton } from "components/widgets.slint";
 import { SidebarPanel } from "components/sidebar.slint";
 import { NotesWorkspace } from "components/notes_view.slint";
 import { SettingsWorkspace } from "components/settings_view.slint";
 import { MobileAppStatusBar, MobileBottomNav, MobileTopHeader } from "components/mobile_chrome.slint";
-import { CommandPaletteModal, FolderManageModal, QuickResultOverlay, RevisionsModal } from "components/modals.slint";
+import { BatchActionModal, CommandPaletteModal, FolderManageModal, QuickResultOverlay, RevisionsModal } from "components/modals.slint";
 import { VaultLockOverlay, VaultSetupModal } from "components/vault_modals.slint";
 import { AndroidPermissionsModal } from "components/diagnostics_view.slint";
 
@@ -25,6 +25,7 @@ export component MainWindow inherits Window {
 
     in-out property <bool> in-settings: false;
     in-out property <string> settings-tab: "general";
+    in-out property <string> ui-language: "ru";
     in-out property <string> sidebar-mode: "full";
     in-out property <bool> mobile-drawer-open: false;
     in-out property <bool> mobile-showing-editor: false;
@@ -54,6 +55,8 @@ export component MainWindow inherits Window {
     in-out property <bool> is-recording: false;
     in-out property <string> rec-timer: "00:00";
     in-out property <float> audio-level: 0.0;
+    in-out property <bool> mic-testing: false;
+    in-out property <float> mic-test-level: 0.0;
     in-out property <string> quick-mode: "smart";
     in-out property <bool> walk-mode: false;
     in-out property <string> search-query: "";
@@ -67,6 +70,7 @@ export component MainWindow inherits Window {
     in-out property <bool> selected-is-conflict: false;
     in-out property <bool> selected-has-audio: false;
     in-out property <bool> is-audio-playing: false;
+    in-out property <float> audio-play-progress: 0.0;
     in-out property <bool> selected-has-summary-sources: false;
     in-out property <int> selected-summary-source-count: 0;
     in-out property <string> editor-view-mode: "edit";
@@ -90,6 +94,9 @@ export component MainWindow inherits Window {
     in-out property <string> diag-uptime-label: "0 сек";
     in-out property <string> hotkey-status-text: "Ctrl+Alt+Space";
     in-out property <bool> hotkey-ok: true;
+    in-out property <string> hotkey-primary: "Ctrl + Alt + Space";
+    in-out property <string> hotkey-secondary: "Ctrl + Alt + H";
+    in-out property <string> hotkey-paste-last: "Ctrl + Alt + V";
     in-out property <bool> data-dir-writable: true;
     in-out property <string> gemini-api-key: "";
     in-out property <string> gemini-model: "gemini-3.5-transcribe";
@@ -131,6 +138,9 @@ export component MainWindow inherits Window {
     in-out property <bool> folder-modal-open: false;
     in-out property <bool> folder-modal-editing: false;
     in-out property <string> folder-modal-name: "";
+    in-out property <bool> batch-modal-open: false;
+    in-out property <string> batch-modal-mode: "move";
+    in-out property <string> batch-tag-input: "";
     in-out property <string> toast-message: "";
     in-out property <bool> toast-undoable: false;
     in-out property <bool> quick-result-open: false;
@@ -161,6 +171,8 @@ export component MainWindow inherits Window {
     callback toggle-note-checked(string);
     callback batch-summarize();
     callback batch-merge();
+    callback batch-move-to-folder(string);
+    callback batch-add-tag(string);
     callback batch-trash();
     callback title-edited(string);
     callback body-edited(string);
@@ -183,11 +195,19 @@ export component MainWindow inherits Window {
     callback copy-internal-link();
     callback copy-note-body();
     callback toggle-audio-play();
+    callback attach-file();
     callback copy-quick-result();
     callback open-internal-link(string);
     callback trash-summary-sources();
+    callback set-language(string);
+    callback cycle-microphone();
+    callback toggle-mic-test();
+    callback apply-hotkeys();
+    callback reset-hotkeys();
+    callback open-data-dir();
     callback test-gemini-api();
     callback set-offline-mode(string);
+    callback download-offline-model(string);
     callback delete-offline-model(string);
     callback initialize-vault(string);
     callback lock-vault();
@@ -255,7 +275,8 @@ export component MainWindow inherits Window {
                         selected-title <=> root.selected-title; selected-body <=> root.selected-body;
                         selected-starred: root.selected-starred; selected-is-todo <=> root.selected-is-todo;
                         selected-is-trashed: root.selected-is-trashed; selected-is-html: root.selected-is-html;
-                        selected-is-conflict: root.selected-is-conflict; selected-has-audio: root.selected-has-audio; is-audio-playing: root.is-audio-playing;
+                        selected-is-conflict: root.selected-is-conflict; selected-has-audio: root.selected-has-audio;
+                        is-audio-playing: root.is-audio-playing; audio-play-progress: root.audio-play-progress;
                         selected-has-summary-sources: root.selected-has-summary-sources; selected-summary-source-count: root.selected-summary-source-count;
                         editor-view-mode: root.editor-view-mode; note-variant: root.note-variant;
                         word-char-stats: root.word-char-stats; audio-duration-label: root.audio-duration-label; autosave-label: root.autosave-label;
@@ -277,6 +298,8 @@ export component MainWindow inherits Window {
                         toggle-note-checked(id) => { root.toggle-note-checked(id); }
                         batch-summarize => { root.batch-summarize(); }
                         batch-merge => { root.batch-merge(); }
+                        open-batch-move => { root.batch-modal-mode = "move"; root.batch-modal-open = true; }
+                        open-batch-tag => { root.batch-modal-mode = "tag"; root.batch-tag-input = ""; root.batch-modal-open = true; }
                         batch-trash => { root.batch-trash(); }
                         close-mobile-editor => { root.mobile-showing-editor = false; }
                         title-edited(t) => { root.title-edited(t); }
@@ -298,16 +321,19 @@ export component MainWindow inherits Window {
                         copy-note-body => { root.copy-note-body(); }
                         open-conflicts-scope => { root.select-scope("conflicts"); }
                         toggle-audio-play => { root.toggle-audio-play(); }
+                        attach-file => { root.attach-file(); }
                         open-internal-link(id) => { root.open-internal-link(id); }
                         trash-summary-sources => { root.trash-summary-sources(); }
                     }
 
                     if root.in-settings : SettingsWorkspace {
-                        vertical-stretch: 1; active-tab <=> root.settings-tab;
+                        vertical-stretch: 1; active-tab <=> root.settings-tab; ui-language <=> root.ui-language;
                         data-path-display: root.data-path-display; changelog-text: root.changelog-text;
                         event-log-text: root.event-log-text; crash-log-text: root.crash-log-text;
                         diag-os-label: root.diag-os-label; diag-ram-label: root.diag-ram-label; diag-uptime-label: root.diag-uptime-label;
                         hotkey-status-text: root.hotkey-status-text; hotkey-ok: root.hotkey-ok; data-dir-writable: root.data-dir-writable;
+                        selected-mic-name: root.mic-status-text; mic-testing: root.mic-testing; mic-test-level: root.mic-test-level;
+                        hotkey-primary <=> root.hotkey-primary; hotkey-secondary <=> root.hotkey-secondary; hotkey-paste-last <=> root.hotkey-paste-last;
                         offline-models: root.offline-models; backups: root.backups;
                         show-mobile-bottom-nav <=> root.show-mobile-bottom-nav; mobile-statusbar-pos <=> root.mobile-statusbar-pos;
                         win-minimize-tray <=> root.win-minimize-tray; win-autostart <=> root.win-autostart;
@@ -323,10 +349,17 @@ export component MainWindow inherits Window {
                         set-dark-mode(d) => { Theme.is-dark = d; }
                         set-accent(c, soft) => { Theme.accent = c; Theme.accent-soft = soft; }
                         set-font-size(sz) => { Theme.editor-font-size = sz; }
+                        set-language(l) => { root.set-language(l); }
+                        cycle-microphone => { root.cycle-microphone(); }
+                        toggle-mic-test => { root.toggle-mic-test(); }
+                        apply-hotkeys => { root.apply-hotkeys(); }
+                        reset-hotkeys => { root.reset-hotkeys(); }
+                        open-data-dir => { root.open-data-dir(); }
                         set-mobile-statusbar-pos(p) => { root.mobile-statusbar-pos = p; }
                         open-android-permissions => { root.permissions-modal-open = true; }
                         set-offline-mode(m) => { root.offline-stt-mode = m; root.set-offline-mode(m); }
                         test-gemini-api => { root.test-gemini-api(); }
+                        download-offline-model(id) => { root.download-offline-model(id); }
                         delete-offline-model(id) => { root.delete-offline-model(id); }
                         set-webdav-preset(u) => { root.webdav-url = u; }
                         test-webdav => { root.test-webdav(); }
@@ -348,33 +381,18 @@ export component MainWindow inherits Window {
             }
         }
 
-        if !Theme.is-mobile : Rectangle {
-            height: 28px; background: Theme.bg-panel;
-            VerticalLayout {
-                Rectangle { height: 1px; background: Theme.border; }
-                HorizontalLayout {
-                    vertical-stretch: 1; padding-left: 12px; padding-right: 12px; alignment: space-between;
-                    HorizontalLayout {
-                        spacing: 12px;
-                        TouchArea { mouse-cursor: pointer; clicked => { root.trigger-sync(); } Text { text: "↻ " + root.sync-status-text; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; } }
-                        Text { text: "Микрофон: " + root.mic-status-text; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        FluentButton { label: "Ctrl+K"; compact: true; clicked => { root.open-cmd-palette(); } }
-                        FluentButton {
-                            label: root.sidebar-mode == "full" ? "Панель: Полная" : (root.sidebar-mode == "icons" ? "Панель: Значки" : "Панель: Скрыта");
-                            compact: true;
-                            clicked => {
-                                if root.sidebar-mode == "full" { root.sidebar-mode = "icons"; }
-                                else if root.sidebar-mode == "icons" { root.sidebar-mode = "hidden"; }
-                                else { root.sidebar-mode = "full"; }
-                            }
-                        }
-                        StatusBadge { text: root.e2ee-enabled ? "🔒 E2EE" : "Открыто"; tone: root.e2ee-enabled ? 2 : 3; }
-                        Text { text: root.app-version; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
-                    }
-                }
+        if !Theme.is-mobile : DesktopStatusBar {
+            sync-status-text: root.sync-status-text;
+            mic-status-text: root.mic-status-text;
+            sidebar-mode: root.sidebar-mode;
+            e2ee-enabled: root.e2ee-enabled;
+            app-version: root.app-version;
+            trigger-sync => { root.trigger-sync(); }
+            open-cmd-palette => { root.open-cmd-palette(); }
+            cycle-sidebar-mode => {
+                if root.sidebar-mode == "full" { root.sidebar-mode = "icons"; }
+                else if root.sidebar-mode == "icons" { root.sidebar-mode = "hidden"; }
+                else { root.sidebar-mode = "full"; }
             }
         }
 
@@ -427,6 +445,13 @@ export component MainWindow inherits Window {
         set-default-voice => { root.folder-modal-open = false; root.set-active-folder-default(); }
         delete-folder => { root.folder-modal-open = false; root.delete-active-folder(); }
         close => { root.folder-modal-open = false; }
+    }
+    if root.batch-modal-open : BatchActionModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        mode: root.batch-modal-mode; folders: root.folders; tag-input <=> root.batch-tag-input;
+        apply-move(fid) => { root.batch-modal-open = false; root.batch-move-to-folder(fid); }
+        apply-tag(tag) => { root.batch-modal-open = false; root.batch-add-tag(tag); }
+        close => { root.batch-modal-open = false; }
     }
     if root.vault-setup-open : VaultSetupModal {
         x: 0px; y: 0px; width: parent.width; height: parent.height;

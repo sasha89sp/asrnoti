@@ -2,10 +2,12 @@ import { LineEdit, ScrollView, Switch } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { BackupItem, OfflineModelItem } from "../types.slint";
 import { DiagnosticsTabPane } from "diagnostics_view.slint";
-import { AccentDot, FluentButton, StatusBadge } from "widgets.slint";
+import { SettingsGeneralPane } from "settings_general.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
 
 export component SettingsWorkspace inherits Rectangle {
     in-out property <string> active-tab: "general";
+    in-out property <string> ui-language: "ru";
     in property <string> data-path-display: "";
     in property <string> changelog-text: "";
     in property <string> event-log-text: "";
@@ -16,9 +18,15 @@ export component SettingsWorkspace inherits Rectangle {
     in property <string> hotkey-status-text: "";
     in property <bool> hotkey-ok: true;
     in property <bool> data-dir-writable: true;
+    in property <string> selected-mic-name: "System Default Microphone";
+    in property <bool> mic-testing: false;
+    in property <float> mic-test-level: 0.0;
     in property <[OfflineModelItem]> offline-models;
     in property <[BackupItem]> backups;
 
+    in-out property <string> hotkey-primary: "Ctrl + Alt + Space";
+    in-out property <string> hotkey-secondary: "Ctrl + Alt + H";
+    in-out property <string> hotkey-paste-last: "Ctrl + Alt + V";
     in-out property <bool> show-mobile-bottom-nav: true;
     in-out property <string> mobile-statusbar-pos: "top";
     in-out property <bool> win-minimize-tray: true;
@@ -54,10 +62,17 @@ export component SettingsWorkspace inherits Rectangle {
     callback set-dark-mode(bool);
     callback set-accent(color, color);
     callback set-font-size(length);
+    callback set-language(string);
+    callback cycle-microphone();
+    callback toggle-mic-test();
+    callback apply-hotkeys();
+    callback reset-hotkeys();
+    callback open-data-dir();
     callback set-mobile-statusbar-pos(string);
     callback open-android-permissions();
     callback set-offline-mode(string);
     callback test-gemini-api();
+    callback download-offline-model(string);
     callback delete-offline-model(string);
     callback set-webdav-preset(string);
     callback test-webdav();
@@ -105,107 +120,35 @@ export component SettingsWorkspace inherits Rectangle {
                 alignment: start;
                 spacing: 10px;
 
-                if root.active-tab == "general" : VerticalLayout {
-                    spacing: 10px;
-                    Rectangle {
-                        background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
-                        VerticalLayout {
-                            padding: 12px; spacing: 10px;
-                            Text { text: "Внешний вид и редактор"; font-size: 13px; font-weight: 600; color: Theme.text; }
-                            HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Тема оформления"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                                HorizontalLayout {
-                                    spacing: 4px;
-                                    FluentButton { label: "Тёмная"; compact: true; active: Theme.is-dark; clicked => { root.set-dark-mode(true); } }
-                                    FluentButton { label: "Светлая"; compact: true; active: !Theme.is-dark; clicked => { root.set-dark-mode(false); } }
-                                }
-                            }
-                            HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Акцентный цвет"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                                HorizontalLayout {
-                                    spacing: 6px;
-                                    AccentDot { dot-color: #2563eb; selected: Theme.accent == #2563eb; clicked => { root.set-accent(#2563eb, #2563eb29); } }
-                                    AccentDot { dot-color: #0d9488; selected: Theme.accent == #0d9488; clicked => { root.set-accent(#0d9488, #0d948829); } }
-                                    AccentDot { dot-color: #7c3aed; selected: Theme.accent == #7c3aed; clicked => { root.set-accent(#7c3aed, #7c3aed29); } }
-                                    AccentDot { dot-color: #d97706; selected: Theme.accent == #d97706; clicked => { root.set-accent(#d97706, #d9770629); } }
-                                }
-                            }
-                            HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Размер шрифта редактора"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                                HorizontalLayout {
-                                    spacing: 4px;
-                                    FluentButton { label: "Мелкий (S)"; compact: true; active: Theme.editor-font-size == 11px; clicked => { root.set-font-size(11px); } }
-                                    FluentButton { label: "Средний (M)"; compact: true; active: Theme.editor-font-size == 12.5px; clicked => { root.set-font-size(12.5px); } }
-                                    FluentButton { label: "Крупный (L)"; compact: true; active: Theme.editor-font-size == 14.5px; clicked => { root.set-font-size(14.5px); } }
-                                }
-                            }
-                        }
-                    }
+                if root.active-tab == "general" : SettingsGeneralPane {
+                    ui-language <=> root.ui-language;
+                    data-path-display: root.data-path-display;
+                    hotkey-status-text: root.hotkey-status-text;
+                    hotkey-ok: root.hotkey-ok;
+                    selected-mic-name: root.selected-mic-name;
+                    mic-testing: root.mic-testing;
+                    mic-test-level: root.mic-test-level;
+                    hotkey-primary <=> root.hotkey-primary;
+                    hotkey-secondary <=> root.hotkey-secondary;
+                    hotkey-paste-last <=> root.hotkey-paste-last;
+                    win-minimize-tray <=> root.win-minimize-tray;
+                    win-autostart <=> root.win-autostart;
+                    win-auto-ducking <=> root.win-auto-ducking;
+                    win-paste-active <=> root.win-paste-active;
+                    show-mobile-bottom-nav <=> root.show-mobile-bottom-nav;
+                    mobile-statusbar-pos <=> root.mobile-statusbar-pos;
 
-                    if !Theme.is-mobile : Rectangle {
-                        background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
-                        VerticalLayout {
-                            padding: 12px; spacing: 8px;
-                            Text { text: "Windows: Хоткеи, Трей, Автовставка, Автозапуск и DPAPI"; font-size: 13px; font-weight: 600; color: Theme.text; }
-                            HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Статус глобальных хоткеев"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                                StatusBadge { text: root.hotkey-status-text; tone: root.hotkey-ok ? 2 : 3; }
-                            }
-                            HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Автовставка в активное окно без потери фокуса"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                                Switch { checked <=> root.win-paste-active; }
-                            }
-                            HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Автоприглушение звука Windows во время записи"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                                Switch { checked <=> root.win-auto-ducking; }
-                            }
-                            HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Сворачивать в системный трей по «X»"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                                Switch { checked <=> root.win-minimize-tray; }
-                            }
-                            HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Автозапуск Windows (свёрнутым + автопочинка пути)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                                Switch { checked <=> root.win-autostart; }
-                            }
-                            Text { text: "Хранилище: " + root.data-path-display; font-size: 11px; color: Theme.text-dim; }
-                        }
-                    }
-
-                    if Theme.is-mobile : Rectangle {
-                        background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
-                        VerticalLayout {
-                            padding: 12px; spacing: 8px;
-                            HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Android: Навигация, Разрешения и Аппаратные функции"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
-                                FluentButton { label: "Разрешения ОС"; compact: true; clicked => { root.open-android-permissions(); } }
-                            }
-                            HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Нижняя панель (5 действий)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                                Switch { checked <=> root.show-mobile-bottom-nav; }
-                            }
-                            HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Статус-бар приложения"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                                HorizontalLayout {
-                                    spacing: 4px;
-                                    FluentButton { label: "Сверху"; compact: true; active: root.mobile-statusbar-pos == "top"; clicked => { root.set-mobile-statusbar-pos("top"); } }
-                                    FluentButton { label: "Снизу"; compact: true; active: root.mobile-statusbar-pos == "bottom"; clicked => { root.set-mobile-statusbar-pos("bottom"); } }
-                                    FluentButton { label: "Скрыть"; compact: true; active: root.mobile-statusbar-pos == "hidden"; clicked => { root.set-mobile-statusbar-pos("hidden"); } }
-                                }
-                            }
-                            Text { text: "voicenote://toggle · Foreground Service + WakeLock + Bluetooth + Proximity + Haptics"; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; }
-                        }
-                    }
+                    set-dark-mode(d) => { root.set-dark-mode(d); }
+                    set-accent(c, s) => { root.set-accent(c, s); }
+                    set-font-size(sz) => { root.set-font-size(sz); }
+                    set-language(l) => { root.set-language(l); }
+                    cycle-microphone => { root.cycle-microphone(); }
+                    toggle-mic-test => { root.toggle-mic-test(); }
+                    apply-hotkeys => { root.apply-hotkeys(); }
+                    reset-hotkeys => { root.reset-hotkeys(); }
+                    open-data-dir => { root.open-data-dir(); }
+                    set-mobile-statusbar-pos(p) => { root.set-mobile-statusbar-pos(p); }
+                    open-android-permissions => { root.open-android-permissions(); }
                 }
 
                 if root.active-tab == "stt" : VerticalLayout {
@@ -265,11 +208,25 @@ export component SettingsWorkspace inherits Rectangle {
                             }
                             for m in root.offline-models : HorizontalLayout {
                                 alignment: space-between; spacing: 8px;
-                                Text { text: m.display_name + " (" + m.size_label + ")"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                Text { text: m.display_name + " (" + m.size_label + ")"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                                 HorizontalLayout {
                                     spacing: 6px;
-                                    StatusBadge { text: m.installed ? "Готов" : "Не скачан"; tone: m.installed ? 2 : 0; }
-                                    if m.installed && m.id != "os-system-stt" : FluentButton { label: "Удалить"; danger: true; compact: true; clicked => { root.delete-offline-model(m.id); } }
+                                    StatusBadge {
+                                        text: m.installed ? "Готов" : (m.progress_pct > 0 ? "Загрузка \{m.progress_pct}%" : "Не скачан");
+                                        tone: m.installed ? 2 : (m.progress_pct > 0 ? 1 : 0);
+                                    }
+                                    if !m.installed && m.progress_pct == 0 : FluentButton {
+                                        label: "⬇ Скачать";
+                                        accent: true;
+                                        compact: true;
+                                        clicked => { root.download-offline-model(m.id); }
+                                    }
+                                    if m.installed && m.id != "os-system-stt" : FluentButton {
+                                        label: "Удалить";
+                                        danger: true;
+                                        compact: true;
+                                        clicked => { root.delete-offline-model(m.id); }
+                                    }
                                 }
                             }
                         }
