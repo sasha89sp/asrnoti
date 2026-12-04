@@ -2,7 +2,6 @@ name: Build Windows Portable (.exe)
 
 on:
   push:
-    branches: [main, master]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -35,8 +34,12 @@ jobs:
       - name: Build Windows release portable binary (no console window)
         shell: pwsh
         run: |
-          $extra = if ("${{ inputs.enable_sqlcipher }}" -eq "true") { "--features voicenote-infra/sqlcipher" } else { "" }
-          Invoke-Expression "cargo build --release --package voicenote-app --bin voicenote --target x86_64-pc-windows-msvc $extra"
+          $cargoArgs = @("build", "--release", "--package", "voicenote-app", "--bin", "voicenote", "--target", "x86_64-pc-windows-msvc")
+          if ("${{ inputs.enable_sqlcipher }}" -eq "true") {
+            $cargoArgs += @("--features", "voicenote-infra/sqlcipher")
+          }
+          & cargo @cargoArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package portable distribution
         shell: pwsh
