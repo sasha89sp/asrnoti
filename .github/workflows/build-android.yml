@@ -1,4 +1,4 @@
-name: Build Android APK (arm64-v8a)
+name: Build VoiceNote (Windows .exe & Android .apk)
 
 on:
   push:
@@ -14,7 +14,53 @@ permissions:
   contents: read
 
 jobs:
+  build-windows:
+    name: Build Windows Portable (.exe)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (x86_64-pc-windows-msvc)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run core, infra, and platform unit tests
+        run: cargo test --package voicenote-core --package voicenote-infra --package voicenote-platform
+
+      - name: Build Windows release portable binary (no console window)
+        shell: pwsh
+        run: |
+          $cargoArgs = @("build", "--release", "--package", "voicenote-app", "--bin", "voicenote", "--target", "x86_64-pc-windows-msvc")
+          if ("${{ inputs.enable_sqlcipher }}" -eq "true") {
+            $cargoArgs += @("--features", "voicenote-infra/sqlcipher")
+          }
+          & cargo @cargoArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package portable distribution
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-win/UserData | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/voicenote.exe dist-win/voicenote.exe
+          Copy-Item CHANGELOG.md dist-win/CHANGELOG.md
+          Compress-Archive -Path dist-win/* -DestinationPath voicenote-windows-x86_64-portable.zip -Force
+
+      - name: Upload Windows portable artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: voicenote-windows-x86_64-portable
+          path: |
+            dist-win/voicenote.exe
+            voicenote-windows-x86_64-portable.zip
+          if-no-files-found: error
+
   build-android:
+    name: Build Android APK (arm64-v8a)
     runs-on: ubuntu-latest
     env:
       NDK_VERSION: "27.2.12479018"
@@ -29,15 +75,64 @@ jobs:
           java-version: "17"
 
       - name: Install Android SDK components & NDK
+        shell: bash
         run: |
+          set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER=$(ls -d "${SDK_ROOT}"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1)
-          echo "Using sdkmanager: ${SDKMANAGER}"
-          yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses > /dev/null || true
-          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
-          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=${SDK_ROOT}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          SDKMANAGER=$(ls -d "${SDK_ROOT}"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "${SDKMANAGER}" ] || [ ! -x "${SDKMANAGER}" ]; then
+            echo "ERROR: sdkmanager not found under ${SDK_ROOT}"
+            ls -la "${SDK_ROOT}" || true
+            exit 1
+          fi
+          echo "Using SDK_ROOT=${SDK_ROOT}, sdkmanager=${SDKMANAGER}"
+          yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses > /dev/null 2>&1 || true
+          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;${NDK_VERSION}" < /dev/null
+
+          JAR_PATH="${SDK_ROOT}/platforms/android-35/android.jar"
+          if [ ! -f "${JAR_PATH}" ]; then
+            JAR_PATH=$(find "${SDK_ROOT}/platforms" -maxdepth 2 -name "android.jar" 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          if [ -z "${JAR_PATH}" ] || [ ! -f "${JAR_PATH}" ]; then
+            echo "ERROR: android.jar not found under ${SDK_ROOT}/platforms"
+            ls -la "${SDK_ROOT}/platforms" || true
+            exit 1
+          fi
+          PLATFORM_NAME=$(basename "$(dirname "${JAR_PATH}")")
+
+          D8_JAR="${SDK_ROOT}/build-tools/35.0.0/lib/d8.jar"
+          if [ ! -f "${D8_JAR}" ]; then
+            D8_JAR=$(find "${SDK_ROOT}/build-tools" -maxdepth 3 -name "d8.jar" 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          BT_VER="35.0.0"
+          BT_DIR="${SDK_ROOT}/build-tools/${BT_VER}"
+          if [ -n "${D8_JAR}" ] && [ -f "${D8_JAR}" ]; then
+            BT_DIR=$(dirname "$(dirname "${D8_JAR}")")
+            BT_VER=$(basename "${BT_DIR}")
+          fi
+
+          echo "Verified ANDROID_JAR=${JAR_PATH}"
+          echo "Verified ANDROID_PLATFORM=${PLATFORM_NAME}"
+          echo "Verified ANDROID_D8_JAR=${D8_JAR}"
+          echo "Verified ANDROID_NDK_HOME=${SDK_ROOT}/ndk/${NDK_VERSION}"
+
+          {
+            echo "ANDROID_HOME=${SDK_ROOT}"
+            echo "ANDROID_SDK_ROOT=${SDK_ROOT}"
+            echo "ANDROID_NDK_HOME=${SDK_ROOT}/ndk/${NDK_VERSION}"
+            echo "ANDROID_PLATFORM=${PLATFORM_NAME}"
+            echo "ANDROID_JAR=${JAR_PATH}"
+            echo "ANDROID_BUILD_TOOLS_VERSION=${BT_VER}"
+            if [ -n "${D8_JAR}" ] && [ -f "${D8_JAR}" ]; then
+              echo "ANDROID_D8_JAR=${D8_JAR}"
+            fi
+          } >> "$GITHUB_ENV"
+          echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
+          echo "${BT_DIR}" >> "$GITHUB_PATH"
 
       - name: Install Rust toolchain (aarch64-linux-android)
         uses: dtolnay/rust-toolchain@stable
@@ -56,7 +151,10 @@ jobs:
         run: cargo test --package voicenote-core --package voicenote-infra --package voicenote-platform
 
       - name: Compile Rust + Slint native library (arm64-v8a)
+        shell: bash
         run: |
+          set -euo pipefail
+          env | grep -E '^(ANDROID_|JAVA_HOME)' | sort || true
           mkdir -p android/app/src/main/jniLibs
           EXTRA_FEATURES=""
           if [ "${{ inputs.enable_sqlcipher }}" = "true" ]; then

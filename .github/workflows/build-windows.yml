@@ -1,8 +1,6 @@
-name: Build Windows Portable (.exe)
+name: Build Windows Portable (.exe) — Standalone
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
     inputs:
       enable_sqlcipher:
