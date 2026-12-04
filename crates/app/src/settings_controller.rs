@@ -264,14 +264,12 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 Language::Ru
             };
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
-            s.set_toast(
-                if s.config.language == Language::En {
-                    "Interface language set to English"
-                } else {
-                    "Язык интерфейса: Русский"
-                },
-                None,
-            );
+            let msg = if s.config.language == Language::En {
+                "Interface language set to English"
+            } else {
+                "Язык интерфейса: Русский"
+            };
+            s.set_toast(msg, None);
         }
         refresh(&st, &weak);
     });

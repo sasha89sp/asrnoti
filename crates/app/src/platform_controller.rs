@@ -174,7 +174,7 @@ pub fn start_platform_event_pump(
                 && !s.config.webdav.endpoint_url.trim().is_empty()
                 && !s.config.webdav.username.trim().is_empty()
                 && !s.webdav_password.trim().is_empty()
-                && !s.vault_manager.is_locked();
+                && (!s.vault_manager.is_initialized() || s.vault_manager.is_unlocked());
             if configured && last.elapsed().as_secs() >= interval_secs {
                 *last = Instant::now();
                 true
