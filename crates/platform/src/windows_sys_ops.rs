@@ -204,6 +204,7 @@ pub fn sync_windows_autostart(enabled: bool, minimized: bool) -> Result<(), Stri
 
 /// Attenuates Windows system audio output during voice recording and restores the original level.
 pub struct WindowsAutoDucker {
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     saved_volume: Option<u32>,
 }
 

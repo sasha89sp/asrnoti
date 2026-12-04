@@ -1,3 +1,4 @@
+#[cfg(target_os = "windows")]
 use crate::{push_platform_event, PlatformEvent};
 
 /// Spawns a native Win32 system tray icon (`Shell_NotifyIconW`) with left-click restore

@@ -77,7 +77,7 @@ pub fn run_local_offline_stt(
             continue;
         }
         let clean = match codeword {
-            Some(cw) => strip_codeword_suffix(&raw_text, cw),
+            Some(cw) => strip_codeword_suffix(&raw_text, cw).0,
             None => raw_text,
         };
         return Ok(Some(LocalTranscript {

@@ -117,7 +117,7 @@ pub fn import_jex_archive(
     let mut note_tags: Vec<(String, String)> = Vec::new();
 
     for entry_res in archive.entries()? {
-        let mut entry = entry_res?;
+        let entry = entry_res?;
         let entry_type = entry.header().entry_type();
         if entry_type.is_symlink() || entry_type.is_hard_link() {
             return Err(JoplinIoError::UnsafeArchiveEntry("symlink/hardlink".into()));
@@ -247,7 +247,7 @@ fn apply_parsed_joplin_bundle(
                 }
             }
         }
-        for linked_id in extract_internal_links(&note.body_smart) {
+        for (_label, linked_id) in extract_internal_links(&note.body_smart) {
             if let Some(res) = parsed_resources.get(&linked_id) {
                 if !note.resources.iter().any(|r| r.id == res.id) {
                     note.resources.push(res.clone());

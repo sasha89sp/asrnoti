@@ -153,9 +153,15 @@ impl Default for AudioPolicyConfig {
     }
 }
 
+fn default_remote_root() -> String {
+    "VoiceNote".into()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebDavConfig {
     pub endpoint_url: String,
+    #[serde(default = "default_remote_root")]
+    pub remote_root: String,
     pub username: String,
     pub auto_sync_triggers: bool,
     pub interval_minutes: u16,
@@ -169,6 +175,7 @@ impl Default for WebDavConfig {
     fn default() -> Self {
         Self {
             endpoint_url: "https://webdav.yandex.ru".into(),
+            remote_root: default_remote_root(),
             username: String::new(),
             auto_sync_triggers: true,
             interval_minutes: 15,

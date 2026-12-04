@@ -1,7 +1,11 @@
-use crate::{push_platform_event, HotkeyStatus, PlatformEvent};
+use crate::HotkeyStatus;
+#[cfg(target_os = "windows")]
+use crate::{push_platform_event, PlatformEvent};
+#[cfg(target_os = "windows")]
 use std::sync::atomic::{AtomicU32, Ordering};
 use voicenote_core::HotkeyConfig;
 
+#[cfg(target_os = "windows")]
 static HOTKEY_THREAD_ID: AtomicU32 = AtomicU32::new(0);
 
 /// Parses a human-readable Windows hotkey string (e.g. `"Ctrl + Alt + Space"`, `"Ctrl+Shift+R"`, `"Alt+F9"`)

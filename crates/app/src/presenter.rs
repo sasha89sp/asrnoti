@@ -231,7 +231,7 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
 
         let links: Vec<InternalLinkItem> = extract_internal_links(body)
             .into_iter()
-            .filter_map(|target_id| {
+            .filter_map(|(_link_label, target_id)| {
                 all_notes
                     .iter()
                     .find(|n| n.id == target_id)
