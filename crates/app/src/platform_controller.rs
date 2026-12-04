@@ -1,0 +1,343 @@
+use crate::controller::refresh;
+use crate::presenter::project_to_ui;
+use crate::state::AppState;
+use crate::vault_controller::trigger_webdav_sync;
+use crate::workers::spawn_audio_transcription;
+use chrono::Local;
+use slint::{ComponentHandle, Timer, TimerMode, Weak};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use voicenote_core::{Note, SttStatus};
+use voicenote_infra::{import_jex_archive, SttRequest};
+use voicenote_platform::{
+    build_sanitized_diagnostic_report, clear_crash_log, copy_text_to_clipboard,
+    drain_platform_events, paste_into_window, push_platform_event, PlatformEvent,
+};
+use voicenote_ui::MainWindow;
+
+const MAX_INCOMING_AUDIO_BYTES: u64 = 50 * 1024 * 1024;
+
+/// Binds diagnostics tab actions (live RAM/uptime refresh, sanitized report export, crash.log clear).
+pub fn bind_diagnostics_and_platform(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_refresh_diagnostics(move || {
+        if let Ok(mut s) = st.lock() {
+            s.refresh_diagnostics();
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_copy_diagnostic_report(move || {
+        if let Ok(mut s) = st.lock() {
+            s.refresh_diagnostics();
+            let report = build_sanitized_diagnostic_report(
+                env!("CARGO_PKG_VERSION"),
+                &s.diagnostics,
+                s.sync_rev,
+                s.vault_manager.is_initialized(),
+                s.config.webdav.e2ee_enabled,
+                &s.event_log,
+                &s.crash_log_tail,
+            );
+            let report_path = s.platform.paths().data_root.join("diagnostics_report.txt");
+            let _ = fs::write(&report_path, &report);
+            let _ = copy_text_to_clipboard(&report);
+            s.push_log("Безопасный диагностический отчёт скопирован (секреты удалены)");
+            s.set_toast(
+                "Безопасный отчёт скопирован в буфер и сохранён в UserData/diagnostics_report.txt",
+                None,
+            );
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_clear_crash_log(move || {
+        if let Ok(mut s) = st.lock() {
+            let path = s.platform.paths().crash_log_path.clone();
+            match clear_crash_log(&path) {
+                Ok(()) => {
+                    s.refresh_diagnostics();
+                    s.push_log("Файл crash.log очищен");
+                    s.set_toast("crash.log очищен", None);
+                }
+                Err(err) => s.set_toast(format!("Не удалось очистить crash.log: {err}"), None),
+            }
+        }
+        refresh(&st, &weak);
+    });
+}
+
+/// Parses CLI arguments (e.g. Drag & Drop audio or `.jex` onto `voicenote.exe` or `--minimized`).
+pub fn enqueue_cli_file_args() -> bool {
+    let mut start_minimized = false;
+    for arg in std::env::args().skip(1) {
+        if arg == "--minimized" {
+            start_minimized = true;
+            continue;
+        }
+        let path = PathBuf::from(&arg);
+        if !path.is_file() {
+            continue;
+        }
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        match ext.as_str() {
+            "wav" | "ogg" | "mp3" | "m4a" | "flac" | "audio" => {
+                push_platform_event(PlatformEvent::IncomingAudioFile(path));
+            }
+            "jex" => {
+                push_platform_event(PlatformEvent::IncomingJexFile(path));
+            }
+            _ => {}
+        }
+    }
+    start_minimized
+}
+
+/// Starts a lightweight 250ms Slint Timer draining OS events (Windows Hotkeys/Tray/Drop,
+/// Android JNI deep links/Share-in/Proximity/Permissions), ticking `rec_timer`,
+/// and running periodic WebDAV auto-sync triggers without blocking the UI thread.
+pub fn start_platform_event_pump(ui: &MainWindow, state: Arc<Mutex<AppState>>) -> Timer {
+    let timer = Timer::default();
+    let weak = ui.as_weak();
+    let last_auto_sync = Arc::new(Mutex::new(Instant::now()));
+
+    timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+
+        // 1. Update live recording timer and 7-bar audio meter if active.
+        if let Ok(s) = state.lock() {
+            if let Some(rec_start) = s.recording_started_at {
+                let elapsed = rec_start.elapsed();
+                let secs = elapsed.as_secs();
+                window.set_rec_timer(format!("{:02}:{:02}", secs / 60, secs % 60).into());
+                let phase = (elapsed.as_millis() as f32 / 180.0).sin().abs();
+                window.set_audio_level(0.35 + 0.65 * phase);
+            } else if window.get_rec_timer() != "00:00" || window.get_audio_level() > 0.0 {
+                window.set_rec_timer("00:00".into());
+                window.set_audio_level(0.0);
+            }
+        }
+
+        // 2. Drain OS events (Windows Hotkeys/Tray/Drop + Android JNI).
+        let events = drain_platform_events();
+        for ev in events {
+            handle_platform_event(ev, &window, &state, &weak);
+        }
+
+        // 3. Periodic WebDAV auto-sync trigger when configured and unlocked.
+        let should_auto_sync = if let (Ok(s), Ok(mut last)) = (state.lock(), last_auto_sync.lock())
+        {
+            let interval_secs = u64::from(s.config.webdav.interval_minutes.max(1)) * 60;
+            let configured = s.config.webdav.auto_sync_triggers
+                && !s.config.webdav.endpoint_url.trim().is_empty()
+                && !s.config.webdav.username.trim().is_empty()
+                && !s.webdav_password.trim().is_empty()
+                && !s.vault_manager.is_locked();
+            if configured && last.elapsed().as_secs() >= interval_secs {
+                *last = Instant::now();
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if should_auto_sync {
+            trigger_webdav_sync(&state, &weak);
+        }
+    });
+    timer
+}
+
+fn handle_platform_event(
+    ev: PlatformEvent,
+    window: &MainWindow,
+    state: &Arc<Mutex<AppState>>,
+    weak: &Weak<MainWindow>,
+) {
+    match ev {
+        PlatformEvent::ToggleRecording => {
+            window.invoke_toggle_record();
+        }
+        PlatformEvent::StartRecording => {
+            let is_rec = state.lock().map(|s| s.is_recording).unwrap_or(false);
+            if !is_rec {
+                window.invoke_toggle_record();
+            }
+        }
+        PlatformEvent::StopRecording | PlatformEvent::CancelRecording => {
+            let is_rec = state.lock().map(|s| s.is_recording).unwrap_or(false);
+            if is_rec {
+                window.invoke_toggle_record();
+            }
+        }
+        PlatformEvent::FocusMainWindow => {
+            let _ = window.show();
+            window.set_in_settings(false);
+        }
+        PlatformEvent::RepasteLastTranscript => {
+            if let Ok(mut s) = state.lock() {
+                if s.last_transcript.trim().is_empty() {
+                    s.set_toast("Нет последней диктовки для повторной вставки", None);
+                } else {
+                    let hwnd = s.last_foreground_hwnd;
+                    let text = s.last_transcript.clone();
+                    match paste_into_window(hwnd, &text) {
+                        Ok(()) => s.set_toast("Повторная вставка выполнена (Ctrl+Alt+V)", None),
+                        Err(err) => s.set_toast(err, None),
+                    }
+                }
+                project_to_ui(&s, window);
+            }
+        }
+        PlatformEvent::TriggerSync => {
+            trigger_webdav_sync(state, weak);
+        }
+        PlatformEvent::RequestExit => {
+            let _ = slint::quit_event_loop();
+        }
+        PlatformEvent::ShareInText(text) => {
+            if let Ok(mut s) = state.lock() {
+                let mut note = Note::new_text(
+                    s.default_folder_id(),
+                    format!("Поделились ({})", Local::now().format("%H:%M")),
+                    false,
+                );
+                note.body_smart = text;
+                let id = note.id.clone();
+                let _ = s.store.upsert_note(note);
+                s.selected_note_id = Some(id);
+                s.push_log("Принят текст через Share-in");
+                s.set_toast("Текст сохранён в заметку", None);
+                project_to_ui(&s, window);
+            }
+        }
+        PlatformEvent::IncomingAudioFile(path) => {
+            handle_incoming_audio_file(path, state, weak);
+        }
+        PlatformEvent::IncomingJexFile(path) => {
+            if let Ok(mut s) = state.lock() {
+                let strategy = s.config.joplin_import_strategy;
+                let blobs = s.platform.paths().blobs_dir.clone();
+                let vault = s.vault_manager.vault_arc();
+                match import_jex_archive(s.store.as_mut(), &blobs, &path, strategy, vault.as_deref())
+                {
+                    Ok(rep) => {
+                        let msg = format!(
+                            "Drag & Drop .jex: +{} заметок, +{} вложений",
+                            rep.inserted, rep.resources_imported
+                        );
+                        s.joplin_report_text = msg.clone();
+                        s.push_log(msg.clone());
+                        s.set_toast(msg, None);
+                    }
+                    Err(err) => s.set_toast(format!("Ошибка .jex: {err}"), None),
+                }
+                project_to_ui(&s, window);
+            }
+        }
+        PlatformEvent::ProximityChanged(near) => {
+            if let Ok(mut s) = state.lock() {
+                if s.is_recording {
+                    s.push_log(if near {
+                        "Датчик приближения: телефон в кармане (защита экрана)"
+                    } else {
+                        "Датчик приближения: экран открыт"
+                    });
+                }
+            }
+        }
+        PlatformEvent::AndroidPermissionsUpdated(perm) => {
+            if let Ok(mut s) = state.lock() {
+                s.android_permissions = perm;
+                project_to_ui(&s, window);
+                if s.platform.is_mobile() && !perm.record_audio_granted {
+                    window.set_permissions_modal_open(true);
+                }
+            }
+        }
+    }
+}
+
+fn handle_incoming_audio_file(
+    path: PathBuf,
+    state: &Arc<Mutex<AppState>>,
+    weak: &Weak<MainWindow>,
+) {
+    let Ok(meta) = fs::metadata(&path) else {
+        return;
+    };
+    if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_INCOMING_AUDIO_BYTES {
+        return;
+    }
+    let Ok(bytes) = fs::read(&path) else {
+        return;
+    };
+    let mime = match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase()
+        .as_str()
+    {
+        "ogg" => "audio/ogg",
+        "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "flac" => "audio/flac",
+        _ => "audio/wav",
+    };
+
+    let payload = if let Ok(mut s) = state.lock() {
+        let fname = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("audio");
+        let mut note = Note::new_text(s.default_folder_id(), format!("Аудио: {fname}"), false);
+        note.stt_status = SttStatus::Processing;
+        note.body_smart = "⏳ Распознавание импортированного аудиофайла…".into();
+        let nid = note.id.clone();
+        let _ = s.store.upsert_note(note);
+        s.selected_note_id = Some(nid.clone());
+        s.push_log(format!("Импортирован аудиофайл (Share-in / Drop): {fname}"));
+        s.set_toast(format!("Распознавание {fname}…"), None);
+        (
+            s.gemini_api_key.clone(),
+            s.config.gemini.clone(),
+            s.config.audio.clone(),
+            nid,
+        )
+    } else {
+        return;
+    };
+    refresh(state, weak);
+    let req = SttRequest {
+        audio_bytes: bytes,
+        mime_type: mime.into(),
+        mode: payload.1.active_preset.clone(),
+        custom_dictionary: payload.1.custom_dictionary.clone(),
+        include_timestamps: payload.1.include_timestamps,
+    };
+    spawn_audio_transcription(
+        payload.0,
+        payload.1,
+        payload.2,
+        req,
+        payload.3,
+        false,
+        state.clone(),
+        weak.clone(),
+    );
+}

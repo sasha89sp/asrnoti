@@ -1,0 +1,406 @@
+import { LineEdit, ScrollView, Switch } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { BackupItem, OfflineModelItem } from "../types.slint";
+import { DiagnosticsTabPane } from "diagnostics_view.slint";
+import { AccentDot, FluentButton, StatusBadge } from "widgets.slint";
+
+export component SettingsWorkspace inherits Rectangle {
+    in-out property <string> active-tab: "general";
+    in property <string> data-path-display: "";
+    in property <string> changelog-text: "";
+    in property <string> event-log-text: "";
+    in property <string> crash-log-text: "";
+    in property <string> diag-os-label: "";
+    in property <string> diag-ram-label: "";
+    in property <string> diag-uptime-label: "";
+    in property <string> hotkey-status-text: "";
+    in property <bool> hotkey-ok: true;
+    in property <bool> data-dir-writable: true;
+    in property <[OfflineModelItem]> offline-models;
+    in property <[BackupItem]> backups;
+
+    in-out property <bool> show-mobile-bottom-nav: true;
+    in-out property <string> mobile-statusbar-pos: "top";
+    in-out property <bool> win-minimize-tray: true;
+    in-out property <bool> win-autostart: false;
+    in-out property <bool> win-auto-ducking: true;
+    in-out property <bool> win-paste-active: true;
+
+    in-out property <string> gemini-api-key: "";
+    in-out property <bool> reveal-gemini-key: false;
+    in-out property <string> gemini-model: "gemini-3.5-transcribe";
+    in-out property <string> gemini-summary-model: "gemini-4-hydrogen";
+    in-out property <string> proxy-url: "";
+    in-out property <string> custom-base-url: "";
+    in-out property <string> custom-dictionary: "";
+    in-out property <string> offline-stt-mode: "hybrid";
+    in-out property <bool> stop-by-codeword: true;
+    in-out property <bool> stream-audio-chunks: true;
+    in property <string> gemini-test-status: "";
+
+    in-out property <string> webdav-url: "https://webdav.yandex.ru";
+    in-out property <string> webdav-user: "";
+    in-out property <string> webdav-password: "";
+    in-out property <bool> reveal-webdav-pass: false;
+    in-out property <int> webdav-interval-mins: 15;
+    in property <string> webdav-test-status: "";
+    in-out property <bool> e2ee-enabled: true;
+    in property <bool> vault-initialized: false;
+    in-out property <string> joplin-import-strategy: "update";
+    in property <string> joplin-report-text: "";
+    in-out property <bool> plain-md-export: false;
+
+    callback close-settings();
+    callback set-dark-mode(bool);
+    callback set-accent(color, color);
+    callback set-font-size(length);
+    callback set-mobile-statusbar-pos(string);
+    callback open-android-permissions();
+    callback set-offline-mode(string);
+    callback test-gemini-api();
+    callback delete-offline-model(string);
+    callback set-webdav-preset(string);
+    callback test-webdav();
+    callback trigger-sync();
+    callback open-vault-setup();
+    callback open-lock-screen();
+    callback create-backup();
+    callback restore-backup(string);
+    callback set-joplin-strategy(string);
+    callback export-jex();
+    callback import-jex();
+    callback export-plain-md();
+    callback refresh-diagnostics();
+    callback copy-diagnostic-report();
+    callback clear-crash-log();
+    callback save-settings();
+
+    background: Colors.transparent;
+
+    VerticalLayout {
+        spacing: 10px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text { text: "Настройки"; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+            HorizontalLayout {
+                spacing: 6px;
+                FluentButton { label: "Сохранить"; accent: true; compact: true; clicked => { root.save-settings(); } }
+                FluentButton { label: "← К заметкам"; compact: true; clicked => { root.close-settings(); } }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            FluentButton { label: "Общие и ОС"; compact: true; active: root.active-tab == "general"; clicked => { root.active-tab = "general"; } }
+            FluentButton { label: "Запись и STT"; compact: true; active: root.active-tab == "stt"; clicked => { root.active-tab = "stt"; } }
+            FluentButton { label: "WebDAV и E2EE"; compact: true; active: root.active-tab == "sync"; clicked => { root.active-tab = "sync"; } }
+            FluentButton { label: "Joplin (.jex)"; compact: true; active: root.active-tab == "joplin"; clicked => { root.active-tab = "joplin"; } }
+            FluentButton { label: "Диагностика"; compact: true; active: root.active-tab == "diag"; clicked => { root.active-tab = "diag"; root.refresh-diagnostics(); } }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+
+                if root.active-tab == "general" : VerticalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 12px; spacing: 10px;
+                            Text { text: "Внешний вид и редактор"; font-size: 13px; font-weight: 600; color: Theme.text; }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Тема оформления"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    FluentButton { label: "Тёмная"; compact: true; active: Theme.is-dark; clicked => { root.set-dark-mode(true); } }
+                                    FluentButton { label: "Светлая"; compact: true; active: !Theme.is-dark; clicked => { root.set-dark-mode(false); } }
+                                }
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Акцентный цвет"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    AccentDot { dot-color: #2563eb; selected: Theme.accent == #2563eb; clicked => { root.set-accent(#2563eb, #2563eb29); } }
+                                    AccentDot { dot-color: #0d9488; selected: Theme.accent == #0d9488; clicked => { root.set-accent(#0d9488, #0d948829); } }
+                                    AccentDot { dot-color: #7c3aed; selected: Theme.accent == #7c3aed; clicked => { root.set-accent(#7c3aed, #7c3aed29); } }
+                                    AccentDot { dot-color: #d97706; selected: Theme.accent == #d97706; clicked => { root.set-accent(#d97706, #d9770629); } }
+                                }
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Размер шрифта редактора"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    FluentButton { label: "Мелкий (S)"; compact: true; active: Theme.editor-font-size == 11px; clicked => { root.set-font-size(11px); } }
+                                    FluentButton { label: "Средний (M)"; compact: true; active: Theme.editor-font-size == 12.5px; clicked => { root.set-font-size(12.5px); } }
+                                    FluentButton { label: "Крупный (L)"; compact: true; active: Theme.editor-font-size == 14.5px; clicked => { root.set-font-size(14.5px); } }
+                                }
+                            }
+                        }
+                    }
+
+                    if !Theme.is-mobile : Rectangle {
+                        background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 12px; spacing: 8px;
+                            Text { text: "Windows: Хоткеи, Трей, Автовставка, Автозапуск и DPAPI"; font-size: 13px; font-weight: 600; color: Theme.text; }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Статус глобальных хоткеев"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                StatusBadge { text: root.hotkey-status-text; tone: root.hotkey-ok ? 2 : 3; }
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Автовставка в активное окно без потери фокуса"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                Switch { checked <=> root.win-paste-active; }
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Автоприглушение звука Windows во время записи"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                Switch { checked <=> root.win-auto-ducking; }
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Сворачивать в системный трей по «X»"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                Switch { checked <=> root.win-minimize-tray; }
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Автозапуск Windows (свёрнутым + автопочинка пути)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                Switch { checked <=> root.win-autostart; }
+                            }
+                            Text { text: "Хранилище: " + root.data-path-display; font-size: 11px; color: Theme.text-dim; }
+                        }
+                    }
+
+                    if Theme.is-mobile : Rectangle {
+                        background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 12px; spacing: 8px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Android: Навигация, Разрешения и Аппаратные функции"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                                FluentButton { label: "Разрешения ОС"; compact: true; clicked => { root.open-android-permissions(); } }
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Нижняя панель (5 действий)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                Switch { checked <=> root.show-mobile-bottom-nav; }
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Статус-бар приложения"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    FluentButton { label: "Сверху"; compact: true; active: root.mobile-statusbar-pos == "top"; clicked => { root.set-mobile-statusbar-pos("top"); } }
+                                    FluentButton { label: "Снизу"; compact: true; active: root.mobile-statusbar-pos == "bottom"; clicked => { root.set-mobile-statusbar-pos("bottom"); } }
+                                    FluentButton { label: "Скрыть"; compact: true; active: root.mobile-statusbar-pos == "hidden"; clicked => { root.set-mobile-statusbar-pos("hidden"); } }
+                                }
+                            }
+                            Text { text: "voicenote://toggle · Foreground Service + WakeLock + Bluetooth + Proximity + Haptics"; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; }
+                        }
+                    }
+                }
+
+                if root.active-tab == "stt" : VerticalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 12px; spacing: 8px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Gemini API, Модели и Прокси"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                                FluentButton { label: "Проверить API"; accent: true; compact: true; clicked => { root.test-gemini-api(); } }
+                            }
+                            if root.gemini-test-status != "" : Text { text: root.gemini-test-status; font-size: 11px; color: Theme.accent; wrap: word-wrap; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-api-key; input-type: root.reveal-gemini-key ? InputType.text : InputType.password; placeholder-text: "API-ключ Google AI Studio…"; }
+                                FluentButton { label: root.reveal-gemini-key ? "Скрыть" : "Показать"; compact: true; clicked => { root.reveal-gemini-key = !root.reveal-gemini-key; } }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-model; placeholder-text: "STT (gemini-3.5-transcribe)"; }
+                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-summary-model; placeholder-text: "Итоги дня (gemini-4-hydrogen)"; }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                LineEdit { horizontal-stretch: 1; text <=> root.proxy-url; placeholder-text: "HTTP/SOCKS5 прокси"; }
+                                LineEdit { horizontal-stretch: 1; text <=> root.custom-base-url; placeholder-text: "Кастомный Base URL (опционально)"; }
+                            }
+                            LineEdit { text <=> root.custom-dictionary; placeholder-text: "Свой словарь терминов…"; }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Стоп по кодовой фразе («стоп запись»)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                Switch { checked <=> root.stop-by-codeword; }
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Потоковое сохранение аудио чанками"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                Switch { checked <=> root.stream-audio-chunks; }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 12px; spacing: 8px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Офлайн-движки STT (UserData/models/)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    FluentButton { label: "Очередь"; compact: true; active: root.offline-stt-mode == "queue"; clicked => { root.set-offline-mode("queue"); } }
+                                    FluentButton { label: "Локальный"; compact: true; active: root.offline-stt-mode == "local"; clicked => { root.set-offline-mode("local"); } }
+                                    FluentButton { label: "Гибрид"; compact: true; active: root.offline-stt-mode == "hybrid"; clicked => { root.set-offline-mode("hybrid"); } }
+                                }
+                            }
+                            for m in root.offline-models : HorizontalLayout {
+                                alignment: space-between; spacing: 8px;
+                                Text { text: m.display_name + " (" + m.size_label + ")"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    StatusBadge { text: m.installed ? "Готов" : "Не скачан"; tone: m.installed ? 2 : 0; }
+                                    if m.installed && m.id != "os-system-stt" : FluentButton { label: "Удалить"; danger: true; compact: true; clicked => { root.delete-offline-model(m.id); } }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.active-tab == "sync" : VerticalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 12px; spacing: 8px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "WebDAV и Сквозное шифрование (E2EE)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                                StatusBadge { text: root.vault-initialized ? "Ключ E2EE задан" : "Ключ не создан"; tone: root.vault-initialized ? 2 : 3; }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                FluentButton { label: "Яндекс Диск"; compact: true; active: root.webdav-url == "https://webdav.yandex.ru"; clicked => { root.set-webdav-preset("https://webdav.yandex.ru"); } }
+                                FluentButton { label: "Mail.ru"; compact: true; active: root.webdav-url == "https://webdav.cloud.mail.ru"; clicked => { root.set-webdav-preset("https://webdav.cloud.mail.ru"); } }
+                                FluentButton { label: "Свой URL"; compact: true; clicked => { root.set-webdav-preset("https://dav.example.com"); } }
+                            }
+                            LineEdit { text <=> root.webdav-url; placeholder-text: "URL WebDAV сервера"; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                LineEdit { horizontal-stretch: 1; text <=> root.webdav-user; placeholder-text: "Логин WebDAV"; }
+                                LineEdit { horizontal-stretch: 1; text <=> root.webdav-password; input-type: root.reveal-webdav-pass ? InputType.text : InputType.password; placeholder-text: "Пароль приложения…"; }
+                                FluentButton { label: root.reveal-webdav-pass ? "Скрыть" : "Показать"; compact: true; clicked => { root.reveal-webdav-pass = !root.reveal-webdav-pass; } }
+                            }
+                            if root.webdav-test-status != "" : Text { text: root.webdav-test-status; font-size: 11px; color: Theme.accent; wrap: word-wrap; }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Фоновый интервал синхронизации"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    FluentButton { label: "5 мин"; compact: true; active: root.webdav-interval-mins == 5; clicked => { root.webdav-interval-mins = 5; } }
+                                    FluentButton { label: "15 мин"; compact: true; active: root.webdav-interval-mins == 15; clicked => { root.webdav-interval-mins = 15; } }
+                                    FluentButton { label: "30 мин"; compact: true; active: root.webdav-interval-mins == 30; clicked => { root.webdav-interval-mins = 30; } }
+                                }
+                            }
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Шифровать объекты WebDAV и бэкапы (AES-256-GCM + Argon2id)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                Switch { checked <=> root.e2ee-enabled; }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                FluentButton { label: "Проверить WebDAV"; compact: true; clicked => { root.test-webdav(); } }
+                                FluentButton { label: "↻ Синхронизировать"; accent: true; compact: true; clicked => { root.trigger-sync(); } }
+                                FluentButton { label: "🔑 Мастер-пароль"; compact: true; clicked => { root.open-vault-setup(); } }
+                                FluentButton { label: "🔒 Заблокировать"; compact: true; clicked => { root.open-lock-screen(); } }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 12px; spacing: 8px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: "Резервные копии (.vnbak · снимок VACUUM INTO)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                                FluentButton { label: "+ Создать бэкап"; accent: true; compact: true; clicked => { root.create-backup(); } }
+                            }
+                            if root.backups.length == 0 : Text { text: "Локальные архивы .vnbak ещё не созданы (папка UserData/backups/)."; font-size: 11.5px; color: Theme.text-dim; }
+                            for b in root.backups : HorizontalLayout {
+                                alignment: space-between; spacing: 8px;
+                                Text { text: b.file_name + " · " + b.size_label + " (" + b.date_label + ")"; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; }
+                                FluentButton { label: "Восстановить"; compact: true; clicked => { root.restore-backup(b.file_name); } }
+                            }
+                        }
+                    }
+                }
+
+                if root.active-tab == "joplin" : Rectangle {
+                    background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
+                    VerticalLayout {
+                        padding: 12px; spacing: 9px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: "Импорт и экспорт Joplin (.jex / RAW / HTML / :/<id>)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                            StatusBadge { text: "Совместимость 1-в-1"; tone: 1; }
+                        }
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: "Стратегия импорта дубликатов"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                            HorizontalLayout {
+                                spacing: 4px;
+                                FluentButton { label: "Пропустить"; compact: true; active: root.joplin-import-strategy == "skip"; clicked => { root.set-joplin-strategy("skip"); } }
+                                FluentButton { label: "Обновить новее"; compact: true; active: root.joplin-import-strategy == "update"; clicked => { root.set-joplin-strategy("update"); } }
+                                FluentButton { label: "Отдельная папка"; compact: true; active: root.joplin-import-strategy == "folder"; clicked => { root.set-joplin-strategy("folder"); } }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            FluentButton { label: "⬇ Экспорт в .jex"; accent: true; compact: true; clicked => { root.export-jex(); } }
+                            FluentButton { label: "⬆ Импорт из .jex"; compact: true; clicked => { root.import-jex(); } }
+                            FluentButton { label: "📄 Экспорт в .md"; compact: true; clicked => { root.export-plain-md(); } }
+                        }
+                        if root.joplin-report-text != "" : Text { text: root.joplin-report-text; font-size: 11.5px; color: Theme.accent; wrap: word-wrap; }
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: "Открытый экспорт/дублирование в .md"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                            Switch { checked <=> root.plain-md-export; }
+                        }
+                        if root.plain-md-export && root.e2ee-enabled : Rectangle {
+                            border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.warning; background: Theme.warning-bg;
+                            HorizontalLayout {
+                                padding: 8px;
+                                Text { text: "Внимание: при активном локальном шифровании открытые .md-файлы сохраняются без шифрования."; font-size: 11.5px; color: Theme.warning; wrap: word-wrap; }
+                            }
+                        }
+                    }
+                }
+
+                if root.active-tab == "diag" : DiagnosticsTabPane {
+                    diag-os-label: root.diag-os-label;
+                    diag-ram-label: root.diag-ram-label;
+                    diag-uptime-label: root.diag-uptime-label;
+                    hotkey-status-text: root.hotkey-status-text;
+                    hotkey-ok: root.hotkey-ok;
+                    data-dir-writable: root.data-dir-writable;
+                    event-log-text: root.event-log-text;
+                    crash-log-text: root.crash-log-text;
+                    changelog-text: root.changelog-text;
+                    refresh-diagnostics => { root.refresh-diagnostics(); }
+                    copy-diagnostic-report => { root.copy-diagnostic-report(); }
+                    clear-crash-log => { root.clear-crash-log(); }
+                }
+            }
+        }
+    }
+}

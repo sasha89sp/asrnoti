@@ -1,0 +1,169 @@
+import { LineEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
+
+export component VaultSetupModal inherits Rectangle {
+    in-out property <string> master-password-input: "";
+    in property <string> recovery-key-display: "";
+    in property <string> error-message: "";
+    callback initialize-vault(string);
+    callback close();
+
+    background: #09090bd9;
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: Theme.is-mobile ? 340px : 440px;
+        height: root.recovery-key-display != "" ? 295px : 225px;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "🔐 Настройка E2EE (Argon2id + AES-256-GCM)";
+                    font-size: 13.5px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                FluentButton { label: "✕"; compact: true; clicked => { root.close(); } }
+            }
+
+            Text {
+                text: "Мастер-пароль шифрует локальные аудиофайлы, бэкапы .vnbak и объекты WebDAV (<uuid>.enc).";
+                font-size: 11px;
+                color: Theme.text-muted;
+                wrap: word-wrap;
+            }
+
+            LineEdit {
+                text <=> root.master-password-input;
+                input-type: InputType.password;
+                placeholder-text: "Введите новый мастер-пароль (от 4 символов)…";
+                accepted => { root.initialize-vault(root.master-password-input); }
+            }
+
+            if root.error-message != "" : Text {
+                text: root.error-message;
+                font-size: 11px;
+                color: Theme.danger;
+                wrap: word-wrap;
+            }
+
+            if root.recovery-key-display != "" : Rectangle {
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.warning;
+                background: Theme.warning-bg;
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 4px;
+                    Text {
+                        text: "Ключ восстановления (сохраните в надёжном месте):";
+                        font-size: 10.5px;
+                        font-weight: 700;
+                        color: Theme.warning;
+                    }
+                    Text {
+                        text: root.recovery-key-display;
+                        font-size: 11.5px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 6px;
+                FluentButton { label: "Закрыть"; compact: true; clicked => { root.close(); } }
+                FluentButton {
+                    label: "Создать ключ и E2EE";
+                    accent: true;
+                    compact: true;
+                    clicked => { root.initialize-vault(root.master-password-input); }
+                }
+            }
+        }
+    }
+}
+
+export component VaultLockOverlay inherits Rectangle {
+    in-out property <string> password-input: "";
+    in-out property <bool> use-recovery-mode: false;
+    in property <string> error-message: "";
+    callback unlock-password(string);
+    callback unlock-recovery(string);
+
+    background: #09090be6;
+
+    Rectangle {
+        width: Theme.is-mobile ? 330px : 380px;
+        height: 255px;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+
+        VerticalLayout {
+            padding: 18px;
+            spacing: 10px;
+            alignment: center;
+
+            Text {
+                text: "🔒 VoiceNote заблокирован";
+                font-size: 15px;
+                font-weight: 700;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            StatusBadge { text: "SQLCipher + AES-256-GCM · Argon2id"; tone: 1; }
+
+            LineEdit {
+                text <=> root.password-input;
+                input-type: root.use-recovery-mode ? InputType.text : InputType.password;
+                placeholder-text: root.use-recovery-mode ? "VN26-XXXX-XXXX-..." : "Мастер-пароль…";
+                accepted => {
+                    if root.use-recovery-mode { root.unlock-recovery(root.password-input); }
+                    else { root.unlock-password(root.password-input); }
+                }
+            }
+
+            if root.error-message != "" : Text {
+                text: root.error-message;
+                font-size: 11px;
+                color: Theme.danger;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                FluentButton {
+                    horizontal-stretch: 1;
+                    label: root.use-recovery-mode ? "По паролю" : "Ключ восстан.";
+                    compact: true;
+                    clicked => { root.use-recovery-mode = !root.use-recovery-mode; }
+                }
+                FluentButton {
+                    horizontal-stretch: 1;
+                    label: "Разблокировать";
+                    accent: true;
+                    compact: true;
+                    clicked => {
+                        if root.use-recovery-mode { root.unlock-recovery(root.password-input); }
+                        else { root.unlock-password(root.password-input); }
+                    }
+                }
+            }
+        }
+    }
+}

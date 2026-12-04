@@ -1,0 +1,64 @@
+# DECISIONS.md — Принятые архитектурные решения и зависимости
+
+## ADR-001: 5-крейтовый Cargo Workspace (`core`, `infra`, `platform`, `app`, `ui`)
+- **Решение**: разделить проект на 5 изолированных крейтов с однонаправленными зависимостями (`app` → `ui`, `core`, `infra`, `platform`; `infra` → `core`; `platform` → `core`; `ui` независим от бизнес-логики).
+- **Почему**: гарантирует 0% привязки бизнес-логики к ОС, ускоряет инкрементальную компиляцию, удерживает файлы строго в лимите до 400–500 строк и упрощает добавление Linux/macOS/iOS.
+
+## ADR-002: Нативный UI на Slint (`slint = "1.9"`, `slint-build = "1.9"`) без веб-технологий
+- **Решение**: использовать Slint с компиляцией `.slint` на этапе сборки (`build.rs`) и нативными бэкендами (`winit` на Windows, `backend-android-activity-06` на Android).
+- **Почему**: минимальный размер `.exe`/`.apk`, низкое потребление RAM (~20–35 MB), нативный FPS, отсутствие WebView/HTML/JS внутри приложения.
+
+## ADR-003: Тонкий Kotlin/Gradle-слой для Android поверх Rust `cdylib`
+- **Решение**: собирать `crates/app` как `cdylib` (`libvoicenote_app.so`) через `cargo-ndk` для `arm64-v8a` и упаковывать в стандартный Gradle-проект в `android/` с `MainActivity : NativeActivity`, `RecordingForegroundService`, `QuickRecordTileService` и `VoiceNoteWidgetProvider`.
+- **Почему**: чистый `cargo-apk` не позволяет полноценно реализовать виджет, плитку шторки, `Foreground Service` + `WakeLock`, перехват `voicenote://toggle` / Share-in и аппаратный `Android Keystore + биометрия`.
+
+## ADR-004: Поэтапное подключение нативных C/C++-зависимостей (SQLCipher, офлайн-STT)
+- **Решение**: на Шаге 1 закрепить контракты (`StoragePort`, `SttEngine`, `CryptoVault` на чистом Rust `argon2` + `aes-gcm`) и проверяемую кросс-сборку в GitHub Actions для Windows и Android; тяжёлые C/C++-биндинги (`rusqlite` с `bundled-sqlcipher-vendored-openssl`, `whisper-rs`, `sherpa-rs`, `vosk`) подключать на Шагах 2–3 под отдельными Cargo features с проверкой кросс-компиляции в CI.
+- **Почему**: гарантирует «зелёную» сборку `.exe` и `.apk` с первого коммита и исключает поломку CI из-за конфликтов NDK/OpenSSL на старте.
+
+## ADR-005: Модели Gemini API по умолчанию
+- **Решение**: по умолчанию для аудио-транскрибации используется `gemini-3.5-transcribe`, для ИИ-сводки («Итоги дня» и пакетной сводки) и интеллектуальной правки — `gemini-4-hydrogen`; в UI также доступен выбор `gemini-3.8-flash` и ввод произвольной модели, кастомного Base URL и HTTP/SOCKS5-прокси.
+- **Почему**: сочетает специализированную модель расшифровки речи и быструю текстовую модель для структурирования заметок без привязки к одному захардкоженному идентификатору.
+
+## ADR-006: Служебная обвязка Google AI Studio Build
+- **Решение**: оставить в корне минимальный `package.json` / `src/App.tsx` (не участвуют в сборке Cargo и Gradle) только для корректной работы контейнера Google AI Studio, где установлен Node.js и отсутствует `rustc`/Android NDK.
+- **Почему**: реальная сборка `.exe` и `.apk` выполняется в GitHub Actions, а минимальная страница статуса в AI Studio не нарушает чистоту нативных бинарников.
+
+## ADR-007: Персистентная БД на `rusqlite` (bundled + FTS5) с опциональной фичей `sqlcipher`
+- **Решение**: использовать `rusqlite = { version = "0.32", features = ["bundled"] }` по умолчанию с явным флагом `LIBSQLITE3_FLAGS = "-DSQLITE_ENABLE_FTS5"` в `.cargo/config.toml` и дополнительной Cargo-фичей `sqlcipher = ["rusqlite/bundled-sqlcipher-vendored-openssl"]`.
+- **Почему**: гарантирует работающий полнотекстовый поиск FTS5 (`unicode61`) и безопасные снимки (`VACUUM INTO`) одновременно на Windows MSVC и Android NDK (`cargo-ndk`), не ломая кросс-сборку зависимостью от OpenSSL до явного включения `sqlcipher`.
+
+## ADR-008: HTTP/TLS-клиент `reqwest` (`blocking` + `rustls-tls-webpki-roots` + `socks`)
+- **Решение**: использовать `reqwest` 0.12 с `default-features = false`, `blocking`, `rustls-tls-webpki-roots`, `socks`, `json` на фоновых потоках (`std::thread::spawn` + `slint::invoke_from_event_loop`).
+- **Почему**: на Android `rustls-platform-verifier` требует отдельной JNI-инициализации и паникует без неё, а OpenSSL усложняет кросс-компиляцию; `webpki-roots` даёт предсказуемый HTTPS + HTTP/SOCKS5-прокси на обеих ОС без блокировки UI и без тяжеловесного рантайма `tokio`.
+
+## ADR-009: Чистый Rust-крейт `tar` (`0.4`) для архивов Joplin `.jex`
+- **Решение**: использовать `tar = "0.4"` для экспорта и импорта Joplin `.jex` с собственной проверкой всех путей записей (отклонение абсолютных путей, `..`, симлинков и записей > 100 МБ).
+- **Почему**: формат `.jex` в Joplin — это стандартный несжатый TAR-архив; крейт `tar` написан полностью на чистом Rust без C-библиотек, не усложняет кросс-компиляцию Windows MSVC и Android NDK и даёт полный контроль над безопасностью распаковки.
+
+## ADR-010: Криптографическая проверка мастер-пароля и Recovery Key (`vault.meta`) + WebDAV lock/lease
+- **Решение**: хранить в `UserData/db/vault.meta` только соли Argon2id, аутентифицированный проверочный блок AES-256-GCM и мастер-ключ, завёрнутый ключом восстановления (`VN26-...`); синхронизацию WebDAV защищать временным файлом аренды `locks/sync.lease` (TTL 120 с) и объектами `<uuid>.enc`.
+- **Почему**: исключает хранение паролей в открытом виде, гарантирует криптографический отказ при неверном пароле и предотвращает гонки записи при одновременной синхронизации Windows и Android.
+
+## ADR-011: Прямые Win32-интеграции Windows через официальный `windows-sys` (`0.59`)
+- **Решение**: использовать легковесный `windows-sys = "0.59"` (под `target_os = "windows"`) для Single Instance (`CreateMutexW`), DPAPI (`CryptProtectData`), системного трея (`Shell_NotifyIconW`), глобальных хоткеев (`RegisterHotKey`), автовставки (`SendInput` + `CF_UNICODETEXT`), автозапуска (реестр `HKCU\...\Run` с автопочинкой пути), автоприглушения (`waveOutSetVolume`) и мониторинга RAM (`K32GetProcessMemoryInfo`).
+- **Почему**: исключает тяжёлые сторонние обёртки, гарантирует минимальный размер портативного `.exe`, быструю компиляцию на `windows-latest` и точный контроль над диагностикой конфликтов хоткеев и фокусом окон.
+
+## ADR-012: Экспорт JNI-символов из `voicenote-app` (`cdylib`) через `jni` (`0.21`)
+- **Решение**: разместить функции `#[no_mangle] pub extern "system" fn Java_app_voicenote_NativeBridge_*` непосредственно в крейте `voicenote-app` (`cdylib`) с пересылкой в общую потокобезопасную очередь `PlatformEvent`.
+- **Почему**: исключает удаление JNI-символов компоновщиком при сборке `libvoicenote_app.so` и объединяет обработку системных событий Windows (трей/хоткеи/Drag & Drop) и Android (`voicenote://toggle`, Widget, Quick Tile, Share-in, Proximity, разрешения) в едином неблокирующем насосе событий.
+
+## Журнал внешних Rust-зависимостей (Шаги 1–6)
+- `slint` / `slint-build` (`1.9`) — декларативный нативный UI для Windows и Android.
+- `serde` / `serde_json` (`1`) — сериализация моделей Joplin, конфигурации `AppConfig` и метаданных синхронизации.
+- `chrono` (`0.4`) — работа с метками времени (`user_created_time` / `user_updated_time`) и группировка по дням.
+- `thiserror` (`2`) — типизированная обработка ошибок без паник.
+- `argon2` (`0.5`), `aes-gcm` (`0.10`), `rand` (`0.8`), `zeroize` (`1`) — реальная криптография `Argon2id` + `AES-256-GCM` и безопасное затирание ключей в памяти.
+- `hex` (`0.4`) — кодирование 32-символьных Joplin ID и ключей восстановления.
+- `rusqlite` (`0.32`, `bundled` + опционально `sqlcipher`) — локальная БД SQLite, WAL, FTS5, миграции и `VACUUM INTO`.
+- `reqwest` (`0.12`, `blocking`, `rustls-tls-webpki-roots`, `socks`, `json`) — клиент Gemini API, WebDAV (`MKCOL`/`PROPFIND`/`GET`/`PUT`/`DELETE`) и загрузка офлайн-моделей через HTTP/SOCKS5-прокси.
+- `base64` (`0.22`) — кодирование аудиофайлов для Gemini API и зашифрованных полей `vault.meta`.
+- `tar` (`0.4`) — чистый Rust TAR-движок для экспорта и импорта Joplin `.jex`.
+- `cpal` (`0.15`, только `target_os = "windows"`) — нативный захват звука с микрофона через Windows WASAPI и перечисление устройств.
+- `windows-sys` (`0.59`, только `target_os = "windows"`) — нативные Win32 API (трей, глобальные хоткеи, DPAPI, автовставка, Single Instance, автозапуск, RAM).
+- `jni` (`0.21`, только `target_os = "android"`) — безопасный JNI-мост между Kotlin-сервисами Android и `libvoicenote_app.so`.

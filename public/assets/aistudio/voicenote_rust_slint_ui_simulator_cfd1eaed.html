@@ -1,0 +1,3208 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceNote — Rust + Slint UI Simulator</title>
+  <style>
+    :root {
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.16);
+      --accent-glow: rgba(37, 99, 235, 0.34);
+      --bg-outer: #09090b;
+      --bg-app: #111113;
+      --bg-panel: #17171a;
+      --bg-card: #1d1d21;
+      --bg-hover: #26262b;
+      --bg-input: #131316;
+      --border: #2b2b31;
+      --border-strong: #3e3e46;
+      --text: #fafafa;
+      --text-muted: #a1a1aa;
+      --text-dim: #71717a;
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --warning-bg: rgba(245, 158, 11, 0.14);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --shadow: 0 22px 58px rgba(0, 0, 0, 0.58);
+      --font: "Segoe UI Variable", "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+      --mono: "Cascadia Code", "Consolas", ui-monospace, monospace;
+      --editor-size: 12.5px;
+    }
+
+    [data-theme="light"] {
+      --bg-outer: #e4e4e7;
+      --bg-app: #f7f7f9;
+      --bg-panel: #ffffff;
+      --bg-card: #ffffff;
+      --bg-hover: #f1f1f4;
+      --bg-input: #f3f3f6;
+      --border: #e2e2e8;
+      --border-strong: #d1d1da;
+      --text: #09090b;
+      --text-muted: #52525b;
+      --text-dim: #71717a;
+      --warning-bg: rgba(245, 158, 11, 0.16);
+      --shadow: 0 18px 46px rgba(0, 0, 0, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg-outer);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      transition: background 0.2s, color 0.2s;
+      overflow-x: hidden;
+    }
+
+    svg.ico {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+
+    /* Strict OS Separation */
+    .platform-desktop .mobile-only { display: none !important; }
+    .platform-mobile .desktop-only { display: none !important; }
+
+    /* Top Simulator Control Bar */
+    .sim-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 80;
+    }
+
+    .sim-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .sim-label {
+      color: var(--text-dim); font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; font-size: 10px; margin-right: 2px;
+    }
+
+    .seg {
+      display: inline-flex; background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 2px; gap: 2px;
+    }
+
+    .seg button, .btn {
+      font-family: inherit; font-size: 12px; color: var(--text-muted);
+      background: transparent; border: 1px solid transparent; border-radius: 5px;
+      padding: 5px 9px; cursor: pointer; display: inline-flex; align-items: center;
+      gap: 5px; transition: all 0.15s ease; white-space: nowrap;
+    }
+    .seg button:hover, .btn:hover { color: var(--text); background: var(--bg-hover); }
+    .seg button.active {
+      background: var(--bg-card); color: var(--text);
+      border-color: var(--border-strong); font-weight: 600;
+    }
+    .btn-outline { border-color: var(--border); background: var(--bg-card); color: var(--text); }
+    .btn-accent {
+      background: var(--accent); color: #fff !important;
+      border-color: var(--accent); font-weight: 600;
+    }
+    .btn-accent:hover { filter: brightness(1.08); background: var(--accent); }
+    .btn-danger {
+      border-color: rgba(239, 68, 68, 0.45); background: var(--danger-bg); color: var(--danger);
+    }
+    .btn-sm { padding: 4px 8px; font-size: 11px; }
+    .btn-icon { padding: 4px; width: 28px; height: 28px; justify-content: center; }
+
+    .accent-dot {
+      width: 17px; height: 17px; border-radius: 50%; border: 2px solid transparent;
+      cursor: pointer; transition: transform 0.15s;
+    }
+    .accent-dot:hover { transform: scale(1.12); }
+    .accent-dot.active { border-color: var(--text); }
+
+    /* Stage */
+    .stage {
+      flex: 1; display: flex; justify-content: center; align-items: flex-start;
+      padding: 16px 12px 26px; overflow: auto;
+    }
+
+    /* Desktop Window Frame */
+    .window-frame {
+      width: 100%; max-width: 1360px; height: 835px;
+      background: var(--bg-app); border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg); box-shadow: var(--shadow);
+      display: flex; flex-direction: column; overflow: hidden; position: relative;
+      transition: max-width 0.25s ease, height 0.25s ease;
+    }
+    .window-frame.compact { max-width: 580px; height: 690px; }
+
+    .titlebar {
+      height: 38px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 12px; user-select: none; flex-shrink: 0;
+    }
+    .titlebar-left { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; }
+    .app-logo {
+      width: 20px; height: 20px; border-radius: 6px; background: var(--accent);
+      display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700; flex-shrink: 0;
+    }
+    .win-controls { display: flex; align-items: center; gap: 4px; }
+    .win-btn {
+      width: 28px; height: 24px; border: none; background: transparent;
+      color: var(--text-muted); border-radius: 4px; cursor: pointer;
+      display: grid; place-items: center; font-size: 12px;
+    }
+    .win-btn:hover { background: var(--bg-hover); color: var(--text); }
+    .win-btn.close:hover { background: var(--danger); color: #fff; }
+
+    /* App Body */
+    .app-body { flex: 1; display: flex; min-height: 0; overflow: hidden; position: relative; }
+
+    /* Clean 3-Zone Desktop Sidebar */
+    .sidebar {
+      width: 252px; background: var(--bg-panel); border-right: 1px solid var(--border);
+      padding: 10px 8px; display: flex; flex-direction: column;
+      flex-shrink: 0; transition: width 0.2s ease; overflow: hidden;
+    }
+    .sb-zone-top { flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+    .sb-zone-mid { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 0; }
+    .sb-zone-bot { flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--border); }
+
+    .sidebar.icons { width: 58px; align-items: center; }
+    .sidebar.icons .nav-text,
+    .sidebar.icons .sb-zone-mid,
+    .sidebar.icons .nav-badge,
+    .sidebar.icons .sb-mid-only { display: none; }
+    .sidebar.icons .sb-zone-top,
+    .sidebar.icons .sb-zone-bot { width: 100%; align-items: center; }
+    .sidebar.icons .nav-item { justify-content: center; padding: 9px; width: 40px; }
+    .sidebar.icons .sb-zone-bot { margin-top: auto; }
+    .sidebar.hidden-menu { display: none; }
+
+    .nav-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid transparent;
+      background: transparent; color: var(--text-muted); font-family: inherit;
+      font-size: 12.5px; cursor: pointer; text-align: left; width: 100%; transition: all 0.15s;
+    }
+    .nav-item-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .nav-item:hover { background: var(--bg-hover); color: var(--text); }
+    .nav-item.active {
+      background: var(--bg-card); color: var(--text);
+      border-color: var(--border); font-weight: 600; position: relative;
+    }
+    .nav-item.active::before {
+      content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px;
+      border-radius: 3px; background: var(--accent);
+    }
+    .nav-badge {
+      font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+      background: var(--danger-bg); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+
+    /* Middle Zone: Joplin Folders & Collapsible Tags */
+    .section-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 2px 6px 6px; font-size: 10.5px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim);
+    }
+    .folder-row {
+      display: flex; align-items: center; gap: 2px; border-radius: var(--radius-sm);
+      transition: background 0.12s;
+    }
+    .folder-row:hover { background: var(--bg-hover); }
+    .folder-row.active { background: var(--accent-soft); }
+    .folder-btn {
+      flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; padding: 5px 6px 5px 8px; border: none; background: transparent;
+      font-size: 12px; color: var(--text-muted); cursor: pointer; font-family: inherit; text-align: left;
+    }
+    .folder-row.nested .folder-btn { padding-left: 22px; }
+    .folder-row.active .folder-btn { color: var(--accent); font-weight: 600; }
+    .folder-more {
+      border: none; background: transparent; color: var(--text-dim); cursor: pointer;
+      padding: 4px 5px; border-radius: 4px; font-size: 13px; line-height: 1; opacity: 0.5;
+    }
+    .folder-row:hover .folder-more { opacity: 1; color: var(--text); }
+    .folder-count { font-size: 10px; color: var(--text-dim); font-family: var(--mono); }
+    .folder-row.active .folder-count { color: var(--accent); }
+
+    .tags-wrap { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 6px 6px; }
+    .tag-pill {
+      font-size: 11px; padding: 3px 8px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--bg-input);
+      color: var(--text-muted); cursor: pointer; font-family: inherit; transition: all 0.12s;
+    }
+    .tag-pill:hover { border-color: var(--border-strong); color: var(--text); }
+    .tag-pill.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+    .content { flex: 1; overflow-y: auto; padding: 14px; min-width: 0; }
+
+    /* Desktop Status Bar */
+    .statusbar {
+      height: 28px; background: var(--bg-panel); border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 12px; font-size: 11px; color: var(--text-muted); flex-shrink: 0; gap: 10px; overflow: hidden;
+    }
+    .status-group { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .status-pill { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .status-clickable { cursor: pointer; padding: 2px 6px; border-radius: 4px; transition: background 0.15s; }
+    .status-clickable:hover { background: var(--bg-hover); color: var(--text); }
+    .spin-icon { display: inline-block; transition: transform 0.2s; }
+    .spin-icon.spinning { animation: spin 0.75s linear infinite; color: var(--accent); }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(1.22); } }
+
+    /* Mobile Frame */
+    .mobile-frame {
+      width: 394px; max-width: 100%; height: 815px;
+      background: var(--bg-app); border: 8px solid #1b1b1f; border-radius: 34px;
+      box-shadow: var(--shadow); display: flex; flex-direction: column;
+      overflow: hidden; position: relative; user-select: none;
+    }
+    .mobile-status {
+      height: 26px; padding: 0 18px; display: flex; align-items: center;
+      justify-content: space-between; font-size: 11px; font-weight: 600;
+      background: var(--bg-panel); color: var(--text-muted); flex-shrink: 0;
+    }
+    .mobile-header {
+      height: 46px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      padding: 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0;
+    }
+    .mobile-header-left { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; min-width: 0; }
+
+    .mobile-app-statusbar {
+      height: 26px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      padding: 0 12px; display: flex; align-items: center; justify-content: space-between;
+      font-size: 10.5px; color: var(--text-muted); flex-shrink: 0; gap: 8px;
+    }
+    .mobile-app-statusbar.bottom-pos { border-bottom: none; border-top: 1px solid var(--border); }
+
+    .swipe-edge-pill {
+      position: absolute; left: 2px; top: 50%; transform: translateY(-50%);
+      width: 4px; height: 48px; border-radius: 999px; background: var(--border-strong);
+      opacity: 0.78; z-index: 25; cursor: grab; transition: background 0.15s, width 0.15s;
+    }
+    .swipe-edge-pill:hover { background: var(--accent); width: 6px; opacity: 1; }
+
+    .drawer-backdrop {
+      position: absolute; inset: 0; background: rgba(0, 0, 0, 0.56);
+      backdrop-filter: blur(2px); z-index: 45; opacity: 0; pointer-events: none; transition: opacity 0.22s ease;
+    }
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .mobile-drawer {
+      position: absolute; top: 0; bottom: 0; left: 0; width: 288px; max-width: 85%;
+      background: var(--bg-panel); border-right: 1px solid var(--border-strong);
+      z-index: 46; display: flex; flex-direction: column; padding: 12px 10px;
+      transform: translateX(-100%); transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 12px 0 36px rgba(0, 0, 0, 0.45); overflow: hidden;
+    }
+    .mobile-drawer.dragging { transition: none; }
+    .mobile-drawer.open { transform: translateX(0); }
+
+    /* Mobile Bottom Navigation (5 actions + central accent mic) */
+    .mobile-nav {
+      height: 62px; background: var(--bg-panel); border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: 1fr 1fr 64px 1fr 1fr;
+      align-items: center; padding: 4px 6px; gap: 2px; flex-shrink: 0; position: relative;
+    }
+    .mobile-nav button.m-tab {
+      border: none; background: transparent; color: var(--text-muted);
+      font-family: inherit; font-size: 9.5px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px; height: 48px;
+      border-radius: 8px; cursor: pointer; transition: all 0.15s;
+    }
+    .mobile-nav button.m-tab.active { color: var(--accent); font-weight: 600; background: var(--accent-soft); }
+    .mobile-mic-fab {
+      width: 50px; height: 50px; margin: -14px auto 0; border-radius: 50%;
+      border: 3px solid var(--bg-panel); background: var(--accent); color: #fff;
+      display: grid; place-items: center; cursor: pointer;
+      box-shadow: 0 6px 18px var(--accent-glow); transition: transform 0.15s, background 0.15s;
+    }
+    .mobile-mic-fab:hover { transform: scale(1.05); }
+    .mobile-mic-fab.recording { background: var(--danger); box-shadow: 0 0 0 5px var(--danger-bg); animation: pulse 1s infinite; }
+
+    /* Cards & Grids */
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius-md); padding: 12px; margin-bottom: 12px;
+    }
+    .card-header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 10px; flex-wrap: wrap;
+    }
+    .card-title { font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .notes-split {
+      display: grid; grid-template-columns: minmax(280px, 0.86fr) minmax(335px, 1.14fr);
+      gap: 12px; align-items: start;
+    }
+
+    .window-frame.compact .notes-split,
+    .mobile-frame .notes-split,
+    .window-frame.compact .grid-2,
+    .mobile-frame .grid-2 { grid-template-columns: 1fr; }
+
+    .mobile-frame .notes-split.mobile-viewing-detail #notesListCard { display: none; }
+    .mobile-frame .notes-split:not(.mobile-viewing-detail) #noteEditorCard { display: none; }
+
+    /* Settings Internal Tabs */
+    .settings-tabs {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .settings-tab-btn {
+      font-family: inherit; font-size: 12px; padding: 6px 12px; border-radius: var(--radius-sm);
+      border: 1px solid var(--border); background: var(--bg-panel); color: var(--text-muted);
+      cursor: pointer; transition: all 0.15s;
+    }
+    .settings-tab-btn:hover { color: var(--text); background: var(--bg-hover); }
+    .settings-tab-btn.active {
+      background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600;
+    }
+
+    /* Recorder Hero */
+    .recorder-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .rec-btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px;
+      border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg-panel);
+      color: var(--text); font-family: inherit; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .rec-btn.recording { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--accent-soft); }
+    .rec-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); }
+    .rec-btn.recording .rec-dot { background: #fff; animation: pulse 0.8s infinite; }
+
+    .meter-wrap { display: flex; align-items: center; gap: 3px; height: 22px; padding: 0 2px; }
+    .meter-bar { width: 3px; height: 6px; border-radius: 2px; background: var(--border-strong); transition: height 0.1s ease, background 0.15s; }
+    .meter-bar.active { background: var(--accent); }
+
+    /* Inputs & Switches */
+    .input, .select, .textarea {
+      width: 100%; background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); color: var(--text); font-family: inherit;
+      font-size: 12px; padding: 7px 10px; outline: none; transition: border-color 0.15s;
+    }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--accent); }
+    .textarea { resize: vertical; min-height: 170px; line-height: 1.55; font-family: var(--mono); font-size: var(--editor-size); }
+
+    /* Batch Action Bar */
+    .batch-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 6px; padding: 7px 9px; margin-bottom: 8px; border-radius: var(--radius-sm);
+      background: var(--accent-soft); border: 1px solid var(--accent); font-size: 11.5px;
+    }
+
+    /* In-Note Find/Replace Bar */
+    .find-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      background: var(--bg-input); border: 1px solid var(--accent);
+      border-radius: var(--radius-sm); padding: 6px 8px; margin-bottom: 8px;
+    }
+    .find-bar .input { width: auto; flex: 1; min-width: 110px; padding: 4px 8px; font-size: 11.5px; }
+
+    /* Markdown Formatting Toolbar */
+    .md-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 6px; background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 4px 6px; margin-bottom: 8px;
+    }
+    .md-tools-left, .md-tools-right { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+    .tb-btn {
+      border: 1px solid transparent; background: transparent; color: var(--text-muted);
+      font-family: var(--mono); font-size: 11px; font-weight: 600;
+      padding: 4px 6px; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .tb-btn:hover { background: var(--bg-hover); color: var(--text); border-color: var(--border); }
+    .tb-sep { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
+
+    /* Split Editor / Preview */
+    .editor-area-wrap { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .editor-area-wrap.split-mode { grid-template-columns: 1fr 1fr; }
+    .window-frame.compact .editor-area-wrap.split-mode,
+    .mobile-frame .editor-area-wrap.split-mode { grid-template-columns: 1fr; }
+
+    .md-preview {
+      background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm);
+      padding: 10px 12px; min-height: 170px; font-size: var(--editor-size); line-height: 1.55;
+      color: var(--text); overflow-x: auto;
+    }
+    .md-preview h1 { font-size: 1.35em; margin: 4px 0 6px; }
+    .md-preview h2 { font-size: 1.2em; margin: 4px 0 6px; }
+    .md-preview h3 { font-size: 1.08em; margin: 4px 0 6px; }
+    .md-preview code { font-family: var(--mono); font-size: 0.9em; background: var(--bg-hover); padding: 1px 5px; border-radius: 4px; }
+    .md-preview blockquote {
+      border-left: 3px solid var(--accent); padding: 4px 10px; margin: 6px 0;
+      background: var(--accent-soft); color: var(--text-muted); border-radius: 0 4px 4px 0;
+    }
+    .md-preview hr { border: none; border-top: 1px solid var(--border-strong); margin: 10px 0; }
+    .md-preview del { color: var(--text-dim); text-decoration: line-through; }
+    .md-preview table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 0.92em; }
+    .md-preview th, .md-preview td { border: 1px solid var(--border-strong); padding: 5px 8px; text-align: left; }
+    .md-preview th { background: var(--bg-hover); font-weight: 600; }
+    .md-task { display: flex; align-items: flex-start; gap: 7px; margin: 4px 0; cursor: pointer; }
+    .md-task input { margin-top: 3px; accent-color: var(--accent); cursor: pointer; }
+    .md-task.done span { text-decoration: line-through; color: var(--text-dim); }
+    .internal-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font-weight: 600; }
+
+    .editor-footer {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);
+      font-size: 11px; color: var(--text-dim);
+    }
+
+    /* Attachments */
+    .attach-section { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .drop-zone {
+      border: 1px dashed var(--border-strong); border-radius: var(--radius-sm);
+      padding: 8px 10px; text-align: center; font-size: 11px; color: var(--text-dim);
+      cursor: pointer; transition: all 0.15s; margin-bottom: 8px;
+    }
+    .drop-zone:hover, .drop-zone.dragover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .attach-chip {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 6px 8px; margin-bottom: 5px; font-size: 11px;
+    }
+
+    .row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 12px;
+    }
+    .row:last-child { border-bottom: none; }
+    .row-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; line-height: 1.35; }
+
+    .switch { position: relative; width: 36px; height: 20px; flex-shrink: 0; display: inline-block; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; inset: 0; background: var(--border-strong); border-radius: 999px; cursor: pointer; transition: 0.2s; }
+    .slider::before {
+      content: ""; position: absolute; width: 14px; height: 14px;
+      left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: 0.2s;
+    }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider::before { transform: translateX(16px); }
+
+    .warn-banner {
+      background: var(--warning-bg); border: 1px solid var(--warning); color: var(--warning);
+      border-radius: var(--radius-sm); padding: 8px 10px; font-size: 11.5px;
+      margin-bottom: 8px; line-height: 1.4; display: flex; gap: 8px; align-items: center; justify-content: space-between;
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px;
+      border-radius: 999px; font-size: 10px; border: 1px solid var(--border);
+      color: var(--text-muted); background: var(--bg-input);
+    }
+    .badge.accent { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+    .badge.ok { border-color: rgba(34, 197, 94, 0.45); color: var(--success); background: rgba(34, 197, 94, 0.12); font-weight: 600; }
+    .badge.warn { border-color: rgba(245, 158, 11, 0.5); color: var(--warning); background: var(--warning-bg); font-weight: 600; }
+    .badge.danger { border-color: rgba(239, 68, 68, 0.5); color: var(--danger); background: var(--danger-bg); font-weight: 600; }
+
+    mark.fts { background: var(--accent-soft); color: var(--accent); border-radius: 3px; padding: 0 2px; font-weight: 600; }
+
+    /* Notes List & Mini Status Corner Indicator */
+    .day-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin: 10px 0 6px;
+    }
+    .day-label {
+      font-size: 10.5px; font-weight: 700; color: var(--text-dim);
+      text-transform: uppercase; letter-spacing: 0.05em;
+    }
+    .day-summary-btn {
+      font-family: inherit; font-size: 10.5px; font-weight: 600;
+      color: var(--accent); background: var(--accent-soft);
+      border: 1px solid var(--accent); border-radius: 999px;
+      padding: 2px 8px; cursor: pointer; transition: all 0.15s;
+    }
+    .day-summary-btn:hover { background: var(--accent); color: #fff; }
+    .summary-banner {
+      background: var(--accent-soft); border: 1px solid var(--accent); color: var(--text);
+      border-radius: var(--radius-sm); padding: 8px 10px; font-size: 11.5px;
+      margin-bottom: 8px; line-height: 1.4; display: flex; flex-wrap: wrap;
+      gap: 8px; align-items: center; justify-content: space-between;
+    }
+    .note-item {
+      border: 1px solid var(--border); background: var(--bg-panel);
+      border-radius: var(--radius-sm); padding: 9px 10px; margin-bottom: 6px;
+      cursor: pointer; transition: border-color 0.15s, background 0.15s; position: relative;
+    }
+    .note-item:hover { background: var(--bg-hover); }
+    .note-item.selected { border-color: var(--accent); }
+    .note-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+    .note-meta { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--text-dim); flex-wrap: wrap; }
+    .note-title-line { font-size: 12.5px; font-weight: 600; margin-bottom: 3px; display: flex; align-items: center; gap: 6px; }
+    .note-title-line.done-todo { text-decoration: line-through; color: var(--text-dim); }
+    .note-preview {
+      font-size: 11.5px; color: var(--text-muted); line-height: 1.4;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line;
+    }
+    .note-mini-status {
+      display: inline-flex; align-items: center; gap: 3px; font-size: 10px;
+      padding: 1px 5px; border-radius: 4px; font-weight: 600;
+    }
+    .note-mini-status.pending { color: var(--warning); background: var(--warning-bg); }
+    .note-mini-status.queue { color: var(--accent); background: var(--accent-soft); }
+
+    /* Context Menu Popover */
+    .ctx-menu {
+      position: fixed; z-index: 120; min-width: 210px; background: var(--bg-panel);
+      border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+      box-shadow: var(--shadow); padding: 5px; display: none; flex-direction: column; gap: 2px;
+    }
+    .ctx-menu.show { display: flex; }
+    .ctx-item {
+      display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+      border: none; background: transparent; color: var(--text); font-family: inherit;
+      font-size: 12px; padding: 7px 9px; border-radius: 5px; cursor: pointer;
+    }
+    .ctx-item:hover { background: var(--bg-hover); }
+    .ctx-item.danger { color: var(--danger); }
+    .ctx-sep { height: 1px; background: var(--border); margin: 3px 4px; }
+
+    /* Player */
+    .player {
+      display: flex; align-items: center; gap: 8px; background: var(--bg-input);
+      border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; margin-top: 8px;
+    }
+    .progress-track { flex: 1; height: 5px; background: var(--border-strong); border-radius: 999px; overflow: hidden; cursor: pointer; }
+    .progress-fill { height: 100%; background: var(--accent); width: 32%; transition: width 0.15s; }
+
+    /* Hotkey Box */
+    .hotkey-box {
+      font-family: var(--mono); font-size: 11px; padding: 5px 10px;
+      border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
+      background: var(--bg-input); color: var(--text); cursor: pointer; min-width: 142px; text-align: center;
+    }
+    .hotkey-box.listening { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+    /* Modals & Lock Screen */
+    .modal-backdrop {
+      position: absolute; inset: 0; background: rgba(9, 9, 11, 0.82);
+      backdrop-filter: blur(8px); z-index: 60; display: none;
+      align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 420px; background: var(--bg-panel);
+      border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
+      padding: 16px; box-shadow: var(--shadow);
+    }
+    .cmd-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer;
+      font-size: 12px; border: 1px solid transparent;
+    }
+    .cmd-item:hover { background: var(--bg-hover); border-color: var(--border); }
+    .recovery-box {
+      font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em;
+      background: var(--bg-input); border: 1px dashed var(--accent);
+      border-radius: var(--radius-sm); padding: 10px; text-align: center; margin: 10px 0; word-break: break-all;
+    }
+
+    /* Quick Result Overlay & Undo Toast */
+    .quick-overlay {
+      position: absolute; right: 14px; bottom: 40px; width: 315px;
+      max-width: calc(100% - 28px); background: var(--bg-panel);
+      border: 1px solid var(--accent); border-radius: var(--radius-md);
+      box-shadow: var(--shadow); padding: 10px 12px; z-index: 40; display: none;
+    }
+    .quick-overlay.show { display: block; }
+    .mobile-frame .quick-overlay { bottom: 72px; left: 12px; right: 12px; width: auto; }
+
+    .mini-toast {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: var(--bg-panel); color: var(--text); border: 1px solid var(--accent);
+      padding: 8px 14px; border-radius: 999px; font-size: 12px;
+      box-shadow: var(--shadow); z-index: 130; display: none; align-items: center; gap: 10px;
+    }
+    .mini-toast.show { display: flex; }
+
+    .log-box {
+      font-family: var(--mono); font-size: 11px; background: var(--bg-input);
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      padding: 8px; max-height: 185px; overflow-y: auto; line-height: 1.55; color: var(--text-muted);
+    }
+    .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 8px; }
+    .metric-card { background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px; }
+    .metric-val { font-size: 17px; font-weight: 700; margin-top: 3px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body class="platform-desktop">
+
+  <!-- Top Simulator Control Bar -->
+  <div class="sim-bar">
+    <div class="sim-group">
+      <span class="sim-label">Платформа</span>
+      <div class="seg">
+        <button id="btnDesktop" class="active" onclick="setPlatform('desktop')">Desktop Windows 11</button>
+        <button id="btnMobile" onclick="setPlatform('mobile')">Mobile Android</button>
+      </div>
+
+      <button id="btnCompact" class="btn btn-outline desktop-only" onclick="toggleCompact()">Сжать окно</button>
+
+      <div class="seg desktop-only">
+        <button id="menuFull" class="active" onclick="setMenuMode('full')">Полное</button>
+        <button id="menuIcons" onclick="setMenuMode('icons')">Значки</button>
+        <button id="menuHidden" onclick="setMenuMode('hidden')">Скрыто</button>
+      </div>
+
+      <button class="btn btn-outline desktop-only" onclick="openCmdPalette()">Ctrl+K Палитра</button>
+    </div>
+
+    <div class="sim-group">
+      <button class="btn btn-outline" onclick="simulateShareIn()">📥 Принять аудио из Telegram</button>
+
+      <div class="seg">
+        <button id="themeDark" class="active" onclick="setTheme('dark')">Тёмная</button>
+        <button id="themeLight" onclick="setTheme('light')">Светлая</button>
+      </div>
+
+      <div class="sim-group" style="gap:5px; margin: 0 2px;">
+        <button class="accent-dot active" style="background:#2563eb" onclick="setAccent('#2563eb', this)" title="Синий"></button>
+        <button class="accent-dot" style="background:#0d9488" onclick="setAccent('#0d9488', this)" title="Бирюзовый"></button>
+        <button class="accent-dot" style="background:#7c3aed" onclick="setAccent('#7c3aed', this)" title="Фиолетовый"></button>
+        <button class="accent-dot" style="background:#d97706" onclick="setAccent('#d97706', this)" title="Янтарный"></button>
+      </div>
+
+      <button class="btn btn-outline" onclick="openLockScreen()">🔒 Заблокировать</button>
+    </div>
+  </div>
+
+  <!-- Main Stage -->
+  <div class="stage">
+    <div id="appShell" class="window-frame">
+
+      <!-- DESKTOP Titlebar -->
+      <div class="titlebar desktop-only">
+        <div class="titlebar-left">
+          <div class="app-logo">V</div>
+          <span>VoiceNote</span>
+          <span class="badge">Rust + Slint · Portable</span>
+          <span class="badge ok">SQLCipher + E2EE</span>
+          <span class="badge accent">Joplin .jex</span>
+        </div>
+        <div class="win-controls">
+          <button class="win-btn" title="Свернуть" onclick="showToast('Свёрнуто в панель задач')">—</button>
+          <button class="win-btn" title="Сжать окно" onclick="toggleCompact()">▢</button>
+          <button class="win-btn close" title="Свернуть в трей" onclick="showToast('Свёрнуто в трей (полный выход — через меню трея)')">✕</button>
+        </div>
+      </div>
+
+      <!-- MOBILE System Statusbar & Header -->
+      <div class="mobile-status mobile-only">
+        <span>11:28</span>
+        <span>E2EE · 5G · 92%</span>
+      </div>
+      <div class="mobile-header mobile-only">
+        <div class="mobile-header-left">
+          <button class="btn btn-icon" onclick="openDrawer()" aria-label="Меню">
+            <svg class="ico" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="app-logo">V</div>
+          <span id="mobileHeaderTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Все заметки</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button class="btn btn-icon" onclick="triggerSyncNow()" title="Синхронизировать вручную">
+            <span class="spin-icon sync-spin">↻</span>
+          </button>
+          <button class="btn btn-icon" onclick="openLockScreen()" title="Заблокировать">🔒</button>
+        </div>
+      </div>
+
+      <!-- MOBILE App Status Bar (Top Position) -->
+      <div id="mobileAppStatusTop" class="mobile-app-statusbar mobile-only">
+        <span class="status-pill status-clickable" onclick="triggerSyncNow()">
+          <span class="spin-icon sync-spin">↻</span>
+          <span class="m-sync-text">rev #52 · E2EE</span>
+        </span>
+        <span class="status-pill">Гибрид · OK</span>
+      </div>
+
+      <!-- Left-Edge Swipe Handle (Mobile) -->
+      <div class="swipe-edge-pill mobile-only" title="Свайпните вправо для открытия меню" onclick="openDrawer()"></div>
+
+      <!-- MOBILE 3-Zone Swipe-Out Drawer -->
+      <div id="drawerBackdrop" class="drawer-backdrop mobile-only" onclick="closeDrawer()"></div>
+      <aside id="mobileDrawer" class="mobile-drawer mobile-only">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:2px 6px 10px;border-bottom:1px solid var(--border);margin-bottom:8px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;">
+            <div class="app-logo">V</div>
+            <span>VoiceNote</span>
+          </div>
+          <button class="win-btn" onclick="closeDrawer()">✕</button>
+        </div>
+
+        <!-- Mobile Zone 1: Quick Views -->
+        <div class="sb-zone-top" id="mobileZoneTop"></div>
+
+        <!-- Mobile Zone 2: Scrollable Notebooks + Tags -->
+        <div class="sb-zone-mid">
+          <div class="section-head">
+            <span style="cursor:pointer;" onclick="toggleSection('folders')">▾ Блокноты</span>
+            <button class="btn btn-outline btn-sm" style="padding:2px 6px;font-size:10px;" onclick="openNewFolderModal()">+</button>
+          </div>
+          <div id="mobileFolderTree"></div>
+
+          <div class="section-head" style="margin-top:10px;">
+            <span style="cursor:pointer;" onclick="toggleSection('tags')">▾ Теги</span>
+          </div>
+          <div id="mobileTagsWrap" class="tags-wrap"></div>
+        </div>
+
+        <!-- Mobile Zone 3: Utility (Pinned to bottom) -->
+        <div class="sb-zone-bot" id="mobileZoneBot"></div>
+      </aside>
+
+      <!-- Main App Body -->
+      <div class="app-body">
+
+        <!-- DESKTOP Clean 3-Zone Sidebar -->
+        <aside id="sidebar" class="sidebar desktop-only">
+          <!-- Zone 1: Quick Views -->
+          <div class="sb-zone-top" id="desktopZoneTop"></div>
+
+          <!-- Zone 2: Scrollable Base (Notebooks + Tags) -->
+          <div class="sb-zone-mid">
+            <div class="section-head">
+              <span style="cursor:pointer;" onclick="toggleSection('folders')">▾ Блокноты</span>
+              <button class="btn btn-outline btn-sm" style="padding:2px 6px;font-size:10px;" onclick="openNewFolderModal()" title="Новый блокнот">+</button>
+            </div>
+            <div id="desktopFolderTree"></div>
+
+            <div class="section-head" style="margin-top:12px;">
+              <span style="cursor:pointer;" onclick="toggleSection('tags')">▾ Теги</span>
+            </div>
+            <div id="desktopTagsWrap" class="tags-wrap"></div>
+          </div>
+
+          <!-- Zone 3: Utility (Conflicts, Trash, Settings, Manual Sync) -->
+          <div class="sb-zone-bot" id="desktopZoneBot"></div>
+        </aside>
+
+        <!-- Content Area -->
+        <main class="content">
+
+          <!-- MAIN VIEW: NOTES & MARKDOWN EDITOR -->
+          <section id="view-notes">
+            <!-- Quick Capture & Create Bar -->
+            <div class="card">
+              <div class="recorder-bar">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <button id="recMainBtn" class="rec-btn" onclick="toggleRecord()">
+                    <span class="rec-dot"></span>
+                    <span id="recBtnLabel">🎙️ Запись</span>
+                    <span id="recTimer" style="font-family:var(--mono);font-size:11.5px;opacity:0.85;">00:00</span>
+                  </button>
+                  <div class="meter-wrap" id="mainMeter">
+                    <div class="meter-bar"></div><div class="meter-bar"></div><div class="meter-bar"></div>
+                    <div class="meter-bar"></div><div class="meter-bar"></div><div class="meter-bar"></div>
+                    <div class="meter-bar"></div>
+                  </div>
+                  <div class="seg">
+                    <button class="active" onclick="setQuickMode('smart', this)">Умный</button>
+                    <button onclick="setQuickMode('verbatim', this)">Дословно</button>
+                    <button onclick="setQuickMode('tasks', this)">Задачи</button>
+                  </div>
+                </div>
+
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-accent btn-sm" onclick="createTextNote(false)">+ Новая</button>
+                  <button class="btn btn-outline btn-sm" onclick="createTextNote(true)">+ Задача</button>
+                  <button class="btn btn-outline btn-sm" onclick="createFromTemplate()">+ Шаблон</button>
+
+                  <div style="display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--text-muted);margin-left:2px;">
+                    <span>Прогулка</span>
+                    <label class="switch">
+                      <input type="checkbox" id="walkToggle" onchange="syncWalkMode(this.checked)" />
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="notes-split" id="notesSplit">
+              <!-- Left Column: FTS5 Search, Sort, Batch Bar, Grouped Notes -->
+              <div class="card" id="notesListCard" style="margin-bottom:0;">
+                <div style="display:flex;gap:6px;margin-bottom:8px;">
+                  <input id="searchInput" class="input" placeholder="Поиск FTS5 (заголовки, текст, теги)..." oninput="renderNotes()" />
+                  <button class="btn btn-outline btn-icon" onclick="triggerSyncNow()" title="Синхронизировать вручную">
+                    <span class="spin-icon sync-spin">↻</span>
+                  </button>
+                </div>
+
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+                  <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                    <span class="badge accent" id="activeScopeBadge">Все заметки</span>
+                    <button id="clearTagBtn" class="badge warn hidden" style="cursor:pointer;" onclick="clearTagFilter()">✕ тег</button>
+                  </div>
+                  <select id="sortSelect" class="select" style="width:auto;padding:4px 8px;font-size:11px;" onchange="renderNotes()">
+                    <option value="updated">По дате изменения</option>
+                    <option value="created">По дате создания</option>
+                    <option value="alpha">По алфавиту</option>
+                  </select>
+                </div>
+
+                <!-- Batch Action Bar -->
+                <div id="batchBar" class="batch-bar hidden">
+                  <span style="font-weight:600;">Выбрано: <span id="batchCount">0</span></span>
+                  <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                    <button class="btn btn-accent btn-sm" onclick="summarizeSelected()">✨ Сводка (ИИ)</button>
+                    <button class="btn btn-outline btn-sm" onclick="mergeSelected()">Объединить</button>
+                    <button class="btn btn-outline btn-sm" onclick="openBatchMoveModal()">Перенести</button>
+                    <button class="btn btn-outline btn-sm" onclick="openBatchTagModal()">+ Тег</button>
+                    <button class="btn btn-danger btn-sm" onclick="batchTrash()">В корзину</button>
+                  </div>
+                </div>
+
+                <div id="notesList"></div>
+              </div>
+
+              <!-- Right Column: Markdown Editor & Viewer -->
+              <div class="card" id="noteEditorCard" style="margin-bottom:0;">
+                <div class="card-header" style="margin-bottom:8px;">
+                  <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:170px;">
+                    <button class="btn btn-outline btn-sm mobile-only" onclick="closeMobileDetail()">← Назад</button>
+                    <input id="noteTitleInput" class="input" style="font-weight:600;font-size:13px;" placeholder="Заголовок заметки..." oninput="updateSelectedTitle(this.value)" />
+                  </div>
+                  <div style="display:flex;align-items:center;gap:4px;">
+                    <select id="noteFolderSelect" class="select" style="width:auto;padding:4px 7px;font-size:11px;" title="Переместить в папку" onchange="moveSelectedFolder(this.value)"></select>
+                    <button class="btn btn-outline btn-icon" onclick="toggleStarSelected()" id="edStarBtn" title="Избранное">
+                      <svg class="ico" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- View Mode, Voice Variant, Font Size, TOC, Find, Revisions -->
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+                  <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                    <div class="seg" id="viewModeSeg">
+                      <button class="active" data-vmode="edit" onclick="setViewMode('edit')">Редактор</button>
+                      <button data-vmode="preview" onclick="setViewMode('preview')">Просмотр</button>
+                      <button class="desktop-only" data-vmode="split" onclick="setViewMode('split')">Сплит</button>
+                    </div>
+                    <div class="seg">
+                      <button class="active" onclick="setNoteVariant('smart', this)">Умный</button>
+                      <button onclick="setNoteVariant('verbatim', this)">Дословно</button>
+                    </div>
+                  </div>
+
+                  <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                    <select id="tocSelect" class="select" style="width:auto;padding:3px 7px;font-size:11px;" onchange="jumpToHeading(this.value)">
+                      <option value="">Оглавление…</option>
+                    </select>
+                    <button class="btn btn-outline btn-sm" onclick="toggleFindBar()">Найти/Заменить</button>
+                    <button class="btn btn-outline btn-sm" onclick="openRevisionsModal()">История версий</button>
+                  </div>
+                </div>
+
+                <!-- In-Note Find & Replace -->
+                <div id="findBar" class="find-bar hidden">
+                  <input id="findInput" class="input" placeholder="Найти в тексте..." />
+                  <input id="replaceInput" class="input" placeholder="Заменить на..." />
+                  <button class="btn btn-accent btn-sm" onclick="replaceInNote()">Заменить</button>
+                  <button class="btn btn-outline btn-sm" onclick="toggleFindBar()">✕</button>
+                </div>
+
+                <!-- Conflict / HTML / AI Summary Banners -->
+                <div id="aiSummaryBanner" class="summary-banner hidden">
+                  <span id="aiSummaryInfo"><b>✨ ИИ-сводка (Gemini):</b> собрано из исходных заметок.</span>
+                  <button class="btn btn-outline btn-sm" id="trashSourcesBtn" onclick="trashSummarySources()">🗑 Убрать исходники в корзину</button>
+                </div>
+                <div id="conflictBanner" class="warn-banner hidden" style="border-color:var(--danger);color:var(--danger);background:var(--danger-bg);">
+                  <span><b>Конфликт синхронизации:</b> изменено на Windows и Android.</span>
+                  <button class="btn btn-outline btn-sm" onclick="resolveConflict()">Решить</button>
+                </div>
+                <div id="htmlNoteBanner" class="warn-banner hidden">
+                  <span><b>HTML-заметка (markup_language = 2)</b> — исходник Web Clipper защищён при экспорте.</span>
+                </div>
+
+                <!-- Markdown Toolbar + Visible Undo/Redo + Font Size -->
+                <div class="md-toolbar" id="mdToolbar">
+                  <div class="md-tools-left">
+                    <button class="tb-btn" onclick="undoEdit()" title="Отменить (Ctrl+Z)">↶</button>
+                    <button class="tb-btn" onclick="redoEdit()" title="Повторить (Ctrl+Y)">↷</button>
+                    <span class="tb-sep"></span>
+                    <button class="tb-btn" onclick="applyMd('bold')" title="Жирный"><b>B</b></button>
+                    <button class="tb-btn" onclick="applyMd('italic')" title="Курсив"><i>I</i></button>
+                    <button class="tb-btn" onclick="applyMd('strike')" title="Зачёркнутый"><s>S</s></button>
+                    <button class="tb-btn" onclick="applyMd('h2')" title="Заголовок">H2</button>
+                    <button class="tb-btn" onclick="applyMd('quote')" title="Цитата">&gt;</button>
+                    <button class="tb-btn" onclick="applyMd('hr')" title="Разделитель">---</button>
+                    <button class="tb-btn" onclick="applyMd('todo')" title="Чекбокс">[ ]</button>
+                    <button class="tb-btn" onclick="applyMd('link')" title="Ссылка Joplin">:/id</button>
+                    <button class="tb-btn" onclick="addSimulatedAttachment('file')" title="Вложение">📎</button>
+                    <button class="tb-btn desktop-only" onclick="addSimulatedAttachment('screenshot')" title="Скриншот Ctrl+V">Ctrl+V</button>
+                  </div>
+                  <div class="md-tools-right">
+                    <div class="seg" style="padding:1px;">
+                      <button style="padding:2px 5px;font-size:10px;" onclick="setEditorFontSize('11px', this)">S</button>
+                      <button class="active" style="padding:2px 5px;font-size:10px;" onclick="setEditorFontSize('12.5px', this)">M</button>
+                      <button style="padding:2px 5px;font-size:10px;" onclick="setEditorFontSize('14.5px', this)">L</button>
+                    </div>
+                    <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text-muted);cursor:pointer;margin-left:4px;">
+                      <input type="checkbox" id="edIsTodoCheck" style="accent-color:var(--accent);" onchange="toggleSelectedIsTodo(this.checked)" />
+                      To-Do
+                    </label>
+                  </div>
+                </div>
+
+                <!-- Editor / Preview / Split -->
+                <div class="editor-area-wrap" id="editorAreaWrap">
+                  <textarea id="noteTextarea" class="textarea"
+                    oninput="onTextareaInput(this.value)"
+                    onkeydown="onEditorKeydown(event)"
+                    onscroll="saveEditorPosition()"
+                    onkeyup="saveEditorPosition()"
+                    onclick="saveEditorPosition()"></textarea>
+                  <div id="noteMdPreview" class="md-preview hidden"></div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+                  <button class="btn btn-accent btn-sm" onclick="appendToSelected()">+ Додиктовать</button>
+                  <button class="btn btn-outline btn-sm" onclick="retranscribeSelected()">Распознать заново</button>
+                  <button class="btn btn-outline btn-sm" onclick="copySelectedNote()">Копировать</button>
+                  <button class="btn btn-outline btn-sm" onclick="exportSingleNote('md')">Экспорт .md</button>
+                  <button class="btn btn-outline btn-sm mobile-only" onclick="showToast('Открыто меню Android «Поделиться»')">Поделиться</button>
+                  <button class="btn btn-outline btn-sm" onclick="toggleTrashSelected()" id="edTrashBtn">Удалить</button>
+                </div>
+
+                <!-- Built-in Audio Player -->
+                <div class="player" id="audioPlayer">
+                  <button class="btn btn-outline btn-icon" id="playBtn" onclick="togglePlay()">
+                    <svg class="ico" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  </button>
+                  <div style="flex:1;min-width:0;">
+                    <div class="progress-track" onclick="scrubAudio(event)">
+                      <div class="progress-fill" id="audioProgress"></div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-dim);margin-top:4px;">
+                      <span>Расшифровка в памяти · AES-256-GCM</span>
+                      <span style="font-family:var(--mono);" id="audioTime">00:14 / 00:42</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Attachments -->
+                <div class="attach-section">
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                    <span style="font-size:11.5px;font-weight:600;">Вложения (Resources · Joplin :/id)</span>
+                    <span class="badge ok">AES-256-GCM</span>
+                  </div>
+                  <div class="drop-zone" onclick="addSimulatedAttachment('drop')"
+                       ondragover="event.preventDefault();this.classList.add('dragover');"
+                       ondragleave="this.classList.remove('dragover');"
+                       ondrop="event.preventDefault();this.classList.remove('dragover');addSimulatedAttachment('drop');">
+                    Перетащите файл/аудио сюда или кликните для симуляции вложения (Ctrl+V скриншот)
+                  </div>
+                  <div id="attachmentsList"></div>
+                </div>
+
+                <!-- Footer: Autosave + Stats + Cursor Memory -->
+                <div class="editor-footer">
+                  <span class="badge ok" id="autosaveBadge">Сохранено</span>
+                  <span id="wordCharCount" style="font-family:var(--mono);">0 слов · 0 симв.</span>
+                  <span id="cursorPosInfo" style="font-family:var(--mono);">Позиция: 0</span>
+                  <span id="footerAudioDur" style="font-family:var(--mono);">Аудио: 00:42</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- UNIFIED SETTINGS VIEW (5 INTERNAL TABS) -->
+          <section id="view-settings" class="hidden">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+              <div style="font-size:16px;font-weight:700;">Настройки</div>
+              <button class="btn btn-outline btn-sm" onclick="openNotesView()">← Вернуться к заметкам</button>
+            </div>
+
+            <div class="settings-tabs" id="settingsTabs">
+              <button class="settings-tab-btn active" data-stab="general" onclick="switchSettingsTab('general')">Общие и ОС</button>
+              <button class="settings-tab-btn" data-stab="stt" onclick="switchSettingsTab('stt')">Запись и STT</button>
+              <button class="settings-tab-btn" data-stab="sync" onclick="switchSettingsTab('sync')">WebDAV и Шифрование</button>
+              <button class="settings-tab-btn" data-stab="joplin" onclick="switchSettingsTab('joplin')">Joplin (.jex / RAW)</button>
+              <button class="settings-tab-btn" data-stab="diag" onclick="switchSettingsTab('diag')">Диагностика</button>
+            </div>
+
+            <!-- SETTINGS TAB 1: GENERAL & OS (STRICTLY SEPARATED) -->
+            <div id="stab-general">
+              <div class="card">
+                <div class="card-header"><span class="card-title">Внешний вид и редактор</span></div>
+                <div class="row">
+                  <span>Размер шрифта редактора</span>
+                  <div class="seg">
+                    <button onclick="setEditorFontSize('11px', this)">Мелкий (S)</button>
+                    <button class="active" onclick="setEditorFontSize('12.5px', this)">Средний (M)</button>
+                    <button onclick="setEditorFontSize('14.5px', this)">Крупный (L)</button>
+                  </div>
+                </div>
+                <div class="row">
+                  <span>Язык интерфейса</span>
+                  <select class="select" style="width:auto;"><option selected>Русский (ru)</option><option>English (en)</option></select>
+                </div>
+              </div>
+
+              <!-- WINDOWS-ONLY SETTINGS -->
+              <div class="desktop-only">
+                <div class="grid-2">
+                  <div class="card">
+                    <div class="card-header">
+                      <span class="card-title">Горячие клавиши (Windows)</span>
+                      <button class="btn btn-outline btn-sm" onclick="resetHotkeys()">Сбросить</button>
+                    </div>
+                    <div class="row">
+                      <div>
+                        <div>Основная (перехват + вставка)</div>
+                        <div class="seg" style="margin-top:4px;">
+                          <button class="active" onclick="toggleSeg(this)">Push-to-Talk</button>
+                          <button onclick="toggleSeg(this)">Переключатель</button>
+                        </div>
+                      </div>
+                      <button class="hotkey-box" id="hk-primary" onclick="listenHotkey('primary')">Ctrl + Alt + Space</button>
+                    </div>
+                    <div class="row">
+                      <div>Дополнительная (в историю)</div>
+                      <button class="hotkey-box" id="hk-secondary" onclick="listenHotkey('secondary')">Ctrl + Alt + H</button>
+                    </div>
+                    <div class="row">
+                      <div>Повторная вставка последней</div>
+                      <button class="hotkey-box" id="hk-pasteLast" onclick="listenHotkey('pasteLast')">Ctrl + Alt + V</button>
+                    </div>
+                    <div class="row">
+                      <div>Отмена записи</div>
+                      <button class="hotkey-box" id="hk-cancel" onclick="listenHotkey('cancel')">Esc</button>
+                    </div>
+                  </div>
+
+                  <div class="card">
+                    <div class="card-header"><span class="card-title">Микрофон, Трей и Автозапуск (Windows)</span></div>
+                    <div class="row">
+                      <span>Микрофон</span>
+                      <select id="micSelect" class="select" style="width:auto;" onchange="updateMic(this.value)">
+                        <option value="HyperX SoloCast">HyperX SoloCast</option>
+                        <option value="Microphone Array Realtek">Microphone Array Realtek</option>
+                        <option value="Sony WH-1000XM5">Sony WH-1000XM5</option>
+                      </select>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);">
+                      <button class="btn btn-outline btn-sm" onclick="toggleMicTest()" id="micTestBtn">Проверка уровня</button>
+                      <div class="progress-track" style="height:8px;"><div class="progress-fill" id="micTestBar" style="width:14%;"></div></div>
+                    </div>
+                    <div class="row"><span>Режим вставки</span><select class="select" style="width:auto;"><option>Буфер + Ctrl+V</option><option>Прямой ввод</option></select></div>
+                    <div class="row"><span>Сворачивать в трей по «X»</span><label class="switch"><input type="checkbox" checked /><span class="slider"></span></label></div>
+                    <div class="row">
+                      <div><div>Автозапуск Windows</div><div class="row-sub">Старт свёрнутым · автопочинка пути</div></div>
+                      <label class="switch"><input type="checkbox" /><span class="slider"></span></label>
+                    </div>
+                    <div class="row">
+                      <span>Способ автозапуска</span>
+                      <div class="seg"><button class="active" onclick="toggleSeg(this)">Реестр</button><button onclick="toggleSeg(this)">Ярлык</button></div>
+                    </div>
+                    <div class="row">
+                      <span style="font-family:var(--mono);font-size:11px;color:var(--text-dim);">D:\Apps\VoiceNote\UserData\ · DPAPI</span>
+                      <button class="btn btn-outline btn-sm" onclick="showToast('Открыта папка UserData/')">Открыть</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ANDROID-ONLY SETTINGS -->
+              <div class="mobile-only">
+                <div class="card">
+                  <div class="card-header"><span class="card-title">Интерфейс Android</span></div>
+                  <div class="row">
+                    <div><div>Показывать нижнюю панель</div><div class="row-sub">5 быстрых действий (боковое меню по свайпу)</div></div>
+                    <label class="switch"><input type="checkbox" id="mobileBottomNavToggle" checked onchange="toggleMobileBottomNav(this.checked)" /><span class="slider"></span></label>
+                  </div>
+                  <div class="row">
+                    <div><div>Статус-бар приложения</div><div class="row-sub">Синхронизация и E2EE</div></div>
+                    <div class="seg">
+                      <button class="active" onclick="setMobileStatusBarPos('top', this)">Сверху</button>
+                      <button onclick="setMobileStatusBarPos('bottom', this)">Снизу</button>
+                      <button onclick="setMobileStatusBarPos('hidden', this)">Скрыть</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-header">
+                    <span class="card-title">Разрешения Android</span>
+                    <button class="btn btn-accent btn-sm" onclick="openPermissionsModal()">Проверить права</button>
+                  </div>
+                  <div class="row"><span>Микрофон</span><span class="badge ok">Разрешено</span></div>
+                  <div class="row"><span>Уведомления (Foreground Service)</span><span class="badge ok">Разрешено</span></div>
+                  <div class="row"><span>Оптимизация батареи</span><span class="badge warn">Отключить</span></div>
+                </div>
+
+                <div class="card">
+                  <div class="card-header"><span class="card-title">Аппаратные функции Android</span></div>
+                  <div class="row"><div><div>Боковая кнопка (переключатель)</div><div class="row-sub">voicenote://toggle (старт/стоп в кармане)</div></div><label class="switch"><input type="checkbox" checked /><span class="slider"></span></label></div>
+                  <div class="row"><div><div>WakeLock + Bluetooth-микрофон</div><div class="row-sub">Запись при выключенном экране с гарнитуры</div></div><label class="switch"><input type="checkbox" checked /><span class="slider"></span></label></div>
+                  <div class="row"><div><div>Виджет + Плитка шторки (Quick Tile)</div></div><label class="switch"><input type="checkbox" checked /><span class="slider"></span></label></div>
+                  <div class="row"><div><div>Датчик приближения в кармане</div></div><label class="switch"><input type="checkbox" checked /><span class="slider"></span></label></div>
+                  <div class="row"><div><div>Android Keystore + Биометрия</div></div><label class="switch"><input type="checkbox" checked /><span class="slider"></span></label></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SETTINGS TAB 2: RECORDING & STT -->
+            <div id="stab-stt" class="hidden">
+              <div class="grid-2">
+                <div class="card">
+                  <div class="card-header">
+                    <span class="card-title">Gemini API и Прокси</span>
+                    <button class="btn btn-outline btn-sm" onclick="testGemini()">Проверить API</button>
+                  </div>
+                  <div style="display:flex;gap:6px;margin-bottom:8px;">
+                    <input id="geminiKey" type="password" class="input" value="AIzaSyD-demo-key-984723984" />
+                    <button class="btn btn-outline btn-icon" onclick="toggleSecret('geminiKey')" title="Показать/скрыть">
+                      <svg class="ico" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+                    <select class="select"><option>gemini-3.5-transcribe</option><option>gemini-3.8-flash</option></select>
+                    <select class="select"><option>Пресет: Умный текст</option><option>Пресет: Коротко / Суть</option><option>Пресет: Пунктуация</option></select>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+                    <input class="input" placeholder="HTTP/SOCKS5 прокси (напр. socks5://127.0.0.1:1080)" />
+                    <input class="input" placeholder="Кастомный Base URL (опционально)" />
+                  </div>
+                  <textarea class="textarea" style="min-height:56px;font-size:11.5px;" placeholder="Свой словарь...">Slint, WebDAV, SQLCipher, Argon2id, GigaAM, Joplin, FTS5</textarea>
+                </div>
+
+                <div class="card">
+                  <div class="card-header"><span class="card-title">Автостоп и надёжность записи</span></div>
+                  <div class="row"><div><div>Автостоп по тишине</div><div class="row-sub">Таймер: 3.5 сек</div></div><label class="switch"><input type="checkbox" /><span class="slider"></span></label></div>
+                  <div class="row"><div><div>Стоп по кодовой фразе</div><div class="row-sub">«стоп запись» (вырезается из конца)</div></div><label class="switch"><input type="checkbox" checked /><span class="slider"></span></label></div>
+                  <div class="row"><div><div>Лимит длительности</div><div class="row-sub">Защита от «забыл выключить»</div></div><select class="select" style="width:auto;"><option>15 мин</option><option selected>30 мин</option><option>60 мин</option></select></div>
+                  <div class="row"><div><div>Потоковое сохранение аудио</div><div class="row-sub">Восстановление записи после сбоя/разряда</div></div><label class="switch"><input type="checkbox" checked /><span class="slider"></span></label></div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <span class="card-title">Офлайн-движки STT (UserData/models/)</span>
+                  <select class="select" style="width:auto;">
+                    <option>Только очередь</option>
+                    <option>Локальный движок</option>
+                    <option selected>Гибрид: офлайн + Gemini</option>
+                  </select>
+                </div>
+                <div id="modelsList"></div>
+              </div>
+            </div>
+
+            <!-- SETTINGS TAB 3: WEBDAV, E2EE & BACKUPS -->
+            <div id="stab-sync" class="hidden">
+              <div class="grid-2">
+                <div class="card">
+                  <div class="card-header">
+                    <span class="card-title">WebDAV и Автосинхронизация</span>
+                    <button class="btn btn-outline btn-sm" onclick="testWebDav()">Проверить</button>
+                  </div>
+                  <div class="seg" style="margin-bottom:8px;">
+                    <button class="active" onclick="setDavPreset('https://webdav.yandex.ru', this)">Яндекс Диск</button>
+                    <button onclick="setDavPreset('https://webdav.cloud.mail.ru', this)">Mail.ru</button>
+                    <button onclick="setDavPreset('https://dav.example.com', this)">Свой URL</button>
+                  </div>
+                  <input id="davUrl" class="input" style="margin-bottom:6px;" value="https://webdav.yandex.ru" />
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
+                    <input class="input" value="user@yandex.ru" />
+                    <div style="display:flex;gap:4px;">
+                      <input id="davPass" type="password" class="input" value="app-password-1234" />
+                      <button class="btn btn-outline btn-icon" onclick="toggleSecret('davPass')">
+                        <svg class="ico" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="row"><span>При старте / правках / возврате сети</span><label class="switch"><input type="checkbox" checked /><span class="slider"></span></label></div>
+                  <div class="row"><span>Фоновый интервал</span><select class="select" style="width:auto;"><option>5 мин</option><option selected>15 мин</option><option>30 мин</option></select></div>
+                  <div style="margin-top:8px;"><button class="btn btn-accent btn-sm" onclick="triggerSyncNow()">↻ Синхронизировать сейчас</button></div>
+                </div>
+
+                <div class="card">
+                  <div class="card-header">
+                    <span class="card-title">Шифрование (E2EE + Локальное)</span>
+                    <span class="badge ok">SQLCipher + AES-256-GCM</span>
+                  </div>
+                  <div class="row"><div><div>Сквозное шифрование БД, аудио и WebDAV</div><div class="row-sub">Argon2id · имена &lt;uuid&gt;.enc · vault.meta</div></div><label class="switch"><input type="checkbox" id="localEncToggle" checked onchange="updateMdWarning()" /><span class="slider"></span></label></div>
+                  <div class="row"><span>Разблокировка</span><select class="select" style="width:auto;"><option selected>DPAPI / Keystore</option><option>Строгий пароль</option></select></div>
+                  <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+                    <button class="btn btn-outline btn-sm" onclick="openRecoveryModal()">Recovery Key</button>
+                    <button class="btn btn-outline btn-sm" onclick="openLockScreen()">Тест блокировки</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <span class="card-title">Зашифрованные бэкапы программы и настроек (.vnbak)</span>
+                  <button class="btn btn-accent btn-sm" id="createBackupBtn" onclick="createBackupNow()">Создать бэкап сейчас</button>
+                </div>
+                <div id="backupProgWrap" class="hidden" style="margin-bottom:8px;">
+                  <div class="progress-track"><div class="progress-fill" id="backupProgBar" style="width:0%;"></div></div>
+                </div>
+                <div id="backupsList"></div>
+              </div>
+            </div>
+
+            <!-- SETTINGS TAB 4: JOPLIN (.JEX / RAW) -->
+            <div id="stab-joplin" class="hidden">
+              <div class="card">
+                <div class="card-header">
+                  <span class="card-title">Импорт и экспорт Joplin (.jex / RAW)</span>
+                  <span class="badge accent">Совместимость 1-в-1</span>
+                </div>
+                <div class="row">
+                  <span>Стратегия при повторном импорте</span>
+                  <select id="joplinStrategy" class="select" style="width:auto;">
+                    <option value="skip">Пропускать существующие</option>
+                    <option value="newer" selected>Обновлять, если новее</option>
+                    <option value="folder">В отдельную папку</option>
+                  </select>
+                </div>
+                <div class="row">
+                  <div><div>Открытый экспорт/дублирование в .md</div><div class="row-sub">С YAML-шапкой (Joplin / Obsidian)</div></div>
+                  <label class="switch"><input type="checkbox" id="mdExportToggle" onchange="updateMdWarning()" /><span class="slider"></span></label>
+                </div>
+                <div id="mdWarnBanner" class="warn-banner hidden" style="margin-top:8px;">
+                  <span>Внимание: при активном локальном шифровании открытые <b>.md</b>-файлы не шифруются.</span>
+                </div>
+                <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+                  <button class="btn btn-accent btn-sm" onclick="runJoplinImport()">Импорт из Joplin (.jex / RAW)</button>
+                  <button class="btn btn-outline btn-sm" onclick="runJoplinExport()">Экспорт базы в .jex</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- SETTINGS TAB 5: DIAGNOSTICS & ABOUT -->
+            <div id="stab-diag" class="hidden">
+              <div class="card">
+                <div class="card-header">
+                  <span class="card-title">Живой монитор ресурсов</span>
+                  <button class="btn btn-accent btn-sm" onclick="exportDiagReport()">Экспорт отчёта</button>
+                </div>
+                <div class="metric-grid">
+                  <div class="metric-card"><div class="row-sub">CPU</div><div class="metric-val" id="mCpu">1.2%</div></div>
+                  <div class="metric-card"><div class="row-sub">RAM</div><div class="metric-val" id="mRam">28.4 MB</div></div>
+                  <div class="metric-card"><div class="row-sub">Ошибки</div><div class="metric-val" style="color:var(--success);">0</div></div>
+                  <div class="metric-card"><div class="row-sub">crash.log</div><div class="metric-val" style="font-size:13px;">Чист · OK</div></div>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="card">
+                  <div class="card-header"><span class="card-title">Журнал событий</span></div>
+                  <div class="log-box" id="eventLogBox"></div>
+                </div>
+                <div class="card">
+                  <div class="card-header"><span class="card-title">О программе · CHANGELOG.md</span></div>
+                  <div class="log-box" style="white-space:pre-line;">VoiceNote v0.1.0 (Rust + Slint)
+Архитектура: core / infra / platform / app / ui
+
+## [0.1.0] - 2026-11-29
+- Чистая 3-зонная навигация, дерево блокнотов Joplin, теги и контекстные меню
+- Голосовой перехват (Gemini API + прокси + Sherpa-ONNX / Whisper / Vosk + Share-in)
+- Markdown-редактор с ↶/↷, запоминанием позиции, историей версий и FTS5
+- Локальное/облачное E2EE (SQLCipher + AES-256-GCM + Argon2id) и бэкапы .vnbak</div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <!-- DESKTOP Status Bar -->
+      <div class="statusbar desktop-only">
+        <div class="status-group">
+          <span class="status-pill status-clickable" onclick="triggerSyncNow()" title="Нажмите для ручной синхронизации">
+            <span class="spin-icon sync-spin">↻</span>
+            <span id="syncStatusText">Синхронизировано в 14:05 · rev #52</span>
+          </span>
+          <span class="status-pill">Микрофон: <b id="statusMic">HyperX SoloCast</b></span>
+        </div>
+        <div class="status-group">
+          <span class="status-pill"><span class="badge ok">🔒 E2EE</span></span>
+          <span class="status-pill" style="font-family:var(--mono);">v0.1.0</span>
+        </div>
+      </div>
+
+      <!-- MOBILE App Status Bar (Bottom Position) -->
+      <div id="mobileAppStatusBottom" class="mobile-app-statusbar bottom-pos mobile-only hidden">
+        <span class="status-pill status-clickable" onclick="triggerSyncNow()">
+          <span class="spin-icon sync-spin">↻</span>
+          <span class="m-sync-text">rev #52 · E2EE</span>
+        </span>
+        <span class="status-pill">Гибрид · OK</span>
+      </div>
+
+      <!-- MOBILE Bottom Nav (5 actions + large central accent mic) -->
+      <nav id="mobileNav" class="mobile-nav mobile-only">
+        <button class="m-tab active" data-mnav="all" onclick="mobileNavClick('all')">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <span>Заметки</span>
+        </button>
+        <button class="m-tab" data-mnav="starred" onclick="mobileNavClick('starred')">
+          <svg class="ico" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span>Избранное</span>
+        </button>
+        <button id="mobileMicFab" class="mobile-mic-fab" onclick="toggleRecord()" title="Быстрая запись / Стоп">
+          <svg class="ico" style="width:22px;height:22px;" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+        </button>
+        <button class="m-tab" data-mnav="todo" onclick="mobileNavClick('todo')">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>Задачи</span>
+        </button>
+        <button class="m-tab" data-mnav="newtext" onclick="createTextNote(false)">
+          <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>+ Текст</span>
+        </button>
+      </nav>
+
+      <!-- Quick Result Overlay Toast -->
+      <div id="quickOverlay" class="quick-overlay">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+          <span class="badge accent" id="overlayFolderBadge">Готово · Входящие / Голосовые</span>
+          <button class="win-btn" onclick="hideOverlay()">✕</button>
+        </div>
+        <div id="overlayText" style="font-size:12px;margin-bottom:8px;line-height:1.4;"></div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-accent btn-sm" onclick="appendToSelected();hideOverlay();">Додиктовать</button>
+          <button class="btn btn-outline btn-sm" onclick="hideOverlay();openNotesView();openMobileDetail();">Открыть</button>
+        </div>
+      </div>
+
+      <!-- Command Palette Modal (Ctrl+K) -->
+      <div id="cmdModal" class="modal-backdrop" onclick="if(event.target===this)closeModal('cmdModal')">
+        <div class="modal-card" style="max-width:460px;">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+            <input id="cmdInput" class="input" placeholder="Быстрый переход (Ctrl+K): заметка, папка или команда..." oninput="renderCmdPalette()" />
+            <button class="win-btn" onclick="closeModal('cmdModal')">✕</button>
+          </div>
+          <div id="cmdList" style="max-height:260px;overflow-y:auto;"></div>
+        </div>
+      </div>
+
+      <!-- Note Revisions Modal -->
+      <div id="revisionsModal" class="modal-backdrop" onclick="if(event.target===this)closeModal('revisionsModal')">
+        <div class="modal-card">
+          <div class="card-header" style="margin-bottom:6px;">
+            <span class="card-title">История версий (Note Revisions)</span>
+            <button class="win-btn" onclick="closeModal('revisionsModal')">✕</button>
+          </div>
+          <div id="revisionsList"></div>
+        </div>
+      </div>
+
+      <!-- Android Permissions Modal -->
+      <div id="permissionsModal" class="modal-backdrop" onclick="if(event.target===this)closeModal('permissionsModal')">
+        <div class="modal-card">
+          <div class="card-header" style="margin-bottom:6px;">
+            <span class="card-title">Разрешения Android</span>
+            <button class="win-btn" onclick="closeModal('permissionsModal')">✕</button>
+          </div>
+          <div class="row"><div><div>Микрофон</div><div class="row-sub">Для голосовой диктовки</div></div><span class="badge ok">OK</span></div>
+          <div class="row"><div><div>Уведомления</div><div class="row-sub">Для работы Foreground Service в фоне</div></div><span class="badge ok">OK</span></div>
+          <div class="row"><div><div>Без ограничений батареи</div><div class="row-sub">Чтобы ОС не убивала запись при выключенном экране</div></div><button class="btn btn-accent btn-sm" onclick="closeModal('permissionsModal');showToast('Оптимизация батареи отключена')">Разрешить</button></div>
+        </div>
+      </div>
+
+      <!-- Batch Move / Batch Tag Modal -->
+      <div id="batchModal" class="modal-backdrop" onclick="if(event.target===this)closeModal('batchModal')">
+        <div class="modal-card">
+          <div class="card-header" style="margin-bottom:6px;">
+            <span class="card-title" id="batchModalTitle">Действие</span>
+            <button class="win-btn" onclick="closeModal('batchModal')">✕</button>
+          </div>
+          <div id="batchModalBody"></div>
+        </div>
+      </div>
+
+      <!-- Lock Screen Modal -->
+      <div id="lockModal" class="modal-backdrop">
+        <div class="modal-card">
+          <div style="text-align:center;margin-bottom:14px;">
+            <div style="width:42px;height:42px;border-radius:12px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;margin:0 auto 8px;font-size:18px;">🔒</div>
+            <div style="font-size:15px;font-weight:700;">VoiceNote заблокирован</div>
+            <div class="row-sub">SQLCipher + AES-256-GCM (любой ввод или биометрия)</div>
+          </div>
+          <input id="lockPassInput" type="password" class="input" placeholder="Мастер-пароль или PIN..." style="margin-bottom:10px;" onkeydown="if(event.key==='Enter')unlockApp('password')" />
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button class="btn btn-accent" style="justify-content:center;" onclick="unlockApp('password')">Разблокировать</button>
+            <button class="btn btn-outline" style="justify-content:center;" onclick="unlockApp('biometric')">Биометрия / Быстрый вход</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recovery Key Modal -->
+      <div id="recoveryModal" class="modal-backdrop">
+        <div class="modal-card">
+          <div class="card-header" style="margin-bottom:4px;">
+            <span class="card-title">Ключ восстановления (Recovery Key)</span>
+            <button class="win-btn" onclick="closeModal('recoveryModal')">✕</button>
+          </div>
+          <div class="row-sub">Сохраните ключ в надёжном месте. Без пароля или Recovery Key данные восстановить невозможно.</div>
+          <div class="recovery-box" id="recoveryKeyText">VN26-8F4A-9C1E-77B2-D409-A3F1-E82C-51B0</div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button class="btn btn-accent btn-sm" onclick="copyRecoveryKey()">Копировать</button>
+            <button class="btn btn-outline btn-sm" onclick="closeModal('recoveryModal')">Закрыть</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Restore Backup Modal -->
+      <div id="restoreModal" class="modal-backdrop">
+        <div class="modal-card">
+          <div class="card-header" style="margin-bottom:6px;">
+            <span class="card-title">Восстановление из бэкапа</span>
+            <button class="win-btn" onclick="closeModal('restoreModal')">✕</button>
+          </div>
+          <div class="row-sub" id="restoreFileName" style="font-family:var(--mono);margin-bottom:8px;"></div>
+          <input id="restorePassInput" type="password" class="input" placeholder="Введите мастер-пароль..." style="margin-bottom:10px;" />
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button class="btn btn-outline btn-sm" onclick="closeModal('restoreModal')">Отмена</button>
+            <button class="btn btn-accent btn-sm" onclick="confirmRestore()">Восстановить</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- New / Rename Folder Modal -->
+      <div id="newFolderModal" class="modal-backdrop">
+        <div class="modal-card">
+          <div class="card-header" style="margin-bottom:6px;">
+            <span class="card-title" id="folderModalTitle">Новый блокнот (Joplin)</span>
+            <button class="win-btn" onclick="closeModal('newFolderModal')">✕</button>
+          </div>
+          <input id="newFolderName" class="input" placeholder="Название блокнота..." style="margin-bottom:8px;" onkeydown="if(event.key==='Enter')saveFolderModal()" />
+          <select id="newFolderParent" class="select" style="margin-bottom:10px;"></select>
+          <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button class="btn btn-outline btn-sm" onclick="closeModal('newFolderModal')">Отмена</button>
+            <button class="btn btn-accent btn-sm" onclick="saveFolderModal()">Сохранить</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Joplin Import Report Modal -->
+      <div id="joplinReportModal" class="modal-backdrop">
+        <div class="modal-card">
+          <div class="card-header" style="margin-bottom:6px;">
+            <span class="card-title">Отчёт импорта Joplin (.jex)</span>
+            <button class="win-btn" onclick="closeModal('joplinReportModal')">✕</button>
+          </div>
+          <div id="joplinReportBody" style="font-size:12px;line-height:1.6;margin-bottom:12px;"></div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button class="btn btn-accent btn-sm" onclick="closeModal('joplinReportModal')">Отлично</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Shared Context Menu -->
+  <div id="ctxMenu" class="ctx-menu"></div>
+
+  <!-- Undoable Mini Toast -->
+  <div id="miniToast" class="mini-toast">
+    <span id="miniToastText"></span>
+    <button id="miniToastUndo" class="btn btn-accent btn-sm hidden" onclick="runUndoAction()">Отменить</button>
+  </div>
+
+  <script>
+    const state = {
+      platform: "desktop",
+      compact: false,
+      menuMode: "full",
+      activeView: "notes", // notes | settings
+      settingsTab: "general", // general | stt | sync | joplin | diag
+      activeScope: "all", // all | starred | todo | conflicts | trash
+      activeFolder: null, // null = no folder filter
+      activeTag: null,
+      foldersExpanded: true,
+      tagsExpanded: true,
+      defaultVoiceFolderId: "f_inbox",
+      isRecording: false,
+      recSeconds: 0,
+      walkMode: false,
+      quickMode: "smart",
+      selectedId: "n_voice_win",
+      noteVariant: "smart",
+      viewMode: "edit",
+      checkedIds: new Set(),
+      rev: 52,
+      listeningHotkey: null,
+      playingAudio: false,
+      audioPct: 32,
+      micTesting: false,
+      drawerOpen: false,
+      folderModalMode: "create", // create | rename
+      folderModalTargetId: null,
+      undoStack: {},
+      redoStack: {},
+      cursorMemory: {}, // noteId -> { pos, scrollTop }
+      pendingUndoFn: null,
+      folders: [
+        { id: "f_inbox", name: "Входящие / Голосовые", parent: null },
+        { id: "f_projects", name: "Проекты", parent: null },
+        { id: "f_rust", name: "Rust + Slint", parent: "f_projects" },
+        { id: "f_personal", name: "Личное", parent: null },
+        { id: "f_templates", name: "Шаблоны", parent: null }
+      ],
+      notes: [
+        {
+          id: "n_voice_android",
+          joplinId: "b2c3d4e5f6a789012345678901234567",
+          folderId: "f_inbox",
+          title: "Идея с прогулки (офлайн-очередь)",
+          day: "Сегодня", time: "10:15", createdTs: 1764411300, updatedTs: 1764411350,
+          source: "Android", mode: "Умный", rev: 52,
+          starred: true, trashed: false, isTodo: false, todoCompleted: false, isConflict: false,
+          markupLanguage: 1, hasAudio: true, audioDur: "00:42",
+          syncState: "queue", // synced | pending | queue
+          tags: ["идея", "прогулка"],
+          smart: "## Наблюдение\n> Записано через боковую кнопку `voicenote://toggle` в кармане.\n\nНа прогулке проверил гибридный режим: ~~старый вариант~~ заменён на **Sherpa-ONNX GigaAM**.\n---",
+          verbatim: "Ээ, на прогулке проверил гибридный режим через шерпа оннкс гигаам.",
+          attachments: [{ id: "9f8e7d6c5b4a32109876543210fedcba", name: "walk_note_1015.ogg", size: "312 KB" }],
+          revisions: [{ at: "Сегодня, 10:15", text: "Черновик Sherpa-ONNX GigaAM (до очистки Gemini API)." }]
+        },
+        {
+          id: "n_voice_win",
+          joplinId: "c3d4e5f6a7b890123456789012345678",
+          folderId: "f_inbox",
+          title: "Архитектура и проверка FTS5",
+          day: "Сегодня", time: "09:40", createdTs: 1764409200, updatedTs: 1764409500,
+          source: "Windows", mode: "Умный", rev: 51,
+          starred: false, trashed: false, isTodo: false, todoCompleted: false, isConflict: false,
+          markupLanguage: 1, hasAudio: true, audioDur: "00:35",
+          syncState: "synced",
+          tags: ["rust", "архитектура"],
+          smart: "## План проверки\nПроверил перенос схемы БД. Подробности лежат в [Спецификация Rust + Slint](:/a1b2c3d4e5f678901234567890123456).\n\n## Поиск\nТакже проверить **SQLite FTS5**, ~~ручное сохранение~~ и потоковое сохранение аудио.",
+          verbatim: "Проверил перенос схемы бд. Подробности лежат в спецификации раст плюс слинт.",
+          attachments: [],
+          revisions: [
+            { at: "Сегодня, 09:42", text: "## План проверки\nПроверил перенос схемы БД." },
+            { at: "Сегодня, 09:40", text: "Первая версия голосовой заметки." }
+          ]
+        },
+        {
+          id: "n_todo_joplin",
+          joplinId: "d4e5f6a7b8c901234567890123456789",
+          folderId: "f_projects",
+          title: "Чек-лист релиза v0.1.0 (To-Do)",
+          day: "Сегодня", time: "08:50", createdTs: 1764406200, updatedTs: 1764408000,
+          source: "Windows", mode: "Задачи", rev: 50,
+          starred: true, trashed: false, isTodo: true, todoCompleted: false, isConflict: false,
+          markupLanguage: 1, hasAudio: false, audioDur: "",
+          syncState: "pending",
+          tags: ["релиз", "rust"],
+          smart: "## Перед сборкой\n- [x] 3-зонная левая панель и дерево блокнотов\n- [x] Настроить E2EE (`SQLCipher + AES-256-GCM`)\n- [ ] Проверить GitHub Actions для Windows и Android",
+          verbatim: "Перед сборкой: дерево блокнотов, шифрование, проверить гитхаб экшенс.",
+          attachments: [],
+          revisions: []
+        },
+        {
+          id: "n_conflict",
+          joplinId: "f1e2d3c4b5a697887766554433221100",
+          folderId: "f_personal",
+          title: "Список покупок (Конфликт версий)",
+          day: "Вчера", time: "20:10", createdTs: 1764360600, updatedTs: 1764361000,
+          source: "Android", mode: "Задачи", rev: 49,
+          starred: false, trashed: false, isTodo: true, todoCompleted: false, isConflict: true,
+          markupLanguage: 1, hasAudio: false, audioDur: "",
+          syncState: "pending",
+          tags: ["дом"],
+          smart: "- [ ] Кофе в зёрнах\n- [ ] Корм для собак\n- [x] Фильтр для увлажнителя",
+          verbatim: "Кофе в зёрнах, корм для собак, фильтр.",
+          attachments: [],
+          revisions: [{ at: "Вчера, 19:55", text: "- [ ] Кофе в зёрнах\n- [ ] Фильтр" }]
+        },
+        {
+          id: "n_arch_rust",
+          joplinId: "a1b2c3d4e5f678901234567890123456",
+          folderId: "f_rust",
+          title: "Спецификация Rust + Slint",
+          day: "Вчера", time: "19:30", createdTs: 1764358200, updatedTs: 1764360000,
+          source: "Windows", mode: "Markdown", rev: 48,
+          starred: false, trashed: false, isTodo: false, todoCompleted: false, isConflict: false,
+          markupLanguage: 1, hasAudio: false, audioDur: "",
+          syncState: "synced",
+          tags: ["rust", "архитектура"],
+          smart: "## Слои приложения\n| Слой | Назначение |\n| --- | --- |\n| `core` | Бизнес-логика, FTS5, STT |\n| `infra` | SQLCipher, WebDAV, .jex |\n| `platform` | Трей, DPAPI, Android Keystore |",
+          verbatim: "Слои приложения: core, infra, platform.",
+          attachments: [{ id: "77aa88bb99cc00dd11ee22ff33445566", name: "arch_diagram.png", size: "148 KB" }],
+          revisions: []
+        },
+        {
+          id: "n_html_clipper",
+          joplinId: "e5f6a7b8c9d012345678901234567890",
+          folderId: "f_personal",
+          title: "Статья из Joplin Web Clipper (HTML)",
+          day: "Ранее", time: "25 ноя", createdTs: 1764000000, updatedTs: 1764000000,
+          source: "Windows", mode: "HTML", rev: 46,
+          starred: false, trashed: false, isTodo: false, todoCompleted: false, isConflict: false,
+          markupLanguage: 2, hasAudio: false, audioDur: "",
+          syncState: "synced",
+          tags: ["чтение"],
+          smart: "<article><h2>Оптимизация SQLite FTS5</h2><p>Индекс FTS5 позволяет искать по тысячам заметок за 2–4 мс.</p></article>",
+          verbatim: "Оптимизация SQLite FTS5.",
+          attachments: [],
+          revisions: []
+        },
+        {
+          id: "n_template_day",
+          joplinId: "11223344556677889900aabbccddeeff",
+          folderId: "f_templates",
+          title: "Шаблон: План на день",
+          day: "Ранее", time: "20 ноя", createdTs: 1763600000, updatedTs: 1763600000,
+          source: "Windows", mode: "Шаблон", rev: 42,
+          starred: false, trashed: false, isTodo: false, todoCompleted: false, isConflict: false,
+          markupLanguage: 1, hasAudio: false, audioDur: "",
+          syncState: "synced",
+          tags: ["шаблон"],
+          smart: "## Главные задачи\n- [ ] \n- [ ] \n\n## Заметки и итоги\n",
+          verbatim: "Шаблон план на день.",
+          attachments: [],
+          revisions: []
+        }
+      ],
+      models: [
+        { id: "m1", name: "Sherpa-ONNX (GigaAM RU)", size: "240 MB", installed: true, downloading: false, pct: 100 },
+        { id: "m2", name: "Whisper large-v3-turbo", size: "890 MB", installed: false, downloading: false, pct: 0 },
+        { id: "m3", name: "Vosk (компактная)", size: "45 MB", installed: true, downloading: false, pct: 100 },
+        { id: "m4", name: "Системный ОС", size: "0 MB", installed: true, downloading: false, pct: 100 }
+      ],
+      backups: [
+        { name: "backup_2026-11-29_09-00.vnbak", size: "21.4 MB" },
+        { name: "backup_2026-11-22_09-00.vnbak", size: "18.8 MB" }
+      ],
+      logs: [
+        "[14:05:04] WebDAV: Автосинхронизация OK (rev #52, E2EE)",
+        "[10:15:18] STT: Локальный черновик Sherpa-ONNX GigaAM готов",
+        "[09:00:05] Backup: Создан и загружен backup_2026-11-29_09-00.vnbak"
+      ]
+    };
+
+    let recTimerInt = null, meterInt = null, audioInt = null, micTestInt = null, autosaveTimer = null;
+
+    function safeCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function stripHtml(html) {
+      return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    }
+
+    /* 3-Zone Sidebar Rendering */
+    const topZoneDef = [
+      { scope: "all", label: "Все заметки", ico: `<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>` },
+      { scope: "starred", label: "Избранное", ico: `<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>` },
+      { scope: "todo", label: "Задачи", ico: `<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>` }
+    ];
+
+    function renderSidebarZones() {
+      const conflictCount = state.notes.filter(n => n.isConflict && !n.trashed).length;
+
+      // Zone 1: Quick Views
+      ["desktopZoneTop", "mobileZoneTop"].forEach(cid => {
+        const box = document.getElementById(cid);
+        box.innerHTML = "";
+        topZoneDef.forEach(item => {
+          const isAct = state.activeView === "notes" && state.activeFolder === null && state.activeScope === item.scope;
+          const btn = document.createElement("button");
+          btn.className = "nav-item" + (isAct ? " active" : "");
+          btn.title = item.label;
+          btn.onclick = () => {
+            state.activeView = "notes";
+            state.activeScope = item.scope;
+            state.activeFolder = null;
+            applyViews();
+            closeDrawer();
+            closeMobileDetail();
+          };
+          btn.innerHTML = `<span class="nav-item-left"><svg class="ico" viewBox="0 0 24 24">${item.ico}</svg><span class="nav-text">${item.label}</span></span>`;
+          box.appendChild(btn);
+        });
+      });
+
+      // Zone 3: Utility (Conflicts [conditional], Trash, Settings, Manual Sync)
+      ["desktopZoneBot", "mobileZoneBot"].forEach(cid => {
+        const box = document.getElementById(cid);
+        box.innerHTML = "";
+
+        if (conflictCount > 0) {
+          const cBtn = document.createElement("button");
+          cBtn.className = "nav-item" + (state.activeView === "notes" && state.activeScope === "conflicts" ? " active" : "");
+          cBtn.title = "Конфликты";
+          cBtn.onclick = () => {
+            state.activeView = "notes"; state.activeScope = "conflicts"; state.activeFolder = null;
+            applyViews(); closeDrawer(); closeMobileDetail();
+          };
+          cBtn.innerHTML = `
+            <span class="nav-item-left">
+              <svg class="ico" style="color:var(--danger)" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              <span class="nav-text">Конфликты</span>
+            </span>
+            <span class="nav-badge">${conflictCount}</span>`;
+          box.appendChild(cBtn);
+        }
+
+        const tBtn = document.createElement("button");
+        tBtn.className = "nav-item" + (state.activeView === "notes" && state.activeScope === "trash" ? " active" : "");
+        tBtn.title = "Корзина";
+        tBtn.onclick = () => {
+          state.activeView = "notes"; state.activeScope = "trash"; state.activeFolder = null;
+          applyViews(); closeDrawer(); closeMobileDetail();
+        };
+        tBtn.innerHTML = `<span class="nav-item-left"><svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg><span class="nav-text">Корзина</span></span>`;
+        box.appendChild(tBtn);
+
+        const sBtn = document.createElement("button");
+        sBtn.className = "nav-item" + (state.activeView === "settings" ? " active" : "");
+        sBtn.title = "Настройки";
+        sBtn.onclick = () => { state.activeView = "settings"; applyViews(); closeDrawer(); };
+        sBtn.innerHTML = `<span class="nav-item-left"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="nav-text">Настройки</span></span>`;
+        box.appendChild(sBtn);
+
+        const syncBtn = document.createElement("button");
+        syncBtn.className = "nav-item";
+        syncBtn.title = "Синхронизировать вручную";
+        syncBtn.onclick = () => triggerSyncNow();
+        syncBtn.innerHTML = `<span class="nav-item-left"><span class="spin-icon sync-spin" style="font-size:15px;width:15px;text-align:center;">↻</span><span class="nav-text">Синхронизация</span></span>`;
+        box.appendChild(syncBtn);
+      });
+    }
+
+    function applyViews() {
+      document.getElementById("view-notes").classList.toggle("hidden", state.activeView !== "notes");
+      document.getElementById("view-settings").classList.toggle("hidden", state.activeView !== "settings");
+      const titleMap = { all: "Все заметки", starred: "Избранное", todo: "Задачи", conflicts: "Конфликты", trash: "Корзина" };
+      if (state.activeView === "settings") document.getElementById("mobileHeaderTitle").textContent = "Настройки";
+      else if (state.activeFolder) {
+        const f = state.folders.find(x => x.id === state.activeFolder);
+        document.getElementById("mobileHeaderTitle").textContent = f ? f.name : "Блокнот";
+      } else document.getElementById("mobileHeaderTitle").textContent = titleMap[state.activeScope] || "Заметки";
+
+      renderSidebarZones();
+      renderFoldersAndTags();
+      renderNotes();
+      updateMobileBottomNav();
+    }
+
+    function openNotesView() { state.activeView = "notes"; applyViews(); }
+
+    function switchSettingsTab(tab) {
+      state.settingsTab = tab;
+      ["general", "stt", "sync", "joplin", "diag"].forEach(t => {
+        document.getElementById("stab-" + t).classList.toggle("hidden", t !== tab);
+      });
+      document.querySelectorAll("#settingsTabs button").forEach(b => {
+        b.classList.toggle("active", b.getAttribute("data-stab") === tab);
+      });
+    }
+
+    function toggleSection(which) {
+      if (which === "folders") state.foldersExpanded = !state.foldersExpanded;
+      else state.tagsExpanded = !state.tagsExpanded;
+      renderFoldersAndTags();
+    }
+
+    function countFolderNotes(fid) {
+      const active = state.notes.filter(n => !n.trashed);
+      const childIds = state.folders.filter(f => f.parent === fid).map(f => f.id);
+      return active.filter(n => n.folderId === fid || childIds.includes(n.folderId)).length;
+    }
+
+    function renderFoldersAndTags() {
+      // Folders
+      ["desktopFolderTree", "mobileFolderTree"].forEach(cid => {
+        const box = document.getElementById(cid);
+        box.classList.toggle("hidden", !state.foldersExpanded);
+        box.innerHTML = "";
+        state.folders.forEach(f => {
+          const isAct = state.activeView === "notes" && state.activeFolder === f.id;
+          const isDef = state.defaultVoiceFolderId === f.id;
+          const row = document.createElement("div");
+          row.className = "folder-row" + (f.parent ? " nested" : "") + (isAct ? " active" : "");
+          row.oncontextmenu = e => { e.preventDefault(); openFolderCtxMenu(e, f.id); };
+
+          const btn = document.createElement("button");
+          btn.className = "folder-btn";
+          btn.onclick = () => {
+            state.activeView = "notes"; state.activeFolder = f.id; state.activeScope = "all";
+            applyViews(); closeDrawer(); closeMobileDetail();
+          };
+          btn.innerHTML = `
+            <span style="display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+              <svg class="ico" style="width:13px;height:13px;" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              <span>${escapeHtml(f.name)}</span>
+              ${isDef ? `<span title="Папка по умолчанию для диктовок" style="font-size:10px;">🎙️</span>` : ""}
+            </span>
+            <span class="folder-count">${countFolderNotes(f.id)}</span>
+          `;
+
+          const more = document.createElement("button");
+          more.className = "folder-more";
+          more.textContent = "⋮";
+          more.title = "Меню папки";
+          more.onclick = e => { e.stopPropagation(); openFolderCtxMenu(e, f.id); };
+
+          row.appendChild(btn);
+          row.appendChild(more);
+          box.appendChild(row);
+        });
+      });
+
+      // Tags
+      const tagMap = {};
+      state.notes.filter(n => !n.trashed).forEach(n => (n.tags || []).forEach(t => { tagMap[t] = (tagMap[t] || 0) + 1; }));
+      const allTags = Object.keys(tagMap).sort();
+
+      ["desktopTagsWrap", "mobileTagsWrap"].forEach(cid => {
+        const box = document.getElementById(cid);
+        box.classList.toggle("hidden", !state.tagsExpanded);
+        box.innerHTML = "";
+        allTags.forEach(t => {
+          const pill = document.createElement("button");
+          pill.className = "tag-pill" + (state.activeTag === t ? " active" : "");
+          pill.textContent = `#${t} (${tagMap[t]})`;
+          pill.onclick = () => {
+            state.activeView = "notes";
+            state.activeTag = state.activeTag === t ? null : t;
+            applyViews(); closeDrawer(); closeMobileDetail();
+          };
+          box.appendChild(pill);
+        });
+      });
+
+      // Editor Folder Dropdown
+      const sel = document.getElementById("noteFolderSelect");
+      sel.innerHTML = "";
+      state.folders.forEach(f => {
+        const opt = document.createElement("option");
+        opt.value = f.id;
+        opt.textContent = (f.parent ? "↳ " : "") + f.name;
+        sel.appendChild(opt);
+      });
+      const cur = getSelectedNote();
+      if (cur) sel.value = cur.folderId;
+    }
+
+    function clearTagFilter() { state.activeTag = null; applyViews(); }
+
+    /* Context Menus (Folder & Note Card) */
+    const ctxMenuEl = document.getElementById("ctxMenu");
+    function showCtxMenu(e, items) {
+      ctxMenuEl.innerHTML = "";
+      items.forEach(it => {
+        if (it === "sep") {
+          const sep = document.createElement("div"); sep.className = "ctx-sep"; ctxMenuEl.appendChild(sep); return;
+        }
+        const b = document.createElement("button");
+        b.className = "ctx-item" + (it.danger ? " danger" : "");
+        b.textContent = it.label;
+        b.onclick = () => { hideCtxMenu(); it.fn(); };
+        ctxMenuEl.appendChild(b);
+      });
+      ctxMenuEl.classList.add("show");
+      const x = Math.min(window.innerWidth - 225, e.clientX);
+      const y = Math.min(window.innerHeight - 230, e.clientY);
+      ctxMenuEl.style.left = Math.max(8, x) + "px";
+      ctxMenuEl.style.top = Math.max(8, y) + "px";
+    }
+    function hideCtxMenu() { ctxMenuEl.classList.remove("show"); }
+    window.addEventListener("click", hideCtxMenu);
+
+    function openFolderCtxMenu(e, fid) {
+      const f = state.folders.find(x => x.id === fid);
+      if (!f) return;
+      showCtxMenu(e, [
+        { label: "📁 Создать подпапку", fn: () => openNewFolderModal(fid) },
+        { label: "✏️ Переименовать", fn: () => openRenameFolderModal(fid) },
+        { label: "🎙️ Сделать папкой по умолчанию", fn: () => { state.defaultVoiceFolderId = fid; renderFoldersAndTags(); showToast(`Папка по умолчанию: «${f.name}»`); } },
+        "sep",
+        { label: "🗑️ Удалить папку", danger: true, fn: () => deleteFolder(fid) }
+      ]);
+    }
+
+    function openNoteCtxMenu(e, nid) {
+      const n = state.notes.find(x => x.id === nid);
+      if (!n) return;
+      showCtxMenu(e, [
+        { label: n.starred ? "☆ Убрать из избранного" : "★ Закрепить в избранном", fn: () => toggleStar(nid) },
+        { label: "📂 Перенести в папку…", fn: () => openSingleMoveModal(nid) },
+        { label: "🔗 Скопировать ссылку [Название](:/id)", fn: () => { safeCopy(`[${n.title}](:/${n.joplinId})`); showToast("Внутренняя ссылка Joplin скопирована"); } },
+        { label: "📄 Дублировать заметку", fn: () => duplicateNote(nid) },
+        { label: "💾 Экспорт как .md / .txt", fn: () => exportSingleNote("md", nid) },
+        "sep",
+        { label: n.trashed ? "♻️ Восстановить" : "🗑️ В корзину", danger: !n.trashed, fn: () => toggleTrashNote(nid) }
+      ]);
+    }
+
+    function openNewFolderModal(parentId = "") {
+      state.folderModalMode = "create";
+      state.folderModalTargetId = null;
+      document.getElementById("folderModalTitle").textContent = "Новый блокнот (Joplin)";
+      document.getElementById("newFolderName").value = "";
+      const sel = document.getElementById("newFolderParent");
+      sel.classList.remove("hidden");
+      sel.innerHTML = `<option value="">Корневой уровень</option>` + state.folders.filter(f => !f.parent).map(f => `<option value="${f.id}">Внутри: ${escapeHtml(f.name)}</option>`).join("");
+      sel.value = parentId;
+      document.getElementById("newFolderModal").classList.add("show");
+    }
+
+    function openRenameFolderModal(fid) {
+      const f = state.folders.find(x => x.id === fid);
+      if (!f) return;
+      state.folderModalMode = "rename";
+      state.folderModalTargetId = fid;
+      document.getElementById("folderModalTitle").textContent = "Переименовать блокнот";
+      document.getElementById("newFolderName").value = f.name;
+      document.getElementById("newFolderParent").classList.add("hidden");
+      document.getElementById("newFolderModal").classList.add("show");
+    }
+
+    function saveFolderModal() {
+      const name = document.getElementById("newFolderName").value.trim();
+      if (!name) { showToast("Введите название"); return; }
+      if (state.folderModalMode === "rename") {
+        const f = state.folders.find(x => x.id === state.folderModalTargetId);
+        if (f) f.name = name;
+        showToast(`Блокнот переименован в «${name}»`);
+      } else {
+        const parent = document.getElementById("newFolderParent").value || null;
+        const newF = { id: "f_" + Date.now(), name, parent };
+        if (parent) {
+          const idx = state.folders.findIndex(f => f.id === parent);
+          state.folders.splice(idx + 1, 0, newF);
+        } else state.folders.push(newF);
+        showToast(`Блокнот «${name}» создан`);
+      }
+      closeModal("newFolderModal");
+      renderFoldersAndTags();
+    }
+
+    function deleteFolder(fid) {
+      if (state.folders.length <= 1) { showToast("Нельзя удалить последний блокнот"); return; }
+      const f = state.folders.find(x => x.id === fid);
+      state.folders = state.folders.filter(x => x.id !== fid && x.parent !== fid);
+      state.notes.forEach(n => { if (n.folderId === fid) n.folderId = state.folders[0].id; });
+      if (state.activeFolder === fid) state.activeFolder = null;
+      if (state.defaultVoiceFolderId === fid) state.defaultVoiceFolderId = state.folders[0].id;
+      applyViews();
+      showToast(`Блокнот «${f ? f.name : ""}» удалён`);
+    }
+
+    /* Platform & Layout Controls */
+    function setPlatform(p) {
+      state.platform = p;
+      document.body.className = p === "desktop" ? "platform-desktop" : "platform-mobile";
+      document.getElementById("btnDesktop").classList.toggle("active", p === "desktop");
+      document.getElementById("btnMobile").classList.toggle("active", p === "mobile");
+      const shell = document.getElementById("appShell");
+      shell.className = p === "desktop" ? ("window-frame" + (state.compact ? " compact" : "")) : "mobile-frame";
+      if (p === "mobile" && state.viewMode === "split") setViewMode("edit");
+      closeDrawer(); closeMobileDetail();
+    }
+
+    function toggleCompact() {
+      state.compact = !state.compact;
+      document.getElementById("appShell").classList.toggle("compact", state.compact);
+      document.getElementById("btnCompact").classList.toggle("btn-accent", state.compact);
+    }
+
+    function setMenuMode(m) {
+      state.menuMode = m;
+      const sb = document.getElementById("sidebar");
+      sb.classList.remove("icons", "hidden-menu");
+      if (m === "icons") sb.classList.add("icons");
+      if (m === "hidden") sb.classList.add("hidden-menu");
+      ["menuFull", "menuIcons", "menuHidden"].forEach(id => document.getElementById(id).classList.remove("active"));
+      document.getElementById(m === "full" ? "menuFull" : m === "icons" ? "menuIcons" : "menuHidden").classList.add("active");
+    }
+
+    function setTheme(t) {
+      document.getElementById("themeDark").classList.toggle("active", t === "dark");
+      document.getElementById("themeLight").classList.toggle("active", t === "light");
+      document.documentElement.setAttribute("data-theme", t);
+    }
+
+    function setAccent(hex, el) {
+      document.documentElement.style.setProperty("--accent", hex);
+      document.documentElement.style.setProperty("--accent-soft", hex + "28");
+      document.documentElement.style.setProperty("--accent-glow", hex + "55");
+      document.querySelectorAll(".accent-dot").forEach(d => d.classList.remove("active"));
+      el.classList.add("active");
+    }
+
+    function setEditorFontSize(size, btn) {
+      document.documentElement.style.setProperty("--editor-size", size);
+      if (btn) toggleSeg(btn);
+    }
+
+    function mobileNavClick(scope) {
+      state.activeView = "notes"; state.activeScope = scope; state.activeFolder = null;
+      applyViews(); closeMobileDetail();
+    }
+
+    function updateMobileBottomNav() {
+      document.querySelectorAll("#mobileNav button.m-tab").forEach(btn => {
+        const key = btn.getAttribute("data-mnav");
+        const act = state.activeView === "notes" && state.activeFolder === null && state.activeScope === key;
+        btn.classList.toggle("active", act);
+      });
+    }
+
+    function toggleMobileBottomNav(show) {
+      document.getElementById("mobileNav").classList.toggle("hidden", !show);
+      showToast(show ? "Нижняя панель показана" : "Нижняя панель скрыта (меню доступно свайпом слева)");
+    }
+
+    function setMobileStatusBarPos(pos, btn) {
+      toggleSeg(btn);
+      document.getElementById("mobileAppStatusTop").classList.toggle("hidden", pos !== "top");
+      document.getElementById("mobileAppStatusBottom").classList.toggle("hidden", pos !== "bottom");
+      showToast(pos === "top" ? "Статус-бар: сверху" : pos === "bottom" ? "Статус-бар: снизу" : "Статус-бар скрыт");
+    }
+
+    /* Mobile Swipe-Out Drawer */
+    const appShellEl = document.getElementById("appShell");
+    const mobileDrawerEl = document.getElementById("mobileDrawer");
+    const drawerBackdropEl = document.getElementById("drawerBackdrop");
+    let dragActive = false, dragStartX = 0, dragCurrentX = 0, dragMode = null;
+
+    function openDrawer() {
+      state.drawerOpen = true; mobileDrawerEl.style.transform = "";
+      mobileDrawerEl.classList.add("open"); drawerBackdropEl.classList.add("open");
+    }
+    function closeDrawer() {
+      state.drawerOpen = false; mobileDrawerEl.style.transform = "";
+      mobileDrawerEl.classList.remove("open"); drawerBackdropEl.classList.remove("open");
+    }
+    function onDragStart(clientX) {
+      if (state.platform !== "mobile") return;
+      const rect = appShellEl.getBoundingClientRect();
+      const relX = clientX - rect.left;
+      if (!state.drawerOpen && relX <= 42) {
+        dragActive = true; dragMode = "open"; dragStartX = clientX; dragCurrentX = clientX;
+        mobileDrawerEl.classList.add("dragging");
+      } else if (state.drawerOpen) {
+        dragActive = true; dragMode = "close"; dragStartX = clientX; dragCurrentX = clientX;
+        mobileDrawerEl.classList.add("dragging");
+      }
+    }
+    function onDragMove(clientX) {
+      if (!dragActive) return;
+      dragCurrentX = clientX;
+      const w = mobileDrawerEl.offsetWidth || 288;
+      const dx = clientX - dragStartX;
+      const offset = dragMode === "open" ? Math.max(-w, Math.min(0, -w + dx)) : Math.max(-w, Math.min(0, dx));
+      mobileDrawerEl.style.transform = `translateX(${offset}px)`;
+    }
+    function onDragEnd() {
+      if (!dragActive) return;
+      dragActive = false; mobileDrawerEl.classList.remove("dragging");
+      const dx = dragCurrentX - dragStartX;
+      if (dragMode === "open") { if (dx > 55) openDrawer(); else closeDrawer(); }
+      else { if (dx < -55) closeDrawer(); else openDrawer(); }
+      dragMode = null;
+    }
+    appShellEl.addEventListener("touchstart", e => onDragStart(e.touches[0].clientX), { passive: true });
+    appShellEl.addEventListener("touchmove", e => onDragMove(e.touches[0].clientX), { passive: true });
+    appShellEl.addEventListener("touchend", onDragEnd);
+    appShellEl.addEventListener("mousedown", e => { if (e.button === 0) onDragStart(e.clientX); });
+    window.addEventListener("mousemove", e => onDragMove(e.clientX));
+    window.addEventListener("mouseup", onDragEnd);
+
+    /* Notes Creation, Voice Capture, Share-in */
+    function createTextNote(isTodo) {
+      const nowTs = Math.floor(Date.now() / 1000);
+      const targetFolder = state.activeFolder || state.defaultVoiceFolderId;
+      const n = {
+        id: "n_" + Date.now(),
+        joplinId: Math.random().toString(16).slice(2).padEnd(32, "c").slice(0, 32),
+        folderId: targetFolder,
+        title: isTodo ? "Новая задача" : "Новая заметка",
+        day: "Сегодня", time: new Date().toTimeString().slice(0, 5),
+        createdTs: nowTs, updatedTs: nowTs,
+        source: state.platform === "desktop" ? "Windows" : "Android",
+        mode: isTodo ? "Задачи" : "Markdown", rev: ++state.rev,
+        starred: false, trashed: false, isTodo, todoCompleted: false, isConflict: false,
+        markupLanguage: 1, hasAudio: false, audioDur: "", syncState: "pending", tags: [],
+        smart: isTodo ? "- [ ] Первый пункт\n- [ ] Второй пункт" : "## Новая заметка\n",
+        verbatim: "", attachments: [], revisions: []
+      };
+      state.notes.unshift(n);
+      state.selectedId = n.id;
+      state.activeView = "notes";
+      state.activeScope = isTodo ? "todo" : "all";
+      applyViews(); loadSelectedNote(); openMobileDetail();
+      triggerSyncNow(n.id);
+      showToast(isTodo ? "Создана задача (To-Do)" : "Создана текстовая заметка");
+    }
+
+    function createFromTemplate() {
+      const todayStr = new Date().toLocaleDateString("ru-RU");
+      const nowTs = Math.floor(Date.now() / 1000);
+      const n = {
+        id: "n_" + Date.now(),
+        joplinId: Math.random().toString(16).slice(2).padEnd(32, "d").slice(0, 32),
+        folderId: "f_personal",
+        title: `План на день · ${todayStr}`,
+        day: "Сегодня", time: new Date().toTimeString().slice(0, 5),
+        createdTs: nowTs, updatedTs: nowTs,
+        source: state.platform === "desktop" ? "Windows" : "Android",
+        mode: "Шаблон", rev: ++state.rev,
+        starred: false, trashed: false, isTodo: false, todoCompleted: false, isConflict: false,
+        markupLanguage: 1, hasAudio: false, audioDur: "", syncState: "pending", tags: ["шаблон"],
+        smart: `## План на ${todayStr}\n- [ ] Проверить входящие голосовые\n- [ ] Разобрать задачи\n\n## Итоги дня\n`,
+        verbatim: "", attachments: [], revisions: []
+      };
+      state.notes.unshift(n); state.selectedId = n.id; state.activeView = "notes"; state.activeScope = "all";
+      applyViews(); loadSelectedNote(); openMobileDetail(); triggerSyncNow(n.id);
+      showToast(`Создано из шаблона: «План на день · ${todayStr}»`);
+    }
+
+    function simulateShareIn() {
+      const nowTs = Math.floor(Date.now() / 1000);
+      const n = {
+        id: "n_" + Date.now(),
+        joplinId: Math.random().toString(16).slice(2).padEnd(32, "f").slice(0, 32),
+        folderId: state.defaultVoiceFolderId,
+        title: "Аудио из Telegram (Share-in)",
+        day: "Сегодня", time: new Date().toTimeString().slice(0, 5),
+        createdTs: nowTs, updatedTs: nowTs,
+        source: state.platform === "desktop" ? "Windows" : "Android",
+        mode: "Telegram · Умный", rev: ++state.rev,
+        starred: false, trashed: false, isTodo: false, todoCompleted: false, isConflict: false,
+        markupLanguage: 1, hasAudio: true, audioDur: "01:18", syncState: "pending", tags: ["telegram"],
+        smart: "## Расшифровка входящего голосового\nПривет! Договорились созвониться завтра в 11:00, скинь пожалуйста ссылку на репозиторий и финальный `.jex` экспорт.",
+        verbatim: "Привет, короче договорились созвониться завтра в 11, скинь ссылку на репо и джекс.",
+        attachments: [{ id: "aa11bb22cc33dd44ee55ff6677889900", name: "telegram_voice_0118.ogg", size: "540 KB" }],
+        revisions: []
+      };
+      state.notes.unshift(n); state.selectedId = n.id; state.activeView = "notes"; state.activeScope = "all";
+      applyViews(); loadSelectedNote(); openMobileDetail(); triggerSyncNow(n.id);
+      logEvent("Share-in: принято и расшифровано аудио из Telegram (01:18)");
+      showToast("📥 Аудио из Telegram расшифровано через Gemini API!");
+    }
+
+    function setQuickMode(m, btn) { state.quickMode = m; toggleSeg(btn); }
+    function syncWalkMode(val) {
+      state.walkMode = val;
+      document.getElementById("walkToggle").checked = val;
+      showToast(val ? "Режим прогулки: только в историю (без буфера и оверлея)" : "Режим прогулки выключен");
+    }
+
+    function toggleRecord() {
+      const btn = document.getElementById("recMainBtn");
+      const fab = document.getElementById("mobileMicFab");
+      const label = document.getElementById("recBtnLabel");
+      const bars = document.querySelectorAll("#mainMeter .meter-bar");
+
+      if (!state.isRecording) {
+        state.isRecording = true; state.recSeconds = 0;
+        btn.classList.add("recording"); fab.classList.add("recording");
+        label.textContent = "Стоп";
+        document.getElementById("recTimer").textContent = "00:00";
+        recTimerInt = setInterval(() => {
+          state.recSeconds++;
+          const m = String(Math.floor(state.recSeconds / 60)).padStart(2, "0");
+          const s = String(state.recSeconds % 60).padStart(2, "0");
+          document.getElementById("recTimer").textContent = `${m}:${s}`;
+        }, 1000);
+        meterInt = setInterval(() => {
+          bars.forEach(b => { b.style.height = (5 + Math.floor(Math.random() * 17)) + "px"; b.classList.add("active"); });
+        }, 110);
+      } else {
+        state.isRecording = false; clearInterval(recTimerInt); clearInterval(meterInt);
+        btn.classList.remove("recording"); fab.classList.remove("recording");
+        label.textContent = "🎙️ Запись";
+        bars.forEach(b => { b.style.height = "6px"; b.classList.remove("active"); });
+
+        const modeMap = { smart: "Умный", verbatim: "Дословно", tasks: "Задачи" };
+        const isTask = state.quickMode === "tasks";
+        const defFolder = state.folders.find(f => f.id === state.defaultVoiceFolderId) || state.folders[0];
+        const sampleText = isTask
+          ? "- [ ] Проверить экспорт .jex\n- [ ] Протестировать оглавление и Ctrl+K"
+          : `Новая голосовая заметка в «${defFolder.name}»: речь очищена через Gemini API.`;
+
+        const nowTs = Math.floor(Date.now() / 1000);
+        const durStr = document.getElementById("recTimer").textContent || "00:05";
+        const newNote = {
+          id: "n_" + Date.now(),
+          joplinId: Math.random().toString(16).slice(2).padEnd(32, "a").slice(0, 32),
+          folderId: defFolder.id,
+          title: isTask ? "Голосовые задачи" : "Голосовая заметка " + new Date().toTimeString().slice(0, 5),
+          day: "Сегодня", time: new Date().toTimeString().slice(0, 5),
+          createdTs: nowTs, updatedTs: nowTs,
+          source: state.platform === "desktop" ? "Windows" : "Android",
+          mode: modeMap[state.quickMode], rev: ++state.rev,
+          starred: false, trashed: false, isTodo: isTask, todoCompleted: false, isConflict: false,
+          markupLanguage: 1, hasAudio: true, audioDur: durStr, syncState: "pending", tags: ["голос"],
+          smart: sampleText, verbatim: "Ну вот, новая голосовая заметка, речь очищена через джемини апи.",
+          attachments: [{ id: Math.random().toString(16).slice(2).padEnd(32, "0").slice(0, 32), name: `voice_${nowTs}.ogg`, size: "184 KB" }],
+          revisions: []
+        };
+        state.notes.unshift(newNote); state.selectedId = newNote.id;
+        applyViews(); loadSelectedNote();
+        logEvent(`Запись сохранена (${newNote.source} · ${defFolder.name})`);
+
+        if (!state.walkMode) {
+          document.getElementById("overlayFolderBadge").textContent = `Готово · ${defFolder.name}`;
+          document.getElementById("overlayText").textContent = sampleText;
+          document.getElementById("quickOverlay").classList.add("show");
+          clearTimeout(window._ovTimer);
+          window._ovTimer = setTimeout(hideOverlay, 3500);
+        }
+        triggerSyncNow(newNote.id);
+      }
+    }
+
+    function hideOverlay() { document.getElementById("quickOverlay").classList.remove("show"); }
+
+    /* FTS5 Search, Sorting, Mini Status Indicator, Batch Bar */
+    function highlightFts(text, query) {
+      const safe = escapeHtml(text);
+      if (!query) return safe;
+      const escapedQ = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return safe.replace(new RegExp(`(${escapedQ})`, "gi"), `<mark class="fts">$1</mark>`);
+    }
+
+    function openMobileDetail() { if (state.platform === "mobile") document.getElementById("notesSplit").classList.add("mobile-viewing-detail"); }
+    function closeMobileDetail() { document.getElementById("notesSplit").classList.remove("mobile-viewing-detail"); }
+
+    function renderNotes() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const sortBy = document.getElementById("sortSelect").value;
+      const list = document.getElementById("notesList");
+      list.innerHTML = "";
+
+      const scopeNames = { all: "Все заметки", starred: "Избранное", todo: "Задачи", conflicts: "Конфликты", trash: "Корзина" };
+      const fObj = state.folders.find(f => f.id === state.activeFolder);
+      document.getElementById("activeScopeBadge").textContent =
+        state.activeFolder ? `Блокнот: ${fObj ? fObj.name : ""}` : scopeNames[state.activeScope];
+
+      const clearTagBtn = document.getElementById("clearTagBtn");
+      clearTagBtn.classList.toggle("hidden", !state.activeTag);
+      if (state.activeTag) clearTagBtn.textContent = `✕ #${state.activeTag}`;
+
+      const childIds = state.activeFolder ? state.folders.filter(f => f.parent === state.activeFolder).map(f => f.id) : [];
+
+      let filtered = state.notes.filter(n => {
+        if (state.activeScope === "trash") return n.trashed;
+        if (n.trashed) return false;
+        if (state.activeScope === "starred" && !n.starred) return false;
+        if (state.activeScope === "todo" && !n.isTodo) return false;
+        if (state.activeScope === "conflicts" && !n.isConflict) return false;
+        if (state.activeFolder && n.folderId !== state.activeFolder && !childIds.includes(n.folderId)) return false;
+        if (state.activeTag && !(n.tags || []).includes(state.activeTag)) return false;
+        if (q) {
+          const hay = (n.title + " " + stripHtml(n.smart) + " " + (n.tags || []).join(" ") + " " + n.source).toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (a.starred !== b.starred) return a.starred ? -1 : 1;
+        if (sortBy === "alpha") return a.title.localeCompare(b.title, "ru");
+        if (sortBy === "created") return b.createdTs - a.createdTs;
+        return b.updatedTs - a.updatedTs;
+      });
+
+      if (!filtered.length) {
+        list.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-dim);font-size:12px;">Заметок не найдено</div>`;
+      }
+
+      const dayGroups = sortBy === "alpha" ? ["По алфавиту"] : ["Сегодня", "Вчера", "Ранее"];
+      dayGroups.forEach(g => {
+        const items = sortBy === "alpha" ? filtered : filtered.filter(n => n.day === g);
+        if (!items.length) return;
+        const header = document.createElement("div");
+        header.className = "day-header";
+        const lbl = document.createElement("div");
+        lbl.className = "day-label";
+        lbl.textContent = `${g} · ${items.length}`;
+        header.appendChild(lbl);
+
+        if (sortBy !== "alpha" && state.activeScope !== "trash") {
+          const sumBtn = document.createElement("button");
+          sumBtn.className = "day-summary-btn";
+          sumBtn.textContent = "✨ Итоги дня";
+          sumBtn.title = "Собрать все заметки за этот день в одну выжимку по тезисам";
+          sumBtn.onclick = () => createAiSummary(items.map(x => x.id), `Итоги дня · ${g}`);
+          header.appendChild(sumBtn);
+        }
+        list.appendChild(header);
+
+        items.forEach(n => {
+          const item = document.createElement("div");
+          item.className = "note-item" + (n.id === state.selectedId ? " selected" : "");
+          item.oncontextmenu = e => { e.preventDefault(); openNoteCtxMenu(e, n.id); };
+          item.onclick = () => {
+            saveEditorPosition();
+            state.selectedId = n.id;
+            renderNotes();
+            loadSelectedNote();
+            openMobileDetail();
+          };
+
+          const folder = state.folders.find(f => f.id === n.folderId);
+          const miniStatus = n.syncState === "queue"
+            ? `<span class="note-mini-status queue" title="В офлайн-очереди распознавания">⏳ STT</span>`
+            : n.syncState === "pending"
+              ? `<span class="note-mini-status pending" title="Ожидает синхронизации WebDAV">☁↑</span>`
+              : "";
+
+          const checked = state.checkedIds.has(n.id);
+          const previewText = stripHtml(n.smart).slice(0, 140);
+
+          item.innerHTML = `
+            <div class="note-top">
+              <div class="note-meta">
+                <input type="checkbox" ${checked ? "checked" : ""} style="accent-color:var(--accent);cursor:pointer;"
+                  onclick="event.stopPropagation();toggleCheckNote('${n.id}', this.checked)" />
+                <span>${escapeHtml(n.time)}</span>
+                <span>· ${escapeHtml(n.source)}</span>
+                ${!state.activeFolder && folder ? `<span class="badge">${escapeHtml(folder.name)}</span>` : ""}
+                ${miniStatus}
+              </div>
+              <div style="display:flex;align-items:center;gap:4px;">
+                ${n.starred ? `<span style="color:var(--accent);font-size:12px;" title="Избранное">★</span>` : ""}
+                <button class="folder-more" style="opacity:0.8;" title="Меню заметки"
+                  onclick="event.stopPropagation();openNoteCtxMenu(event, '${n.id}')">⋮</button>
+              </div>
+            </div>
+            <div class="note-title-line ${n.isTodo && n.todoCompleted ? "done-todo" : ""}">
+              ${n.isTodo ? `<input type="checkbox" ${n.todoCompleted ? "checked" : ""} style="accent-color:var(--accent);cursor:pointer;"
+                onclick="event.stopPropagation();toggleNoteTodoDone('${n.id}', this.checked)" />` : ""}
+              <span>${highlightFts(n.title || "Без названия", q)}</span>
+              ${n.isConflict ? `<span class="badge danger">Конфликт</span>` : ""}
+              ${n.markupLanguage === 2 ? `<span class="badge warn">HTML</span>` : ""}
+            </div>
+            <div class="note-preview">${highlightFts(previewText, q)}</div>
+          `;
+          list.appendChild(item);
+        });
+      });
+
+      const batchBar = document.getElementById("batchBar");
+      batchBar.classList.toggle("hidden", state.checkedIds.size === 0);
+      document.getElementById("batchCount").textContent = state.checkedIds.size;
+    }
+
+    function toggleCheckNote(id, isChecked) {
+      if (isChecked) state.checkedIds.add(id);
+      else state.checkedIds.delete(id);
+      renderNotes();
+    }
+
+    function toggleNoteTodoDone(id, done) {
+      const n = state.notes.find(x => x.id === id);
+      if (n) {
+        n.todoCompleted = done;
+        renderNotes();
+      }
+    }
+
+    /* Batch Actions, AI Summary & Undoable Toast */
+    function summarizeSelected() {
+      const ids = Array.from(state.checkedIds);
+      if (ids.length < 2) { showToast("Выберите минимум 2 заметки для ИИ-сводки"); return; }
+      createAiSummary(ids, `Сводка (ИИ) · ${ids.length} заметок`);
+    }
+
+    function createAiSummary(sourceIds, titleLabel) {
+      const sources = state.notes.filter(n => sourceIds.includes(n.id) && !n.trashed);
+      if (!sources.length) { showToast("Нет заметок для сводки"); return; }
+
+      const nowTs = Math.floor(Date.now() / 1000);
+      const theses = sources.map(s => {
+        const clean = stripHtml(s.smart).replace(/[#>*`~\-]/g, "").trim();
+        const firstLine = clean.split("\n")[0].slice(0, 95);
+        return `- **${s.title}:** ${firstLine}${firstLine.length >= 95 ? "…" : ""}`;
+      }).join("\n");
+
+      const links = sources.map(s => `- [${s.title}](:/${s.joplinId})`).join("\n");
+      const summaryBody =
+        `## Главные тезисы\n${theses}\n\n` +
+        `## Выделенные задачи\n- [ ] Проверить ключевые пункты из сводки\n- [ ] Закрыть открытые вопросы по итогам дня\n\n` +
+        `---\n### Исходные заметки (${sources.length})\n${links}`;
+
+      const summaryNote = {
+        id: "n_sum_" + Date.now(),
+        joplinId: Math.random().toString(16).slice(2).padEnd(32, "e").slice(0, 32),
+        folderId: state.activeFolder || state.defaultVoiceFolderId,
+        title: `✨ ${titleLabel}`,
+        day: "Сегодня", time: new Date().toTimeString().slice(0, 5),
+        createdTs: nowTs, updatedTs: nowTs,
+        source: "Gemini API", mode: "Сводка (ИИ)", rev: ++state.rev,
+        starred: false, trashed: false, isTodo: false, todoCompleted: false, isConflict: false,
+        markupLanguage: 1, hasAudio: false, audioDur: "", syncState: "pending",
+        tags: ["итоги", "сводка"],
+        sourceNoteIds: sources.map(s => s.id),
+        smart: summaryBody,
+        verbatim: summaryBody,
+        attachments: [],
+        revisions: []
+      };
+
+      state.notes.unshift(summaryNote);
+      state.checkedIds.clear();
+      state.selectedId = summaryNote.id;
+      state.activeView = "notes";
+      applyViews();
+      loadSelectedNote();
+      openMobileDetail();
+      triggerSyncNow(summaryNote.id);
+      logEvent(`Gemini API: создана ИИ-сводка «${titleLabel}» из ${sources.length} заметок`);
+      showToast(`✨ Сводка готова (${sources.length} исходников)`);
+    }
+
+    function trashSummarySources() {
+      const n = getSelectedNote();
+      if (!n || !n.sourceNoteIds || !n.sourceNoteIds.length) return;
+      const activeSources = n.sourceNoteIds.filter(id => {
+        const item = state.notes.find(x => x.id === id);
+        return item && !item.trashed;
+      });
+      if (!activeSources.length) { showToast("Все исходники уже в корзине"); return; }
+
+      activeSources.forEach(id => {
+        const item = state.notes.find(x => x.id === id);
+        if (item) item.trashed = true;
+      });
+      applyViews();
+      loadSelectedNote();
+      showToast(`Исходники (${activeSources.length} шт.) убраны в корзину`, () => {
+        activeSources.forEach(id => {
+          const item = state.notes.find(x => x.id === id);
+          if (item) item.trashed = false;
+        });
+        applyViews();
+        loadSelectedNote();
+      });
+    }
+
+    function mergeSelected() {
+      const selected = state.notes.filter(n => state.checkedIds.has(n.id));
+      if (selected.length < 2) { showToast("Выберите минимум 2 заметки для объединения"); return; }
+      const nowTs = Math.floor(Date.now() / 1000);
+      const merged = {
+        id: "n_" + Date.now(),
+        joplinId: Math.random().toString(16).slice(2).padEnd(32, "b").slice(0, 32),
+        folderId: selected[0].folderId,
+        title: "Объединённая заметка (" + selected.length + ")",
+        day: "Сегодня", time: new Date().toTimeString().slice(0, 5),
+        createdTs: nowTs, updatedTs: nowTs,
+        source: state.platform === "desktop" ? "Windows" : "Android",
+        mode: "Объединённая", rev: ++state.rev,
+        starred: false, trashed: false, isTodo: false, todoCompleted: false, isConflict: false,
+        markupLanguage: 1, hasAudio: false, audioDur: "", syncState: "pending", tags: [],
+        smart: selected.map(n => `## ${n.title}\n${n.smart}`).join("\n\n"),
+        verbatim: selected.map(n => n.verbatim).join("\n\n"),
+        attachments: selected.flatMap(n => n.attachments || []), revisions: []
+      };
+      state.notes.unshift(merged); state.checkedIds.clear(); state.selectedId = merged.id;
+      applyViews(); loadSelectedNote(); showToast("Выбранные заметки объединены");
+    }
+
+    function openBatchMoveModal() {
+      document.getElementById("batchModalTitle").textContent = `Перенести (${state.checkedIds.size})`;
+      document.getElementById("batchModalBody").innerHTML = `
+        <select id="batchMoveSel" class="select" style="margin-bottom:10px;">
+          ${state.folders.map(f => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join("")}
+        </select>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button class="btn btn-outline btn-sm" onclick="closeModal('batchModal')">Отмена</button>
+          <button class="btn btn-accent btn-sm" onclick="confirmBatchMove()">Перенести</button>
+        </div>`;
+      document.getElementById("batchModal").classList.add("show");
+    }
+
+    function confirmBatchMove() {
+      const targetFid = document.getElementById("batchMoveSel").value;
+      const prevMap = {};
+      state.checkedIds.forEach(id => {
+        const n = state.notes.find(x => x.id === id);
+        if (n) { prevMap[id] = n.folderId; n.folderId = targetFid; }
+      });
+      const movedCount = state.checkedIds.size;
+      state.checkedIds.clear();
+      closeModal("batchModal"); applyViews(); loadSelectedNote();
+      showToast(`Перенесено заметок: ${movedCount}`, () => {
+        Object.keys(prevMap).forEach(id => { const n = state.notes.find(x => x.id === id); if (n) n.folderId = prevMap[id]; });
+        applyViews(); loadSelectedNote();
+      });
+    }
+
+    function openSingleMoveModal(nid) {
+      state.checkedIds.clear(); state.checkedIds.add(nid); openBatchMoveModal();
+    }
+
+    function openBatchTagModal() {
+      document.getElementById("batchModalTitle").textContent = `Добавить тег (${state.checkedIds.size})`;
+      document.getElementById("batchModalBody").innerHTML = `
+        <input id="batchTagInput" class="input" placeholder="Например: важное" style="margin-bottom:10px;" />
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button class="btn btn-outline btn-sm" onclick="closeModal('batchModal')">Отмена</button>
+          <button class="btn btn-accent btn-sm" onclick="confirmBatchTag()">Добавить</button>
+        </div>`;
+      document.getElementById("batchModal").classList.add("show");
+    }
+
+    function confirmBatchTag() {
+      const tag = document.getElementById("batchTagInput").value.trim().replace(/^#/, "");
+      if (!tag) { showToast("Введите тег"); return; }
+      state.checkedIds.forEach(id => {
+        const n = state.notes.find(x => x.id === id);
+        if (n) { if (!n.tags) n.tags = []; if (!n.tags.includes(tag)) n.tags.push(tag); }
+      });
+      state.checkedIds.clear(); closeModal("batchModal"); applyViews();
+      showToast(`Тег #${tag} добавлен`);
+    }
+
+    function batchTrash() {
+      const ids = Array.from(state.checkedIds);
+      ids.forEach(id => { const n = state.notes.find(x => x.id === id); if (n) n.trashed = true; });
+      state.checkedIds.clear(); applyViews();
+      showToast(`Удалено в корзину: ${ids.length}`, () => {
+        ids.forEach(id => { const n = state.notes.find(x => x.id === id); if (n) n.trashed = false; });
+        applyViews();
+      });
+    }
+
+    function duplicateNote(nid) {
+      const orig = state.notes.find(x => x.id === nid);
+      if (!orig) return;
+      const copy = JSON.parse(JSON.stringify(orig));
+      copy.id = "n_" + Date.now();
+      copy.joplinId = Math.random().toString(16).slice(2).padEnd(32, "9").slice(0, 32);
+      copy.title = orig.title + " (копия)";
+      copy.syncState = "pending";
+      state.notes.unshift(copy); state.selectedId = copy.id;
+      applyViews(); loadSelectedNote(); showToast("Заметка продублирована");
+    }
+
+    function exportSingleNote(fmt, nid) {
+      const n = state.notes.find(x => x.id === (nid || state.selectedId));
+      if (!n) return;
+      showToast(`Экспортировано: ${n.title.slice(0, 24)}.${fmt}`);
+    }
+
+    /* Editor: Cursor Memory, List Auto-Continue, TOC, Find/Replace, Revisions */
+    function getSelectedNote() { return state.notes.find(x => x.id === state.selectedId) || state.notes[0]; }
+
+    function saveEditorPosition() {
+      const ta = document.getElementById("noteTextarea");
+      if (state.selectedId && ta) {
+        state.cursorMemory[state.selectedId] = { pos: ta.selectionStart, scrollTop: ta.scrollTop };
+        document.getElementById("cursorPosInfo").textContent = `Позиция: ${ta.selectionStart}`;
+      }
+    }
+
+    function onEditorKeydown(e) {
+      if (e.key === "Enter") {
+        const ta = e.target;
+        const pos = ta.selectionStart;
+        const lineStart = ta.value.lastIndexOf("\n", pos - 1) + 1;
+        const curLine = ta.value.slice(lineStart, pos);
+        const todoMatch = curLine.match(/^(\s*- \[[ x]\] )(.*)$/);
+        const listMatch = !todoMatch && curLine.match(/^(\s*- )(.*)$/);
+        if (todoMatch || listMatch) {
+          e.preventDefault();
+          const m = todoMatch || listMatch;
+          if (!m[2].trim()) {
+            ta.value = ta.value.slice(0, lineStart) + "\n" + ta.value.slice(pos);
+            ta.setSelectionRange(lineStart + 1, lineStart + 1);
+          } else {
+            const prefix = todoMatch ? "- [ ] " : "- ";
+            ta.value = ta.value.slice(0, pos) + "\n" + prefix + ta.value.slice(pos);
+            ta.setSelectionRange(pos + 1 + prefix.length, pos + 1 + prefix.length);
+          }
+          onTextareaInput(ta.value);
+        }
+      }
+    }
+
+    function updateTocAndStats(text, note) {
+      const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+      document.getElementById("wordCharCount").textContent = `${words} слов · ${text.length} симв.`;
+      document.getElementById("footerAudioDur").textContent = note.hasAudio ? `Аудио: ${note.audioDur || "00:42"}` : "Без аудио";
+      const toc = document.getElementById("tocSelect");
+      toc.innerHTML = `<option value="">Оглавление…</option>`;
+      text.split("\n").forEach((line, idx) => {
+        const m = line.match(/^(#{1,3})\s+(.+)/);
+        if (m) {
+          const opt = document.createElement("option");
+          opt.value = idx; opt.textContent = (m[1].length > 1 ? "↳ " : "") + m[2];
+          toc.appendChild(opt);
+        }
+      });
+    }
+
+    function jumpToHeading(lineIdx) {
+      if (lineIdx === "") return;
+      const ta = document.getElementById("noteTextarea");
+      const lines = ta.value.split("\n");
+      let pos = 0;
+      for (let i = 0; i < Number(lineIdx); i++) pos += lines[i].length + 1;
+      ta.focus(); ta.setSelectionRange(pos, pos + (lines[Number(lineIdx)] || "").length);
+      saveEditorPosition();
+    }
+
+    function loadSelectedNote() {
+      const n = getSelectedNote();
+      if (!n) return;
+      state.selectedId = n.id;
+
+      document.getElementById("noteTitleInput").value = n.title;
+      document.getElementById("noteFolderSelect").value = n.folderId;
+      document.getElementById("edIsTodoCheck").checked = !!n.isTodo;
+      document.getElementById("htmlNoteBanner").classList.toggle("hidden", n.markupLanguage !== 2);
+      document.getElementById("conflictBanner").classList.toggle("hidden", !n.isConflict);
+
+      const sumBanner = document.getElementById("aiSummaryBanner");
+      if (n.sourceNoteIds && n.sourceNoteIds.length) {
+        const activeCount = n.sourceNoteIds.filter(id => {
+          const item = state.notes.find(x => x.id === id);
+          return item && !item.trashed;
+        }).length;
+        sumBanner.classList.remove("hidden");
+        document.getElementById("aiSummaryInfo").innerHTML = activeCount > 0
+          ? `<b>✨ ИИ-сводка (Gemini):</b> собрано из ${n.sourceNoteIds.length} заметок (активных: ${activeCount}).`
+          : `<b>✨ ИИ-сводка (Gemini):</b> все исходники уже убраны в корзину.`;
+        const tBtn = document.getElementById("trashSourcesBtn");
+        tBtn.classList.toggle("hidden", activeCount === 0);
+        tBtn.textContent = `🗑 Убрать исходники (${activeCount} шт.) в корзину`;
+      } else {
+        sumBanner.classList.add("hidden");
+      }
+
+      const txt = n[state.noteVariant] || n.smart;
+      const ta = document.getElementById("noteTextarea");
+      ta.value = txt;
+      renderMdPreview(n, txt);
+      updateTocAndStats(txt, n);
+
+      // Restore remembered cursor & scroll position
+      const mem = state.cursorMemory[n.id];
+      if (mem) {
+        ta.setSelectionRange(Math.min(mem.pos, txt.length), Math.min(mem.pos, txt.length));
+        ta.scrollTop = mem.scrollTop;
+        document.getElementById("cursorPosInfo").textContent = `Позиция: ${mem.pos} (восст.)`;
+      } else {
+        document.getElementById("cursorPosInfo").textContent = "Позиция: 0";
+      }
+
+      const starBtn = document.getElementById("edStarBtn");
+      starBtn.style.color = n.starred ? "var(--accent)" : "var(--text-muted)";
+      starBtn.querySelector("svg").style.fill = n.starred ? "currentColor" : "none";
+      document.getElementById("edTrashBtn").textContent = n.trashed ? "Восстановить" : "Удалить";
+      document.getElementById("audioPlayer").classList.toggle("hidden", !n.hasAudio);
+      renderAttachments(n);
+    }
+
+    function moveSelectedFolder(newFid) {
+      const n = getSelectedNote();
+      if (!n) return;
+      const oldFid = n.folderId;
+      n.folderId = newFid;
+      applyViews();
+      showToast("Заметка перенесена", () => { n.folderId = oldFid; applyViews(); loadSelectedNote(); });
+    }
+
+    function resolveConflict() {
+      const n = getSelectedNote();
+      if (!n) return;
+      n.isConflict = false; n.syncState = "synced";
+      if (state.activeScope === "conflicts") state.activeScope = "all";
+      applyViews(); loadSelectedNote(); showToast("Конфликт версий решён");
+    }
+
+    function toggleFindBar() {
+      const bar = document.getElementById("findBar");
+      bar.classList.toggle("hidden");
+      if (!bar.classList.contains("hidden")) document.getElementById("findInput").focus();
+    }
+
+    function replaceInNote() {
+      const f = document.getElementById("findInput").value;
+      const r = document.getElementById("replaceInput").value;
+      if (!f) { showToast("Введите текст для поиска"); return; }
+      const n = getSelectedNote();
+      if (!n) return;
+      pushUndo(n.id, n[state.noteVariant]);
+      const updated = n[state.noteVariant].split(f).join(r);
+      n[state.noteVariant] = updated;
+      document.getElementById("noteTextarea").value = updated;
+      renderMdPreview(n, updated); updateTocAndStats(updated, n); triggerAutosaveBadge();
+      showToast(`Заменено: «${f}» → «${r}»`);
+    }
+
+    function openRevisionsModal() {
+      const n = getSelectedNote();
+      if (!n) return;
+      const box = document.getElementById("revisionsList"); box.innerHTML = "";
+      const revs = n.revisions && n.revisions.length ? n.revisions : [{ at: "Сегодня, 09:00", text: "Исходная сохранённая ревизия заметки." }];
+      revs.forEach((r, idx) => {
+        const div = document.createElement("div"); div.className = "row";
+        div.innerHTML = `<div style="min-width:0;flex:1;"><div style="font-weight:600;">${escapeHtml(r.at)}</div><div class="row-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(r.text)}</div></div><button class="btn btn-outline btn-sm" onclick="rollbackRevision(${idx})">Откатить</button>`;
+        box.appendChild(div);
+      });
+      document.getElementById("revisionsModal").classList.add("show");
+    }
+
+    function rollbackRevision(idx) {
+      const n = getSelectedNote();
+      if (!n) return;
+      const revs = n.revisions && n.revisions.length ? n.revisions : [{ at: "Сегодня, 09:00", text: "Исходная сохранённая ревизия заметки." }];
+      const chosen = revs[idx];
+      if (!chosen) return;
+      pushUndo(n.id, n.smart); n.smart = chosen.text;
+      closeModal("revisionsModal"); loadSelectedNote(); renderNotes();
+      showToast(`Откат к версии от ${chosen.at}`);
+    }
+
+    function openCmdPalette() {
+      document.getElementById("cmdInput").value = "";
+      document.getElementById("cmdModal").classList.add("show");
+      renderCmdPalette();
+      setTimeout(() => document.getElementById("cmdInput").focus(), 40);
+    }
+
+    function renderCmdPalette() {
+      const q = document.getElementById("cmdInput").value.trim().toLowerCase();
+      const box = document.getElementById("cmdList"); box.innerHTML = "";
+      [
+        { label: "+ Новая текстовая заметка", tag: "Создать", fn: () => createTextNote(false) },
+        { label: "+ Новая задача (To-Do)", tag: "Создать", fn: () => createTextNote(true) },
+        { label: "+ Создать из шаблона", tag: "Шаблон", fn: () => createFromTemplate() },
+        { label: "⚙ Открыть Настройки", tag: "Раздел", fn: () => { state.activeView = "settings"; applyViews(); } }
+      ].filter(a => !q || a.label.toLowerCase().includes(q)).forEach(a => {
+        const d = document.createElement("div"); d.className = "cmd-item";
+        d.onclick = () => { closeModal("cmdModal"); a.fn(); };
+        d.innerHTML = `<span>${a.label}</span><span class="badge accent">${a.tag}</span>`;
+        box.appendChild(d);
+      });
+      state.notes.filter(n => !n.trashed && (!q || n.title.toLowerCase().includes(q))).slice(0, 6).forEach(n => {
+        const d = document.createElement("div"); d.className = "cmd-item";
+        d.onclick = () => { closeModal("cmdModal"); state.selectedId = n.id; state.activeView = "notes"; applyViews(); loadSelectedNote(); };
+        d.innerHTML = `<span>${escapeHtml(n.title)}</span><span class="badge">${n.mode}</span>`;
+        box.appendChild(d);
+      });
+    }
+
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      document.querySelectorAll("#viewModeSeg button").forEach(b => b.classList.toggle("active", b.getAttribute("data-vmode") === mode));
+      document.getElementById("editorAreaWrap").classList.toggle("split-mode", mode === "split");
+      document.getElementById("noteTextarea").classList.toggle("hidden", mode === "preview");
+      document.getElementById("noteMdPreview").classList.toggle("hidden", mode === "edit");
+      document.getElementById("mdToolbar").classList.toggle("hidden", mode === "preview");
+      const n = getSelectedNote();
+      if (n) renderMdPreview(n, document.getElementById("noteTextarea").value);
+    }
+
+    function setNoteVariant(v, btn) { state.noteVariant = v; toggleSeg(btn); loadSelectedNote(); }
+
+    function triggerAutosaveBadge() {
+      const b = document.getElementById("autosaveBadge");
+      b.textContent = "Сохранение..."; b.className = "badge accent";
+      clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(() => { b.textContent = "Сохранено"; b.className = "badge ok"; }, 450);
+    }
+
+    function pushUndo(noteId, prevText) {
+      if (!state.undoStack[noteId]) state.undoStack[noteId] = [];
+      const st = state.undoStack[noteId];
+      if (st[st.length - 1] !== prevText) st.push(prevText);
+      state.redoStack[noteId] = [];
+    }
+
+    function onTextareaInput(val) {
+      const n = getSelectedNote();
+      if (!n) return;
+      pushUndo(n.id, n[state.noteVariant] || "");
+      n[state.noteVariant] = val; n.updatedTs = Math.floor(Date.now() / 1000); n.syncState = "pending";
+      renderMdPreview(n, val); updateTocAndStats(val, n); renderNotes(); triggerAutosaveBadge(); saveEditorPosition();
+    }
+
+    function undoEdit() {
+      const n = getSelectedNote();
+      if (!n || !state.undoStack[n.id] || !state.undoStack[n.id].length) { showToast("Нечего отменять"); return; }
+      if (!state.redoStack[n.id]) state.redoStack[n.id] = [];
+      state.redoStack[n.id].push(n[state.noteVariant]);
+      const prev = state.undoStack[n.id].pop();
+      n[state.noteVariant] = prev; document.getElementById("noteTextarea").value = prev;
+      renderMdPreview(n, prev); updateTocAndStats(prev, n); triggerAutosaveBadge();
+    }
+
+    function redoEdit() {
+      const n = getSelectedNote();
+      if (!n || !state.redoStack[n.id] || !state.redoStack[n.id].length) { showToast("Нечего повторить"); return; }
+      state.undoStack[n.id].push(n[state.noteVariant]);
+      const next = state.redoStack[n.id].pop();
+      n[state.noteVariant] = next; document.getElementById("noteTextarea").value = next;
+      renderMdPreview(n, next); updateTocAndStats(next, n); triggerAutosaveBadge();
+    }
+
+    function applyMd(type) {
+      const ta = document.getElementById("noteTextarea");
+      const n = getSelectedNote();
+      if (!n) return;
+      pushUndo(n.id, ta.value);
+      const s = ta.selectionStart, e = ta.selectionEnd;
+      const sel = ta.value.slice(s, e) || "текст";
+      let insert = sel;
+      if (type === "bold") insert = `**${sel}**`;
+      else if (type === "italic") insert = `*${sel}*`;
+      else if (type === "strike") insert = `~~${sel}~~`;
+      else if (type === "h2") insert = `\n## ${sel}`;
+      else if (type === "quote") insert = `\n> ${sel}`;
+      else if (type === "hr") insert = `\n---\n`;
+      else if (type === "todo") insert = `\n- [ ] ${sel}`;
+      else if (type === "link") insert = `[Спецификация Rust + Slint](:/a1b2c3d4e5f678901234567890123456)`;
+
+      ta.value = ta.value.slice(0, s) + insert + ta.value.slice(e);
+      n[state.noteVariant] = ta.value;
+      renderMdPreview(n, ta.value); updateTocAndStats(ta.value, n); triggerAutosaveBadge();
+    }
+
+    function formatInlineMd(text) {
+      let s = escapeHtml(text);
+      s = s.replace(/\[([^\]]+)\]\(:\/([a-zA-Z0-9]+)\)/g, (_, label, jid) => `<span class="internal-link" onclick="jumpToJoplinId('${jid}')">${label} ↗</span>`);
+      s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+      s = s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+      s = s.replace(/\*([^*]+)\*/g, "<i>$1</i>");
+      s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+      return s;
+    }
+
+    function renderMdPreview(note, raw) {
+      const box = document.getElementById("noteMdPreview");
+      if (note.markupLanguage === 2) { box.innerHTML = `<div>${escapeHtml(stripHtml(raw))}</div>`; return; }
+      const lines = raw.split("\n");
+      let html = "", inTable = false, tableRows = [];
+      const flushTable = () => {
+        if (!inTable || !tableRows.length) return;
+        let t = "<table>";
+        tableRows.forEach((r, idx) => {
+          if (idx === 1 && r.every(c => /^[-:\s]+$/.test(c))) return;
+          const tag = idx === 0 ? "th" : "td";
+          t += "<tr>" + r.map(c => `<${tag}>${formatInlineMd(c.trim())}</${tag}>`).join("") + "</tr>";
+        });
+        html += t + "</table>"; inTable = false; tableRows = [];
+      };
+      lines.forEach((line, idx) => {
+        if (line.trim().startsWith("|") && line.trim().endsWith("|")) {
+          inTable = true; tableRows.push(line.trim().slice(1, -1).split("|")); return;
+        } else flushTable();
+        if (line.trim() === "---") html += `<hr />`;
+        else if (line.startsWith("> ")) html += `<blockquote>${formatInlineMd(line.slice(2))}</blockquote>`;
+        else if (line.startsWith("# ")) html += `<h1>${formatInlineMd(line.slice(2))}</h1>`;
+        else if (line.startsWith("## ")) html += `<h2>${formatInlineMd(line.slice(3))}</h2>`;
+        else if (line.startsWith("### ")) html += `<h3>${formatInlineMd(line.slice(4))}</h3>`;
+        else if (line.startsWith("- [ ] ") || line.startsWith("- [x] ")) {
+          const done = line.startsWith("- [x] ");
+          html += `<label class="md-task ${done ? 'done' : ''}"><input type="checkbox" ${done ? 'checked' : ''} onchange="toggleMdTask(${idx})" /><span>${formatInlineMd(line.slice(6))}</span></label>`;
+        } else if (line.startsWith("- ")) html += `<div style="padding-left:12px;">• ${formatInlineMd(line.slice(2))}</div>`;
+        else if (line.trim()) html += `<p style="margin-bottom:6px;">${formatInlineMd(line)}</p>`;
+      });
+      flushTable();
+      box.innerHTML = html || "<span style='color:var(--text-dim)'>Пустая заметка</span>";
+    }
+
+    function jumpToJoplinId(jid) {
+      const target = state.notes.find(n => n.joplinId === jid);
+      if (target) { saveEditorPosition(); state.selectedId = target.id; renderNotes(); loadSelectedNote(); showToast(`Переход: «${target.title}»`); }
+    }
+
+    function toggleMdTask(lineIdx) {
+      const n = getSelectedNote();
+      if (!n) return;
+      const lines = (n[state.noteVariant] || n.smart).split("\n");
+      if (lines[lineIdx].startsWith("- [ ] ")) lines[lineIdx] = "- [x] " + lines[lineIdx].slice(6);
+      else if (lines[lineIdx].startsWith("- [x] ")) lines[lineIdx] = "- [ ] " + lines[lineIdx].slice(6);
+      n[state.noteVariant] = lines.join("\n");
+      document.getElementById("noteTextarea").value = n[state.noteVariant];
+      renderMdPreview(n, n[state.noteVariant]); triggerAutosaveBadge();
+    }
+
+    function updateSelectedTitle(val) { const n = getSelectedNote(); if (n) { n.title = val; renderNotes(); triggerAutosaveBadge(); } }
+    function toggleSelectedIsTodo(val) { const n = getSelectedNote(); if (n) { n.isTodo = val; renderNotes(); triggerAutosaveBadge(); } }
+
+    function renderAttachments(n) {
+      const box = document.getElementById("attachmentsList"); box.innerHTML = "";
+      if (!n.attachments || !n.attachments.length) { box.innerHTML = `<div style="font-size:11px;color:var(--text-dim);">Вложений нет</div>`; return; }
+      n.attachments.forEach(a => {
+        const div = document.createElement("div"); div.className = "attach-chip";
+        div.innerHTML = `<div><b>${escapeHtml(a.name)}</b> <span style="font-family:var(--mono);color:var(--text-dim);">:/${a.id.slice(0, 12)}… · ${a.size}</span></div><span class="badge ok">E2EE</span>`;
+        box.appendChild(div);
+      });
+    }
+
+    function addSimulatedAttachment(kind) {
+      const n = getSelectedNote(); if (!n) return;
+      const rid = Math.random().toString(16).slice(2).padEnd(32, "e").slice(0, 32);
+      const name = kind === "screenshot" ? `screenshot_${new Date().toTimeString().slice(0, 5).replace(":", "")}.png` : "attachment.pdf";
+      if (!n.attachments) n.attachments = [];
+      n.attachments.push({ id: rid, name, size: "380 KB" });
+      n[state.noteVariant] += `\n![${name}](:/${rid})`;
+      document.getElementById("noteTextarea").value = n[state.noteVariant];
+      renderMdPreview(n, n[state.noteVariant]); renderAttachments(n); triggerAutosaveBadge();
+      showToast(`Вложение зашифровано (AES-256-GCM): :/${rid.slice(0, 8)}…`);
+    }
+
+    function toggleStar(id) { const n = state.notes.find(x => x.id === id); if (n) { n.starred = !n.starred; renderNotes(); loadSelectedNote(); } }
+    function toggleStarSelected() { toggleStar(state.selectedId); }
+    function toggleTrashSelected() { toggleTrashNote(state.selectedId); }
+    function toggleTrashNote(id) {
+      const n = state.notes.find(x => x.id === id); if (!n) return;
+      const prev = n.trashed; n.trashed = !prev;
+      applyViews(); loadSelectedNote();
+      showToast(n.trashed ? "Перемещено в корзину" : "Восстановлено из корзины", () => { n.trashed = prev; applyViews(); loadSelectedNote(); });
+    }
+    function copySelectedNote() { const n = getSelectedNote(); if (n) { safeCopy(n.smart); showToast("Скопировано в буфер"); } }
+    function appendToSelected() {
+      const n = getSelectedNote(); if (!n) return;
+      n.smart += "\nДодиктовано: проверить сборку Windows и Android.";
+      loadSelectedNote(); renderNotes(); triggerSyncNow(n.id); showToast("Додиктованная фраза добавлена");
+    }
+    function retranscribeSelected() { showToast("Заметка повторно распознана через Gemini API"); }
+
+    function runJoplinImport() {
+      const strat = document.getElementById("joplinStrategy").selectedOptions[0].text;
+      document.getElementById("joplinReportBody").innerHTML = `
+        <div><b>Стратегия:</b> ${strat}</div>
+        <div style="margin-top:8px;padding:8px;background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius-sm);font-family:var(--mono);font-size:11px;">
+          • Блокнотов: 4 · Заметок: 28 · To-Do: 6 · HTML: 3<br>
+          • Вложений (:/id): 11 · Ошибок: <span style="color:var(--success);font-weight:700;">0</span>
+        </div>`;
+      document.getElementById("joplinReportModal").classList.add("show");
+    }
+    function runJoplinExport() { showToast("Экспортировано в voicenote_export.jex (с вложениями и .ogg)"); }
+
+    function togglePlay() {
+      state.playingAudio = !state.playingAudio;
+      document.getElementById("playBtn").innerHTML = state.playingAudio
+        ? `<svg class="ico" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`
+        : `<svg class="ico" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>`;
+      if (state.playingAudio) {
+        audioInt = setInterval(() => { state.audioPct = (state.audioPct + 3) % 100; document.getElementById("audioProgress").style.width = state.audioPct + "%"; }, 240);
+      } else clearInterval(audioInt);
+    }
+    function scrubAudio(e) {
+      const r = e.currentTarget.getBoundingClientRect();
+      state.audioPct = Math.max(0, Math.min(100, Math.round(((e.clientX - r.left) / r.width) * 100)));
+      document.getElementById("audioProgress").style.width = state.audioPct + "%";
+    }
+
+    function updateMic(val) { document.getElementById("statusMic").textContent = val; }
+    function toggleMicTest() {
+      state.micTesting = !state.micTesting;
+      document.getElementById("micTestBtn").textContent = state.micTesting ? "Стоп проверка" : "Проверка уровня";
+      if (state.micTesting) micTestInt = setInterval(() => { document.getElementById("micTestBar").style.width = (15 + Math.floor(Math.random() * 82)) + "%"; }, 120);
+      else { clearInterval(micTestInt); document.getElementById("micTestBar").style.width = "14%"; }
+    }
+
+    function toggleSecret(id) { const el = document.getElementById(id); el.type = el.type === "password" ? "text" : "password"; }
+    function testGemini() { showToast("Gemini API: ключ валиден"); }
+    function testWebDav() { showToast("WebDAV: подключение OK · vault.meta проверен"); }
+    function setDavPreset(url, btn) { document.getElementById("davUrl").value = url; toggleSeg(btn); }
+    function toggleSeg(btn) { btn.parentElement.querySelectorAll("button").forEach(b => b.classList.remove("active")); btn.classList.add("active"); }
+
+    function triggerSyncNow(noteId) {
+      document.querySelectorAll(".sync-spin").forEach(el => el.classList.add("spinning"));
+      document.getElementById("syncStatusText").textContent = "Синхронизация…";
+      document.querySelectorAll(".m-sync-text").forEach(el => el.textContent = "Синхронизация…");
+      setTimeout(() => {
+        document.querySelectorAll(".sync-spin").forEach(el => el.classList.remove("spinning"));
+        const now = new Date().toTimeString().slice(0, 5);
+        document.getElementById("syncStatusText").textContent = `Синхронизировано в ${now} · rev #${state.rev}`;
+        document.querySelectorAll(".m-sync-text").forEach(el => el.textContent = `rev #${state.rev} · E2EE`);
+        if (noteId) { const n = state.notes.find(x => x.id === noteId); if (n) n.syncState = "synced"; }
+        else state.notes.forEach(n => { if (n.syncState === "pending") n.syncState = "synced"; });
+        renderNotes();
+        logEvent(`WebDAV: синхронизация OK (rev #${state.rev})`);
+      }, 900);
+    }
+
+    function updateMdWarning() {
+      const show = document.getElementById("localEncToggle").checked && document.getElementById("mdExportToggle").checked;
+      document.getElementById("mdWarnBanner").classList.toggle("hidden", !show);
+    }
+
+    function renderModels() {
+      const box = document.getElementById("modelsList"); box.innerHTML = "";
+      state.models.forEach(m => {
+        const row = document.createElement("div"); row.className = "row";
+        row.innerHTML = `
+          <div style="flex:1;">
+            <div>${m.name}</div>
+            <div class="row-sub">${m.downloading ? `Загрузка: ${m.pct}%` : m.size}</div>
+            ${m.downloading ? `<div class="progress-track" style="margin-top:4px;"><div class="progress-fill" style="width:${m.pct}%"></div></div>` : ""}
+          </div>
+          <button class="btn ${m.installed ? 'btn-outline' : 'btn-accent'} btn-sm" ${m.downloading ? 'disabled' : ''} onclick="toggleModel('${m.id}')">
+            ${m.downloading ? '...' : m.installed ? 'Удалить' : 'Скачать'}
+          </button>`;
+        box.appendChild(row);
+      });
+    }
+
+    function toggleModel(id) {
+      const m = state.models.find(x => x.id === id);
+      if (!m || m.downloading) return;
+      if (m.installed) { m.installed = false; m.pct = 0; renderModels(); showToast(`Модель ${m.name} удалена`); }
+      else {
+        m.downloading = true; m.pct = 15; renderModels();
+        const t = setInterval(() => {
+          m.pct += 25;
+          if (m.pct >= 100) { clearInterval(t); m.pct = 100; m.downloading = false; m.installed = true; showToast(`Модель ${m.name} загружена`); }
+          renderModels();
+        }, 220);
+      }
+    }
+
+    function renderBackups() {
+      const box = document.getElementById("backupsList"); box.innerHTML = "";
+      state.backups.forEach(b => {
+        const row = document.createElement("div"); row.className = "row";
+        row.innerHTML = `<div><div style="font-family:var(--mono);font-size:11px;">${b.name}</div><div class="row-sub">${b.size} · AES-256-GCM</div></div>
+          <button class="btn btn-outline btn-sm" onclick="openRestoreModal('${b.name}')">Восстановить</button>`;
+        box.appendChild(row);
+      });
+    }
+
+    function createBackupNow() {
+      const btn = document.getElementById("createBackupBtn");
+      const wrap = document.getElementById("backupProgWrap");
+      const bar = document.getElementById("backupProgBar");
+      btn.disabled = true; wrap.classList.remove("hidden");
+      let p = 15; bar.style.width = p + "%";
+      const t = setInterval(() => {
+        p += 25; bar.style.width = Math.min(100, p) + "%";
+        if (p >= 100) {
+          clearInterval(t);
+          const fname = `backup_${new Date().toISOString().slice(0, 16).replace("T", "_").replace(":", "-")}.vnbak`;
+          state.backups.unshift({ name: fname, size: "21.8 MB" });
+          renderBackups(); btn.disabled = false;
+          setTimeout(() => wrap.classList.add("hidden"), 250);
+          showToast(`Создан и загружен на WebDAV: ${fname}`);
+        }
+      }, 200);
+    }
+
+    function openPermissionsModal() { document.getElementById("permissionsModal").classList.add("show"); }
+    function openLockScreen() { document.getElementById("lockPassInput").value = ""; document.getElementById("lockModal").classList.add("show"); }
+    function unlockApp(method) {
+      if (method === "password" && !document.getElementById("lockPassInput").value.trim()) { showToast("Введите пароль или нажмите Биометрия"); return; }
+      closeModal("lockModal"); showToast("Хранилище разблокировано");
+    }
+    function openRecoveryModal() { document.getElementById("recoveryModal").classList.add("show"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("show"); }
+    function copyRecoveryKey() { safeCopy(document.getElementById("recoveryKeyText").textContent); showToast("Recovery Key скопирован"); }
+    function openRestoreModal(name) { document.getElementById("restoreFileName").textContent = name; document.getElementById("restorePassInput").value = ""; document.getElementById("restoreModal").classList.add("show"); }
+    function confirmRestore() { if (!document.getElementById("restorePassInput").value.trim()) { showToast("Введите мастер-пароль"); return; } closeModal("restoreModal"); showToast("Бэкап расшифрован и восстановлен"); }
+
+    function listenHotkey(slot) {
+      state.listeningHotkey = slot;
+      document.querySelectorAll(".hotkey-box").forEach(b => b.classList.remove("listening"));
+      const box = document.getElementById("hk-" + slot);
+      box.classList.add("listening"); box.textContent = "Нажмите клавиши…";
+    }
+
+    window.addEventListener("keydown", e => {
+      if (state.listeningHotkey) {
+        e.preventDefault();
+        const parts = [];
+        if (e.ctrlKey) parts.push("Ctrl");
+        if (e.altKey) parts.push("Alt");
+        if (e.shiftKey) parts.push("Shift");
+        if (!["Control", "Alt", "Shift", "Meta"].includes(e.key)) parts.push(e.key === " " ? "Space" : e.key.length === 1 ? e.key.toUpperCase() : e.key);
+        if (parts.length) {
+          const combo = parts.join(" + ");
+          const box = document.getElementById("hk-" + state.listeningHotkey);
+          box.textContent = combo; box.classList.remove("listening");
+          showToast("Комбинация сохранена: " + combo);
+          state.listeningHotkey = null;
+        }
+        return;
+      }
+      if (e.ctrlKey && e.key.toLowerCase() === "k") { e.preventDefault(); openCmdPalette(); }
+      else if (e.ctrlKey && (e.key.toLowerCase() === "f" || e.key.toLowerCase() === "h") && state.activeView === "notes") { e.preventDefault(); toggleFindBar(); }
+    });
+
+    function resetHotkeys() {
+      document.getElementById("hk-primary").textContent = "Ctrl + Alt + Space";
+      document.getElementById("hk-secondary").textContent = "Ctrl + Alt + H";
+      document.getElementById("hk-pasteLast").textContent = "Ctrl + Alt + V";
+      document.getElementById("hk-cancel").textContent = "Esc";
+      showToast("Горячие клавиши сброшены по умолчанию");
+    }
+
+    function exportDiagReport() { showToast("Отчёт диагностики экспортирован"); logEvent("Экспортирован отчёт диагностики"); }
+    function logEvent(msg) { state.logs.unshift(`[${new Date().toTimeString().slice(0, 8)}] ${msg}`); renderLogs(); }
+    function renderLogs() { document.getElementById("eventLogBox").innerHTML = state.logs.map(l => `<div>${escapeHtml(l)}</div>`).join(""); }
+
+    function showToast(msg, undoFn = null) {
+      const t = document.getElementById("miniToast");
+      document.getElementById("miniToastText").textContent = msg;
+      const uBtn = document.getElementById("miniToastUndo");
+      state.pendingUndoFn = undoFn;
+      uBtn.classList.toggle("hidden", !undoFn);
+      t.classList.add("show");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { t.classList.remove("show"); state.pendingUndoFn = null; }, undoFn ? 4500 : 2600);
+    }
+
+    function runUndoAction() {
+      if (state.pendingUndoFn) {
+        const fn = state.pendingUndoFn;
+        state.pendingUndoFn = null;
+        document.getElementById("miniToast").classList.remove("show");
+        fn();
+        showToast("Действие отменено");
+      }
+    }
+
+    setInterval(() => {
+      document.getElementById("mCpu").textContent = (1.0 + Math.random() * 0.7).toFixed(1) + "%";
+      document.getElementById("mRam").textContent = (28.1 + Math.random() * 1.4).toFixed(1) + " MB";
+    }, 2200);
+
+    applyViews();
+    loadSelectedNote();
+    renderModels();
+    renderBackups();
+    renderLogs();
+  </script>
+</body>
+</html>

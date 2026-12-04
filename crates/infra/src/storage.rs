@@ -1,0 +1,141 @@
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use thiserror::Error;
+use voicenote_core::{MarkupLanguage, Note, NoteRevision, Notebook, SttJob, SttStatus, SyncState};
+
+pub const CURRENT_SCHEMA_VERSION: u32 = 1;
+
+#[derive(Debug, Error)]
+pub enum StorageError {
+    #[error("Item not found: {0}")]
+    NotFound(String),
+    #[error("Cannot delete the last remaining notebook")]
+    LastNotebookProtected,
+    #[error("SQLite error: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("Serialization error: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("Storage error: {0}")]
+    Backend(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VaultMeta {
+    pub vault_id: String,
+    pub rev: u64,
+    pub seq: u64,
+    pub kdf_salt_hex: String,
+    pub updated_at_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupManifest {
+    pub file_name: String,
+    pub created_at_ms: i64,
+    pub size_bytes: u64,
+    pub uploaded_to_webdav: bool,
+    pub schema_version: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FtsHit {
+    pub note_id: String,
+    pub snippet: String,
+}
+
+pub trait NoteStore: Send + Sync {
+    fn list_notebooks(&self) -> Vec<Notebook>;
+    fn list_notes(&self) -> Vec<Note>;
+    fn upsert_notebook(&mut self, notebook: Notebook) -> Result<(), StorageError>;
+    fn rename_notebook(&mut self, notebook_id: &str, new_title: &str) -> Result<(), StorageError>;
+    fn set_default_voice_notebook(&mut self, notebook_id: &str) -> Result<(), StorageError>;
+    fn delete_notebook(&mut self, notebook_id: &str) -> Result<(), StorageError>;
+    fn upsert_note(&mut self, note: Note) -> Result<(), StorageError>;
+    fn delete_note_permanently(&mut self, note_id: &str) -> Result<(), StorageError>;
+    fn purge_old_trash(&mut self, retention_days: u16) -> Result<usize, StorageError>;
+    fn list_revisions(&self, note_id: &str) -> Vec<NoteRevision>;
+    fn add_revision(&mut self, revision: NoteRevision) -> Result<(), StorageError>;
+    fn fts5_search(&self, query: &str) -> Result<Vec<FtsHit>, StorageError>;
+    fn enqueue_stt_job(&mut self, job: SttJob) -> Result<(), StorageError>;
+    fn list_pending_stt_jobs(&self) -> Vec<SttJob>;
+    fn complete_stt_job(&mut self, job_id: &str) -> Result<(), StorageError>;
+    fn snapshot_to(&self, destination: &Path) -> Result<(), StorageError>;
+}
+
+/// Starter seed helper used when initializing an empty database on first launch.
+pub fn starter_workspace_seed() -> (Vec<Notebook>, Vec<Note>, Vec<NoteRevision>) {
+    let now = Utc::now().timestamp_millis();
+    let inbox = Notebook::new("Входящие / Голосовые", None, true);
+    let projects = Notebook::new("Проекты", None, false);
+    let rust_sub = Notebook::new("Rust + Slint", Some(projects.id.clone()), false);
+    let personal = Notebook::new("Личное", None, false);
+    let templates = Notebook::new("Шаблоны", None, false);
+
+    let mut welcome = Note::new_text(
+        rust_sub.id.clone(),
+        "Архитектура VoiceNote (Rust + Slint)",
+        false,
+    );
+    welcome.body_smart = "# План развития VoiceNote\n\n\
+        - [x] Каркас Cargo Workspace (`core`, `infra`, `platform`, `app`, `ui`)\n\
+        - [x] SQLite + FTS5 + миграции + история версий\n\
+        - [x] Потоковый аудиозахват, Gemini API и офлайн-STT\n\n\
+        > Сквозное шифрование Argon2id + AES-256-GCM активно."
+        .into();
+    welcome.body_verbatim =
+        "План развития VoiceNote: каркас, SQLite FTS5, Gemini API и офлайн STT готовы.".into();
+    welcome.is_starred = true;
+    welcome.sync_state = SyncState::Synced;
+    welcome.audio_duration_secs = 42;
+    welcome.tags = vec!["rust".into(), "slint".into(), "архитектура".into()];
+    welcome.user_created_time = now - 3_600_000;
+    welcome.user_updated_time = now - 600_000;
+
+    let mut walk_idea = Note::new_text(inbox.id.clone(), "Идея с прогулки (офлайн-очередь)", false);
+    walk_idea.body_smart =
+        "Проверить автовыбор Bluetooth-микрофона и датчик приближения в кармане на Android.".into();
+    walk_idea.body_verbatim = walk_idea.body_smart.clone();
+    walk_idea.sync_state = SyncState::PendingUpload;
+    walk_idea.stt_status = SttStatus::Queued;
+    walk_idea.audio_duration_secs = 19;
+    walk_idea.tags = vec!["android".into(), "голос".into()];
+    walk_idea.user_created_time = now - 1_800_000;
+    walk_idea.user_updated_time = now - 1_200_000;
+
+    let mut todo_note = Note::new_text(
+        projects.id.clone(),
+        "Проверить CI сборку .exe и .apk",
+        true,
+    );
+    todo_note.body_smart =
+        "- [ ] Проверить артефакт Windows portable `.exe`\n- [ ] Проверить сборку Android `.apk` (`arm64-v8a`)"
+            .into();
+    todo_note.sync_state = SyncState::Synced;
+    todo_note.tags = vec!["релиз".into()];
+    todo_note.user_created_time = now - 7_200_000;
+    todo_note.user_updated_time = now - 3_000_000;
+
+    let mut tpl_note = Note::new_text(templates.id.clone(), "Шаблон: Ежедневный план", false);
+    tpl_note.body_smart = "## Главные задачи\n- [ ] \n\n## Идеи за день\n- ".into();
+    tpl_note.sync_state = SyncState::Synced;
+    tpl_note.markup_language = MarkupLanguage::Markdown;
+    tpl_note.tags = vec!["шаблон".into()];
+    tpl_note.user_created_time = now - 86_400_000;
+    tpl_note.user_updated_time = now - 86_400_000;
+
+    let rev = NoteRevision {
+        id: voicenote_core::generate_joplin_id(),
+        note_id: welcome.id.clone(),
+        title: welcome.title.clone(),
+        body: welcome.body_smart.clone(),
+        created_at: now - 600_000,
+        origin: "initial".into(),
+    };
+
+    (
+        vec![inbox, projects, rust_sub, personal, templates],
+        vec![welcome, walk_idea, todo_note, tpl_note],
+        vec![rev],
+    )
+}

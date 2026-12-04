@@ -1,0 +1,6 @@
+{
+  "name": "VoiceNote",
+  "description": "Кроссплатформенный нативный голосовой блокнот-диктофон и Joplin-совместимая база заметок на Rust + Slint для Windows (portable .exe) и Android (.apk).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

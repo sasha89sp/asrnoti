@@ -1,0 +1,138 @@
+use crate::{push_platform_event, PlatformEvent};
+
+/// Spawns a native Win32 system tray icon (`Shell_NotifyIconW`) with left-click restore
+/// and a right-click popup menu (Open / Toggle Record / Sync WebDAV / Quit).
+pub fn start_windows_tray() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use crate::windows_sys_ops::to_wide;
+        use std::ptr::{null, null_mut};
+        use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+        use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows_sys::Win32::UI::Shell::{
+            Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE,
+            NOTIFYICONDATAW,
+        };
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
+            DispatchMessageW, GetCursorPos, GetMessageW, LoadIconW, RegisterClassW,
+            SetForegroundWindow, TrackPopupMenu, TranslateMessage, HWND_MESSAGE, IDI_APPLICATION,
+            MF_SEPARATOR, MF_STRING, MSG, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD,
+            WM_LBUTTONUP, WM_RBUTTONUP, WM_USER, WNDCLASSW,
+        };
+
+        const WM_TRAY_CALLBACK: u32 = WM_USER + 101;
+        const CMD_OPEN: usize = 1001;
+        const CMD_RECORD: usize = 1002;
+        const CMD_SYNC: usize = 1003;
+        const CMD_EXIT: usize = 1004;
+
+        unsafe extern "system" fn tray_wnd_proc(
+            hwnd: HWND,
+            msg: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            if msg == WM_TRAY_CALLBACK {
+                let mouse_msg = lparam as u32;
+                if mouse_msg == WM_LBUTTONUP {
+                    push_platform_event(PlatformEvent::FocusMainWindow);
+                    return 0;
+                }
+                if mouse_msg == WM_RBUTTONUP {
+                    let menu = CreatePopupMenu();
+                    if !menu.is_null() {
+                        let open_txt = to_wide("Открыть VoiceNote");
+                        let rec_txt = to_wide("Начать / остановить запись");
+                        let sync_txt = to_wide("Синхронизировать WebDAV");
+                        let exit_txt = to_wide("Выход");
+                        AppendMenuW(menu, MF_STRING, CMD_OPEN, open_txt.as_ptr());
+                        AppendMenuW(menu, MF_STRING, CMD_RECORD, rec_txt.as_ptr());
+                        AppendMenuW(menu, MF_STRING, CMD_SYNC, sync_txt.as_ptr());
+                        AppendMenuW(menu, MF_SEPARATOR, 0, null());
+                        AppendMenuW(menu, MF_STRING, CMD_EXIT, exit_txt.as_ptr());
+
+                        let mut pt: POINT = std::mem::zeroed();
+                        GetCursorPos(&mut pt);
+                        SetForegroundWindow(hwnd);
+                        let cmd = TrackPopupMenu(
+                            menu,
+                            TPM_LEFTALIGN | TPM_BOTTOMALIGN | TPM_RETURNCMD,
+                            pt.x,
+                            pt.y,
+                            0,
+                            hwnd,
+                            null(),
+                        ) as usize;
+                        DestroyMenu(menu);
+
+                        match cmd {
+                            CMD_OPEN => push_platform_event(PlatformEvent::FocusMainWindow),
+                            CMD_RECORD => push_platform_event(PlatformEvent::ToggleRecording),
+                            CMD_SYNC => push_platform_event(PlatformEvent::TriggerSync),
+                            CMD_EXIT => push_platform_event(PlatformEvent::RequestExit),
+                            _ => {}
+                        }
+                    }
+                    return 0;
+                }
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+
+        let spawned = std::thread::Builder::new()
+            .name("voicenote-win-tray".into())
+            .spawn(|| unsafe {
+                let hinstance = GetModuleHandleW(null());
+                let class_name = to_wide("VoiceNoteTrayClass");
+                let mut wc: WNDCLASSW = std::mem::zeroed();
+                wc.lpfnWndProc = Some(tray_wnd_proc);
+                wc.hInstance = hinstance;
+                wc.lpszClassName = class_name.as_ptr();
+                RegisterClassW(&wc);
+
+                let hwnd = CreateWindowExW(
+                    0,
+                    class_name.as_ptr(),
+                    class_name.as_ptr(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    HWND_MESSAGE,
+                    null_mut(),
+                    hinstance,
+                    null(),
+                );
+                if hwnd.is_null() {
+                    return;
+                }
+
+                let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
+                nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
+                nid.hWnd = hwnd;
+                nid.uID = 1;
+                nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+                nid.uCallbackMessage = WM_TRAY_CALLBACK;
+                nid.hIcon = LoadIconW(null_mut(), IDI_APPLICATION);
+                let tip = to_wide("VoiceNote — голосовой блокнот");
+                for (dst, src) in nid.szTip.iter_mut().zip(tip.iter()) {
+                    *dst = *src;
+                }
+                Shell_NotifyIconW(NIM_ADD, &nid);
+
+                let mut msg: MSG = std::mem::zeroed();
+                while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+                Shell_NotifyIconW(NIM_DELETE, &nid);
+            });
+        spawned.is_ok()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VoiceNote</string>
+    <string name="tile_record_label">VoiceNote Запись</string>
+    <string name="notification_channel_recording">Запись голоса VoiceNote</string>
+    <string name="notification_recording_active">Идёт запись голосовой заметки…</string>
+    <string name="action_stop">Стоп</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="widget_label">VoiceNote: Быстрая запись</string>
+</resources>

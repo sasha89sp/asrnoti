@@ -1,0 +1,51 @@
+project: VoiceNote
+version: 0.4.0
+current_step: 6
+step_status: completed
+last_updated: "2026-12-04"
+
+completed_milestones:
+  - id: step_1_foundation
+    title: "Структура репозитория, 8 обязательных документов, CI для Windows/Android и собираемый каркас Rust + Slint"
+    deliverables:
+      - "Обязательные документы, 5-крейтовый Cargo Workspace, нативный Slint UI, Android Gradle/Kotlin и GitHub Actions (.exe + .apk)"
+  - id: step_2_storage_and_editor
+    title: "Персистентная БД SQLite + FTS5 + миграции + полная связка Markdown-редактора"
+    deliverables:
+      - "SqliteNoteStore (WAL, FTS5, VACUUM INTO, опциональный sqlcipher), Ctrl+K, Note Revisions с откатом, TOC, пакетные действия"
+  - id: step_3_audio_gemini_stt
+    title: "Потоковая запись голоса, краш-восстановление, реальный клиент Gemini API и менеджер офлайн-STT"
+    deliverables:
+      - "StreamingRecorder, Windows WASAPI (cpal), Android Bluetooth auto-mic, GeminiClient (STT + Итоги дня + прокси), OfflineModelManager"
+  - id: step_4_e2ee_webdav_backups
+    title: "Сквозное шифрование (локальное + WebDAV), двусторонняя синхронизация с lock/lease, конфликты и бэкапы .vnbak"
+    deliverables:
+      - "VaultManager (Argon2id + AES-256-GCM, проверка мастер-пароля, Recovery Key, очистка ключей при блокировке) и VaultSetupModal / VaultLockOverlay"
+      - "WebDavClient (Basic Auth, HTTP/SOCKS5, повторы, MKCOL/PROPFIND/GET/PUT/DELETE) и run_bidirectional_sync (locks/sync.lease, <uuid>.enc, rev/seq merge)"
+      - "ConflictResolutionPane («Оставить локальную» / «Принять с сервера» / «Оставить обе»)"
+      - "Зашифрованные бэкапы .vnbak (снимок VACUUM INTO + config + vault.meta, ротация, восстановление в 1 клик)"
+  - id: step_5_joplin_jex_raw
+    title: "Полный импорт и экспорт Joplin .jex / RAW, вложения :/<id>, внутренние ссылки и HTML-заметки"
+    deliverables:
+      - "1-в-1 сериализатор и парсер Joplin RAW (type_ 1/2/4/5/6, 32-hex ID, таймстампы, задачи, markup_language=2 HTML, extra_meta)"
+      - "TAR-экспорт и импорт .jex с защитой от Zip-Slip/симлинков, вложениями resources/<id> и 3 стратегиями импорта + опциональный экспорт в .md"
+      - "Кликабельная навигация по внутренним ссылкам :/<id>, панель вложений и бейдж HTML в редакторе"
+  - id: step_6_deep_os_integrations_and_diagnostics
+    title: "Глубокие платформенные интеграции Windows и Android + расширенная вкладка «Диагностика»"
+    deliverables:
+      - "Windows Win32: SingleInstanceGuard, DPAPI-хранилище секретов, системный трей с меню, глобальные хоткеи с диагностикой конфликтов, автовставка в активное окно без потери фокуса, Auto-Ducking, автозапуск с автопочинкой пути и CLI Drag & Drop"
+      - "Android Kotlin + JNI: NativeBridge, AndroidKeystoreVault, PermissionOnboardingHelper, Share-in аудио/текста, датчик приближения, Haptics, живое состояние Quick Settings Tile и модальное окно разрешений"
+      - "Диагностика: живой мониторинг RAM/аптайма процесса, проверка прав записи UserData/, просмотр/очистка crash.log и копирование очищенного от секретов отчёта"
+
+next_step:
+  id: ci_build_and_release_validation
+  title: "Запуск GitHub Actions для сборки релизных артефактов Windows (.exe) и Android (.apk)"
+  tasks:
+    - "Закоммитить репозиторий в GitHub и проверить прогон .github/workflows/build-windows.yml и build-android.yml"
+    - "При необходимости включить Cargo feature sqlcipher в workflow для полного шифрования файла БД SQLite"
+
+verification_notes:
+  - "Все 6 шагов утверждённого плана полностью реализованы без заглушек и TODO."
+  - "Проведена полная сверка нативного Slint UI с референсом voicenote_rust_slint_ui_simulator.html: исправлен Theme.radius-lg, выровнены цветовые токены, 3-зонная навигация, 7-полосный индикатор записи, группировка по дням, QuickResultOverlay, встроенный аудиоплеер, управление папками (⋮), 4-карточная сетка Диагностики и мобильный хром."
+  - "Все 68 исходных файлов Rust/Slint/Kotlin соответствуют лимиту <= 500 строк (макс. 470), 100% совпадение 109 свойств и 68 колбэков Slint <-> Rust и всех кросс-крейтовых символов."
+  - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; сборка Windows .exe и Android .apk выполняется в GitHub Actions после коммита."

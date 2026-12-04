@@ -1,0 +1,50 @@
+pub mod atomic_fs;
+pub mod audio_capture;
+pub mod audio_stream;
+pub mod backup;
+pub mod crypto;
+pub mod gemini_client;
+pub mod joplin_format;
+pub mod joplin_io;
+pub mod sqlite_schema;
+pub mod sqlite_store;
+pub mod storage;
+pub mod stt;
+pub mod stt_manager;
+pub mod vault_manager;
+pub mod webdav_client;
+pub mod webdav_sync;
+
+pub use atomic_fs::{
+    check_schema_compatibility, load_json_or_default, resolve_confined_path, save_json_atomic,
+    write_atomic, FsError, SchemaCompatibility, VersionMeta,
+};
+pub use audio_capture::AudioCaptureController;
+pub use audio_stream::{
+    encode_pcm16_to_wav, ingest_external_audio_file, recover_session_wav,
+    scan_interrupted_sessions, AudioStreamError, FinalizedAudio, StreamingRecorder,
+};
+pub use backup::{
+    create_vnbak_backup, list_vnbak_backups, restore_vnbak_backup, BackupError,
+};
+pub use crypto::{derive_master_key, generate_recovery_key, CryptoError, CryptoVault};
+pub use gemini_client::GeminiClient;
+pub use joplin_format::{
+    parse_joplin_raw, serialize_note_raw, serialize_notebook_raw, JoplinItem,
+};
+pub use joplin_io::{
+    export_jex_archive, export_plain_markdown_dir, import_jex_archive, JoplinIoError,
+};
+pub use sqlite_store::SqliteNoteStore;
+pub use storage::{
+    starter_workspace_seed, BackupManifest, FtsHit, NoteStore, StorageError, VaultMeta,
+    CURRENT_SCHEMA_VERSION,
+};
+pub use stt::{
+    build_gemini_endpoint_url, default_offline_models_catalog, validate_proxy_url,
+    OfflineModelInfo, SttEngine, SttEngineKind, SttError, SttRequest, SttResult,
+};
+pub use stt_manager::{route_transcription, OfflineModelManager, RoutedTranscript};
+pub use vault_manager::{VaultError, VaultHeader, VaultManager};
+pub use webdav_client::{WebDavClient, WebDavError};
+pub use webdav_sync::{run_bidirectional_sync, ConflictRecord, SyncError, SyncOutcome};

@@ -1,0 +1,16 @@
+[package]
+name = "voicenote-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+voicenote-core = { path = "../core" }
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys.workspace = true

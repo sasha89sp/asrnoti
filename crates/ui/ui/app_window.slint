@@ -1,0 +1,469 @@
+import { Theme } from "theme.slint";
+import {
+    BackupItem, CmdPaletteItem, ConflictItem, FolderItem, InternalLinkItem, NoteCardItem,
+    OfflineModelItem, ResourceItem, RevisionItem, TagItem, TocItem,
+} from "types.slint";
+import { FluentButton, StatusBadge } from "components/widgets.slint";
+import { SidebarPanel } from "components/sidebar.slint";
+import { NotesWorkspace } from "components/notes_view.slint";
+import { SettingsWorkspace } from "components/settings_view.slint";
+import { MobileAppStatusBar, MobileBottomNav, MobileTopHeader } from "components/mobile_chrome.slint";
+import { CommandPaletteModal, FolderManageModal, QuickResultOverlay, RevisionsModal } from "components/modals.slint";
+import { VaultLockOverlay, VaultSetupModal } from "components/vault_modals.slint";
+import { AndroidPermissionsModal } from "components/diagnostics_view.slint";
+
+export {
+    Theme, FolderItem, TagItem, NoteCardItem, OfflineModelItem, RevisionItem,
+    CmdPaletteItem, TocItem, ConflictItem, BackupItem, ResourceItem, InternalLinkItem
+}
+
+export component MainWindow inherits Window {
+    title: "VoiceNote";
+    preferred-width: 1260px;
+    preferred-height: 790px;
+    background: Theme.bg-app;
+
+    in-out property <bool> in-settings: false;
+    in-out property <string> settings-tab: "general";
+    in-out property <string> sidebar-mode: "full";
+    in-out property <bool> mobile-drawer-open: false;
+    in-out property <bool> mobile-showing-editor: false;
+    in-out property <bool> show-mobile-bottom-nav: true;
+    in-out property <string> mobile-statusbar-pos: "top";
+
+    in-out property <string> active-scope: "all";
+    in-out property <string> active-scope-label: "Все заметки";
+    in-out property <string> active-tag-label: "";
+    in-out property <int> conflict-count: 0;
+    in-out property <int> checked-count: 0;
+    in-out property <int> interrupted-sessions-count: 0;
+    in-out property <bool> folders-expanded: true;
+    in-out property <bool> tags-expanded: true;
+    in-out property <[FolderItem]> folders;
+    in-out property <[TagItem]> tags;
+    in-out property <[NoteCardItem]> notes;
+    in-out property <[ConflictItem]> conflicts;
+    in-out property <[OfflineModelItem]> offline-models;
+    in-out property <[BackupItem]> backups;
+    in-out property <[RevisionItem]> revisions;
+    in-out property <[CmdPaletteItem]> cmd-items;
+    in-out property <[TocItem]> toc-items;
+    in-out property <[ResourceItem]> resources;
+    in-out property <[InternalLinkItem]> internal-links;
+
+    in-out property <bool> is-recording: false;
+    in-out property <string> rec-timer: "00:00";
+    in-out property <float> audio-level: 0.0;
+    in-out property <string> quick-mode: "smart";
+    in-out property <bool> walk-mode: false;
+    in-out property <string> search-query: "";
+    in-out property <string> sort-mode: "updated";
+    in-out property <string> selected-title: "";
+    in-out property <string> selected-body: "";
+    in-out property <bool> selected-starred: false;
+    in-out property <bool> selected-is-todo: false;
+    in-out property <bool> selected-is-trashed: false;
+    in-out property <bool> selected-is-html: false;
+    in-out property <bool> selected-is-conflict: false;
+    in-out property <bool> selected-has-audio: false;
+    in-out property <bool> is-audio-playing: false;
+    in-out property <bool> selected-has-summary-sources: false;
+    in-out property <int> selected-summary-source-count: 0;
+    in-out property <string> editor-view-mode: "edit";
+    in-out property <string> note-variant: "smart";
+    in-out property <string> word-char-stats: "0 слов · 0 симв.";
+    in-out property <string> audio-duration-label: "Аудио: 00:00";
+    in-out property <string> autosave-label: "Сохранено";
+    in-out property <bool> find-bar-open: false;
+    in-out property <string> find-query: "";
+    in-out property <string> replace-query: "";
+
+    in-out property <string> sync-status-text: "Синхронизировано · rev #1";
+    in-out property <string> mic-status-text: "Системный микрофон";
+    in-out property <string> app-version: "v0.4.0";
+    in-out property <string> data-path-display: "";
+    in-out property <string> changelog-text: "";
+    in-out property <string> event-log-text: "";
+    in-out property <string> crash-log-text: "";
+    in-out property <string> diag-os-label: "";
+    in-out property <string> diag-ram-label: "0.0 МБ";
+    in-out property <string> diag-uptime-label: "0 сек";
+    in-out property <string> hotkey-status-text: "Ctrl+Alt+Space";
+    in-out property <bool> hotkey-ok: true;
+    in-out property <bool> data-dir-writable: true;
+    in-out property <string> gemini-api-key: "";
+    in-out property <string> gemini-model: "gemini-3.5-transcribe";
+    in-out property <string> gemini-summary-model: "gemini-4-hydrogen";
+    in-out property <string> proxy-url: "";
+    in-out property <string> custom-base-url: "";
+    in-out property <string> custom-dictionary: "";
+    in-out property <string> offline-stt-mode: "hybrid";
+    in-out property <string> gemini-test-status: "";
+    in-out property <string> webdav-url: "https://webdav.yandex.ru";
+    in-out property <string> webdav-user: "";
+    in-out property <string> webdav-password: "";
+    in-out property <int> webdav-interval-mins: 15;
+    in-out property <string> webdav-test-status: "";
+    in-out property <bool> e2ee-enabled: true;
+    in-out property <bool> vault-initialized: false;
+    in-out property <string> joplin-import-strategy: "update";
+    in-out property <string> joplin-report-text: "";
+    in-out property <bool> plain-md-export: false;
+    in-out property <bool> win-minimize-tray: true;
+    in-out property <bool> win-autostart: false;
+    in-out property <bool> win-auto-ducking: true;
+    in-out property <bool> win-paste-active: true;
+
+    in-out property <bool> is-locked: false;
+    in-out property <string> lock-password-input: "";
+    in-out property <string> lock-error-message: "";
+    in-out property <bool> vault-setup-open: false;
+    in-out property <string> vault-setup-password: "";
+    in-out property <string> vault-recovery-display: "";
+    in-out property <string> vault-setup-error: "";
+    in-out property <bool> permissions-modal-open: false;
+    in-out property <bool> perm-mic-granted: true;
+    in-out property <bool> perm-notif-granted: true;
+    in-out property <bool> perm-battery-ok: true;
+    in-out property <bool> cmd-palette-open: false;
+    in-out property <string> cmd-palette-query: "";
+    in-out property <bool> revisions-modal-open: false;
+    in-out property <bool> folder-modal-open: false;
+    in-out property <bool> folder-modal-editing: false;
+    in-out property <string> folder-modal-name: "";
+    in-out property <string> toast-message: "";
+    in-out property <bool> toast-undoable: false;
+    in-out property <bool> quick-result-open: false;
+    in-out property <string> quick-result-badge: "Готово · Входящие";
+    in-out property <string> quick-result-text: "";
+
+    callback select-scope(string);
+    callback select-folder(string);
+    callback open-create-folder();
+    callback open-edit-folder(string, string);
+    callback save-folder-modal(string);
+    callback set-active-folder-default();
+    callback delete-active-folder();
+    callback select-tag(string);
+    callback clear-tag-filter();
+    callback toggle-record();
+    callback set-quick-mode(string);
+    callback create-note(bool);
+    callback create-from-template();
+    callback search-changed(string);
+    callback cycle-sort();
+    callback test-webdav();
+    callback trigger-sync();
+    callback resolve-conflict(string, string);
+    callback generate-daily-summary();
+    callback recover-interrupted();
+    callback select-note(string);
+    callback toggle-note-checked(string);
+    callback batch-summarize();
+    callback batch-merge();
+    callback batch-trash();
+    callback title-edited(string);
+    callback body-edited(string);
+    callback toggle-star();
+    callback toggle-is-todo(bool);
+    callback toggle-trash();
+    callback duplicate-note();
+    callback set-view-mode(string);
+    callback set-note-variant(string);
+    callback undo-edit();
+    callback redo-edit();
+    callback apply-md(string);
+    callback run-find-replace();
+    callback open-revisions();
+    callback restore-revision(string);
+    callback open-cmd-palette();
+    callback cmd-palette-query-changed(string);
+    callback cmd-palette-execute(string, string);
+    callback append-voice();
+    callback copy-internal-link();
+    callback copy-note-body();
+    callback toggle-audio-play();
+    callback copy-quick-result();
+    callback open-internal-link(string);
+    callback trash-summary-sources();
+    callback test-gemini-api();
+    callback set-offline-mode(string);
+    callback delete-offline-model(string);
+    callback initialize-vault(string);
+    callback lock-vault();
+    callback unlock-vault-password(string);
+    callback unlock-vault-recovery(string);
+    callback create-backup();
+    callback restore-backup(string);
+    callback set-joplin-strategy(string);
+    callback export-jex();
+    callback import-jex();
+    callback export-plain-md();
+    callback refresh-diagnostics();
+    callback copy-diagnostic-report();
+    callback clear-crash-log();
+    callback save-settings();
+    callback run-toast-undo();
+    callback dismiss-toast();
+
+    VerticalLayout {
+        if Theme.is-mobile : MobileTopHeader {
+            title: root.in-settings ? "Настройки" : root.active-scope-label;
+            open-drawer => { root.mobile-drawer-open = true; }
+            trigger-sync => { root.trigger-sync(); }
+            lock-app => { root.lock-vault(); }
+        }
+        if Theme.is-mobile && root.mobile-statusbar-pos == "top" : MobileAppStatusBar {
+            sync-text: root.sync-status-text;
+            trigger-sync => { root.trigger-sync(); }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            if !Theme.is-mobile && root.sidebar-mode != "hidden" : HorizontalLayout {
+                SidebarPanel {
+                    width: root.sidebar-mode == "icons" ? 58px : 252px;
+                    icons-only: root.sidebar-mode == "icons";
+                    in-settings: root.in-settings; active-scope: root.active-scope;
+                    conflict-count: root.conflict-count; folders-expanded: root.folders-expanded; tags-expanded: root.tags-expanded;
+                    folders: root.folders; tags: root.tags;
+                    select-scope(s) => { root.in-settings = false; root.select-scope(s); }
+                    select-folder(id) => { root.in-settings = false; root.select-folder(id); }
+                    edit-folder(id, name) => { root.open-edit-folder(id, name); }
+                    create-folder => { root.open-create-folder(); }
+                    toggle-folders => { root.folders-expanded = !root.folders-expanded; }
+                    toggle-tags => { root.tags-expanded = !root.tags-expanded; }
+                    select-tag(t) => { root.in-settings = false; root.select-tag(t); }
+                    open-settings => { root.in-settings = true; }
+                    trigger-sync => { root.trigger-sync(); }
+                }
+                Rectangle { width: 1px; background: Theme.border; }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1; background: Theme.bg-app;
+                VerticalLayout {
+                    padding: 12px;
+                    if !root.in-settings : NotesWorkspace {
+                        vertical-stretch: 1;
+                        is-recording: root.is-recording; rec-timer: root.rec-timer; audio-level: root.audio-level; quick-mode: root.quick-mode;
+                        walk-mode <=> root.walk-mode; search-query <=> root.search-query;
+                        active-scope: root.active-scope; active-scope-label: root.active-scope-label; active-tag-label: root.active-tag-label;
+                        sort-mode: root.sort-mode; notes: root.notes; conflicts: root.conflicts;
+                        checked-count: root.checked-count; interrupted-sessions-count: root.interrupted-sessions-count;
+                        mobile-showing-editor: root.mobile-showing-editor;
+                        selected-title <=> root.selected-title; selected-body <=> root.selected-body;
+                        selected-starred: root.selected-starred; selected-is-todo <=> root.selected-is-todo;
+                        selected-is-trashed: root.selected-is-trashed; selected-is-html: root.selected-is-html;
+                        selected-is-conflict: root.selected-is-conflict; selected-has-audio: root.selected-has-audio; is-audio-playing: root.is-audio-playing;
+                        selected-has-summary-sources: root.selected-has-summary-sources; selected-summary-source-count: root.selected-summary-source-count;
+                        editor-view-mode: root.editor-view-mode; note-variant: root.note-variant;
+                        word-char-stats: root.word-char-stats; audio-duration-label: root.audio-duration-label; autosave-label: root.autosave-label;
+                        toc-items: root.toc-items; resources: root.resources; internal-links: root.internal-links;
+                        find-bar-open <=> root.find-bar-open; find-query <=> root.find-query; replace-query <=> root.replace-query;
+
+                        toggle-record => { root.toggle-record(); }
+                        set-quick-mode(m) => { root.quick-mode = m; root.set-quick-mode(m); }
+                        create-note(todo) => { root.create-note(todo); }
+                        create-from-template => { root.create-from-template(); }
+                        search-changed(q) => { root.search-changed(q); }
+                        clear-tag-filter => { root.clear-tag-filter(); }
+                        cycle-sort => { root.cycle-sort(); }
+                        trigger-sync => { root.trigger-sync(); }
+                        generate-daily-summary => { root.generate-daily-summary(); }
+                        recover-interrupted => { root.recover-interrupted(); }
+                        resolve-conflict(id, mode) => { root.resolve-conflict(id, mode); }
+                        select-note(id) => { root.select-note(id); if Theme.is-mobile { root.mobile-showing-editor = true; } }
+                        toggle-note-checked(id) => { root.toggle-note-checked(id); }
+                        batch-summarize => { root.batch-summarize(); }
+                        batch-merge => { root.batch-merge(); }
+                        batch-trash => { root.batch-trash(); }
+                        close-mobile-editor => { root.mobile-showing-editor = false; }
+                        title-edited(t) => { root.title-edited(t); }
+                        body-edited(b) => { root.body-edited(b); }
+                        toggle-star => { root.toggle-star(); }
+                        toggle-is-todo(v) => { root.toggle-is-todo(v); }
+                        toggle-trash => { root.toggle-trash(); }
+                        duplicate-note => { root.duplicate-note(); }
+                        set-view-mode(m) => { root.editor-view-mode = m; root.set-view-mode(m); }
+                        set-note-variant(v) => { root.note-variant = v; root.set-note-variant(v); }
+                        set-font-size(sz) => { Theme.editor-font-size = sz; }
+                        undo-edit => { root.undo-edit(); }
+                        redo-edit => { root.redo-edit(); }
+                        apply-md(a) => { root.apply-md(a); }
+                        run-find-replace => { root.run-find-replace(); }
+                        open-revisions => { root.open-revisions(); }
+                        append-voice => { root.append-voice(); }
+                        copy-internal-link => { root.copy-internal-link(); }
+                        copy-note-body => { root.copy-note-body(); }
+                        open-conflicts-scope => { root.select-scope("conflicts"); }
+                        toggle-audio-play => { root.toggle-audio-play(); }
+                        open-internal-link(id) => { root.open-internal-link(id); }
+                        trash-summary-sources => { root.trash-summary-sources(); }
+                    }
+
+                    if root.in-settings : SettingsWorkspace {
+                        vertical-stretch: 1; active-tab <=> root.settings-tab;
+                        data-path-display: root.data-path-display; changelog-text: root.changelog-text;
+                        event-log-text: root.event-log-text; crash-log-text: root.crash-log-text;
+                        diag-os-label: root.diag-os-label; diag-ram-label: root.diag-ram-label; diag-uptime-label: root.diag-uptime-label;
+                        hotkey-status-text: root.hotkey-status-text; hotkey-ok: root.hotkey-ok; data-dir-writable: root.data-dir-writable;
+                        offline-models: root.offline-models; backups: root.backups;
+                        show-mobile-bottom-nav <=> root.show-mobile-bottom-nav; mobile-statusbar-pos <=> root.mobile-statusbar-pos;
+                        win-minimize-tray <=> root.win-minimize-tray; win-autostart <=> root.win-autostart;
+                        win-auto-ducking <=> root.win-auto-ducking; win-paste-active <=> root.win-paste-active;
+                        gemini-api-key <=> root.gemini-api-key; gemini-model <=> root.gemini-model; gemini-summary-model <=> root.gemini-summary-model;
+                        proxy-url <=> root.proxy-url; custom-base-url <=> root.custom-base-url; custom-dictionary <=> root.custom-dictionary;
+                        offline-stt-mode <=> root.offline-stt-mode; gemini-test-status: root.gemini-test-status;
+                        webdav-url <=> root.webdav-url; webdav-user <=> root.webdav-user; webdav-password <=> root.webdav-password; webdav-interval-mins <=> root.webdav-interval-mins;
+                        webdav-test-status: root.webdav-test-status; e2ee-enabled <=> root.e2ee-enabled; vault-initialized: root.vault-initialized;
+                        joplin-import-strategy <=> root.joplin-import-strategy; joplin-report-text: root.joplin-report-text; plain-md-export <=> root.plain-md-export;
+
+                        close-settings => { root.in-settings = false; }
+                        set-dark-mode(d) => { Theme.is-dark = d; }
+                        set-accent(c, soft) => { Theme.accent = c; Theme.accent-soft = soft; }
+                        set-font-size(sz) => { Theme.editor-font-size = sz; }
+                        set-mobile-statusbar-pos(p) => { root.mobile-statusbar-pos = p; }
+                        open-android-permissions => { root.permissions-modal-open = true; }
+                        set-offline-mode(m) => { root.offline-stt-mode = m; root.set-offline-mode(m); }
+                        test-gemini-api => { root.test-gemini-api(); }
+                        delete-offline-model(id) => { root.delete-offline-model(id); }
+                        set-webdav-preset(u) => { root.webdav-url = u; }
+                        test-webdav => { root.test-webdav(); }
+                        trigger-sync => { root.trigger-sync(); }
+                        open-vault-setup => { root.vault-setup-error = ""; root.vault-setup-open = true; }
+                        open-lock-screen => { root.lock-vault(); }
+                        create-backup => { root.create-backup(); }
+                        restore-backup(f) => { root.restore-backup(f); }
+                        set-joplin-strategy(s) => { root.joplin-import-strategy = s; root.set-joplin-strategy(s); }
+                        export-jex => { root.export-jex(); }
+                        import-jex => { root.import-jex(); }
+                        export-plain-md => { root.export-plain-md(); }
+                        refresh-diagnostics => { root.refresh-diagnostics(); }
+                        copy-diagnostic-report => { root.copy-diagnostic-report(); }
+                        clear-crash-log => { root.clear-crash-log(); }
+                        save-settings => { root.save-settings(); }
+                    }
+                }
+            }
+        }
+
+        if !Theme.is-mobile : Rectangle {
+            height: 28px; background: Theme.bg-panel;
+            VerticalLayout {
+                Rectangle { height: 1px; background: Theme.border; }
+                HorizontalLayout {
+                    vertical-stretch: 1; padding-left: 12px; padding-right: 12px; alignment: space-between;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.trigger-sync(); } Text { text: "↻ " + root.sync-status-text; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; } }
+                        Text { text: "Микрофон: " + root.mic-status-text; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        FluentButton { label: "Ctrl+K"; compact: true; clicked => { root.open-cmd-palette(); } }
+                        FluentButton {
+                            label: root.sidebar-mode == "full" ? "Панель: Полная" : (root.sidebar-mode == "icons" ? "Панель: Значки" : "Панель: Скрыта");
+                            compact: true;
+                            clicked => {
+                                if root.sidebar-mode == "full" { root.sidebar-mode = "icons"; }
+                                else if root.sidebar-mode == "icons" { root.sidebar-mode = "hidden"; }
+                                else { root.sidebar-mode = "full"; }
+                            }
+                        }
+                        StatusBadge { text: root.e2ee-enabled ? "🔒 E2EE" : "Открыто"; tone: root.e2ee-enabled ? 2 : 3; }
+                        Text { text: root.app-version; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+
+        if Theme.is-mobile && root.mobile-statusbar-pos == "bottom" : MobileAppStatusBar { sync-text: root.sync-status-text; trigger-sync => { root.trigger-sync(); } }
+        if Theme.is-mobile && root.show-mobile-bottom-nav : MobileBottomNav {
+            active-scope: root.active-scope; is-recording: root.is-recording;
+            select-scope(s) => { root.in-settings = false; root.mobile-showing-editor = false; root.select-scope(s); }
+            toggle-record => { root.toggle-record(); }
+            create-text-note => { root.in-settings = false; root.create-note(false); root.mobile-showing-editor = true; }
+        }
+    }
+
+    if Theme.is-mobile && root.mobile-drawer-open : Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height; background: #00000088;
+        TouchArea { clicked => { root.mobile-drawer-open = false; } }
+        SidebarPanel {
+            x: 0px; y: 0px; width: 280px; height: parent.height;
+            icons-only: false; show-drawer-header: true; in-settings: root.in-settings; active-scope: root.active-scope;
+            conflict-count: root.conflict-count; folders-expanded: root.folders-expanded; tags-expanded: root.tags-expanded;
+            folders: root.folders; tags: root.tags;
+            select-scope(s) => { root.in-settings = false; root.mobile-drawer-open = false; root.mobile-showing-editor = false; root.select-scope(s); }
+            select-folder(id) => { root.in-settings = false; root.mobile-drawer-open = false; root.mobile-showing-editor = false; root.select-folder(id); }
+            edit-folder(id, name) => { root.mobile-drawer-open = false; root.open-edit-folder(id, name); }
+            create-folder => { root.mobile-drawer-open = false; root.open-create-folder(); }
+            toggle-folders => { root.folders-expanded = !root.folders-expanded; }
+            toggle-tags => { root.tags-expanded = !root.tags-expanded; }
+            select-tag(t) => { root.in-settings = false; root.mobile-drawer-open = false; root.select-tag(t); }
+            open-settings => { root.in-settings = true; root.mobile-drawer-open = false; }
+            trigger-sync => { root.mobile-drawer-open = false; root.trigger-sync(); }
+            close-drawer => { root.mobile-drawer-open = false; }
+        }
+    }
+
+    if root.cmd-palette-open : CommandPaletteModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        query <=> root.cmd-palette-query; items: root.cmd-items;
+        query-changed(q) => { root.cmd-palette-query-changed(q); }
+        execute-item(k, id) => { root.cmd-palette-open = false; root.cmd-palette-execute(k, id); }
+        close => { root.cmd-palette-open = false; }
+    }
+    if root.revisions-modal-open : RevisionsModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height; revisions: root.revisions;
+        restore-revision(id) => { root.revisions-modal-open = false; root.restore-revision(id); }
+        close => { root.revisions-modal-open = false; }
+    }
+    if root.folder-modal-open : FolderManageModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        folder-name <=> root.folder-modal-name; is-editing-existing: root.folder-modal-editing;
+        save-folder(name) => { root.folder-modal-open = false; root.save-folder-modal(name); }
+        set-default-voice => { root.folder-modal-open = false; root.set-active-folder-default(); }
+        delete-folder => { root.folder-modal-open = false; root.delete-active-folder(); }
+        close => { root.folder-modal-open = false; }
+    }
+    if root.vault-setup-open : VaultSetupModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        master-password-input <=> root.vault-setup-password; recovery-key-display: root.vault-recovery-display; error-message: root.vault-setup-error;
+        initialize-vault(pw) => { root.initialize-vault(pw); }
+        close => { root.vault-setup-open = false; root.vault-setup-password = ""; }
+    }
+    if root.permissions-modal-open : AndroidPermissionsModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        mic-granted: root.perm-mic-granted; notif-granted: root.perm-notif-granted; battery-ok: root.perm-battery-ok;
+        close => { root.permissions-modal-open = false; }
+    }
+    if root.is-locked : VaultLockOverlay {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        password-input <=> root.lock-password-input; error-message: root.lock-error-message;
+        unlock-password(pw) => { root.unlock-vault-password(pw); }
+        unlock-recovery(rk) => { root.unlock-vault-recovery(rk); }
+    }
+
+    if root.quick-result-open : QuickResultOverlay {
+        x: parent.width - self.width - 14px;
+        y: parent.height - self.height - (Theme.is-mobile ? 80px : 44px);
+        badge-text: root.quick-result-badge;
+        preview-text: root.quick-result-text;
+        append-voice => { root.quick-result-open = false; root.append-voice(); }
+        copy-result => { root.copy-quick-result(); }
+        close => { root.quick-result-open = false; }
+    }
+
+    if root.toast-message != "" : Rectangle {
+        x: (parent.width - self.width) / 2; y: parent.height - 84px; height: 36px;
+        border-radius: 18px; border-width: 1px; border-color: Theme.accent; background: Theme.bg-panel;
+        HorizontalLayout {
+            padding-left: 14px; padding-right: 10px; spacing: 10px;
+            Text { text: root.toast-message; font-size: 12px; color: Theme.text; vertical-alignment: center; }
+            if root.toast-undoable : FluentButton { label: "Отменить"; accent: true; compact: true; clicked => { root.run-toast-undo(); } }
+            FluentButton { label: "✕"; compact: true; clicked => { root.dismiss-toast(); } }
+        }
+    }
+}

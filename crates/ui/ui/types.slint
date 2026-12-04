@@ -1,0 +1,88 @@
+export struct FolderItem {
+    id: string,
+    name: string,
+    is_nested: bool,
+    is_default_voice: bool,
+    note_count: int,
+    is_active: bool,
+}
+
+export struct TagItem {
+    name: string,
+    count: int,
+    is_active: bool,
+}
+
+export struct NoteCardItem {
+    id: string,
+    title: string,
+    preview: string,
+    day_label: string,
+    show_day_header: bool,
+    time_label: string,
+    is_starred: bool,
+    is_todo: bool,
+    is_done: bool,
+    is_selected: bool,
+    is_checked: bool,
+    is_conflict: bool,
+    status_badge: string,
+    status_is_queue: bool,
+    audio_label: string,
+}
+
+export struct OfflineModelItem {
+    id: string,
+    display_name: string,
+    language_hint: string,
+    size_label: string,
+    installed: bool,
+    progress_pct: int,
+}
+
+export struct RevisionItem {
+    id: string,
+    title: string,
+    time_label: string,
+    origin: string,
+    preview: string,
+}
+
+export struct CmdPaletteItem {
+    id: string,
+    kind: string,
+    label: string,
+    hint: string,
+}
+
+export struct TocItem {
+    title: string,
+    level: int,
+}
+
+export struct ConflictItem {
+    note_id: string,
+    title: string,
+    local_rev: string,
+    remote_rev: string,
+    local_preview: string,
+    remote_preview: string,
+}
+
+export struct BackupItem {
+    file_name: string,
+    size_label: string,
+    date_label: string,
+}
+
+export struct ResourceItem {
+    id: string,
+    filename: string,
+    mime: string,
+    size_label: string,
+}
+
+export struct InternalLinkItem {
+    target_id: string,
+    label: string,
+}

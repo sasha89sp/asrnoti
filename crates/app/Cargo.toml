@@ -1,0 +1,25 @@
+[package]
+name = "voicenote-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "voicenote_app"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "voicenote"
+path = "src/main.rs"
+
+[dependencies]
+voicenote-core = { path = "../core" }
+voicenote-infra = { path = "../infra" }
+voicenote-platform = { path = "../platform" }
+voicenote-ui = { path = "../ui" }
+chrono.workspace = true
+slint.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "1.9", features = ["backend-android-activity-06"] }
+jni.workspace = true

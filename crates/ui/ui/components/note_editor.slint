@@ -1,0 +1,344 @@
+import { CheckBox, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { InternalLinkItem, ResourceItem, TocItem } from "../types.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
+
+export component NoteEditorPane inherits Rectangle {
+    in-out property <string> selected-title: "";
+    in-out property <string> selected-body: "";
+    in property <bool> selected-starred: false;
+    in-out property <bool> selected-is-todo: false;
+    in property <bool> selected-is-trashed: false;
+    in property <bool> selected-is-html: false;
+    in property <bool> selected-is-conflict: false;
+    in property <bool> selected-has-audio: false;
+    in property <bool> is-audio-playing: false;
+    in property <bool> selected-has-summary-sources: false;
+    in property <int> selected-summary-source-count: 0;
+    in property <string> editor-view-mode: "edit";
+    in property <string> note-variant: "smart";
+    in property <string> word-char-stats: "0 слов · 0 симв.";
+    in property <string> audio-duration-label: "Аудио: 00:00";
+    in property <string> autosave-label: "Сохранено";
+    in property <[TocItem]> toc-items;
+    in property <[ResourceItem]> resources;
+    in property <[InternalLinkItem]> internal-links;
+    in-out property <bool> toc-open: false;
+    in-out property <bool> find-bar-open: false;
+    in-out property <string> find-query: "";
+    in-out property <string> replace-query: "";
+
+    callback close-mobile-editor();
+    callback title-edited(string);
+    callback body-edited(string);
+    callback toggle-star();
+    callback toggle-is-todo(bool);
+    callback toggle-trash();
+    callback duplicate-note();
+    callback set-view-mode(string);
+    callback set-note-variant(string);
+    callback set-font-size(length);
+    callback undo-edit();
+    callback redo-edit();
+    callback apply-md(string);
+    callback run-find-replace();
+    callback open-revisions();
+    callback append-voice();
+    callback copy-internal-link();
+    callback copy-note-body();
+    callback open-conflicts-scope();
+    callback toggle-audio-play();
+    callback open-internal-link(string);
+    callback trash-summary-sources();
+
+    background: Theme.bg-card;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+
+        // Title Row
+        HorizontalLayout {
+            spacing: 6px;
+            if Theme.is-mobile : FluentButton {
+                label: "← Назад";
+                compact: true;
+                clicked => { root.close-mobile-editor(); }
+            }
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> root.selected-title;
+                placeholder-text: "Заголовок заметки…";
+                edited(val) => { root.title-edited(val); }
+            }
+            if root.selected-is-html : StatusBadge { text: "HTML (Joplin)"; tone: 3; }
+            FluentButton {
+                label: root.selected-starred ? "★" : "☆";
+                active: root.selected-starred;
+                compact: true;
+                clicked => { root.toggle-star(); }
+            }
+        }
+
+        // View Mode, Variant, TOC, Find/Replace, Revisions
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 4px;
+                FluentButton { label: "Редактор"; compact: true; active: root.editor-view-mode == "edit"; clicked => { root.set-view-mode("edit"); } }
+                FluentButton { label: "Просмотр"; compact: true; active: root.editor-view-mode == "preview"; clicked => { root.set-view-mode("preview"); } }
+                if !Theme.is-mobile : FluentButton { label: "Сплит"; compact: true; active: root.editor-view-mode == "split"; clicked => { root.set-view-mode("split"); } }
+            }
+
+            HorizontalLayout {
+                spacing: 4px;
+                FluentButton { label: "Умный"; compact: true; active: root.note-variant == "smart"; clicked => { root.set-note-variant("smart"); } }
+                FluentButton { label: "Дословно"; compact: true; active: root.note-variant == "verbatim"; clicked => { root.set-note-variant("verbatim"); } }
+                FluentButton { label: "Оглавление"; compact: true; active: root.toc-open; clicked => { root.toc-open = !root.toc-open; } }
+                FluentButton { label: "Найти"; compact: true; active: root.find-bar-open; clicked => { root.find-bar-open = !root.find-bar-open; } }
+                FluentButton { label: "Версии"; compact: true; clicked => { root.open-revisions(); } }
+            }
+        }
+
+        // Collapsible Table of Contents
+        if root.toc-open && root.toc-items.length > 0 : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.bg-input;
+
+            VerticalLayout {
+                padding: 8px;
+                spacing: 3px;
+                Text { text: "Оглавление по заголовкам"; font-size: 10.5px; font-weight: 700; color: Theme.text-dim; }
+                for h in root.toc-items : Text {
+                    text: (h.level == 1 ? "• " : (h.level == 2 ? "  ◦ " : "    ▪ ")) + h.title;
+                    font-size: 11.5px;
+                    color: Theme.accent;
+                }
+            }
+        }
+
+        // Conflict Banner inside Editor (matching simulator)
+        if root.selected-is-conflict : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.danger;
+            background: Theme.danger-bg;
+
+            HorizontalLayout {
+                padding: 8px;
+                alignment: space-between;
+                Text {
+                    text: "⚠ Конфликт синхронизации: требуется выбрать версию.";
+                    font-size: 11.5px;
+                    color: Theme.danger;
+                    vertical-alignment: center;
+                }
+                FluentButton {
+                    label: "Решить";
+                    danger: true;
+                    compact: true;
+                    clicked => { root.open-conflicts-scope(); }
+                }
+            }
+        }
+
+        // AI Summary Source Cleanup Banner
+        if root.selected-has-summary-sources : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.accent;
+            background: Theme.accent-soft;
+
+            HorizontalLayout {
+                padding: 8px;
+                alignment: space-between;
+                Text {
+                    text: "✨ ИИ-сводка (Gemini): собрано из \{root.selected-summary-source-count} исходников";
+                    font-size: 11.5px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+                FluentButton {
+                    label: "🗑 Убрать исходники в корзину";
+                    compact: true;
+                    clicked => { root.trash-summary-sources(); }
+                }
+            }
+        }
+
+        // In-Note Find & Replace Bar (Ctrl+F / Ctrl+H)
+        if root.find-bar-open : HorizontalLayout {
+            spacing: 6px;
+            LineEdit { horizontal-stretch: 1; text <=> root.find-query; placeholder-text: "Найти в тексте…"; }
+            LineEdit { horizontal-stretch: 1; text <=> root.replace-query; placeholder-text: "Заменить на…"; }
+            FluentButton { label: "Заменить"; accent: true; compact: true; clicked => { root.run-find-replace(); } }
+        }
+
+        // Markdown Formatting Toolbar + Visible Undo/Redo + Font Size S/M/L + To-Do
+        Rectangle {
+            background: Theme.bg-input;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            HorizontalLayout {
+                padding: 4px;
+                spacing: 4px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 3px;
+                    FluentButton { label: "↶"; compact: true; clicked => { root.undo-edit(); } }
+                    FluentButton { label: "↷"; compact: true; clicked => { root.redo-edit(); } }
+                    FluentButton { label: "B"; compact: true; clicked => { root.apply-md("bold"); } }
+                    FluentButton { label: "I"; compact: true; clicked => { root.apply-md("italic"); } }
+                    FluentButton { label: "S"; compact: true; clicked => { root.apply-md("strike"); } }
+                    FluentButton { label: "H2"; compact: true; clicked => { root.apply-md("h2"); } }
+                    FluentButton { label: ">"; compact: true; clicked => { root.apply-md("quote"); } }
+                    FluentButton { label: "---"; compact: true; clicked => { root.apply-md("hr"); } }
+                    FluentButton { label: "[ ]"; compact: true; clicked => { root.apply-md("todo"); } }
+                    FluentButton { label: ":/id"; compact: true; clicked => { root.copy-internal-link(); } }
+                }
+
+                HorizontalLayout {
+                    spacing: 4px;
+                    FluentButton { label: "S"; compact: true; active: Theme.editor-font-size == 11px; clicked => { root.set-font-size(11px); } }
+                    FluentButton { label: "M"; compact: true; active: Theme.editor-font-size == 12.5px; clicked => { root.set-font-size(12.5px); } }
+                    FluentButton { label: "L"; compact: true; active: Theme.editor-font-size == 14.5px; clicked => { root.set-font-size(14.5px); } }
+                    CheckBox {
+                        text: "To-Do";
+                        checked <=> root.selected-is-todo;
+                        toggled => { root.toggle-is-todo(root.selected-is-todo); }
+                    }
+                }
+            }
+        }
+
+        // Editor / Preview / Split
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 8px;
+
+            if root.editor-view-mode != "preview" : TextEdit {
+                horizontal-stretch: 1;
+                text <=> root.selected-body;
+                font-size: Theme.editor-font-size;
+                wrap: word-wrap;
+                edited(val) => { root.body-edited(val); }
+            }
+
+            if root.editor-view-mode != "edit" : Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.bg-input;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                ScrollView {
+                    VerticalLayout {
+                        padding: 10px;
+                        alignment: start;
+                        Text {
+                            text: root.selected-body;
+                            font-size: Theme.editor-font-size;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Clickable Joplin Internal Links (:/<id>)
+        if root.internal-links.length > 0 : HorizontalLayout {
+            spacing: 5px;
+            Text { text: "Ссылки:"; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
+            for lnk in root.internal-links : FluentButton {
+                label: "↗ " + lnk.label;
+                compact: true;
+                clicked => { root.open-internal-link(lnk.target_id); }
+            }
+        }
+
+        // Attached Resources (:/<id>)
+        if root.resources.length > 0 : HorizontalLayout {
+            spacing: 5px;
+            Text { text: "Вложения:"; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
+            for res in root.resources : StatusBadge {
+                text: "📎 " + res.filename + " (" + res.size_label + ")";
+                tone: 0;
+            }
+        }
+
+        // Note Actions Row
+        HorizontalLayout {
+            spacing: 6px;
+            FluentButton { label: "+ Додиктовать"; accent: true; compact: true; clicked => { root.append-voice(); } }
+            FluentButton { label: "Копировать"; compact: true; clicked => { root.copy-note-body(); } }
+            FluentButton { label: "Дублировать"; compact: true; clicked => { root.duplicate-note(); } }
+            FluentButton {
+                label: root.selected-is-trashed ? "♻ Восстановить" : "🗑 В корзину";
+                danger: !root.selected-is-trashed;
+                compact: true;
+                clicked => { root.toggle-trash(); }
+            }
+        }
+
+        // Built-in In-Memory Decrypted Audio Player (matching simulator .player)
+        if root.selected-has-audio : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.bg-input;
+
+            HorizontalLayout {
+                padding: 8px;
+                spacing: 8px;
+                FluentButton {
+                    label: root.is-audio-playing ? "⏸" : "▶";
+                    active: root.is-audio-playing;
+                    compact: true;
+                    clicked => { root.toggle-audio-play(); }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    alignment: center;
+                    Rectangle {
+                        height: 6px;
+                        border-radius: 3px;
+                        background: Theme.border;
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: root.is-audio-playing ? parent.width * 0.45 : parent.width * 0.15;
+                            height: parent.height;
+                            border-radius: 3px;
+                            background: Theme.accent;
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "Расшифровка в памяти · AES-256-GCM"; font-size: 10px; color: Theme.text-dim; }
+                        Text { text: root.audio-duration-label; font-size: 10px; color: Theme.text-dim; }
+                    }
+                }
+            }
+        }
+
+        // Editor Footer
+        HorizontalLayout {
+            alignment: space-between;
+            StatusBadge { text: root.autosave-label; tone: 2; }
+            Text { text: root.word-char-stats; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+            Text { text: root.audio-duration-label; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+        }
+    }
+}

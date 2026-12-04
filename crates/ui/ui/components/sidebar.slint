@@ -1,0 +1,291 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { FolderItem, TagItem } from "../types.slint";
+import { FluentButton, NavRow } from "widgets.slint";
+
+export component SidebarPanel inherits Rectangle {
+    in property <bool> icons-only: false;
+    in property <bool> show-drawer-header: false;
+    in property <bool> in-settings: false;
+    in property <string> active-scope: "all";
+    in property <int> conflict-count: 0;
+    in property <bool> folders-expanded: true;
+    in property <bool> tags-expanded: true;
+    in property <[FolderItem]> folders;
+    in property <[TagItem]> tags;
+
+    callback select-scope(string);
+    callback select-folder(string);
+    callback edit-folder(string, string);
+    callback create-folder();
+    callback toggle-folders();
+    callback toggle-tags();
+    callback select-tag(string);
+    callback open-settings();
+    callback trigger-sync();
+    callback close-drawer();
+
+    background: Theme.bg-panel;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+
+        if root.show-drawer-header : VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                alignment: space-between;
+                padding-left: 4px;
+                padding-right: 2px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        width: 22px;
+                        height: 22px;
+                        border-radius: 6px;
+                        background: Theme.accent;
+                        Text {
+                            text: "V";
+                            font-size: 12px;
+                            font-weight: 800;
+                            color: #ffffff;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: "VoiceNote";
+                        font-size: 13.5px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                }
+                FluentButton { label: "✕"; compact: true; clicked => { root.close-drawer(); } }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+        }
+
+        // Zone 1: Quick Views (All, Starred, Tasks)
+        VerticalLayout {
+            spacing: 2px;
+            NavRow {
+                icon: "📄";
+                label: "Все заметки";
+                icons-only: root.icons-only;
+                active: !root.in-settings && root.active-scope == "all";
+                clicked => { root.select-scope("all"); }
+            }
+            NavRow {
+                icon: "★";
+                label: "Избранное";
+                icons-only: root.icons-only;
+                active: !root.in-settings && root.active-scope == "starred";
+                clicked => { root.select-scope("starred"); }
+            }
+            NavRow {
+                icon: "☑";
+                label: "Задачи";
+                icons-only: root.icons-only;
+                active: !root.in-settings && root.active-scope == "todo";
+                clicked => { root.select-scope("todo"); }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border; }
+
+        // Zone 2: Scrollable Joplin Notebook Tree + Collapsible Tags
+        if !root.icons-only : ScrollView {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                alignment: start;
+                spacing: 4px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    padding-left: 4px;
+                    padding-right: 2px;
+
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.toggle-folders(); }
+                        Text {
+                            text: root.folders-expanded ? "▾ БЛОКНОТЫ" : "▸ БЛОКНОТЫ";
+                            font-size: 10.5px;
+                            font-weight: 700;
+                            color: Theme.text-dim;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    FluentButton {
+                        label: "+";
+                        compact: true;
+                        clicked => { root.create-folder(); }
+                    }
+                }
+
+                if root.folders-expanded : VerticalLayout {
+                    spacing: 2px;
+                    for folder in root.folders : Rectangle {
+                        height: 29px;
+                        border-radius: Theme.radius-sm;
+                        background: folder.is_active ? Theme.accent-soft
+                            : (fta.has-hover ? Theme.bg-hover : Colors.transparent);
+
+                        fta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.select-folder(folder.id); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: folder.is_nested ? 20px : 8px;
+                            padding-right: 4px;
+                            spacing: 4px;
+                            alignment: space-between;
+
+                            HorizontalLayout {
+                                spacing: 5px;
+                                Text {
+                                    text: folder.is_default_voice ? "🎙️" : "📁";
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: folder.name;
+                                    font-size: 12px;
+                                    font-weight: folder.is_active ? 600 : 400;
+                                    color: folder.is_active ? Theme.accent : Theme.text-muted;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 4px;
+                                Text {
+                                    text: "\{folder.note_count}";
+                                    font-size: 10.5px;
+                                    color: folder.is_active ? Theme.accent : Theme.text-dim;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 20px;
+                                    height: 20px;
+                                    border-radius: 4px;
+                                    background: mta.has-hover ? Theme.bg-card : Colors.transparent;
+                                    Text {
+                                        text: "⋮";
+                                        font-size: 12px;
+                                        color: Theme.text-dim;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    mta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.edit-folder(folder.id, folder.name); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { height: 6px; background: Colors.transparent; }
+
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle-tags(); }
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        Text {
+                            text: root.tags-expanded ? "▾ ТЕГИ" : "▸ ТЕГИ";
+                            font-size: 10.5px;
+                            font-weight: 700;
+                            color: Theme.text-dim;
+                        }
+                    }
+                }
+
+                if root.tags-expanded : VerticalLayout {
+                    spacing: 3px;
+                    for tag in root.tags : Rectangle {
+                        height: 25px;
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: tag.is_active ? Theme.accent : Theme.border;
+                        background: tag.is_active ? Theme.accent-soft : Theme.bg-input;
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            alignment: space-between;
+
+                            Text {
+                                text: "#" + tag.name;
+                                font-size: 11px;
+                                font-weight: tag.is_active ? 600 : 400;
+                                color: tag.is_active ? Theme.accent : Theme.text-muted;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: "\{tag.count}";
+                                font-size: 10px;
+                                color: Theme.text-dim;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.select-tag(tag.name); }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.icons-only : Rectangle { vertical-stretch: 1; background: Colors.transparent; }
+
+        Rectangle { height: 1px; background: Theme.border; }
+
+        // Zone 3: Pinned Utility (Conditional Conflicts, Trash, Settings, Manual Sync)
+        VerticalLayout {
+            spacing: 2px;
+
+            if root.conflict-count > 0 : NavRow {
+                icon: "⚠";
+                label: "Конфликты";
+                icons-only: root.icons-only;
+                active: !root.in-settings && root.active-scope == "conflicts";
+                badge-text: "\{root.conflict-count}";
+                danger-badge: true;
+                clicked => { root.select-scope("conflicts"); }
+            }
+
+            NavRow {
+                icon: "🗑";
+                label: "Корзина";
+                icons-only: root.icons-only;
+                active: !root.in-settings && root.active-scope == "trash";
+                clicked => { root.select-scope("trash"); }
+            }
+
+            NavRow {
+                icon: "⚙";
+                label: "Настройки";
+                icons-only: root.icons-only;
+                active: root.in-settings;
+                clicked => { root.open-settings(); }
+            }
+
+            NavRow {
+                icon: "↻";
+                label: "Синхронизация";
+                icons-only: root.icons-only;
+                clicked => { root.trigger-sync(); }
+            }
+        }
+    }
+}

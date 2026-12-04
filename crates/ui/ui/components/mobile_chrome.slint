@@ -1,0 +1,197 @@
+import { Theme } from "../theme.slint";
+import { FluentButton } from "widgets.slint";
+
+export component MobileTopHeader inherits Rectangle {
+    in property <string> title: "Все заметки";
+    callback open-drawer();
+    callback trigger-sync();
+    callback lock-app();
+
+    height: 48px;
+    background: Theme.bg-panel;
+
+    VerticalLayout {
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: 10px;
+            padding-right: 10px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 8px;
+                FluentButton { label: "☰"; compact: true; clicked => { root.open-drawer(); } }
+                Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 6px;
+                    background: Theme.accent;
+                    Text {
+                        text: "V";
+                        font-size: 12px;
+                        font-weight: 800;
+                        color: #ffffff;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                Text {
+                    text: root.title;
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                FluentButton { label: "↻"; compact: true; clicked => { root.trigger-sync(); } }
+                FluentButton { label: "🔒"; compact: true; clicked => { root.lock-app(); } }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.border; }
+    }
+}
+
+export component MobileAppStatusBar inherits Rectangle {
+    in property <string> sync-text: "rev #1 · E2EE";
+    in property <string> stt-text: "Гибрид · OK";
+    callback trigger-sync();
+
+    height: 26px;
+    background: Theme.bg-panel;
+
+    VerticalLayout {
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: 12px;
+            padding-right: 12px;
+            alignment: space-between;
+
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.trigger-sync(); }
+                Text {
+                    text: "↻ " + root.sync-text;
+                    font-size: 10.5px;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                text: root.stt-text;
+                font-size: 10.5px;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle { height: 1px; background: Theme.border; }
+    }
+}
+
+component MobileNavTab inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    border-radius: Theme.radius-sm;
+    background: mta.has-hover ? Theme.bg-hover : Colors.transparent;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        Text {
+            text: root.icon;
+            font-size: 14px;
+            color: root.active ? Theme.accent : Theme.text-muted;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.label;
+            font-size: 9.5px;
+            font-weight: root.active ? 700 : 500;
+            color: root.active ? Theme.accent : Theme.text-muted;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    mta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component MobileBottomNav inherits Rectangle {
+    in property <string> active-scope: "all";
+    in property <bool> is-recording: false;
+    callback select-scope(string);
+    callback toggle-record();
+    callback create-text-note();
+
+    height: 62px;
+    background: Theme.bg-panel;
+
+    VerticalLayout {
+        Rectangle { height: 1px; background: Theme.border; }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding-left: 6px;
+            padding-right: 6px;
+            spacing: 4px;
+            alignment: space-between;
+
+            MobileNavTab {
+                icon: "📄";
+                label: "Заметки";
+                active: root.active-scope == "all";
+                clicked => { root.select-scope("all"); }
+            }
+            MobileNavTab {
+                icon: "★";
+                label: "Избр.";
+                active: root.active-scope == "starred";
+                clicked => { root.select-scope("starred"); }
+            }
+
+            // Large Central Accent Microphone Button (50px circular FAB)
+            Rectangle {
+                width: 50px;
+                height: 50px;
+                border-radius: 25px;
+                background: root.is-recording ? Theme.danger : Theme.accent;
+                border-width: 3px;
+                border-color: Theme.bg-panel;
+
+                Text {
+                    text: root.is-recording ? "⏹" : "🎙️";
+                    font-size: 19px;
+                    color: #ffffff;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle-record(); }
+                }
+            }
+
+            MobileNavTab {
+                icon: "☑";
+                label: "Задачи";
+                active: root.active-scope == "todo";
+                clicked => { root.select-scope("todo"); }
+            }
+            MobileNavTab {
+                icon: "+";
+                label: "Текст";
+                clicked => { root.create-text-note(); }
+            }
+        }
+    }
+}

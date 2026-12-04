@@ -1,0 +1,110 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ConflictItem } from "../types.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
+
+export component ConflictResolutionPane inherits Rectangle {
+    in property <[ConflictItem]> conflicts;
+    callback resolve-conflict(string, string); // (note_id, "local" | "remote" | "both")
+
+    background: Theme.bg-card;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.danger;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: "⚠ Конфликты синхронизации WebDAV (rev/seq)";
+                font-size: 13.5px;
+                font-weight: 700;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+            StatusBadge { text: "Требуется выбор версии"; tone: 4; }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+
+                for c in root.conflicts : Rectangle {
+                    border-radius: Theme.radius-sm;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.bg-panel;
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+
+                        Text {
+                            text: c.title;
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: Theme.text;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: Theme.radius-sm;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                background: Theme.bg-input;
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 4px;
+                                    Text { text: "Локальная (" + c.local_rev + ")"; font-size: 10.5px; font-weight: 700; color: Theme.accent; }
+                                    Text { text: c.local_preview; font-size: 11.5px; color: Theme.text-muted; wrap: word-wrap; }
+                                }
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: Theme.radius-sm;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                background: Theme.bg-input;
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 4px;
+                                    Text { text: "Серверная (" + c.remote_rev + ")"; font-size: 10.5px; font-weight: 700; color: Theme.warning; }
+                                    Text { text: c.remote_preview; font-size: 11.5px; color: Theme.text-muted; wrap: word-wrap; }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            FluentButton {
+                                label: "Оставить локальную";
+                                accent: true;
+                                compact: true;
+                                clicked => { root.resolve-conflict(c.note_id, "local"); }
+                            }
+                            FluentButton {
+                                label: "Принять с сервера";
+                                compact: true;
+                                clicked => { root.resolve-conflict(c.note_id, "remote"); }
+                            }
+                            FluentButton {
+                                label: "Оставить обе";
+                                compact: true;
+                                clicked => { root.resolve-conflict(c.note_id, "both"); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

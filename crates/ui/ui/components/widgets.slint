@@ -1,0 +1,171 @@
+import { Theme } from "../theme.slint";
+
+export component FluentButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent: false;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    in property <bool> compact: false;
+    callback clicked();
+
+    height: compact ? 26px : 30px;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: danger ? Theme.danger
+        : (accent ? Theme.accent
+        : (active ? Theme.accent : Theme.border));
+    background: danger ? Theme.danger-bg
+        : (accent ? Theme.accent
+        : (active ? Theme.accent-soft
+        : (ta.has-hover ? Theme.bg-hover : Theme.bg-card)));
+
+    HorizontalLayout {
+        padding-left: compact ? 8px : 11px;
+        padding-right: compact ? 8px : 11px;
+        alignment: center;
+
+        Text {
+            text: root.label;
+            font-size: compact ? 11px : 12px;
+            font-weight: (root.accent || root.active) ? 600 : 500;
+            color: root.danger ? Theme.danger
+                : (root.accent ? #ffffff
+                : (root.active ? Theme.accent : Theme.text));
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component NavRow inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> icons-only: false;
+    in property <string> badge-text: "";
+    in property <bool> danger-badge: false;
+    callback clicked();
+
+    height: 34px;
+    border-radius: Theme.radius-sm;
+    border-width: active ? 1px : 0px;
+    border-color: Theme.border;
+    background: active ? Theme.bg-card : (ta.has-hover ? Theme.bg-hover : Colors.transparent);
+
+    if active : Rectangle {
+        x: 0px;
+        y: 6px;
+        width: 3px;
+        height: parent.height - 12px;
+        border-radius: 2px;
+        background: Theme.accent;
+    }
+
+    HorizontalLayout {
+        padding-left: icons-only ? 6px : 10px;
+        padding-right: icons-only ? 6px : 10px;
+        spacing: 8px;
+        alignment: icons-only ? center : space-between;
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            Text {
+                text: root.icon;
+                font-size: 13px;
+                color: root.danger-badge ? Theme.danger : (root.active ? Theme.text : Theme.text-muted);
+                vertical-alignment: center;
+            }
+
+            if !root.icons-only : Text {
+                text: root.label;
+                font-size: 12.5px;
+                font-weight: root.active ? 600 : 400;
+                color: root.active ? Theme.text : Theme.text-muted;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        if !root.icons-only && root.badge-text != "" : Rectangle {
+            height: 18px;
+            border-radius: 9px;
+            border-width: 1px;
+            border-color: root.danger-badge ? Theme.danger : Theme.border;
+            background: root.danger-badge ? Theme.danger-bg : Theme.bg-input;
+
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                Text {
+                    text: root.badge-text;
+                    font-size: 10px;
+                    font-weight: 700;
+                    color: root.danger-badge ? Theme.danger : Theme.text-muted;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component StatusBadge inherits Rectangle {
+    in property <string> text;
+    in property <int> tone: 0; // 0 = neutral, 1 = accent, 2 = ok, 3 = warn, 4 = danger
+
+    height: 20px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: tone == 1 ? Theme.accent
+        : (tone == 2 ? Theme.success
+        : (tone == 3 ? Theme.warning
+        : (tone == 4 ? Theme.danger : Theme.border)));
+    background: tone == 1 ? Theme.accent-soft
+        : (tone == 2 ? Theme.success-bg
+        : (tone == 3 ? Theme.warning-bg
+        : (tone == 4 ? Theme.danger-bg : Theme.bg-input)));
+
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        Text {
+            text: root.text;
+            font-size: 10px;
+            font-weight: 600;
+            color: root.tone == 1 ? Theme.accent
+                : (root.tone == 2 ? Theme.success
+                : (root.tone == 3 ? Theme.warning
+                : (root.tone == 4 ? Theme.danger : Theme.text-muted)));
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component AccentDot inherits Rectangle {
+    in property <color> dot-color;
+    in property <bool> selected: false;
+    callback clicked();
+
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    background: dot-color;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.text : Theme.border-strong;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
