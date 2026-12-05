@@ -124,7 +124,7 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
             };
             let audio_label = if n.audio_duration_secs > 0 {
                 format!(
-                    "🎙 {:02}:{:02}",
+                    "{:02}:{:02}",
                     n.audio_duration_secs / 60,
                     n.audio_duration_secs % 60
                 )
@@ -271,15 +271,15 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     let mut cmd_items = vec![
         CmdPaletteItem { id: "new_note".into(), kind: "cmd".into(), label: "Создать новую заметку".into(), hint: "Команда".into() },
         CmdPaletteItem { id: "new_todo".into(), kind: "cmd".into(), label: "Создать новую задачу (To-Do)".into(), hint: "Команда".into() },
-        CmdPaletteItem { id: "daily_summary".into(), kind: "cmd".into(), label: "✨ Сформировать Итоги дня (Gemini)".into(), hint: "ИИ".into() },
+        CmdPaletteItem { id: "daily_summary".into(), kind: "cmd".into(), label: "Сформировать Итоги дня (Gemini)".into(), hint: "ИИ".into() },
         CmdPaletteItem { id: "open_settings".into(), kind: "cmd".into(), label: "Открыть Настройки".into(), hint: "Экран".into() },
-        CmdPaletteItem { id: "sync".into(), kind: "cmd".into(), label: "↻ Запустить синхронизацию WebDAV".into(), hint: "Сеть".into() },
+        CmdPaletteItem { id: "sync".into(), kind: "cmd".into(), label: "Запустить синхронизацию WebDAV".into(), hint: "Сеть".into() },
     ];
     for nb in &notebooks {
         cmd_items.push(CmdPaletteItem {
             id: nb.id.clone().into(),
             kind: "folder".into(),
-            label: format!("📁 {}", nb.title).into(),
+            label: nb.title.clone().into(),
             hint: "Блокнот".into(),
         });
     }
@@ -327,7 +327,18 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     ui.set_custom_base_url(state.config.gemini.custom_base_url.clone().into());
     ui.set_custom_dictionary(state.config.gemini.custom_dictionary.clone().into());
     ui.set_offline_stt_mode(offline_mode_key(state.config.audio.offline_mode).into());
+    ui.set_stop_by_codeword(state.config.audio.stop_by_codeword);
+    ui.set_stream_audio_chunks(state.config.audio.stream_chunks_to_disk);
     ui.set_gemini_test_status(state.gemini_test_status.clone().into());
+    ui.set_gemini_key_state(state.gemini_key_state);
+    let gemini_short = match state.gemini_key_state {
+        2 => "Gemini: OK",
+        3 => "Gemini: ошибка",
+        1 => "Gemini: проверка…",
+        _ if !state.gemini_api_key.trim().is_empty() => "Gemini: не проверен",
+        _ => "Gemini: нет ключа",
+    };
+    ui.set_gemini_status_short(gemini_short.into());
     ui.set_webdav_url(state.config.webdav.endpoint_url.clone().into());
     ui.set_webdav_user(state.config.webdav.username.clone().into());
     ui.set_webdav_interval_mins(i32::from(state.config.webdav.interval_minutes));

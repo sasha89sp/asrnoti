@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { FolderItem, TagItem } from "../types.slint";
-import { FluentButton, NavRow } from "widgets.slint";
+import { FluentButton, NavRow, UiIcon } from "widgets.slint";
 
 export component SidebarPanel inherits Rectangle {
     in property <bool> icons-only: false;
@@ -39,19 +39,11 @@ export component SidebarPanel inherits Rectangle {
                 padding-right: 2px;
                 HorizontalLayout {
                     spacing: 8px;
-                    Rectangle {
+                    Image {
+                        source: @image-url("../icons/app_icon.png");
                         width: 22px;
                         height: 22px;
-                        border-radius: 6px;
-                        background: Theme.accent;
-                        Text {
-                            text: "V";
-                            font-size: 12px;
-                            font-weight: 800;
-                            color: #ffffff;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
+                        image-fit: contain;
                     }
                     Text {
                         text: "VoiceNote";
@@ -61,7 +53,12 @@ export component SidebarPanel inherits Rectangle {
                         vertical-alignment: center;
                     }
                 }
-                FluentButton { label: "✕"; compact: true; clicked => { root.close-drawer(); } }
+                FluentButton {
+                    has-icon: true;
+                    icon: @image-url("../icons/close.svg");
+                    compact: true;
+                    clicked => { root.close-drawer(); }
+                }
             }
             Rectangle { height: 1px; background: Theme.border; }
         }
@@ -70,21 +67,21 @@ export component SidebarPanel inherits Rectangle {
         VerticalLayout {
             spacing: 2px;
             NavRow {
-                icon: "📄";
+                icon: @image-url("../icons/notes.svg");
                 label: "Все заметки";
                 icons-only: root.icons-only;
                 active: !root.in-settings && root.active-scope == "all";
                 clicked => { root.select-scope("all"); }
             }
             NavRow {
-                icon: "★";
+                icon: @image-url("../icons/star.svg");
                 label: "Избранное";
                 icons-only: root.icons-only;
                 active: !root.in-settings && root.active-scope == "starred";
                 clicked => { root.select-scope("starred"); }
             }
             NavRow {
-                icon: "☑";
+                icon: @image-url("../icons/tasks.svg");
                 label: "Задачи";
                 icons-only: root.icons-only;
                 active: !root.in-settings && root.active-scope == "todo";
@@ -95,10 +92,12 @@ export component SidebarPanel inherits Rectangle {
         Rectangle { height: 1px; background: Theme.border; }
 
         // Zone 2: Scrollable Joplin Notebook Tree + Collapsible Tags
-        if !root.icons-only : ScrollView {
+        if !root.icons-only : sv := ScrollView {
             vertical-stretch: 1;
+            viewport-width: sv.visible-width;
 
             VerticalLayout {
+                width: sv.visible-width;
                 alignment: start;
                 spacing: 4px;
 
@@ -107,20 +106,37 @@ export component SidebarPanel inherits Rectangle {
                     padding-left: 4px;
                     padding-right: 2px;
 
-                    TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.toggle-folders(); }
-                        Text {
-                            text: root.folders-expanded ? "▾ БЛОКНОТЫ" : "▸ БЛОКНОТЫ";
-                            font-size: 10.5px;
-                            font-weight: 700;
-                            color: Theme.text-dim;
-                            vertical-alignment: center;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 24px;
+                        background: Colors.transparent;
+                        HorizontalLayout {
+                            spacing: 5px;
+                            alignment: start;
+                            UiIcon {
+                                source: root.folders-expanded
+                                    ? @image-url("../icons/chevron_down.svg")
+                                    : @image-url("../icons/chevron_right.svg");
+                                size: 12px;
+                                tint: Theme.text-dim;
+                            }
+                            Text {
+                                text: "БЛОКНОТЫ";
+                                font-size: 10.5px;
+                                font-weight: 700;
+                                color: Theme.text-dim;
+                                vertical-alignment: center;
+                            }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle-folders(); }
                         }
                     }
 
                     FluentButton {
-                        label: "+";
+                        has-icon: true;
+                        icon: @image-url("../icons/plus.svg");
                         compact: true;
                         clicked => { root.create-folder(); }
                     }
@@ -129,7 +145,7 @@ export component SidebarPanel inherits Rectangle {
                 if root.folders-expanded : VerticalLayout {
                     spacing: 2px;
                     for folder in root.folders : Rectangle {
-                        height: 29px;
+                        height: 30px;
                         border-radius: Theme.radius-sm;
                         background: folder.is_active ? Theme.accent-soft
                             : (fta.has-hover ? Theme.bg-hover : Colors.transparent);
@@ -146,13 +162,18 @@ export component SidebarPanel inherits Rectangle {
                             alignment: space-between;
 
                             HorizontalLayout {
-                                spacing: 5px;
-                                Text {
-                                    text: folder.is_default_voice ? "🎙️" : "📁";
-                                    font-size: 11px;
-                                    vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                spacing: 6px;
+                                alignment: start;
+                                UiIcon {
+                                    source: folder.is_default_voice
+                                        ? @image-url("../icons/mic.svg")
+                                        : @image-url("../icons/folder.svg");
+                                    size: 13px;
+                                    tint: folder.is_active ? Theme.accent : Theme.text-muted;
                                 }
                                 Text {
+                                    horizontal-stretch: 1;
                                     text: folder.name;
                                     font-size: 12px;
                                     font-weight: folder.is_active ? 600 : 400;
@@ -163,6 +184,7 @@ export component SidebarPanel inherits Rectangle {
                             }
 
                             HorizontalLayout {
+                                horizontal-stretch: 0;
                                 spacing: 4px;
                                 Text {
                                     text: "\{folder.note_count}";
@@ -171,16 +193,17 @@ export component SidebarPanel inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                                 Rectangle {
-                                    width: 20px;
-                                    height: 20px;
+                                    horizontal-stretch: 0;
+                                    width: 22px;
+                                    height: 22px;
                                     border-radius: 4px;
                                     background: mta.has-hover ? Theme.bg-card : Colors.transparent;
-                                    Text {
-                                        text: "⋮";
-                                        font-size: 12px;
-                                        color: Theme.text-dim;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
+                                    UiIcon {
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        source: @image-url("../icons/more.svg");
+                                        size: 13px;
+                                        tint: Theme.text-dim;
                                     }
                                     mta := TouchArea {
                                         mouse-cursor: pointer;
@@ -194,24 +217,38 @@ export component SidebarPanel inherits Rectangle {
 
                 Rectangle { height: 6px; background: Colors.transparent; }
 
-                TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.toggle-tags(); }
+                Rectangle {
+                    height: 24px;
+                    background: Colors.transparent;
                     HorizontalLayout {
                         padding-left: 4px;
+                        spacing: 5px;
+                        alignment: start;
+                        UiIcon {
+                            source: root.tags-expanded
+                                ? @image-url("../icons/chevron_down.svg")
+                                : @image-url("../icons/chevron_right.svg");
+                            size: 12px;
+                            tint: Theme.text-dim;
+                        }
                         Text {
-                            text: root.tags-expanded ? "▾ ТЕГИ" : "▸ ТЕГИ";
+                            text: "ТЕГИ";
                             font-size: 10.5px;
                             font-weight: 700;
                             color: Theme.text-dim;
+                            vertical-alignment: center;
                         }
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.toggle-tags(); }
                     }
                 }
 
                 if root.tags-expanded : VerticalLayout {
                     spacing: 3px;
                     for tag in root.tags : Rectangle {
-                        height: 25px;
+                        height: 26px;
                         border-radius: Theme.radius-sm;
                         border-width: 1px;
                         border-color: tag.is_active ? Theme.accent : Theme.border;
@@ -223,11 +260,13 @@ export component SidebarPanel inherits Rectangle {
                             alignment: space-between;
 
                             Text {
+                                horizontal-stretch: 1;
                                 text: "#" + tag.name;
                                 font-size: 11px;
                                 font-weight: tag.is_active ? 600 : 400;
                                 color: tag.is_active ? Theme.accent : Theme.text-muted;
                                 vertical-alignment: center;
+                                overflow: elide;
                             }
                             Text {
                                 text: "\{tag.count}";
@@ -255,7 +294,7 @@ export component SidebarPanel inherits Rectangle {
             spacing: 2px;
 
             if root.conflict-count > 0 : NavRow {
-                icon: "⚠";
+                icon: @image-url("../icons/warning.svg");
                 label: "Конфликты";
                 icons-only: root.icons-only;
                 active: !root.in-settings && root.active-scope == "conflicts";
@@ -265,7 +304,7 @@ export component SidebarPanel inherits Rectangle {
             }
 
             NavRow {
-                icon: "🗑";
+                icon: @image-url("../icons/trash.svg");
                 label: "Корзина";
                 icons-only: root.icons-only;
                 active: !root.in-settings && root.active-scope == "trash";
@@ -273,7 +312,7 @@ export component SidebarPanel inherits Rectangle {
             }
 
             NavRow {
-                icon: "⚙";
+                icon: @image-url("../icons/settings.svg");
                 label: "Настройки";
                 icons-only: root.icons-only;
                 active: root.in-settings;
@@ -281,7 +320,7 @@ export component SidebarPanel inherits Rectangle {
             }
 
             NavRow {
-                icon: "↻";
+                icon: @image-url("../icons/sync.svg");
                 label: "Синхронизация";
                 icons-only: root.icons-only;
                 clicked => { root.trigger-sync(); }

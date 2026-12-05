@@ -27,12 +27,13 @@ export component DiagnosticsTabPane inherits VerticalLayout {
             padding: 12px;
             spacing: 8px;
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Мониторинг процесса и окружения"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Мониторинг процесса и окружения"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 HorizontalLayout {
+                    horizontal-stretch: 0;
                     spacing: 6px;
-                    FluentButton { label: "↻ Обновить"; compact: true; clicked => { root.refresh-diagnostics(); } }
-                    FluentButton { label: "📋 Безопасный отчёт"; accent: true; compact: true; clicked => { root.copy-diagnostic-report(); } }
+                    FluentButton { label: "Обновить"; has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; clicked => { root.refresh-diagnostics(); } }
+                    FluentButton { label: "Безопасный отчёт"; has-icon: true; icon: @image-url("../icons/copy.svg"); accent: true; compact: true; clicked => { root.copy-diagnostic-report(); } }
                 }
             }
             HorizontalLayout {
@@ -97,8 +98,8 @@ export component DiagnosticsTabPane inherits VerticalLayout {
                 }
             }
             if !Theme.is-mobile : HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Глобальные хоткеи Windows"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Глобальные хоткеи Windows"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                 StatusBadge { text: root.hotkey-status-text; tone: root.hotkey-ok ? 2 : 3; }
             }
             if !root.data-dir-writable : Rectangle {
@@ -141,8 +142,8 @@ export component DiagnosticsTabPane inherits VerticalLayout {
             padding: 12px;
             spacing: 6px;
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Журнал сбоев (crash.log)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Журнал сбоев (crash.log)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 FluentButton { label: "Очистить crash.log"; danger: true; compact: true; clicked => { root.clear-crash-log(); } }
             }
             Text { text: root.crash-log-text; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
@@ -193,18 +194,18 @@ export component AndroidPermissionsModal inherits Rectangle {
                 wrap: word-wrap;
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Микрофон (RECORD_AUDIO)"; font-size: 12px; color: Theme.text; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Микрофон (RECORD_AUDIO)"; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 StatusBadge { text: root.mic-granted ? "Разрешено" : "Требуется"; tone: root.mic-granted ? 2 : 3; }
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Уведомления службы (POST_NOTIFICATIONS)"; font-size: 12px; color: Theme.text; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Уведомления службы (POST_NOTIFICATIONS)"; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 StatusBadge { text: root.notif-granted ? "Разрешено" : "Требуется"; tone: root.notif-granted ? 2 : 3; }
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Исключение оптимизации батареи"; font-size: 12px; color: Theme.text; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Исключение оптимизации батареи"; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 StatusBadge { text: root.battery-ok ? "Отключена" : "Рекомендуется"; tone: root.battery-ok ? 2 : 3; }
             }
             HorizontalLayout {

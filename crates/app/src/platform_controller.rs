@@ -106,9 +106,9 @@ pub fn enqueue_cli_file_args() -> bool {
     start_minimized
 }
 
-/// Starts a lightweight 250ms Slint Timer draining OS events (Windows Hotkeys/Tray/Drop,
-/// Android JNI deep links/Share-in/Proximity/Permissions), ticking `rec_timer`,
-/// updating real RMS mic levels and audio playback progress, and running periodic WebDAV sync.
+/// Starts a lightweight 60ms Slint Timer driving smooth EMA audio level metering,
+/// per-second `rec_timer` updates, automatic toast dismissal, and (every 240ms)
+/// OS events (Windows Hotkeys/Tray/Drop, Android JNI) and periodic WebDAV sync.
 pub fn start_platform_event_pump(
     ui: &MainWindow,
     state: Arc<Mutex<AppState>>,
@@ -117,29 +117,52 @@ pub fn start_platform_event_pump(
     let timer = Timer::default();
     let weak = ui.as_weak();
     let last_auto_sync = Arc::new(Mutex::new(Instant::now()));
+    let smoothed_level = RefCell::new(0.0_f32);
+    let last_rec_sec = RefCell::new(None::<u64>);
+    let tick_counter = RefCell::new(0_u32);
 
-    timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
+    timer.start(TimerMode::Repeated, Duration::from_millis(60), move || {
         let Some(window) = weak.upgrade() else {
             return;
         };
 
-        // 1. Update live recording timer, real RMS mic level, mic test bar, and playback progress.
+        let tick = {
+            let mut c = tick_counter.borrow_mut();
+            *c = c.wrapping_add(1);
+            *c
+        };
+
+        // 1. Smooth live recording timer, real RMS mic level (EMA), mic test bar, playback & toast expiry.
         let live_rms = capture.borrow().current_level();
         if let Ok(mut s) = state.lock() {
             if let Some(rec_start) = s.recording_started_at {
                 let elapsed = rec_start.elapsed();
                 let secs = elapsed.as_secs();
-                window.set_rec_timer(format!("{:02}:{:02}", secs / 60, secs % 60).into());
-                let level = if live_rms > 0.005 {
-                    (live_rms * 3.5).clamp(0.15, 1.0)
+                let mut prev_sec = last_rec_sec.borrow_mut();
+                if *prev_sec != Some(secs) {
+                    *prev_sec = Some(secs);
+                    window.set_rec_timer(format!("{:02}:{:02}", secs / 60, secs % 60).into());
+                }
+                let target = if live_rms > 0.004 {
+                    (live_rms * 3.8).clamp(0.14, 1.0)
                 } else {
-                    let phase = (elapsed.as_millis() as f32 / 180.0).sin().abs();
-                    0.25 + 0.45 * phase
+                    let phase = (elapsed.as_millis() as f32 / 260.0).sin().abs();
+                    0.18 + 0.24 * phase
                 };
-                window.set_audio_level(level);
-            } else if window.get_rec_timer() != "00:00" || window.get_audio_level() > 0.0 {
-                window.set_rec_timer("00:00".into());
-                window.set_audio_level(0.0);
+                let mut sm = smoothed_level.borrow_mut();
+                *sm = (*sm * 0.55) + (target * 0.45);
+                window.set_audio_level(*sm);
+            } else {
+                let mut prev_sec = last_rec_sec.borrow_mut();
+                if prev_sec.is_some() {
+                    *prev_sec = None;
+                    window.set_rec_timer("00:00".into());
+                }
+                let mut sm = smoothed_level.borrow_mut();
+                if *sm > 0.0 {
+                    *sm = 0.0;
+                    window.set_audio_level(0.0);
+                }
             }
 
             if s.mic_testing {
@@ -158,6 +181,22 @@ pub fn start_platform_event_pump(
             if playing || window.get_audio_play_progress() > 0.0 {
                 window.set_audio_play_progress(progress);
             }
+
+            // Auto-expire toast notifications so they never stay stuck on screen.
+            if let Some(deadline) = s.toast_expires_at {
+                if Instant::now() >= deadline {
+                    s.toast_message.clear();
+                    s.pending_undo = None;
+                    s.toast_expires_at = None;
+                    window.set_toast_message("".into());
+                    window.set_toast_undoable(false);
+                }
+            }
+        }
+
+        // Run OS event queue drain & WebDAV auto-sync check every ~240ms.
+        if tick % 4 != 0 {
+            return;
         }
 
         // 2. Drain OS events (Windows Hotkeys/Tray/Drop + Android JNI).

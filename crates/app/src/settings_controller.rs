@@ -19,13 +19,15 @@ pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
         state.set_toast(err.to_string(), None);
         return;
     }
-    state.gemini_api_key = ui.get_gemini_api_key().to_string();
+    state.gemini_api_key = ui.get_gemini_api_key().trim().to_string();
     state.webdav_password = ui.get_webdav_password().to_string();
-    state.config.gemini.stt_model = ui.get_gemini_model().to_string();
-    state.config.gemini.summary_model = ui.get_gemini_summary_model().to_string();
+    state.config.gemini.stt_model = ui.get_gemini_model().trim().to_string();
+    state.config.gemini.summary_model = ui.get_gemini_summary_model().trim().to_string();
     state.config.gemini.proxy_url = proxy;
-    state.config.gemini.custom_base_url = ui.get_custom_base_url().to_string();
+    state.config.gemini.custom_base_url = ui.get_custom_base_url().trim().to_string();
     state.config.gemini.custom_dictionary = ui.get_custom_dictionary().to_string();
+    state.config.audio.stop_by_codeword = ui.get_stop_by_codeword();
+    state.config.audio.stream_chunks_to_disk = ui.get_stream_audio_chunks();
     state.config.audio.offline_mode = match ui.get_offline_stt_mode().as_str() {
         "queue" => OfflineSttMode::QueueOnly,
         "local" => OfflineSttMode::LocalEngine,
@@ -227,10 +229,32 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
 
     let st = state.clone();
     let weak = ui.as_weak();
+    ui.on_gemini_key_edited(move |val| {
+        let trimmed = val.trim().to_string();
+        if let Ok(mut s) = st.lock() {
+            s.gemini_api_key = trimmed.clone();
+            s.gemini_key_state = 0;
+            if trimmed.is_empty() {
+                s.gemini_test_status.clear();
+            }
+        }
+        if let Some(w) = weak.upgrade() {
+            w.set_gemini_key_state(0);
+            w.set_gemini_status_short(if trimmed.is_empty() {
+                "Gemini: нет ключа".into()
+            } else {
+                "Gemini: не проверен".into()
+            });
+        }
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
     ui.on_test_gemini_api(move || {
         if let Some(w) = weak.upgrade() {
             let (api_key, cfg) = if let Ok(mut s) = st.lock() {
                 save_config_from_ui(&mut s, &w);
+                s.gemini_key_state = 1;
                 s.gemini_test_status = "Проверка соединения с Gemini API…".into();
                 (s.gemini_api_key.clone(), s.config.gemini.clone())
             } else {
@@ -415,10 +439,26 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_save_settings(move || {
         if let Some(w) = weak.upgrade() {
-            if let Ok(mut s) = st.lock() {
+            let auto_test = if let Ok(mut s) = st.lock() {
                 save_config_from_ui(&mut s, &w);
-            }
+                if !s.gemini_api_key.is_empty() && s.gemini_key_state != 2 {
+                    s.gemini_key_state = 1;
+                    s.gemini_test_status = "Настройки сохранены. Проверка ключа Gemini API…".into();
+                    Some((s.gemini_api_key.clone(), s.config.gemini.clone()))
+                } else {
+                    if s.gemini_api_key.is_empty() {
+                        s.gemini_key_state = 0;
+                        s.gemini_test_status.clear();
+                    }
+                    None
+                }
+            } else {
+                None
+            };
             refresh(&st, &weak);
+            if let Some((key, cfg)) = auto_test {
+                spawn_gemini_test(key, cfg, st.clone(), weak.clone());
+            }
         }
     });
 
@@ -435,7 +475,7 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                         let _ = s.store.upsert_note(n);
                     }
                 }
-                s.toast_message = "Действие отменено".into();
+                s.set_toast("Действие отменено", None);
                 s.push_log("Отменено перемещение заметок в корзину");
             }
         }
@@ -448,6 +488,7 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         if let Ok(mut s) = st.lock() {
             s.toast_message.clear();
             s.pending_undo = None;
+            s.toast_expires_at = None;
         }
         refresh(&st, &weak);
     });

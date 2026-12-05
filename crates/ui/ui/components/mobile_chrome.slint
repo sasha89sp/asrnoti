@@ -1,5 +1,5 @@
 import { Theme } from "../theme.slint";
-import { FluentButton } from "widgets.slint";
+import { FluentButton, UiIcon } from "widgets.slint";
 
 export component MobileTopHeader inherits Rectangle {
     in property <string> title: "Все заметки";
@@ -18,23 +18,18 @@ export component MobileTopHeader inherits Rectangle {
             alignment: space-between;
 
             HorizontalLayout {
+                horizontal-stretch: 1;
                 spacing: 8px;
-                FluentButton { label: "☰"; compact: true; clicked => { root.open-drawer(); } }
-                Rectangle {
+                alignment: start;
+                FluentButton { has-icon: true; icon: @image-url("../icons/menu.svg"); compact: true; clicked => { root.open-drawer(); } }
+                Image {
+                    source: @image-url("../icons/app_icon.png");
                     width: 22px;
                     height: 22px;
-                    border-radius: 6px;
-                    background: Theme.accent;
-                    Text {
-                        text: "V";
-                        font-size: 12px;
-                        font-weight: 800;
-                        color: #ffffff;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
+                    image-fit: contain;
                 }
                 Text {
+                    horizontal-stretch: 1;
                     text: root.title;
                     font-size: 14px;
                     font-weight: 700;
@@ -45,9 +40,10 @@ export component MobileTopHeader inherits Rectangle {
             }
 
             HorizontalLayout {
+                horizontal-stretch: 0;
                 spacing: 6px;
-                FluentButton { label: "↻"; compact: true; clicked => { root.trigger-sync(); } }
-                FluentButton { label: "🔒"; compact: true; clicked => { root.lock-app(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; clicked => { root.trigger-sync(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; clicked => { root.lock-app(); } }
             }
         }
         Rectangle { height: 1px; background: Theme.border; }
@@ -69,14 +65,23 @@ export component MobileAppStatusBar inherits Rectangle {
             padding-right: 12px;
             alignment: space-between;
 
-            TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.trigger-sync(); }
-                Text {
-                    text: "↻ " + root.sync-text;
-                    font-size: 10.5px;
-                    color: Theme.text-muted;
-                    vertical-alignment: center;
+            Rectangle {
+                horizontal-stretch: 0;
+                background: Colors.transparent;
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: center;
+                    UiIcon { source: @image-url("../icons/sync.svg"); size: 11px; tint: Theme.text-muted; }
+                    Text {
+                        text: root.sync-text;
+                        font-size: 10.5px;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
+                    }
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.trigger-sync(); }
                 }
             }
             Text {
@@ -91,7 +96,7 @@ export component MobileAppStatusBar inherits Rectangle {
 }
 
 component MobileNavTab inherits Rectangle {
-    in property <string> icon;
+    in property <image> icon;
     in property <string> label;
     in property <bool> active: false;
     callback clicked();
@@ -103,11 +108,13 @@ component MobileNavTab inherits Rectangle {
     VerticalLayout {
         alignment: center;
         spacing: 2px;
-        Text {
-            text: root.icon;
-            font-size: 14px;
-            color: root.active ? Theme.accent : Theme.text-muted;
-            horizontal-alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            UiIcon {
+                source: root.icon;
+                size: 16px;
+                tint: root.active ? Theme.accent : Theme.text-muted;
+            }
         }
         Text {
             text: root.label;
@@ -146,13 +153,13 @@ export component MobileBottomNav inherits Rectangle {
             alignment: space-between;
 
             MobileNavTab {
-                icon: "📄";
+                icon: @image-url("../icons/notes.svg");
                 label: "Заметки";
                 active: root.active-scope == "all";
                 clicked => { root.select-scope("all"); }
             }
             MobileNavTab {
-                icon: "★";
+                icon: @image-url("../icons/star.svg");
                 label: "Избр.";
                 active: root.active-scope == "starred";
                 clicked => { root.select-scope("starred"); }
@@ -160,6 +167,7 @@ export component MobileBottomNav inherits Rectangle {
 
             // Large Central Accent Microphone Button (50px circular FAB)
             Rectangle {
+                horizontal-stretch: 0;
                 width: 50px;
                 height: 50px;
                 border-radius: 25px;
@@ -167,12 +175,12 @@ export component MobileBottomNav inherits Rectangle {
                 border-width: 3px;
                 border-color: Theme.bg-panel;
 
-                Text {
-                    text: root.is-recording ? "⏹" : "🎙️";
-                    font-size: 19px;
-                    color: #ffffff;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                UiIcon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: root.is-recording ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
+                    size: 20px;
+                    tint: #ffffff;
                 }
 
                 TouchArea {
@@ -182,13 +190,13 @@ export component MobileBottomNav inherits Rectangle {
             }
 
             MobileNavTab {
-                icon: "☑";
+                icon: @image-url("../icons/tasks.svg");
                 label: "Задачи";
                 active: root.active-scope == "todo";
                 clicked => { root.select-scope("todo"); }
             }
             MobileNavTab {
-                icon: "+";
+                icon: @image-url("../icons/plus.svg");
                 label: "Текст";
                 clicked => { root.create-text-note(); }
             }

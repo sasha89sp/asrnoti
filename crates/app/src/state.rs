@@ -1,6 +1,6 @@
 use chrono::{Local, Utc};
 use std::collections::{BTreeSet, HashMap};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use voicenote_core::{
     apply_markdown_action, generate_joplin_id, replace_all_in_note, AppConfig, EditorViewMode,
     MarkdownAction, Note, NoteRevision, NoteVariant, Notebook, ScopeFilter, SortOrder,
@@ -52,6 +52,7 @@ pub struct AppState {
     pub device_id: String,
     pub gemini_api_key: String,
     pub gemini_test_status: String,
+    pub gemini_key_state: i32, // 0=unset/untested, 1=testing, 2=ok, 3=error
     pub webdav_password: String,
     pub webdav_test_status: String,
     pub joplin_report_text: String,
@@ -66,6 +67,7 @@ pub struct AppState {
     pub event_log: Vec<String>,
     pub pending_undo: Option<PendingUndo>,
     pub toast_message: String,
+    pub toast_expires_at: Option<Instant>,
 }
 
 impl AppState {
@@ -76,10 +78,23 @@ impl AppState {
         install_panic_crash_logger(paths.crash_log_path.clone());
 
         let mut event_log = Vec::new();
-        let config: AppConfig = load_json_or_default(&paths.config_path).unwrap_or_else(|err| {
+        let mut config: AppConfig = load_json_or_default(&paths.config_path).unwrap_or_else(|err| {
             event_log.push(format!("[boot] config fallback: {err}"));
             AppConfig::default()
         });
+        // Migrate legacy preview model placeholders to stable public gemini-2.5-flash.
+        if matches!(
+            config.gemini.stt_model.trim(),
+            "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen"
+        ) {
+            config.gemini.stt_model = "gemini-2.5-flash".into();
+        }
+        if matches!(
+            config.gemini.summary_model.trim(),
+            "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen"
+        ) {
+            config.gemini.summary_model = "gemini-2.5-flash".into();
+        }
 
         let hotkey_status = if !platform.is_mobile() {
             start_windows_hotkeys(&config.windows.hotkeys)
@@ -173,6 +188,7 @@ impl AppState {
             device_id: generate_joplin_id(),
             gemini_api_key: secrets.gemini_api_key.clone(),
             gemini_test_status: String::new(),
+            gemini_key_state: 0,
             webdav_password: secrets.webdav_password.clone(),
             webdav_test_status: String::new(),
             joplin_report_text: String::new(),
@@ -191,6 +207,7 @@ impl AppState {
             event_log,
             pending_undo: None,
             toast_message: String::new(),
+            toast_expires_at: None,
         }
     }
 
@@ -224,8 +241,15 @@ impl AppState {
     }
 
     pub fn set_toast(&mut self, message: impl Into<String>, undo: Option<PendingUndo>) {
-        self.toast_message = message.into();
+        let msg = message.into();
+        let has_undo = undo.is_some();
+        self.toast_message = msg;
         self.pending_undo = undo;
+        self.toast_expires_at = if self.toast_message.is_empty() {
+            None
+        } else {
+            Some(Instant::now() + Duration::from_secs(if has_undo { 7 } else { 4 }))
+        };
     }
 
     pub fn selected_note(&self) -> Option<Note> {

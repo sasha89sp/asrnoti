@@ -26,12 +26,14 @@ pub fn spawn_gemini_test(
             };
             match outcome {
                 Ok(msg) => {
+                    s.gemini_key_state = 2;
                     s.gemini_test_status = msg.clone();
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
                 }
                 Err(err) => {
                     let msg = format!("Ошибка Gemini API: {err}");
+                    s.gemini_key_state = 3;
                     s.gemini_test_status = msg.clone();
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
@@ -66,9 +68,10 @@ pub fn spawn_gemini_summary(
             };
             match outcome {
                 Ok(summary_markdown) => {
+                    s.gemini_key_state = 2;
                     let mut note = Note::new_text(
                         s.default_folder_id(),
-                        format!("✨ {heading}"),
+                        heading.clone(),
                         false,
                     );
                     note.body_smart = summary_markdown;
@@ -83,6 +86,8 @@ pub fn spawn_gemini_summary(
                 }
                 Err(err) => {
                     let msg = format!("Не удалось создать ИИ-сводку: {err}");
+                    s.gemini_key_state = 3;
+                    s.gemini_test_status = msg.clone();
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
                 }
@@ -126,6 +131,13 @@ pub fn spawn_audio_transcription(
 
             match outcome {
                 Ok(routed) => {
+                    if routed.used_gemini {
+                        s.gemini_key_state = 2;
+                        s.gemini_test_status = format!("Gemini API работает ({})", routed.engine_label);
+                    } else if let Some(gerr) = &routed.gemini_error {
+                        s.gemini_key_state = 3;
+                        s.gemini_test_status = format!("Ошибка Gemini API: {gerr}");
+                    }
                     let pasted_text = routed.smart_text.clone();
                     if append_mode && !note.body_smart.trim().is_empty() {
                         note.body_smart.push_str("\n\n");
@@ -140,7 +152,8 @@ pub fn spawn_audio_transcription(
                     note.touch();
                     let _ = s.store.upsert_note(note);
                     s.last_transcript = pasted_text.clone();
-                    if !s.platform.is_mobile()
+                    if routed.used_gemini
+                        && !s.platform.is_mobile()
                         && s.last_foreground_hwnd != 0
                         && matches!(
                             s.config.windows.paste_mode,
@@ -154,18 +167,30 @@ pub fn spawn_audio_transcription(
                     }
                     s.push_log(format!("Распознавание завершено ({})", routed.engine_label));
                     s.set_toast(format!("Готово: {}", routed.engine_label), None);
-                    if let Some(ui) = weak_ui.upgrade() {
-                        let preview: String = pasted_text.chars().take(180).collect();
-                        ui.set_quick_result_badge(format!("Готово · {}", routed.engine_label).into());
-                        ui.set_quick_result_text(preview.into());
-                        ui.set_quick_result_open(true);
+                    if routed.stt_status == SttStatus::Ready {
+                        if let Some(ui) = weak_ui.upgrade() {
+                            let preview: String = pasted_text.chars().take(180).collect();
+                            ui.set_quick_result_badge(
+                                format!("Готово · {}", routed.engine_label).into(),
+                            );
+                            ui.set_quick_result_text(preview.into());
+                            ui.set_quick_result_open(true);
+                        }
                     }
                 }
                 Err(err) => {
+                    let err_str = err.to_string();
                     note.stt_status = SttStatus::Queued;
+                    if !append_mode {
+                        note.body_smart = format!(
+                            "Ошибка распознавания Gemini API:\n{err_str}\n\nАудио сохранено. Проверьте API-ключ, имя модели или прокси в «Настройки → Запись и STT» и нажмите «Проверить API»."
+                        );
+                    }
                     note.touch();
                     let _ = s.store.upsert_note(note);
-                    let msg = format!("STT ошибка (поставлено в очередь): {err}");
+                    let msg = format!("Ошибка Gemini API: {err_str}");
+                    s.gemini_key_state = 3;
+                    s.gemini_test_status = msg.clone();
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
                 }

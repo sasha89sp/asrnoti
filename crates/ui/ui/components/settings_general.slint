@@ -46,18 +46,20 @@ export component SettingsGeneralPane inherits VerticalLayout {
             spacing: 10px;
             Text { text: "Внешний вид и редактор"; font-size: 13px; font-weight: 600; color: Theme.text; }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Тема оформления"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Тема оформления"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                 HorizontalLayout {
+                    horizontal-stretch: 0;
                     spacing: 4px;
                     FluentButton { label: "Тёмная"; compact: true; active: Theme.is-dark; clicked => { root.set-dark-mode(true); } }
                     FluentButton { label: "Светлая"; compact: true; active: !Theme.is-dark; clicked => { root.set-dark-mode(false); } }
                 }
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Акцентный цвет"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Акцентный цвет"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                 HorizontalLayout {
+                    horizontal-stretch: 0;
                     spacing: 6px;
                     AccentDot { dot-color: #2563eb; selected: Theme.accent == #2563eb; clicked => { root.set-accent(#2563eb, #2563eb29); } }
                     AccentDot { dot-color: #0d9488; selected: Theme.accent == #0d9488; clicked => { root.set-accent(#0d9488, #0d948829); } }
@@ -66,9 +68,10 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 }
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Размер шрифта редактора"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Размер шрифта редактора"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                 HorizontalLayout {
+                    horizontal-stretch: 0;
                     spacing: 4px;
                     FluentButton { label: "Мелкий (S)"; compact: true; active: Theme.editor-font-size == 11px; clicked => { root.set-font-size(11px); } }
                     FluentButton { label: "Средний (M)"; compact: true; active: Theme.editor-font-size == 12.5px; clicked => { root.set-font-size(12.5px); } }
@@ -76,9 +79,10 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 }
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Язык интерфейса"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Язык интерфейса"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                 HorizontalLayout {
+                    horizontal-stretch: 0;
                     spacing: 4px;
                     FluentButton { label: "Русский (RU)"; compact: true; active: root.ui-language == "ru"; clicked => { root.ui-language = "ru"; root.set-language("ru"); } }
                     FluentButton { label: "English (EN)"; compact: true; active: root.ui-language == "en"; clicked => { root.ui-language = "en"; root.set-language("en"); } }
@@ -96,9 +100,10 @@ export component SettingsGeneralPane inherits VerticalLayout {
             padding: 12px;
             spacing: 8px;
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Горячие клавиши Windows (живое переназначение)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Горячие клавиши Windows (живое переназначение)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 HorizontalLayout {
+                    horizontal-stretch: 0;
                     spacing: 4px;
                     FluentButton { label: "Применить"; accent: true; compact: true; clicked => { root.apply-hotkeys(); } }
                     FluentButton { label: "Сбросить"; compact: true; clicked => { root.reset-hotkeys(); } }
@@ -111,8 +116,8 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 LineEdit { horizontal-stretch: 1; text <=> root.hotkey-paste-last; placeholder-text: "Повтор вставки (Ctrl + Alt + V)"; }
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Статус регистрации ОС"; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Статус регистрации ОС"; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                 StatusBadge { text: root.hotkey-status-text; tone: root.hotkey-ok ? 2 : 3; }
             }
         }
@@ -128,15 +133,17 @@ export component SettingsGeneralPane inherits VerticalLayout {
             spacing: 8px;
             Text { text: "Windows: Микрофон, Трей, Автовставка, Автозапуск и DPAPI"; font-size: 13px; font-weight: 600; color: Theme.text; }
             HorizontalLayout {
-                alignment: space-between;
                 spacing: 8px;
-                Text { text: "Микрофон: " + root.selected-mic-name; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: "Микрофон: " + root.selected-mic-name; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                 FluentButton { label: "Сменить микрофон"; compact: true; clicked => { root.cycle-microphone(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
+                alignment: center;
                 FluentButton {
-                    label: root.mic-testing ? "⏹ Стоп теста" : "Проверка уровня";
+                    label: root.mic-testing ? "Стоп теста" : "Проверка уровня";
+                    has-icon: true;
+                    icon: root.mic-testing ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
                     active: root.mic-testing;
                     compact: true;
                     clicked => { root.toggle-mic-test(); }
@@ -153,32 +160,33 @@ export component SettingsGeneralPane inherits VerticalLayout {
                         height: parent.height;
                         border-radius: 4px;
                         background: root.mic-testing ? Theme.accent : Theme.text-dim;
+                        animate width { duration: 70ms; easing: ease-out; }
                     }
                 }
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Автовставка в активное окно без потери фокуса"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                Switch { checked <=> root.win-paste-active; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Автовставка в активное окно без потери фокуса"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.win-paste-active; }
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Автоприглушение звука Windows во время записи"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                Switch { checked <=> root.win-auto-ducking; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Автоприглушение звука Windows во время записи"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.win-auto-ducking; }
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Сворачивать в системный трей по «X»"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                Switch { checked <=> root.win-minimize-tray; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Сворачивать в системный трей по «X»"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.win-minimize-tray; }
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Автозапуск Windows (свёрнутым + автопочинка пути)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                Switch { checked <=> root.win-autostart; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Автозапуск Windows (свёрнутым + автопочинка пути)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.win-autostart; }
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Хранилище: " + root.data-path-display; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Хранилище: " + root.data-path-display; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
                 FluentButton { label: "Открыть UserData/"; compact: true; clicked => { root.open-data-dir(); } }
             }
         }
@@ -193,19 +201,20 @@ export component SettingsGeneralPane inherits VerticalLayout {
             padding: 12px;
             spacing: 8px;
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Android: Навигация, Разрешения и Аппаратные функции"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Android: Навигация, Разрешения и Аппаратные функции"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 FluentButton { label: "Разрешения ОС"; compact: true; clicked => { root.open-android-permissions(); } }
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Нижняя панель (5 действий)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                Switch { checked <=> root.show-mobile-bottom-nav; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Нижняя панель (5 действий)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.show-mobile-bottom-nav; }
             }
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Статус-бар приложения"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: "Статус-бар приложения"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                 HorizontalLayout {
+                    horizontal-stretch: 0;
                     spacing: 4px;
                     FluentButton { label: "Сверху"; compact: true; active: root.mobile-statusbar-pos == "top"; clicked => { root.set-mobile-statusbar-pos("top"); } }
                     FluentButton { label: "Снизу"; compact: true; active: root.mobile-statusbar-pos == "bottom"; clicked => { root.set-mobile-statusbar-pos("bottom"); } }

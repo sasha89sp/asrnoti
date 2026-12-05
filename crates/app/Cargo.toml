@@ -23,3 +23,6 @@ slint.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "1.9", features = ["backend-android-activity-06"] }
 jni.workspace = true
+
+[target.'cfg(target_os = "windows")'.build-dependencies]
+winresource = "0.1"

@@ -41,18 +41,25 @@ completed_milestones:
     deliverables:
       - "Воспроизведение расшифрованного аудио в RAM (cpal на Windows) с живым прогрессом + сохранение audio_blob_id в SQLite"
       - "Фоновая загрузка офлайн-моделей STT с процентами в UI + локальный раннер local_stt (whisper-cli / sherpa-onnx-offline / vosk-transcriber)"
-      - "Нативные Win32-диалоги файлов для Joplin .jex и прикрепления файлов (📎) + кнопка «Открыть UserData/»"
+      - "Нативные Win32-диалоги файлов для Joplin .jex и прикрепления файлов + кнопка «Открыть UserData/»"
       - "Редактор хоткеев с живой перерегистрацией, переключатель и RMS-тест микрофона, пакетный перенос в папку и массовое добавление тегов, переключатель языка RU/EN"
       - "Адаптер UnixDesktopPlatform (Linux/macOS) и опция enable_sqlcipher в GitHub Actions"
+  - id: step_8_windows_ui_gemini_polish
+    title: "Исправление вёрстки Windows, SVG-иконки, иконка .exe/панели задач, рабочий Gemini STT и плавная анимация записи"
+    deliverables:
+      - "30 векторных SVG-иконок (ноль символов тофу □), app_icon.png и multi-size voicenote.ico через winresource + трей"
+      - "Ограничение ширины всех ScrollView по visible-width, исправленный QuickResultOverlay и компактный автоскрытый тост"
+      - "Gemini API: модель по умолчанию gemini-2.5-flash + авто-фоллбэк HTTP 404, живая синхронизация ключа, цветной индикатор статуса в Настройках и статус-баре, прозрачный вывод ошибок"
+      - "Плавный 60ms EMA-индикатор записи в фиксированном контейнере без перерасчёта макета"
 
 next_step:
   id: ci_build_and_release_validation
-  title: "Запуск GitHub Actions для сборки релизных артефактов Windows (.exe) и Android (.apk)"
+  title: "Запуск GitHub Actions для сборки обновлённых артефактов Windows (.exe) и Android (.apk)"
   tasks:
-    - "Закоммитить репозиторий в GitHub и проверить прогон .github/workflows/build-windows.yml и build-android.yml"
-    - "При необходимости включить input enable_sqlcipher=true при ручном запуске workflow"
+    - "Закоммитить изменения в GitHub и дождаться зелёного прогона Windows + Android сборок"
+    - "Проверить на Windows: иконку в панели задач/трее, вкладки Настроек, статус ключа Gemini API и расшифровку голоса"
 
 verification_notes:
-  - "Все функции спецификации и остаточные пункты полностью реализованы без заглушек и TODO."
-  - "Все исходные файлы Rust/Slint/Kotlin строго соответствуют лимиту <= 500 строк, проверена 100% согласованность структур моделей, Slint-колбэков/свойств и кросс-крейтовых вызовов."
+  - "Все функции спецификации и замечания по Windows-запуску реализованы без заглушек и TODO."
+  - "Все исходные файлы Rust/Slint строго <= 500 строк, 0 несоответствий привязок Rust <-> Slint, 0 битых @image-url и 0 тофу-символов в .slint."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; сборка Windows .exe и Android .apk выполняется в GitHub Actions после коммита."

@@ -135,6 +135,8 @@ pub struct RoutedTranscript {
     pub verbatim_text: String,
     pub stt_status: SttStatus,
     pub engine_label: String,
+    pub used_gemini: bool,
+    pub gemini_error: Option<String>,
 }
 
 /// Routes transcription across Gemini API, installed local STT runtimes (`UserData/models/`),
@@ -150,6 +152,7 @@ pub fn route_transcription(
         .stop_by_codeword
         .then_some(audio_policy.codeword_phrase.as_str());
 
+    let mut gemini_err: Option<SttError> = None;
     if !api_key.trim().is_empty() && audio_policy.offline_mode != OfflineSttMode::LocalEngine {
         let client = GeminiClient::new(api_key, gemini_cfg.clone())?;
         match client.transcribe_with_policy(request, codeword) {
@@ -158,17 +161,25 @@ pub fn route_transcription(
                 verbatim_text,
                 ..
             }) => {
+                let model_label = if gemini_cfg.stt_model.trim().is_empty() {
+                    crate::gemini_client::DEFAULT_GEMINI_MODEL
+                } else {
+                    gemini_cfg.stt_model.trim()
+                };
                 return Ok(RoutedTranscript {
                     smart_text,
                     verbatim_text,
                     stt_status: SttStatus::Ready,
-                    engine_label: format!("Gemini ({})", gemini_cfg.stt_model),
+                    engine_label: format!("Gemini ({model_label})"),
+                    used_gemini: true,
+                    gemini_error: None,
                 });
             }
             Err(err) => {
                 if audio_policy.offline_mode == OfflineSttMode::QueueOnly {
                     return Err(err);
                 }
+                gemini_err = Some(err);
             }
         }
     }
@@ -185,28 +196,42 @@ pub fn route_transcription(
                 verbatim_text: local.text,
                 stt_status: status,
                 engine_label: format!("Офлайн ({})", local.engine_name),
+                used_gemini: false,
+                gemini_error: gemini_err.map(|e| e.to_string()),
             });
         }
     }
 
+    // If user configured a Gemini API key and Gemini failed with no local STT fallback,
+    // surface the real Gemini error instead of silently showing a generic offline placeholder.
+    if let Some(err) = gemini_err {
+        return Err(err);
+    }
+
     match audio_policy.offline_mode {
         OfflineSttMode::QueueOnly => Ok(RoutedTranscript {
-            smart_text: "⏳ Аудио сохранено и ждёт распознавания в очереди (нет сети или API-ключа).".into(),
+            smart_text: "Аудио сохранено и ждёт распознавания в очереди (укажите API-ключ Gemini в Настройки → Запись и STT).".into(),
             verbatim_text: String::new(),
             stt_status: SttStatus::Queued,
             engine_label: "Офлайн-очередь".into(),
+            used_gemini: false,
+            gemini_error: None,
         }),
         OfflineSttMode::LocalEngine => Ok(RoutedTranscript {
-            smart_text: "🎙️ Аудио сохранено для локального движка STT (скачайте модель в Настройки → Запись и STT).".into(),
+            smart_text: "Аудио сохранено для локального движка STT (скачайте модель в Настройки → Запись и STT).".into(),
             verbatim_text: String::new(),
             stt_status: SttStatus::OfflineDraft,
             engine_label: "Локальный STT".into(),
+            used_gemini: false,
+            gemini_error: None,
         }),
         OfflineSttMode::Hybrid => Ok(RoutedTranscript {
-            smart_text: "📝 Офлайн-черновик сохранён; будет автоматически улучшен через Gemini API при появлении сети.".into(),
+            smart_text: "Аудио сохранено, но API-ключ Gemini ещё не задан. Введите ключ в «Настройки → Запись и STT» и нажмите «Проверить API».".into(),
             verbatim_text: String::new(),
             stt_status: SttStatus::OfflineDraft,
-            engine_label: "Гибрид (ожидание Gemini)".into(),
+            engine_label: "Нет ключа Gemini".into(),
+            used_gemini: false,
+            gemini_error: None,
         }),
     }
 }

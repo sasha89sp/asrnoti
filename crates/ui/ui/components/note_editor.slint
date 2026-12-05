@@ -1,7 +1,7 @@
 import { CheckBox, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { InternalLinkItem, ResourceItem, TocItem } from "../types.slint";
-import { FluentButton, StatusBadge } from "widgets.slint";
+import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 
 export component NoteEditorPane inherits Rectangle {
     in-out property <string> selected-title: "";
@@ -66,7 +66,7 @@ export component NoteEditorPane inherits Rectangle {
         HorizontalLayout {
             spacing: 6px;
             if Theme.is-mobile : FluentButton {
-                label: "← Назад";
+                label: "Назад";
                 compact: true;
                 clicked => { root.close-mobile-editor(); }
             }
@@ -78,7 +78,8 @@ export component NoteEditorPane inherits Rectangle {
             }
             if root.selected-is-html : StatusBadge { text: "HTML (Joplin)"; tone: 3; }
             FluentButton {
-                label: root.selected-starred ? "★" : "☆";
+                has-icon: true;
+                icon: root.selected-starred ? @image-url("../icons/star_filled.svg") : @image-url("../icons/star.svg");
                 active: root.selected-starred;
                 compact: true;
                 clicked => { root.toggle-star(); }
@@ -91,6 +92,7 @@ export component NoteEditorPane inherits Rectangle {
             alignment: space-between;
 
             HorizontalLayout {
+                horizontal-stretch: 0;
                 spacing: 4px;
                 FluentButton { label: "Редактор"; compact: true; active: root.editor-view-mode == "edit"; clicked => { root.set-view-mode("edit"); } }
                 FluentButton { label: "Просмотр"; compact: true; active: root.editor-view-mode == "preview"; clicked => { root.set-view-mode("preview"); } }
@@ -98,6 +100,7 @@ export component NoteEditorPane inherits Rectangle {
             }
 
             HorizontalLayout {
+                horizontal-stretch: 0;
                 spacing: 4px;
                 FluentButton { label: "Умный"; compact: true; active: root.note-variant == "smart"; clicked => { root.set-note-variant("smart"); } }
                 FluentButton { label: "Дословно"; compact: true; active: root.note-variant == "verbatim"; clicked => { root.set-note-variant("verbatim"); } }
@@ -119,14 +122,14 @@ export component NoteEditorPane inherits Rectangle {
                 spacing: 3px;
                 Text { text: "Оглавление по заголовкам"; font-size: 10.5px; font-weight: 700; color: Theme.text-dim; }
                 for h in root.toc-items : Text {
-                    text: (h.level == 1 ? "• " : (h.level == 2 ? "  ◦ " : "    ▪ ")) + h.title;
+                    text: (h.level == 1 ? "• " : (h.level == 2 ? "  - " : "    · ")) + h.title;
                     font-size: 11.5px;
                     color: Theme.accent;
                 }
             }
         }
 
-        // Conflict Banner inside Editor (matching simulator)
+        // Conflict Banner inside Editor
         if root.selected-is-conflict : Rectangle {
             border-radius: Theme.radius-sm;
             border-width: 1px;
@@ -135,12 +138,20 @@ export component NoteEditorPane inherits Rectangle {
 
             HorizontalLayout {
                 padding: 8px;
-                alignment: space-between;
-                Text {
-                    text: "⚠ Конфликт синхронизации: требуется выбрать версию.";
-                    font-size: 11.5px;
-                    color: Theme.danger;
-                    vertical-alignment: center;
+                spacing: 8px;
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    alignment: start;
+                    UiIcon { source: @image-url("../icons/warning.svg"); size: 14px; tint: Theme.danger; }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "Конфликт синхронизации: требуется выбрать версию.";
+                        font-size: 11.5px;
+                        color: Theme.danger;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
                 }
                 FluentButton {
                     label: "Решить";
@@ -160,15 +171,25 @@ export component NoteEditorPane inherits Rectangle {
 
             HorizontalLayout {
                 padding: 8px;
-                alignment: space-between;
-                Text {
-                    text: "✨ ИИ-сводка (Gemini): собрано из \{root.selected-summary-source-count} исходников";
-                    font-size: 11.5px;
-                    color: Theme.text;
-                    vertical-alignment: center;
+                spacing: 8px;
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    alignment: start;
+                    UiIcon { source: @image-url("../icons/sparkles.svg"); size: 14px; tint: Theme.accent; }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "ИИ-сводка (Gemini): собрано из \{root.selected-summary-source-count} исходников";
+                        font-size: 11.5px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
                 }
                 FluentButton {
-                    label: "🗑 Убрать исходники в корзину";
+                    label: "Убрать исходники";
+                    has-icon: true;
+                    icon: @image-url("../icons/trash.svg");
                     compact: true;
                     clicked => { root.trash-summary-sources(); }
                 }
@@ -196,9 +217,10 @@ export component NoteEditorPane inherits Rectangle {
                 alignment: space-between;
 
                 HorizontalLayout {
+                    horizontal-stretch: 0;
                     spacing: 3px;
-                    FluentButton { label: "↶"; compact: true; clicked => { root.undo-edit(); } }
-                    FluentButton { label: "↷"; compact: true; clicked => { root.redo-edit(); } }
+                    FluentButton { has-icon: true; icon: @image-url("../icons/undo.svg"); compact: true; clicked => { root.undo-edit(); } }
+                    FluentButton { has-icon: true; icon: @image-url("../icons/redo.svg"); compact: true; clicked => { root.redo-edit(); } }
                     FluentButton { label: "B"; compact: true; clicked => { root.apply-md("bold"); } }
                     FluentButton { label: "I"; compact: true; clicked => { root.apply-md("italic"); } }
                     FluentButton { label: "S"; compact: true; clicked => { root.apply-md("strike"); } }
@@ -207,10 +229,11 @@ export component NoteEditorPane inherits Rectangle {
                     FluentButton { label: "---"; compact: true; clicked => { root.apply-md("hr"); } }
                     FluentButton { label: "[ ]"; compact: true; clicked => { root.apply-md("todo"); } }
                     FluentButton { label: ":/id"; compact: true; clicked => { root.copy-internal-link(); } }
-                    FluentButton { label: "📎"; compact: true; clicked => { root.attach-file(); } }
+                    FluentButton { has-icon: true; icon: @image-url("../icons/attach.svg"); compact: true; clicked => { root.attach-file(); } }
                 }
 
                 HorizontalLayout {
+                    horizontal-stretch: 0;
                     spacing: 4px;
                     FluentButton { label: "S"; compact: true; active: Theme.editor-font-size == 11px; clicked => { root.set-font-size(11px); } }
                     FluentButton { label: "M"; compact: true; active: Theme.editor-font-size == 12.5px; clicked => { root.set-font-size(12.5px); } }
@@ -244,8 +267,10 @@ export component NoteEditorPane inherits Rectangle {
                 border-width: 1px;
                 border-color: Theme.border;
 
-                ScrollView {
+                psv := ScrollView {
+                    viewport-width: psv.visible-width;
                     VerticalLayout {
+                        width: psv.visible-width;
                         padding: 10px;
                         alignment: start;
                         Text {
@@ -261,10 +286,11 @@ export component NoteEditorPane inherits Rectangle {
 
         // Clickable Joplin Internal Links (:/<id>)
         if root.internal-links.length > 0 : HorizontalLayout {
+            alignment: start;
             spacing: 5px;
             Text { text: "Ссылки:"; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
             for lnk in root.internal-links : FluentButton {
-                label: "↗ " + lnk.label;
+                label: lnk.label;
                 compact: true;
                 clicked => { root.open-internal-link(lnk.target_id); }
             }
@@ -272,29 +298,35 @@ export component NoteEditorPane inherits Rectangle {
 
         // Attached Resources (:/<id>)
         if root.resources.length > 0 : HorizontalLayout {
+            alignment: start;
             spacing: 5px;
             Text { text: "Вложения:"; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
             for res in root.resources : StatusBadge {
-                text: "📎 " + res.filename + " (" + res.size_label + ")";
+                text: res.filename + " (" + res.size_label + ")";
+                has-icon: true;
+                icon: @image-url("../icons/attach.svg");
                 tone: 0;
             }
         }
 
         // Note Actions Row
         HorizontalLayout {
+            alignment: start;
             spacing: 6px;
-            FluentButton { label: "+ Додиктовать"; accent: true; compact: true; clicked => { root.append-voice(); } }
-            FluentButton { label: "Копировать"; compact: true; clicked => { root.copy-note-body(); } }
+            FluentButton { label: "Додиктовать"; has-icon: true; icon: @image-url("../icons/mic.svg"); accent: true; compact: true; clicked => { root.append-voice(); } }
+            FluentButton { label: "Копировать"; has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; clicked => { root.copy-note-body(); } }
             FluentButton { label: "Дублировать"; compact: true; clicked => { root.duplicate-note(); } }
             FluentButton {
-                label: root.selected-is-trashed ? "♻ Восстановить" : "🗑 В корзину";
+                label: root.selected-is-trashed ? "Восстановить" : "В корзину";
+                has-icon: true;
+                icon: root.selected-is-trashed ? @image-url("../icons/restore.svg") : @image-url("../icons/trash.svg");
                 danger: !root.selected-is-trashed;
                 compact: true;
                 clicked => { root.toggle-trash(); }
             }
         }
 
-        // Built-in In-Memory Decrypted Audio Player (matching simulator .player)
+        // Built-in In-Memory Decrypted Audio Player
         if root.selected-has-audio : Rectangle {
             border-radius: Theme.radius-sm;
             border-width: 1px;
@@ -305,7 +337,8 @@ export component NoteEditorPane inherits Rectangle {
                 padding: 8px;
                 spacing: 8px;
                 FluentButton {
-                    label: root.is-audio-playing ? "⏸" : "▶";
+                    has-icon: true;
+                    icon: root.is-audio-playing ? @image-url("../icons/pause.svg") : @image-url("../icons/play.svg");
                     active: root.is-audio-playing;
                     compact: true;
                     clicked => { root.toggle-audio-play(); }

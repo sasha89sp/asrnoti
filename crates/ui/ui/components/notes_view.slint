@@ -1,7 +1,7 @@
 import { CheckBox, LineEdit, ScrollView, Switch } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { ConflictItem, InternalLinkItem, NoteCardItem, ResourceItem, TocItem } from "../types.slint";
-import { FluentButton, StatusBadge } from "widgets.slint";
+import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 import { ConflictResolutionPane } from "conflict_view.slint";
 import { NoteEditorPane } from "note_editor.slint";
 
@@ -102,12 +102,20 @@ export component NotesWorkspace inherits Rectangle {
 
             HorizontalLayout {
                 padding: 8px;
-                alignment: space-between;
-                Text {
-                    text: "⚠ Обнаружена прерванная запись (\{root.interrupted-sessions-count} шт.) — можно восстановить и распознать.";
-                    font-size: 11.5px;
-                    color: Theme.warning;
-                    vertical-alignment: center;
+                spacing: 8px;
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    alignment: start;
+                    UiIcon { source: @image-url("../icons/warning.svg"); size: 14px; tint: Theme.warning; }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "Обнаружена прерванная запись (\{root.interrupted-sessions-count} шт.) — можно восстановить и распознать.";
+                        font-size: 11.5px;
+                        color: Theme.warning;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
                 }
                 FluentButton {
                     label: "Восстановить запись";
@@ -131,22 +139,32 @@ export component NotesWorkspace inherits Rectangle {
                 alignment: space-between;
 
                 HorizontalLayout {
+                    horizontal-stretch: 0;
                     spacing: 6px;
                     FluentButton {
-                        label: root.is-recording ? ("⏹ Стоп " + root.rec-timer) : ("🎙️ Запись " + root.rec-timer);
-                        accent: root.is-recording;
+                        label: root.is-recording ? ("Стоп " + root.rec-timer) : ("Запись " + root.rec-timer);
+                        has-icon: true;
+                        icon: root.is-recording ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
+                        accent: !root.is-recording;
                         danger: root.is-recording;
                         clicked => { root.toggle-record(); }
                     }
-                    // Live 7-bar audio level meter (simulator .meter-wrap)
-                    HorizontalLayout {
-                        spacing: 2px;
-                        alignment: center;
-                        for lvl in [0.45, 0.85, 0.65, 1.0, 0.72, 0.90, 0.50] : Rectangle {
+                    // Fixed-size 7-bar audio level meter (zero layout thrashing, smooth GPU height animation)
+                    Rectangle {
+                        horizontal-stretch: 0;
+                        vertical-stretch: 0;
+                        width: 38px;
+                        height: 28px;
+                        background: Colors.transparent;
+
+                        for lvl[idx] in [0.45, 0.85, 0.65, 1.0, 0.72, 0.90, 0.50] : Rectangle {
+                            x: idx * 5px + 2px;
                             width: 3px;
                             height: root.is-recording ? max(4px, 22px * root.audio-level * lvl) : 4px;
+                            y: (parent.height - self.height) / 2;
                             border-radius: 2px;
                             background: root.is-recording ? Theme.accent : Theme.border-strong;
+                            animate height { duration: 75ms; easing: ease-out; }
                         }
                     }
                     if !Theme.is-mobile : FluentButton { label: "Умный"; compact: true; active: root.quick-mode == "smart"; clicked => { root.set-quick-mode("smart"); } }
@@ -155,11 +173,13 @@ export component NotesWorkspace inherits Rectangle {
                 }
 
                 HorizontalLayout {
+                    horizontal-stretch: 0;
                     spacing: 6px;
-                    FluentButton { label: "+ Новая"; accent: true; compact: true; clicked => { root.create-note(false); } }
-                    if !Theme.is-mobile : FluentButton { label: "+ Задача"; compact: true; clicked => { root.create-note(true); } }
+                    FluentButton { label: "Новая"; has-icon: true; icon: @image-url("../icons/plus.svg"); accent: true; compact: true; clicked => { root.create-note(false); } }
+                    if !Theme.is-mobile : FluentButton { label: "Задача"; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.create-note(true); } }
                     if !Theme.is-mobile : FluentButton { label: "+ Шаблон"; compact: true; clicked => { root.create-from-template(); } }
                     if !Theme.is-mobile : HorizontalLayout {
+                        horizontal-stretch: 0;
                         spacing: 4px;
                         Text { text: "Прогулка"; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; }
                         Switch { checked <=> root.walk-mode; }
@@ -199,7 +219,7 @@ export component NotesWorkspace inherits Rectangle {
                             placeholder-text: "Поиск FTS5 (заголовки, текст, теги)…";
                             edited(val) => { root.search-changed(val); }
                         }
-                        FluentButton { label: "↻"; compact: true; clicked => { root.trigger-sync(); } }
+                        FluentButton { has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; clicked => { root.trigger-sync(); } }
                     }
 
                     HorizontalLayout {
@@ -207,18 +227,22 @@ export component NotesWorkspace inherits Rectangle {
                         alignment: space-between;
 
                         HorizontalLayout {
+                            horizontal-stretch: 0;
                             spacing: 5px;
                             StatusBadge { text: root.active-scope-label; tone: 1; }
                             if root.active-tag-label != "" : FluentButton {
-                                label: "✕ #" + root.active-tag-label;
+                                label: "#" + root.active-tag-label;
+                                has-icon: true;
+                                icon: @image-url("../icons/close.svg");
                                 compact: true;
                                 clicked => { root.clear-tag-filter(); }
                             }
                         }
 
                         HorizontalLayout {
+                            horizontal-stretch: 0;
                             spacing: 5px;
-                            FluentButton { label: "✨ Итоги дня"; compact: true; active: true; clicked => { root.generate-daily-summary(); } }
+                            FluentButton { label: "Итоги дня"; has-icon: true; icon: @image-url("../icons/sparkles.svg"); compact: true; active: true; clicked => { root.generate-daily-summary(); } }
                             FluentButton {
                                 label: root.sort-mode == "updated" ? "По изм."
                                     : (root.sort-mode == "created" ? "По созд." : "А-Я");
@@ -247,8 +271,9 @@ export component NotesWorkspace inherits Rectangle {
                                 vertical-alignment: center;
                             }
                             HorizontalLayout {
+                                horizontal-stretch: 0;
                                 spacing: 4px;
-                                FluentButton { label: "✨ Сводка"; accent: true; compact: true; clicked => { root.batch-summarize(); } }
+                                FluentButton { label: "Сводка"; has-icon: true; icon: @image-url("../icons/sparkles.svg"); accent: true; compact: true; clicked => { root.batch-summarize(); } }
                                 FluentButton { label: "Объединить"; compact: true; clicked => { root.batch-merge(); } }
                                 FluentButton { label: "Перенести"; compact: true; clicked => { root.open-batch-move(); } }
                                 FluentButton { label: "+ Тег"; compact: true; clicked => { root.open-batch-tag(); } }
@@ -257,10 +282,13 @@ export component NotesWorkspace inherits Rectangle {
                         }
                     }
 
-                    ScrollView {
+                    nsv := ScrollView {
                         vertical-stretch: 1;
+                        viewport-width: nsv.visible-width;
 
                         VerticalLayout {
+                            width: nsv.visible-width;
+                            padding-right: 4px;
                             alignment: start;
                             spacing: 6px;
 
@@ -271,6 +299,7 @@ export component NotesWorkspace inherits Rectangle {
                                     padding-top: 4px;
                                     padding-left: 2px;
                                     padding-right: 2px;
+                                    spacing: 8px;
                                     alignment: space-between;
                                     Text {
                                         text: note.day_label;
@@ -297,52 +326,77 @@ export component NotesWorkspace inherits Rectangle {
                                         clicked => { root.select-note(note.id); }
                                     }
 
-                                VerticalLayout {
-                                    padding: 9px;
-                                    spacing: 4px;
+                                    VerticalLayout {
+                                        padding: 9px;
+                                        spacing: 4px;
 
-                                    HorizontalLayout {
-                                        alignment: space-between;
-                                        spacing: 6px;
+                                        HorizontalLayout {
+                                            alignment: space-between;
+                                            spacing: 6px;
+                                            HorizontalLayout {
+                                                horizontal-stretch: 1;
+                                                spacing: 5px;
+                                                alignment: start;
+                                                CheckBox {
+                                                    checked: note.is_checked;
+                                                    toggled => { root.toggle-note-checked(note.id); }
+                                                }
+                                                Text {
+                                                    horizontal-stretch: 1;
+                                                    text: note.day_label + " · " + note.time_label;
+                                                    font-size: 10px;
+                                                    color: Theme.text-dim;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                            HorizontalLayout {
+                                                horizontal-stretch: 0;
+                                                spacing: 4px;
+                                                if note.audio_label != "" : StatusBadge {
+                                                    text: note.audio_label;
+                                                    has-icon: true;
+                                                    icon: @image-url("../icons/mic.svg");
+                                                    tone: 0;
+                                                }
+                                                if note.status_badge != "" : StatusBadge {
+                                                    text: note.status_badge;
+                                                    tone: note.status_is_queue ? 1 : 3;
+                                                }
+                                                if note.is_conflict : StatusBadge { text: "Конфликт"; tone: 4; }
+                                            }
+                                        }
+
                                         HorizontalLayout {
                                             spacing: 5px;
-                                            CheckBox {
-                                                checked: note.is_checked;
-                                                toggled => { root.toggle-note-checked(note.id); }
+                                            alignment: start;
+                                            if note.is_starred : UiIcon {
+                                                source: @image-url("../icons/star_filled.svg");
+                                                size: 12px;
+                                                tint: Theme.warning;
+                                            }
+                                            if note.is_todo : UiIcon {
+                                                source: @image-url("../icons/tasks.svg");
+                                                size: 12px;
+                                                tint: note.is_done ? Theme.success : Theme.accent;
                                             }
                                             Text {
-                                                text: note.day_label + " · " + note.time_label;
-                                                font-size: 10px;
-                                                color: Theme.text-dim;
-                                                vertical-alignment: center;
+                                                horizontal-stretch: 1;
+                                                text: note.title;
+                                                font-size: 12.5px;
+                                                font-weight: 600;
+                                                color: note.is_done ? Theme.text-dim : Theme.text;
+                                                overflow: elide;
                                             }
                                         }
-                                        HorizontalLayout {
-                                            spacing: 4px;
-                                            if note.audio_label != "" : StatusBadge { text: note.audio_label; tone: 0; }
-                                            if note.status_badge != "" : StatusBadge {
-                                                text: note.status_badge;
-                                                tone: note.status_is_queue ? 1 : 3;
-                                            }
-                                            if note.is_conflict : StatusBadge { text: "Конфликт"; tone: 4; }
+
+                                        Text {
+                                            text: note.preview;
+                                            font-size: 11px;
+                                            color: Theme.text-muted;
+                                            overflow: elide;
                                         }
                                     }
-
-                                    Text {
-                                        text: (note.is_starred ? "★ " : "") + (note.is_todo ? (note.is_done ? "☑ " : "☐ ") : "") + note.title;
-                                        font-size: 12.5px;
-                                        font-weight: 600;
-                                        color: note.is_done ? Theme.text-dim : Theme.text;
-                                        overflow: elide;
-                                    }
-
-                                    Text {
-                                        text: note.preview;
-                                        font-size: 11px;
-                                        color: Theme.text-muted;
-                                        overflow: elide;
-                                    }
-                                }
                                 }
                             }
                         }

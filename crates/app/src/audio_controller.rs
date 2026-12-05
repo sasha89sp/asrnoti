@@ -12,8 +12,29 @@ use voicenote_infra::{
 };
 use voicenote_ui::MainWindow;
 
+fn sync_live_gemini_from_ui(s: &mut AppState, weak: &Weak<MainWindow>) {
+    if let Some(w) = weak.upgrade() {
+        let ui_key = w.get_gemini_api_key().trim().to_string();
+        if !ui_key.is_empty() {
+            s.gemini_api_key = ui_key;
+        }
+        let ui_model = w.get_gemini_model().trim().to_string();
+        if !ui_model.is_empty() {
+            s.config.gemini.stt_model = ui_model;
+        }
+        let ui_sum = w.get_gemini_summary_model().trim().to_string();
+        if !ui_sum.is_empty() {
+            s.config.gemini.summary_model = ui_sum;
+        }
+        s.config.gemini.proxy_url = w.get_proxy_url().trim().to_string();
+        s.config.gemini.custom_base_url = w.get_custom_base_url().trim().to_string();
+        s.config.gemini.custom_dictionary = w.get_custom_dictionary().to_string();
+    }
+}
+
 pub fn trigger_daily_summary(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>) {
     let payload = if let Ok(mut s) = state.lock() {
+        sync_live_gemini_from_ui(&mut s, weak);
         let notes: Vec<Note> = s
             .store
             .list_notes()
@@ -105,6 +126,7 @@ pub fn bind_audio_and_ai_callbacks(
                         Ok(mut s) => {
                             s.is_recording = false;
                             s.recording_started_at = None;
+                            sync_live_gemini_from_ui(&mut s, &weak);
                             (
                                 s.platform.paths().blobs_dir.clone(),
                                 s.platform.paths().models_dir.clone(),
@@ -157,7 +179,7 @@ pub fn bind_audio_and_ai_callbacks(
                                         note.stt_status = SttStatus::Processing;
                                         note.audio_duration_secs = finalized.duration_secs;
                                         note.audio_blob_id = finalized.encrypted_blob_name.clone();
-                                        note.body_smart = "⏳ Распознавание аудио…".into();
+                                        note.body_smart = "Распознавание аудио…".into();
                                         let nid = note.id.clone();
                                         let _ = s.store.upsert_note(note);
                                         s.selected_note_id = Some(nid.clone());
@@ -212,6 +234,7 @@ pub fn bind_audio_and_ai_callbacks(
     let weak = ui.as_weak();
     ui.on_recover_interrupted(move || {
         let task = if let Ok(mut s) = st.lock() {
+            sync_live_gemini_from_ui(&mut s, &weak);
             s.interrupted_sessions.pop().map(|meta| {
                 (
                     meta,
@@ -363,6 +386,7 @@ pub fn bind_audio_and_ai_callbacks(
     let weak = ui.as_weak();
     ui.on_batch_summarize(move || {
         let payload = if let Ok(mut s) = st.lock() {
+            sync_live_gemini_from_ui(&mut s, &weak);
             let notes: Vec<Note> = s
                 .store
                 .list_notes()

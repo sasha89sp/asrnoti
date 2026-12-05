@@ -19,8 +19,11 @@ export {
 
 export component MainWindow inherits Window {
     title: "VoiceNote";
+    icon: @image-url("icons/app_icon.png");
     preferred-width: 1260px;
     preferred-height: 790px;
+    min-width: Theme.is-mobile ? 320px : 820px;
+    min-height: Theme.is-mobile ? 480px : 540px;
     background: Theme.bg-app;
 
     in-out property <bool> in-settings: false;
@@ -84,7 +87,7 @@ export component MainWindow inherits Window {
 
     in-out property <string> sync-status-text: "Синхронизировано · rev #1";
     in-out property <string> mic-status-text: "Системный микрофон";
-    in-out property <string> app-version: "v0.4.0";
+    in-out property <string> app-version: "v0.5.0";
     in-out property <string> data-path-display: "";
     in-out property <string> changelog-text: "";
     in-out property <string> event-log-text: "";
@@ -99,13 +102,17 @@ export component MainWindow inherits Window {
     in-out property <string> hotkey-paste-last: "Ctrl + Alt + V";
     in-out property <bool> data-dir-writable: true;
     in-out property <string> gemini-api-key: "";
-    in-out property <string> gemini-model: "gemini-3.5-transcribe";
-    in-out property <string> gemini-summary-model: "gemini-4-hydrogen";
+    in-out property <string> gemini-model: "gemini-2.5-flash";
+    in-out property <string> gemini-summary-model: "gemini-2.5-flash";
     in-out property <string> proxy-url: "";
     in-out property <string> custom-base-url: "";
     in-out property <string> custom-dictionary: "";
     in-out property <string> offline-stt-mode: "hybrid";
+    in-out property <bool> stop-by-codeword: true;
+    in-out property <bool> stream-audio-chunks: true;
     in-out property <string> gemini-test-status: "";
+    in-out property <int> gemini-key-state: 0;
+    in-out property <string> gemini-status-short: "Gemini: нет ключа";
     in-out property <string> webdav-url: "https://webdav.yandex.ru";
     in-out property <string> webdav-user: "";
     in-out property <string> webdav-password: "";
@@ -147,84 +154,37 @@ export component MainWindow inherits Window {
     in-out property <string> quick-result-badge: "Готово · Входящие";
     in-out property <string> quick-result-text: "";
 
-    callback select-scope(string);
-    callback select-folder(string);
-    callback open-create-folder();
-    callback open-edit-folder(string, string);
-    callback save-folder-modal(string);
-    callback set-active-folder-default();
-    callback delete-active-folder();
-    callback select-tag(string);
-    callback clear-tag-filter();
-    callback toggle-record();
-    callback set-quick-mode(string);
-    callback create-note(bool);
-    callback create-from-template();
-    callback search-changed(string);
-    callback cycle-sort();
-    callback test-webdav();
-    callback trigger-sync();
-    callback resolve-conflict(string, string);
-    callback generate-daily-summary();
-    callback recover-interrupted();
-    callback select-note(string);
-    callback toggle-note-checked(string);
-    callback batch-summarize();
-    callback batch-merge();
-    callback batch-move-to-folder(string);
-    callback batch-add-tag(string);
-    callback batch-trash();
-    callback title-edited(string);
-    callback body-edited(string);
-    callback toggle-star();
-    callback toggle-is-todo(bool);
-    callback toggle-trash();
-    callback duplicate-note();
-    callback set-view-mode(string);
-    callback set-note-variant(string);
-    callback undo-edit();
-    callback redo-edit();
-    callback apply-md(string);
-    callback run-find-replace();
-    callback open-revisions();
-    callback restore-revision(string);
-    callback open-cmd-palette();
-    callback cmd-palette-query-changed(string);
-    callback cmd-palette-execute(string, string);
-    callback append-voice();
-    callback copy-internal-link();
-    callback copy-note-body();
-    callback toggle-audio-play();
-    callback attach-file();
-    callback copy-quick-result();
-    callback open-internal-link(string);
-    callback trash-summary-sources();
-    callback set-language(string);
-    callback cycle-microphone();
-    callback toggle-mic-test();
-    callback apply-hotkeys();
-    callback reset-hotkeys();
-    callback open-data-dir();
-    callback test-gemini-api();
-    callback set-offline-mode(string);
-    callback download-offline-model(string);
-    callback delete-offline-model(string);
-    callback initialize-vault(string);
-    callback lock-vault();
-    callback unlock-vault-password(string);
-    callback unlock-vault-recovery(string);
-    callback create-backup();
-    callback restore-backup(string);
-    callback set-joplin-strategy(string);
-    callback export-jex();
-    callback import-jex();
-    callback export-plain-md();
-    callback refresh-diagnostics();
-    callback copy-diagnostic-report();
-    callback clear-crash-log();
-    callback save-settings();
-    callback run-toast-undo();
-    callback dismiss-toast();
+    callback select-scope(string); callback select-folder(string);
+    callback open-create-folder(); callback open-edit-folder(string, string);
+    callback save-folder-modal(string); callback set-active-folder-default(); callback delete-active-folder();
+    callback select-tag(string); callback clear-tag-filter();
+    callback toggle-record(); callback set-quick-mode(string);
+    callback create-note(bool); callback create-from-template();
+    callback search-changed(string); callback cycle-sort();
+    callback test-webdav(); callback trigger-sync();
+    callback resolve-conflict(string, string); callback generate-daily-summary(); callback recover-interrupted();
+    callback select-note(string); callback toggle-note-checked(string);
+    callback batch-summarize(); callback batch-merge();
+    callback batch-move-to-folder(string); callback batch-add-tag(string); callback batch-trash();
+    callback title-edited(string); callback body-edited(string);
+    callback toggle-star(); callback toggle-is-todo(bool); callback toggle-trash(); callback duplicate-note();
+    callback set-view-mode(string); callback set-note-variant(string);
+    callback undo-edit(); callback redo-edit(); callback apply-md(string); callback run-find-replace();
+    callback open-revisions(); callback restore-revision(string);
+    callback open-cmd-palette(); callback cmd-palette-query-changed(string); callback cmd-palette-execute(string, string);
+    callback append-voice(); callback copy-internal-link(); callback copy-note-body();
+    callback toggle-audio-play(); callback attach-file(); callback copy-quick-result();
+    callback open-internal-link(string); callback trash-summary-sources();
+    callback set-language(string); callback cycle-microphone(); callback toggle-mic-test();
+    callback apply-hotkeys(); callback reset-hotkeys(); callback open-data-dir();
+    callback gemini-key-edited(string); callback test-gemini-api();
+    callback set-offline-mode(string); callback download-offline-model(string); callback delete-offline-model(string);
+    callback initialize-vault(string); callback lock-vault();
+    callback unlock-vault-password(string); callback unlock-vault-recovery(string);
+    callback create-backup(); callback restore-backup(string);
+    callback set-joplin-strategy(string); callback export-jex(); callback import-jex(); callback export-plain-md();
+    callback refresh-diagnostics(); callback copy-diagnostic-report(); callback clear-crash-log();
+    callback save-settings(); callback run-toast-undo(); callback dismiss-toast();
 
     VerticalLayout {
         if Theme.is-mobile : MobileTopHeader {
@@ -235,6 +195,7 @@ export component MainWindow inherits Window {
         }
         if Theme.is-mobile && root.mobile-statusbar-pos == "top" : MobileAppStatusBar {
             sync-text: root.sync-status-text;
+            stt-text: root.gemini-status-short;
             trigger-sync => { root.trigger-sync(); }
         }
 
@@ -242,7 +203,7 @@ export component MainWindow inherits Window {
             vertical-stretch: 1;
             if !Theme.is-mobile && root.sidebar-mode != "hidden" : HorizontalLayout {
                 SidebarPanel {
-                    width: root.sidebar-mode == "icons" ? 58px : 252px;
+                    width: root.sidebar-mode == "icons" ? 58px : 244px;
                     icons-only: root.sidebar-mode == "icons";
                     in-settings: root.in-settings; active-scope: root.active-scope;
                     conflict-count: root.conflict-count; folders-expanded: root.folders-expanded; tags-expanded: root.tags-expanded;
@@ -340,7 +301,8 @@ export component MainWindow inherits Window {
                         win-auto-ducking <=> root.win-auto-ducking; win-paste-active <=> root.win-paste-active;
                         gemini-api-key <=> root.gemini-api-key; gemini-model <=> root.gemini-model; gemini-summary-model <=> root.gemini-summary-model;
                         proxy-url <=> root.proxy-url; custom-base-url <=> root.custom-base-url; custom-dictionary <=> root.custom-dictionary;
-                        offline-stt-mode <=> root.offline-stt-mode; gemini-test-status: root.gemini-test-status;
+                        offline-stt-mode <=> root.offline-stt-mode; stop-by-codeword <=> root.stop-by-codeword; stream-audio-chunks <=> root.stream-audio-chunks;
+                        gemini-test-status: root.gemini-test-status; gemini-key-state: root.gemini-key-state;
                         webdav-url <=> root.webdav-url; webdav-user <=> root.webdav-user; webdav-password <=> root.webdav-password; webdav-interval-mins <=> root.webdav-interval-mins;
                         webdav-test-status: root.webdav-test-status; e2ee-enabled <=> root.e2ee-enabled; vault-initialized: root.vault-initialized;
                         joplin-import-strategy <=> root.joplin-import-strategy; joplin-report-text: root.joplin-report-text; plain-md-export <=> root.plain-md-export;
@@ -358,6 +320,7 @@ export component MainWindow inherits Window {
                         set-mobile-statusbar-pos(p) => { root.mobile-statusbar-pos = p; }
                         open-android-permissions => { root.permissions-modal-open = true; }
                         set-offline-mode(m) => { root.offline-stt-mode = m; root.set-offline-mode(m); }
+                        gemini-key-edited(k) => { root.gemini-key-edited(k); }
                         test-gemini-api => { root.test-gemini-api(); }
                         download-offline-model(id) => { root.download-offline-model(id); }
                         delete-offline-model(id) => { root.delete-offline-model(id); }
@@ -382,13 +345,13 @@ export component MainWindow inherits Window {
         }
 
         if !Theme.is-mobile : DesktopStatusBar {
-            sync-status-text: root.sync-status-text;
-            mic-status-text: root.mic-status-text;
-            sidebar-mode: root.sidebar-mode;
-            e2ee-enabled: root.e2ee-enabled;
+            sync-status-text: root.sync-status-text; mic-status-text: root.mic-status-text;
+            sidebar-mode: root.sidebar-mode; e2ee-enabled: root.e2ee-enabled;
+            gemini-key-state: root.gemini-key-state; gemini-status-short: root.gemini-status-short;
             app-version: root.app-version;
             trigger-sync => { root.trigger-sync(); }
             open-cmd-palette => { root.open-cmd-palette(); }
+            open-gemini-settings => { root.in-settings = true; root.settings-tab = "stt"; }
             cycle-sidebar-mode => {
                 if root.sidebar-mode == "full" { root.sidebar-mode = "icons"; }
                 else if root.sidebar-mode == "icons" { root.sidebar-mode = "hidden"; }
@@ -396,7 +359,7 @@ export component MainWindow inherits Window {
             }
         }
 
-        if Theme.is-mobile && root.mobile-statusbar-pos == "bottom" : MobileAppStatusBar { sync-text: root.sync-status-text; trigger-sync => { root.trigger-sync(); } }
+        if Theme.is-mobile && root.mobile-statusbar-pos == "bottom" : MobileAppStatusBar { sync-text: root.sync-status-text; stt-text: root.gemini-status-short; trigger-sync => { root.trigger-sync(); } }
         if Theme.is-mobile && root.show-mobile-bottom-nav : MobileBottomNav {
             active-scope: root.active-scope; is-recording: root.is-recording;
             select-scope(s) => { root.in-settings = false; root.mobile-showing-editor = false; root.select-scope(s); }
@@ -427,8 +390,7 @@ export component MainWindow inherits Window {
     }
 
     if root.cmd-palette-open : CommandPaletteModal {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-        query <=> root.cmd-palette-query; items: root.cmd-items;
+        x: 0px; y: 0px; width: parent.width; height: parent.height; query <=> root.cmd-palette-query; items: root.cmd-items;
         query-changed(q) => { root.cmd-palette-query-changed(q); }
         execute-item(k, id) => { root.cmd-palette-open = false; root.cmd-palette-execute(k, id); }
         close => { root.cmd-palette-open = false; }
@@ -439,16 +401,14 @@ export component MainWindow inherits Window {
         close => { root.revisions-modal-open = false; }
     }
     if root.folder-modal-open : FolderManageModal {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-        folder-name <=> root.folder-modal-name; is-editing-existing: root.folder-modal-editing;
+        x: 0px; y: 0px; width: parent.width; height: parent.height; folder-name <=> root.folder-modal-name; is-editing-existing: root.folder-modal-editing;
         save-folder(name) => { root.folder-modal-open = false; root.save-folder-modal(name); }
         set-default-voice => { root.folder-modal-open = false; root.set-active-folder-default(); }
         delete-folder => { root.folder-modal-open = false; root.delete-active-folder(); }
         close => { root.folder-modal-open = false; }
     }
     if root.batch-modal-open : BatchActionModal {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-        mode: root.batch-modal-mode; folders: root.folders; tag-input <=> root.batch-tag-input;
+        x: 0px; y: 0px; width: parent.width; height: parent.height; mode: root.batch-modal-mode; folders: root.folders; tag-input <=> root.batch-tag-input;
         apply-move(fid) => { root.batch-modal-open = false; root.batch-move-to-folder(fid); }
         apply-tag(tag) => { root.batch-modal-open = false; root.batch-add-tag(tag); }
         close => { root.batch-modal-open = false; }
@@ -471,24 +431,26 @@ export component MainWindow inherits Window {
         unlock-recovery(rk) => { root.unlock-vault-recovery(rk); }
     }
 
-    if root.quick-result-open : QuickResultOverlay {
+    if root.quick-result-open && !root.in-settings : QuickResultOverlay {
         x: parent.width - self.width - 14px;
         y: parent.height - self.height - (Theme.is-mobile ? 80px : 44px);
-        badge-text: root.quick-result-badge;
-        preview-text: root.quick-result-text;
+        badge-text: root.quick-result-badge; preview-text: root.quick-result-text;
         append-voice => { root.quick-result-open = false; root.append-voice(); }
         copy-result => { root.copy-quick-result(); }
         close => { root.quick-result-open = false; }
     }
 
     if root.toast-message != "" : Rectangle {
-        x: (parent.width - self.width) / 2; y: parent.height - 84px; height: 36px;
-        border-radius: 18px; border-width: 1px; border-color: Theme.accent; background: Theme.bg-panel;
-        HorizontalLayout {
-            padding-left: 14px; padding-right: 10px; spacing: 10px;
-            Text { text: root.toast-message; font-size: 12px; color: Theme.text; vertical-alignment: center; }
+        width: min(parent.width - 36px, toast-row.preferred-width);
+        height: 38px;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - (Theme.is-mobile ? 112px : 52px);
+        border-radius: 19px; border-width: 1px; border-color: Theme.accent; background: Theme.bg-panel;
+        toast-row := HorizontalLayout {
+            padding-left: 14px; padding-right: 8px; spacing: 8px; alignment: center;
+            Text { text: root.toast-message; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
             if root.toast-undoable : FluentButton { label: "Отменить"; accent: true; compact: true; clicked => { root.run-toast-undo(); } }
-            FluentButton { label: "✕"; compact: true; clicked => { root.dismiss-toast(); } }
+            FluentButton { has-icon: true; icon: @image-url("icons/close.svg"); compact: true; clicked => { root.dismiss-toast(); } }
         }
     }
 }

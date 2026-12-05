@@ -116,7 +116,12 @@ pub fn start_windows_tray() -> bool {
                 nid.uID = 1;
                 nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
                 nid.uCallbackMessage = WM_TRAY_CALLBACK;
-                nid.hIcon = LoadIconW(null_mut(), IDI_APPLICATION);
+                let custom_icon = LoadIconW(hinstance, 1usize as *const u16);
+                nid.hIcon = if !custom_icon.is_null() {
+                    custom_icon
+                } else {
+                    LoadIconW(null_mut(), IDI_APPLICATION)
+                };
                 let tip = to_wide("VoiceNote — голосовой блокнот");
                 for (dst, src) in nid.szTip.iter_mut().zip(tip.iter()) {
                     *dst = *src;

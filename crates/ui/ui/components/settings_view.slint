@@ -3,7 +3,7 @@ import { Theme } from "../theme.slint";
 import { BackupItem, OfflineModelItem } from "../types.slint";
 import { DiagnosticsTabPane } from "diagnostics_view.slint";
 import { SettingsGeneralPane } from "settings_general.slint";
-import { FluentButton, StatusBadge } from "widgets.slint";
+import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 
 export component SettingsWorkspace inherits Rectangle {
     in-out property <string> active-tab: "general";
@@ -36,8 +36,8 @@ export component SettingsWorkspace inherits Rectangle {
 
     in-out property <string> gemini-api-key: "";
     in-out property <bool> reveal-gemini-key: false;
-    in-out property <string> gemini-model: "gemini-3.5-transcribe";
-    in-out property <string> gemini-summary-model: "gemini-4-hydrogen";
+    in-out property <string> gemini-model: "gemini-2.5-flash";
+    in-out property <string> gemini-summary-model: "gemini-2.5-flash";
     in-out property <string> proxy-url: "";
     in-out property <string> custom-base-url: "";
     in-out property <string> custom-dictionary: "";
@@ -45,6 +45,7 @@ export component SettingsWorkspace inherits Rectangle {
     in-out property <bool> stop-by-codeword: true;
     in-out property <bool> stream-audio-chunks: true;
     in property <string> gemini-test-status: "";
+    in property <int> gemini-key-state: 0; // 0=unset/untested, 1=testing, 2=ok, 3=error
 
     in-out property <string> webdav-url: "https://webdav.yandex.ru";
     in-out property <string> webdav-user: "";
@@ -71,6 +72,7 @@ export component SettingsWorkspace inherits Rectangle {
     callback set-mobile-statusbar-pos(string);
     callback open-android-permissions();
     callback set-offline-mode(string);
+    callback gemini-key-edited(string);
     callback test-gemini-api();
     callback download-offline-model(string);
     callback delete-offline-model(string);
@@ -96,16 +98,25 @@ export component SettingsWorkspace inherits Rectangle {
         spacing: 10px;
 
         HorizontalLayout {
-            alignment: space-between;
-            Text { text: "Настройки"; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+            spacing: 8px;
+            Text { horizontal-stretch: 1; text: "Настройки"; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; overflow: elide; }
             HorizontalLayout {
+                horizontal-stretch: 0;
                 spacing: 6px;
-                FluentButton { label: "Сохранить"; accent: true; compact: true; clicked => { root.save-settings(); } }
-                FluentButton { label: "← К заметкам"; compact: true; clicked => { root.close-settings(); } }
+                FluentButton {
+                    label: "Сохранить";
+                    has-icon: true;
+                    icon: @image-url("../icons/check.svg");
+                    accent: true;
+                    compact: true;
+                    clicked => { root.save-settings(); }
+                }
+                FluentButton { label: "К заметкам"; compact: true; clicked => { root.close-settings(); } }
             }
         }
 
         HorizontalLayout {
+            alignment: start;
             spacing: 6px;
             FluentButton { label: "Общие и ОС"; compact: true; active: root.active-tab == "general"; clicked => { root.active-tab = "general"; } }
             FluentButton { label: "Запись и STT"; compact: true; active: root.active-tab == "stt"; clicked => { root.active-tab = "stt"; } }
@@ -114,9 +125,13 @@ export component SettingsWorkspace inherits Rectangle {
             FluentButton { label: "Диагностика"; compact: true; active: root.active-tab == "diag"; clicked => { root.active-tab = "diag"; root.refresh-diagnostics(); } }
         }
 
-        ScrollView {
+        sv := ScrollView {
             vertical-stretch: 1;
+            viewport-width: sv.visible-width;
+
             VerticalLayout {
+                width: sv.visible-width;
+                padding-right: 4px;
                 alignment: start;
                 spacing: 10px;
 
@@ -158,36 +173,107 @@ export component SettingsWorkspace inherits Rectangle {
                         VerticalLayout {
                             padding: 12px; spacing: 8px;
                             HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Gemini API, Модели и Прокси"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
-                                FluentButton { label: "Проверить API"; accent: true; compact: true; clicked => { root.test-gemini-api(); } }
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 8px;
+                                    alignment: start;
+                                    Text { text: "Gemini API, Модели и Прокси"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                                    StatusBadge {
+                                        text: root.gemini-key-state == 2 ? "Работает"
+                                            : (root.gemini-key-state == 3 ? "Ошибка API"
+                                            : (root.gemini-key-state == 1 ? "Проверка…"
+                                            : (root.gemini-api-key != "" ? "Не проверен" : "Нет ключа")));
+                                        tone: root.gemini-key-state == 2 ? 2
+                                            : (root.gemini-key-state == 3 ? 4
+                                            : (root.gemini-key-state == 1 ? 1
+                                            : (root.gemini-api-key != "" ? 3 : 0)));
+                                    }
+                                }
+                                FluentButton {
+                                    label: root.gemini-key-state == 1 ? "Проверка…" : "Проверить API";
+                                    has-icon: true;
+                                    icon: @image-url("../icons/sparkles.svg");
+                                    accent: true;
+                                    compact: true;
+                                    clicked => { root.test-gemini-api(); }
+                                }
                             }
-                            if root.gemini-test-status != "" : Text { text: root.gemini-test-status; font-size: 11px; color: Theme.accent; wrap: word-wrap; }
+                            if root.gemini-test-status != "" : Rectangle {
+                                border-radius: Theme.radius-sm;
+                                border-width: 1px;
+                                border-color: root.gemini-key-state == 2 ? Theme.success
+                                    : (root.gemini-key-state == 3 ? Theme.danger : Theme.accent);
+                                background: root.gemini-key-state == 2 ? Theme.success-bg
+                                    : (root.gemini-key-state == 3 ? Theme.danger-bg : Theme.accent-soft);
+                                HorizontalLayout {
+                                    padding: 8px;
+                                    spacing: 6px;
+                                    UiIcon {
+                                        source: root.gemini-key-state == 2 ? @image-url("../icons/check.svg")
+                                            : (root.gemini-key-state == 3 ? @image-url("../icons/warning.svg") : @image-url("../icons/sparkles.svg"));
+                                        size: 14px;
+                                        tint: root.gemini-key-state == 2 ? Theme.success
+                                            : (root.gemini-key-state == 3 ? Theme.danger : Theme.accent);
+                                    }
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: root.gemini-test-status;
+                                        font-size: 11.5px;
+                                        color: root.gemini-key-state == 2 ? Theme.success
+                                            : (root.gemini-key-state == 3 ? Theme.danger : Theme.text);
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
                             HorizontalLayout {
                                 spacing: 6px;
-                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-api-key; input-type: root.reveal-gemini-key ? InputType.text : InputType.password; placeholder-text: "API-ключ Google AI Studio…"; }
+                                LineEdit {
+                                    horizontal-stretch: 1;
+                                    text <=> root.gemini-api-key;
+                                    input-type: root.reveal-gemini-key ? InputType.text : InputType.password;
+                                    placeholder-text: "API-ключ Google AI Studio (AIza…)";
+                                    edited(val) => { root.gemini-key-edited(val); }
+                                }
                                 FluentButton { label: root.reveal-gemini-key ? "Скрыть" : "Показать"; compact: true; clicked => { root.reveal-gemini-key = !root.reveal-gemini-key; } }
                             }
                             HorizontalLayout {
                                 spacing: 6px;
-                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-model; placeholder-text: "STT (gemini-3.5-transcribe)"; }
-                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-summary-model; placeholder-text: "Итоги дня (gemini-4-hydrogen)"; }
+                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-model; placeholder-text: "STT (gemini-2.5-flash)"; }
+                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-summary-model; placeholder-text: "Итоги дня (gemini-2.5-flash)"; }
+                            }
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 5px;
+                                Text { text: "Быстрый выбор:"; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+                                FluentButton {
+                                    label: "gemini-2.5-flash";
+                                    compact: true;
+                                    active: root.gemini-model == "gemini-2.5-flash";
+                                    clicked => { root.gemini-model = "gemini-2.5-flash"; root.gemini-summary-model = "gemini-2.5-flash"; }
+                                }
+                                FluentButton {
+                                    label: "gemini-2.5-pro";
+                                    compact: true;
+                                    active: root.gemini-model == "gemini-2.5-pro";
+                                    clicked => { root.gemini-model = "gemini-2.5-pro"; root.gemini-summary-model = "gemini-2.5-pro"; }
+                                }
                             }
                             HorizontalLayout {
                                 spacing: 6px;
-                                LineEdit { horizontal-stretch: 1; text <=> root.proxy-url; placeholder-text: "HTTP/SOCKS5 прокси"; }
+                                LineEdit { horizontal-stretch: 1; text <=> root.proxy-url; placeholder-text: "HTTP/SOCKS5 прокси (опционально)"; }
                                 LineEdit { horizontal-stretch: 1; text <=> root.custom-base-url; placeholder-text: "Кастомный Base URL (опционально)"; }
                             }
                             LineEdit { text <=> root.custom-dictionary; placeholder-text: "Свой словарь терминов…"; }
                             HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Стоп по кодовой фразе («стоп запись»)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                                Switch { checked <=> root.stop-by-codeword; }
+                                spacing: 8px;
+                                Text { horizontal-stretch: 1; text: "Стоп по кодовой фразе («стоп запись»)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                                Switch { horizontal-stretch: 0; checked <=> root.stop-by-codeword; }
                             }
                             HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Потоковое сохранение аудио чанками"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                                Switch { checked <=> root.stream-audio-chunks; }
+                                spacing: 8px;
+                                Text { horizontal-stretch: 1; text: "Потоковое сохранение аудио чанками"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                                Switch { horizontal-stretch: 0; checked <=> root.stream-audio-chunks; }
                             }
                         }
                     }
@@ -197,9 +283,10 @@ export component SettingsWorkspace inherits Rectangle {
                         VerticalLayout {
                             padding: 12px; spacing: 8px;
                             HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Офлайн-движки STT (UserData/models/)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                                spacing: 8px;
+                                Text { horizontal-stretch: 1; text: "Офлайн-движки STT (UserData/models/)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
                                 HorizontalLayout {
+                                    horizontal-stretch: 0;
                                     spacing: 4px;
                                     FluentButton { label: "Очередь"; compact: true; active: root.offline-stt-mode == "queue"; clicked => { root.set-offline-mode("queue"); } }
                                     FluentButton { label: "Локальный"; compact: true; active: root.offline-stt-mode == "local"; clicked => { root.set-offline-mode("local"); } }
@@ -207,16 +294,19 @@ export component SettingsWorkspace inherits Rectangle {
                                 }
                             }
                             for m in root.offline-models : HorizontalLayout {
-                                alignment: space-between; spacing: 8px;
-                                Text { text: m.display_name + " (" + m.size_label + ")"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                                spacing: 8px;
+                                Text { horizontal-stretch: 1; text: m.display_name + " (" + m.size_label + ")"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                                 HorizontalLayout {
+                                    horizontal-stretch: 0;
                                     spacing: 6px;
                                     StatusBadge {
                                         text: m.installed ? "Готов" : (m.progress_pct > 0 ? "Загрузка \{m.progress_pct}%" : "Не скачан");
                                         tone: m.installed ? 2 : (m.progress_pct > 0 ? 1 : 0);
                                     }
                                     if !m.installed && m.progress_pct == 0 : FluentButton {
-                                        label: "⬇ Скачать";
+                                        label: "Скачать";
+                                        has-icon: true;
+                                        icon: @image-url("../icons/download.svg");
                                         accent: true;
                                         compact: true;
                                         clicked => { root.download-offline-model(m.id); }
@@ -240,11 +330,12 @@ export component SettingsWorkspace inherits Rectangle {
                         VerticalLayout {
                             padding: 12px; spacing: 8px;
                             HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "WebDAV и Сквозное шифрование (E2EE)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                                spacing: 8px;
+                                Text { horizontal-stretch: 1; text: "WebDAV и Сквозное шифрование (E2EE)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
                                 StatusBadge { text: root.vault-initialized ? "Ключ E2EE задан" : "Ключ не создан"; tone: root.vault-initialized ? 2 : 3; }
                             }
                             HorizontalLayout {
+                                alignment: start;
                                 spacing: 6px;
                                 FluentButton { label: "Яндекс Диск"; compact: true; active: root.webdav-url == "https://webdav.yandex.ru"; clicked => { root.set-webdav-preset("https://webdav.yandex.ru"); } }
                                 FluentButton { label: "Mail.ru"; compact: true; active: root.webdav-url == "https://webdav.cloud.mail.ru"; clicked => { root.set-webdav-preset("https://webdav.cloud.mail.ru"); } }
@@ -259,9 +350,10 @@ export component SettingsWorkspace inherits Rectangle {
                             }
                             if root.webdav-test-status != "" : Text { text: root.webdav-test-status; font-size: 11px; color: Theme.accent; wrap: word-wrap; }
                             HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Фоновый интервал синхронизации"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                                spacing: 8px;
+                                Text { horizontal-stretch: 1; text: "Фоновый интервал синхронизации"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                                 HorizontalLayout {
+                                    horizontal-stretch: 0;
                                     spacing: 4px;
                                     FluentButton { label: "5 мин"; compact: true; active: root.webdav-interval-mins == 5; clicked => { root.webdav-interval-mins = 5; } }
                                     FluentButton { label: "15 мин"; compact: true; active: root.webdav-interval-mins == 15; clicked => { root.webdav-interval-mins = 15; } }
@@ -269,16 +361,17 @@ export component SettingsWorkspace inherits Rectangle {
                                 }
                             }
                             HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Шифровать объекты WebDAV и бэкапы (AES-256-GCM + Argon2id)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                                Switch { checked <=> root.e2ee-enabled; }
+                                spacing: 8px;
+                                Text { horizontal-stretch: 1; text: "Шифровать объекты WebDAV и бэкапы (AES-256-GCM + Argon2id)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                                Switch { horizontal-stretch: 0; checked <=> root.e2ee-enabled; }
                             }
                             HorizontalLayout {
+                                alignment: start;
                                 spacing: 6px;
                                 FluentButton { label: "Проверить WebDAV"; compact: true; clicked => { root.test-webdav(); } }
-                                FluentButton { label: "↻ Синхронизировать"; accent: true; compact: true; clicked => { root.trigger-sync(); } }
-                                FluentButton { label: "🔑 Мастер-пароль"; compact: true; clicked => { root.open-vault-setup(); } }
-                                FluentButton { label: "🔒 Заблокировать"; compact: true; clicked => { root.open-lock-screen(); } }
+                                FluentButton { label: "Синхронизировать"; has-icon: true; icon: @image-url("../icons/sync.svg"); accent: true; compact: true; clicked => { root.trigger-sync(); } }
+                                FluentButton { label: "Мастер-пароль"; has-icon: true; icon: @image-url("../icons/key.svg"); compact: true; clicked => { root.open-vault-setup(); } }
+                                FluentButton { label: "Заблокировать"; has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; clicked => { root.open-lock-screen(); } }
                             }
                         }
                     }
@@ -288,14 +381,14 @@ export component SettingsWorkspace inherits Rectangle {
                         VerticalLayout {
                             padding: 12px; spacing: 8px;
                             HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: "Резервные копии (.vnbak · снимок VACUUM INTO)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
-                                FluentButton { label: "+ Создать бэкап"; accent: true; compact: true; clicked => { root.create-backup(); } }
+                                spacing: 8px;
+                                Text { horizontal-stretch: 1; text: "Резервные копии (.vnbak · снимок VACUUM INTO)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                                FluentButton { label: "Создать бэкап"; has-icon: true; icon: @image-url("../icons/plus.svg"); accent: true; compact: true; clicked => { root.create-backup(); } }
                             }
                             if root.backups.length == 0 : Text { text: "Локальные архивы .vnbak ещё не созданы (папка UserData/backups/)."; font-size: 11.5px; color: Theme.text-dim; }
                             for b in root.backups : HorizontalLayout {
-                                alignment: space-between; spacing: 8px;
-                                Text { text: b.file_name + " · " + b.size_label + " (" + b.date_label + ")"; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; }
+                                spacing: 8px;
+                                Text { horizontal-stretch: 1; text: b.file_name + " · " + b.size_label + " (" + b.date_label + ")"; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                                 FluentButton { label: "Восстановить"; compact: true; clicked => { root.restore-backup(b.file_name); } }
                             }
                         }
@@ -307,14 +400,15 @@ export component SettingsWorkspace inherits Rectangle {
                     VerticalLayout {
                         padding: 12px; spacing: 9px;
                         HorizontalLayout {
-                            alignment: space-between;
-                            Text { text: "Импорт и экспорт Joplin (.jex / RAW / HTML / :/<id>)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                            spacing: 8px;
+                            Text { horizontal-stretch: 1; text: "Импорт и экспорт Joplin (.jex / RAW / HTML / :/<id>)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
                             StatusBadge { text: "Совместимость 1-в-1"; tone: 1; }
                         }
                         HorizontalLayout {
-                            alignment: space-between;
-                            Text { text: "Стратегия импорта дубликатов"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                            spacing: 8px;
+                            Text { horizontal-stretch: 1; text: "Стратегия импорта дубликатов"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                             HorizontalLayout {
+                                horizontal-stretch: 0;
                                 spacing: 4px;
                                 FluentButton { label: "Пропустить"; compact: true; active: root.joplin-import-strategy == "skip"; clicked => { root.set-joplin-strategy("skip"); } }
                                 FluentButton { label: "Обновить новее"; compact: true; active: root.joplin-import-strategy == "update"; clicked => { root.set-joplin-strategy("update"); } }
@@ -322,16 +416,17 @@ export component SettingsWorkspace inherits Rectangle {
                             }
                         }
                         HorizontalLayout {
+                            alignment: start;
                             spacing: 6px;
-                            FluentButton { label: "⬇ Экспорт в .jex"; accent: true; compact: true; clicked => { root.export-jex(); } }
-                            FluentButton { label: "⬆ Импорт из .jex"; compact: true; clicked => { root.import-jex(); } }
-                            FluentButton { label: "📄 Экспорт в .md"; compact: true; clicked => { root.export-plain-md(); } }
+                            FluentButton { label: "Экспорт в .jex"; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true; clicked => { root.export-jex(); } }
+                            FluentButton { label: "Импорт из .jex"; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; clicked => { root.import-jex(); } }
+                            FluentButton { label: "Экспорт в .md"; has-icon: true; icon: @image-url("../icons/notes.svg"); compact: true; clicked => { root.export-plain-md(); } }
                         }
                         if root.joplin-report-text != "" : Text { text: root.joplin-report-text; font-size: 11.5px; color: Theme.accent; wrap: word-wrap; }
                         HorizontalLayout {
-                            alignment: space-between;
-                            Text { text: "Открытый экспорт/дублирование в .md"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
-                            Switch { checked <=> root.plain-md-export; }
+                            spacing: 8px;
+                            Text { horizontal-stretch: 1; text: "Открытый экспорт/дублирование в .md"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                            Switch { horizontal-stretch: 0; checked <=> root.plain-md-export; }
                         }
                         if root.plain-md-export && root.e2ee-enabled : Rectangle {
                             border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.warning; background: Theme.warning-bg;

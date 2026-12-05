@@ -1,14 +1,39 @@
 import { Theme } from "../theme.slint";
 
+export component UiIcon inherits Rectangle {
+    in property <image> source;
+    in property <length> size: 14px;
+    in property <color> tint: Theme.text;
+
+    width: size;
+    height: size;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    background: Colors.transparent;
+
+    Image {
+        source: root.source;
+        width: parent.width;
+        height: parent.height;
+        colorize: root.tint;
+        image-fit: contain;
+    }
+}
+
 export component FluentButton inherits Rectangle {
-    in property <string> label;
+    in property <string> label: "";
+    in property <image> icon;
+    in property <bool> has-icon: false;
     in property <bool> accent: false;
     in property <bool> active: false;
     in property <bool> danger: false;
     in property <bool> compact: false;
     callback clicked();
 
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
     height: compact ? 26px : 30px;
+    min-width: compact ? 26px : 30px;
     border-radius: Theme.radius-sm;
     border-width: 1px;
     border-color: danger ? Theme.danger
@@ -20,11 +45,20 @@ export component FluentButton inherits Rectangle {
         : (ta.has-hover ? Theme.bg-hover : Theme.bg-card)));
 
     HorizontalLayout {
-        padding-left: compact ? 8px : 11px;
-        padding-right: compact ? 8px : 11px;
+        padding-left: (root.label == "" && root.has-icon) ? 6px : (compact ? 8px : 11px);
+        padding-right: (root.label == "" && root.has-icon) ? 6px : (compact ? 8px : 11px);
+        spacing: 5px;
         alignment: center;
 
-        Text {
+        if root.has-icon : UiIcon {
+            source: root.icon;
+            size: compact ? 13px : 14px;
+            tint: root.danger ? Theme.danger
+                : (root.accent ? #ffffff
+                : (root.active ? Theme.accent : Theme.text));
+        }
+
+        if root.label != "" : Text {
             text: root.label;
             font-size: compact ? 11px : 12px;
             font-weight: (root.accent || root.active) ? 600 : 500;
@@ -43,7 +77,7 @@ export component FluentButton inherits Rectangle {
 }
 
 export component NavRow inherits Rectangle {
-    in property <string> icon;
+    in property <image> icon;
     in property <string> label;
     in property <bool> active: false;
     in property <bool> icons-only: false;
@@ -73,17 +107,19 @@ export component NavRow inherits Rectangle {
         alignment: icons-only ? center : space-between;
 
         HorizontalLayout {
+            horizontal-stretch: icons-only ? 0 : 1;
             spacing: 8px;
             alignment: start;
 
-            Text {
-                text: root.icon;
-                font-size: 13px;
-                color: root.danger-badge ? Theme.danger : (root.active ? Theme.text : Theme.text-muted);
-                vertical-alignment: center;
+            UiIcon {
+                source: root.icon;
+                size: 15px;
+                tint: root.danger-badge ? Theme.danger
+                    : (root.active ? Theme.accent : Theme.text-muted);
             }
 
             if !root.icons-only : Text {
+                horizontal-stretch: 1;
                 text: root.label;
                 font-size: 12.5px;
                 font-weight: root.active ? 600 : 400;
@@ -94,6 +130,7 @@ export component NavRow inherits Rectangle {
         }
 
         if !root.icons-only && root.badge-text != "" : Rectangle {
+            horizontal-stretch: 0;
             height: 18px;
             border-radius: 9px;
             border-width: 1px;
@@ -122,9 +159,13 @@ export component NavRow inherits Rectangle {
 
 export component StatusBadge inherits Rectangle {
     in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
     in property <int> tone: 0; // 0 = neutral, 1 = accent, 2 = ok, 3 = warn, 4 = danger
 
-    height: 20px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    height: 21px;
     border-radius: 10px;
     border-width: 1px;
     border-color: tone == 1 ? Theme.accent
@@ -139,6 +180,18 @@ export component StatusBadge inherits Rectangle {
     HorizontalLayout {
         padding-left: 7px;
         padding-right: 7px;
+        spacing: 4px;
+        alignment: center;
+
+        if root.has-icon : UiIcon {
+            source: root.icon;
+            size: 11px;
+            tint: root.tone == 1 ? Theme.accent
+                : (root.tone == 2 ? Theme.success
+                : (root.tone == 3 ? Theme.warning
+                : (root.tone == 4 ? Theme.danger : Theme.text-muted)));
+        }
+
         Text {
             text: root.text;
             font-size: 10px;
@@ -157,6 +210,8 @@ export component AccentDot inherits Rectangle {
     in property <bool> selected: false;
     callback clicked();
 
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
     width: 20px;
     height: 20px;
     border-radius: 10px;
@@ -175,35 +230,110 @@ export component DesktopStatusBar inherits Rectangle {
     in property <string> mic-status-text: "";
     in property <string> sidebar-mode: "full";
     in property <bool> e2ee-enabled: true;
-    in property <string> app-version: "v0.4.0";
+    in property <int> gemini-key-state: 0; // 0=unset, 1=testing, 2=ok, 3=error
+    in property <string> gemini-status-short: "Gemini: нет ключа";
+    in property <string> app-version: "v0.5.0";
 
     callback trigger-sync();
     callback open-cmd-palette();
+    callback open-gemini-settings();
     callback cycle-sidebar-mode();
 
-    height: 28px;
+    height: 30px;
     background: Theme.bg-panel;
 
     VerticalLayout {
         Rectangle { height: 1px; background: Theme.border; }
         HorizontalLayout {
             vertical-stretch: 1;
-            padding-left: 12px;
-            padding-right: 12px;
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 10px;
             alignment: space-between;
 
             HorizontalLayout {
+                horizontal-stretch: 1;
                 spacing: 12px;
-                TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.trigger-sync(); }
-                    Text { text: "↻ " + root.sync-status-text; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; }
+                alignment: start;
+
+                Rectangle {
+                    horizontal-stretch: 0;
+                    background: sta.has-hover ? Theme.bg-hover : Colors.transparent;
+                    border-radius: 4px;
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        spacing: 5px;
+                        alignment: center;
+                        UiIcon { source: @image-url("../icons/sync.svg"); size: 12px; tint: Theme.text-muted; }
+                        Text { text: root.sync-status-text; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                    }
+                    sta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.trigger-sync(); }
+                    }
                 }
-                Text { text: "Микрофон: " + root.mic-status-text; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; }
+
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 5px;
+                    alignment: start;
+                    UiIcon { source: @image-url("../icons/mic.svg"); size: 12px; tint: Theme.text-dim; }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.mic-status-text;
+                        font-size: 11px;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
             }
 
             HorizontalLayout {
-                spacing: 8px;
+                horizontal-stretch: 0;
+                spacing: 6px;
+                alignment: end;
+
+                Rectangle {
+                    horizontal-stretch: 0;
+                    height: 21px;
+                    border-radius: 10px;
+                    border-width: 1px;
+                    border-color: root.gemini-key-state == 2 ? Theme.success
+                        : (root.gemini-key-state == 3 ? Theme.danger
+                        : (root.gemini-key-state == 1 ? Theme.accent : Theme.border));
+                    background: root.gemini-key-state == 2 ? Theme.success-bg
+                        : (root.gemini-key-state == 3 ? Theme.danger-bg
+                        : (root.gemini-key-state == 1 ? Theme.accent-soft : Theme.bg-input));
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 7px;
+                        spacing: 4px;
+                        alignment: center;
+                        UiIcon {
+                            source: @image-url("../icons/sparkles.svg");
+                            size: 11px;
+                            tint: root.gemini-key-state == 2 ? Theme.success
+                                : (root.gemini-key-state == 3 ? Theme.danger
+                                : (root.gemini-key-state == 1 ? Theme.accent : Theme.text-muted));
+                        }
+                        Text {
+                            text: root.gemini-status-short;
+                            font-size: 10px;
+                            font-weight: 600;
+                            color: root.gemini-key-state == 2 ? Theme.success
+                                : (root.gemini-key-state == 3 ? Theme.danger
+                                : (root.gemini-key-state == 1 ? Theme.accent : Theme.text-muted));
+                            vertical-alignment: center;
+                        }
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-gemini-settings(); }
+                    }
+                }
+
                 FluentButton { label: "Ctrl+K"; compact: true; clicked => { root.open-cmd-palette(); } }
                 FluentButton {
                     label: root.sidebar-mode == "full" ? "Панель: Полная"
@@ -211,7 +341,12 @@ export component DesktopStatusBar inherits Rectangle {
                     compact: true;
                     clicked => { root.cycle-sidebar-mode(); }
                 }
-                StatusBadge { text: root.e2ee-enabled ? "🔒 E2EE" : "Открыто"; tone: root.e2ee-enabled ? 2 : 3; }
+                StatusBadge {
+                    text: root.e2ee-enabled ? "E2EE" : "Открыто";
+                    has-icon: true;
+                    icon: @image-url("../icons/lock.svg");
+                    tone: root.e2ee-enabled ? 2 : 3;
+                }
                 Text { text: root.app-version; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
             }
         }

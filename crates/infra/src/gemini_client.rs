@@ -6,11 +6,13 @@ use base64::Engine;
 use reqwest::blocking::Client;
 use reqwest::Proxy;
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use voicenote_core::{strip_codeword_suffix, GeminiConfig, Note};
 
+pub const DEFAULT_GEMINI_MODEL: &str = "gemini-2.5-flash";
+
 /// Production Gemini REST client supporting HTTP/SOCKS5 proxies, custom Base URLs,
-/// multimodal audio transcription (`gemini-3.5-transcribe`), and AI summaries (`gemini-4-hydrogen`).
+/// multimodal audio transcription, AI summaries, and automatic HTTP 404 fallback.
 pub struct GeminiClient {
     api_key: String,
     config: GeminiConfig,
@@ -22,7 +24,7 @@ impl GeminiClient {
         validate_proxy_url(&config.proxy_url)?;
         let mut builder = Client::builder()
             .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(45));
+            .timeout(Duration::from_secs(60));
 
         if !config.proxy_url.trim().is_empty() {
             let proxy = Proxy::all(config.proxy_url.trim())
@@ -32,7 +34,7 @@ impl GeminiClient {
 
         let http = builder
             .build()
-            .map_err(|e| SttError::EngineFailure(format!("HTTP client init failed: {e}")))?;
+            .map_err(|e| SttError::EngineFailure(format!("Ошибка инициализации HTTP-клиента: {e}")))?;
 
         Ok(Self {
             api_key: api_key.into().trim().to_string(),
@@ -48,17 +50,18 @@ impl GeminiClient {
                 "API-ключ Gemini не задан. Введите ключ Google AI Studio в настройках.".into(),
             ));
         }
-        let model = if self.config.summary_model.trim().is_empty() {
-            "gemini-4-hydrogen"
+        let primary = if self.config.stt_model.trim().is_empty() {
+            DEFAULT_GEMINI_MODEL
         } else {
-            self.config.summary_model.trim()
+            self.config.stt_model.trim()
         };
-        let url = build_gemini_endpoint_url(&self.config.custom_base_url, model)?;
         let payload = json!({
             "contents": [{ "parts": [{ "text": "Reply with OK." }] }]
         });
-        let text = self.post_generate_content(&url, &payload)?;
-        Ok(format!("Gemini API OK ({model}): {}", text.trim()))
+        let started = Instant::now();
+        let (_text, used_model) = self.post_with_fallback(primary, &payload)?;
+        let elapsed_ms = started.elapsed().as_millis();
+        Ok(format!("Gemini API работает ({used_model} · {elapsed_ms} мс)"))
     }
 
     /// Transcribes pre-recorded audio using Gemini multimodal `generateContent`.
@@ -72,12 +75,11 @@ impl GeminiClient {
                 "API-ключ Gemini не задан — запись остаётся в офлайн-очереди.".into(),
             ));
         }
-        let model = if self.config.stt_model.trim().is_empty() {
-            "gemini-3.5-transcribe"
+        let primary = if self.config.stt_model.trim().is_empty() {
+            DEFAULT_GEMINI_MODEL
         } else {
             self.config.stt_model.trim()
         };
-        let url = build_gemini_endpoint_url(&self.config.custom_base_url, model)?;
         let audio_b64 = base64::engine::general_purpose::STANDARD.encode(&request.audio_bytes);
 
         let instruction = build_transcription_prompt(
@@ -100,7 +102,7 @@ impl GeminiClient {
             }]
         });
 
-        let raw_text = self.post_generate_content(&url, &payload)?;
+        let (raw_text, _used_model) = self.post_with_fallback(primary, &payload)?;
         let cleaned = match stop_codeword {
             Some(cw) if !cw.trim().is_empty() => strip_codeword_suffix(&raw_text, cw).0,
             _ => raw_text.trim().to_string(),
@@ -125,12 +127,11 @@ impl GeminiClient {
             return Err(SttError::EngineFailure("Нет заметок для сводки.".into()));
         }
 
-        let model = if self.config.summary_model.trim().is_empty() {
-            "gemini-4-hydrogen"
+        let primary = if self.config.summary_model.trim().is_empty() {
+            DEFAULT_GEMINI_MODEL
         } else {
             self.config.summary_model.trim()
         };
-        let url = build_gemini_endpoint_url(&self.config.custom_base_url, model)?;
 
         let mut corpus = String::new();
         let mut links_footer = String::from("\n\n## Исходники\n");
@@ -163,11 +164,36 @@ impl GeminiClient {
         let payload = json!({
             "contents": [{ "parts": [{ "text": prompt }] }]
         });
-        let summary_md = self.post_generate_content(&url, &payload)?;
+        let (summary_md, _used_model) = self.post_with_fallback(primary, &payload)?;
         Ok(format!("{}{}", summary_md.trim(), links_footer))
     }
 
-    fn post_generate_content(&self, url: &str, payload: &Value) -> Result<String, SttError> {
+    /// Calls `generateContent` with `primary_model`; if the model returns HTTP 404
+    /// (e.g. legacy saved config name) and differs from `DEFAULT_GEMINI_MODEL`, retries once with `DEFAULT_GEMINI_MODEL`.
+    fn post_with_fallback(
+        &self,
+        primary_model: &str,
+        payload: &Value,
+    ) -> Result<(String, String), SttError> {
+        let primary_url = build_gemini_endpoint_url(&self.config.custom_base_url, primary_model)?;
+        match self.post_generate_content(&primary_url, payload) {
+            Ok(text) => Ok((text, primary_model.to_string())),
+            Err((Some(404), _)) if primary_model != DEFAULT_GEMINI_MODEL => {
+                let fallback_url =
+                    build_gemini_endpoint_url(&self.config.custom_base_url, DEFAULT_GEMINI_MODEL)?;
+                self.post_generate_content(&fallback_url, payload)
+                    .map(|text| (text, DEFAULT_GEMINI_MODEL.to_string()))
+                    .map_err(|(_, err)| err)
+            }
+            Err((_, err)) => Err(err),
+        }
+    }
+
+    fn post_generate_content(
+        &self,
+        url: &str,
+        payload: &Value,
+    ) -> Result<String, (Option<u16>, SttError)> {
         // Send API key via header so it never leaks in URL logs or proxy query strings.
         let resp = self
             .http
@@ -176,26 +202,38 @@ impl GeminiClient {
             .header("Content-Type", "application/json")
             .json(payload)
             .send()
-            .map_err(|e| SttError::EngineFailure(format!("Сетевая ошибка Gemini API: {e}")))?;
+            .map_err(|e| {
+                (
+                    None,
+                    SttError::EngineFailure(format!(
+                        "Нет связи с Gemini API (проверьте интернет или прокси): {e}"
+                    )),
+                )
+            })?;
 
         let status = resp.status();
         let body_text = resp.text().unwrap_or_default();
         if !status.is_success() {
-            let hint = match status.as_u16() {
-                400 | 401 | 403 => "проверьте API-ключ Google AI Studio",
-                404 => "модель не найдена — проверьте имя модели",
+            let code = status.as_u16();
+            let api_msg = extract_google_error_message(&body_text);
+            let hint = match code {
+                400 | 401 | 403 => "неверный API-ключ или доступ ограничен для региона (нужен прокси)",
+                404 => "модель не найдена",
                 429 => "превышена квота Gemini API (429)",
                 _ => "ошибка сервера Gemini API",
             };
-            return Err(SttError::EngineFailure(format!(
-                "HTTP {} ({hint}): {}",
-                status.as_u16(),
-                truncate_error(&body_text, 220)
-            )));
+            return Err((
+                Some(code),
+                SttError::EngineFailure(format!("HTTP {code} ({hint}): {api_msg}")),
+            ));
         }
 
-        let parsed: Value = serde_json::from_str(&body_text)
-            .map_err(|e| SttError::EngineFailure(format!("Некорректный JSON от Gemini: {e}")))?;
+        let parsed: Value = serde_json::from_str(&body_text).map_err(|e| {
+            (
+                None,
+                SttError::EngineFailure(format!("Некорректный JSON от Gemini: {e}")),
+            )
+        })?;
 
         let text = parsed
             .get("candidates")
@@ -213,8 +251,9 @@ impl GeminiClient {
             .unwrap_or_default();
 
         if text.trim().is_empty() {
-            return Err(SttError::EngineFailure(
-                "Gemini вернул пустой текстовый ответ.".into(),
+            return Err((
+                None,
+                SttError::EngineFailure("Gemini вернул пустой текстовый ответ.".into()),
             ));
         }
         Ok(text)
@@ -253,6 +292,19 @@ fn build_transcription_prompt(mode: &str, dictionary: &str, timestamps: bool) ->
         format!(" Используй точное написание терминов из словаря: {}.", dictionary.trim())
     };
     format!("{style}{ts_rule}{dict_rule} Верни только итоговый текст без комментариев.")
+}
+
+fn extract_google_error_message(body: &str) -> String {
+    if let Ok(val) = serde_json::from_str::<Value>(body) {
+        if let Some(msg) = val
+            .get("error")
+            .and_then(|e| e.get("message"))
+            .and_then(|m| m.as_str())
+        {
+            return truncate_error(msg, 200);
+        }
+    }
+    truncate_error(body, 200)
 }
 
 fn truncate_error(s: &str, max_chars: usize) -> String {
