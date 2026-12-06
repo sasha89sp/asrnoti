@@ -298,7 +298,7 @@ pub fn bind_audio_and_ai_callbacks(
     ui.on_set_quick_mode(move |m| {
         if let Ok(mut s) = st.lock() {
             s.config.gemini.active_preset = m.to_string();
-            s.config.bump_config_rev(&s.device_id);
+            s.bump_config_rev();
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
         }
         refresh(&st, &weak);
@@ -309,7 +309,7 @@ pub fn bind_audio_and_ai_callbacks(
     ui.on_toggle_walk_mode(move |enabled| {
         if let Ok(mut s) = st.lock() {
             s.config.audio.walk_mode = enabled;
-            s.config.bump_config_rev(&s.device_id);
+            s.bump_config_rev();
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
             s.set_toast(
                 if enabled {

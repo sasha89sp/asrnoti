@@ -6,7 +6,7 @@ use crate::editor_controller::{
 };
 use crate::state::{AppState, PendingUndo};
 use crate::vault_controller::trigger_webdav_sync;
-use slint::{ComponentHandle, Weak};
+use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 use voicenote_core::ScopeFilter;
 use voicenote_ui::MainWindow;

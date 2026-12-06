@@ -107,7 +107,7 @@ export component NotesWorkspace inherits Rectangle {
     callback remove-note-tag(string);
     callback move-selected-note(string);
 
-    property <bool> narrow-desktop: !Theme.is-mobile && root.width < 780px;
+    in property <bool> narrow-desktop: false;
 
     background: Colors.transparent;
 
@@ -323,7 +323,7 @@ export component NotesWorkspace inherits Rectangle {
 
                     nsv := ScrollView {
                         vertical-stretch: 1;
-                        viewport-width: nsv.visible-width;
+                        content-width: nsv.visible-width;
                         VerticalLayout {
                             width: nsv.visible-width;
                             padding-right: 4px;

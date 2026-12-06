@@ -114,10 +114,8 @@ pub fn spawn_webdav_sync(
                     if let Some(remote_cfg) = res.updated_config {
                         s.config.apply_portable_sync(&remote_cfg);
                         let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
-                        s.push_log(format!(
-                            "Настройки обновлены с сервера (cfg rev #{})",
-                            s.config.config_rev
-                        ));
+                        let rev = s.config.config_rev;
+                        s.push_log(format!("Настройки обновлены с сервера (cfg rev #{rev})"));
                     }
                     s.sync_rev = res.new_rev;
                     let _ = s.vault_manager.bump_revision(res.new_rev, res.new_rev);

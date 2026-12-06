@@ -95,7 +95,7 @@ export component SidebarPanel inherits Rectangle {
         // Zone 2: Scrollable Joplin Notebook Tree + Collapsible Tags
         if !root.icons-only : sv := ScrollView {
             vertical-stretch: 1;
-            viewport-width: sv.visible-width;
+            content-width: sv.visible-width;
 
             VerticalLayout {
                 width: sv.visible-width;

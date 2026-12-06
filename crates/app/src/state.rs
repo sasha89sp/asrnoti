@@ -278,6 +278,11 @@ impl AppState {
         self.last_note_mutation_at = Some(Instant::now());
     }
 
+    pub fn bump_config_rev(&mut self) {
+        let dev = self.device_id.clone();
+        self.config.bump_config_rev(&dev);
+    }
+
     pub fn persist_secrets(&self) {
         let master = if self.config.webdav.unlock_mode == UnlockMode::StrictPassword {
             String::new()

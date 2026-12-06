@@ -152,7 +152,7 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 "local" => OfflineSttMode::LocalEngine,
                 _ => OfflineSttMode::Hybrid,
             };
-            s.config.bump_config_rev(&s.device_id);
+            s.bump_config_rev();
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
         }
         refresh(&st, &weak);
@@ -163,7 +163,7 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_set_max_duration_mins(move |mins| {
         if let Ok(mut s) = st.lock() {
             s.config.audio.max_duration_minutes = mins.clamp(1, 240) as u16;
-            s.config.bump_config_rev(&s.device_id);
+            s.bump_config_rev();
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
         }
         refresh(&st, &weak);
@@ -174,7 +174,7 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_set_language(move |lang| {
         if let Ok(mut s) = st.lock() {
             s.config.language = if lang.as_str() == "en" { Language::En } else { Language::Ru };
-            s.config.bump_config_rev(&s.device_id);
+            s.bump_config_rev();
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
             let msg = if s.config.language == Language::En {
                 "Interface language set to English"

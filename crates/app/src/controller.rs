@@ -15,7 +15,7 @@ use crate::note_actions::{
 use crate::platform_controller::bind_diagnostics_and_platform;
 use crate::presenter::project_to_ui;
 use crate::settings_controller::bind_settings_and_modals;
-use crate::state::AppState;
+use crate::state::{AppState, PendingUndo};
 use crate::vault_controller::bind_vault_and_sync_callbacks;
 use chrono::Utc;
 use slint::{ComponentHandle, Weak};

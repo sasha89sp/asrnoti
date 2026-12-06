@@ -32,7 +32,7 @@ export component CommandPaletteModal inherits Rectangle {
             }
             csv := ScrollView {
                 vertical-stretch: 1;
-                viewport-width: csv.visible-width;
+                content-width: csv.visible-width;
                 VerticalLayout {
                     width: csv.visible-width;
                     alignment: start;
@@ -84,7 +84,7 @@ export component RevisionsModal inherits Rectangle {
             }
             rsv := ScrollView {
                 vertical-stretch: 1;
-                viewport-width: rsv.visible-width;
+                content-width: rsv.visible-width;
                 VerticalLayout {
                     width: rsv.visible-width;
                     alignment: start;
@@ -149,7 +149,7 @@ export component FolderManageModal inherits Rectangle {
             Text { text: I18n.fld-parent; font-size: 11px; color: Theme.text-dim; }
             fsv := ScrollView {
                 height: 76px;
-                viewport-width: fsv.visible-width;
+                content-width: fsv.visible-width;
                 VerticalLayout {
                     width: fsv.visible-width;
                     alignment: start;
@@ -244,7 +244,7 @@ export component BatchActionModal inherits Rectangle {
             }
             if root.mode == "move" : bsv := ScrollView {
                 vertical-stretch: 1;
-                viewport-width: bsv.visible-width;
+                content-width: bsv.visible-width;
                 VerticalLayout {
                     width: bsv.visible-width;
                     alignment: start;

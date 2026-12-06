@@ -3,6 +3,7 @@ use std::sync::{
     Arc, Mutex, OnceLock,
 };
 
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 #[derive(Clone, Copy)]
 struct ExternalCaptureHooks {
     start: fn() -> Result<(), String>,
@@ -12,6 +13,7 @@ struct ExternalCaptureHooks {
 static GLOBAL_CAPTURE_ACTIVE: AtomicBool = AtomicBool::new(false);
 static GLOBAL_EXTERNAL_RMS_MILLI: AtomicU32 = AtomicU32::new(0);
 static GLOBAL_EXTERNAL_PCM: Mutex<Vec<i16>> = Mutex::new(Vec::new());
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 static EXTERNAL_CAPTURE_HOOKS: OnceLock<ExternalCaptureHooks> = OnceLock::new();
 
 pub fn register_external_capture_hooks(start: fn() -> Result<(), String>, stop: fn()) {

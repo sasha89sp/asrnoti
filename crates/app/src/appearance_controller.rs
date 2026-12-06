@@ -96,7 +96,7 @@ pub fn bind_appearance_and_autostart(ui: &MainWindow, state: &Arc<Mutex<AppState
                 "light" => ThemeMode::Light,
                 _ => ThemeMode::System,
             };
-            s.config.bump_config_rev(&s.device_id);
+            s.bump_config_rev();
             apply_theme_and_accent_to_ui(&s, &w);
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
         }
@@ -111,7 +111,7 @@ pub fn bind_appearance_and_autostart(ui: &MainWindow, state: &Arc<Mutex<AppState
             if !use_os {
                 s.config.accent_hex = hex.to_string();
             }
-            s.config.bump_config_rev(&s.device_id);
+            s.bump_config_rev();
             apply_theme_and_accent_to_ui(&s, &w);
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
             if use_os {
@@ -153,7 +153,7 @@ pub fn bind_appearance_and_autostart(ui: &MainWindow, state: &Arc<Mutex<AppState
     ui.on_set_backup_interval_hours(move |hrs| {
         if let Ok(mut s) = st.lock() {
             s.config.webdav.backup_interval_hours = hrs.clamp(0, 168) as u16;
-            s.config.bump_config_rev(&s.device_id);
+            s.bump_config_rev();
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
         }
         refresh(&st, &weak);
@@ -170,7 +170,7 @@ pub fn bind_appearance_and_autostart(ui: &MainWindow, state: &Arc<Mutex<AppState
             } else {
                 EditorFontSize::Medium
             };
-            s.config.bump_config_rev(&s.device_id);
+            s.bump_config_rev();
             apply_theme_and_accent_to_ui(&s, &w);
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
         }

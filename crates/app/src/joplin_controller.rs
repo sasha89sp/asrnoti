@@ -1,6 +1,6 @@
 use crate::controller::refresh;
 use crate::state::AppState;
-use slint::{ComponentHandle, Weak};
+use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 use voicenote_core::JoplinImportStrategy;
 use voicenote_infra::{export_jex_archive, export_plain_markdown_dir, import_jex_archive};
@@ -16,7 +16,7 @@ pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 "folder" => JoplinImportStrategy::SeparateFolder,
                 _ => JoplinImportStrategy::UpdateIfNewer,
             };
-            s.config.bump_config_rev(&s.device_id);
+            s.bump_config_rev();
         }
         refresh(&st, &weak);
     });
