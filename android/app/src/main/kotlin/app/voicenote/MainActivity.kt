@@ -16,7 +16,7 @@ import java.io.File
 /**
  * Thin Android host over Rust + Slint (`libvoicenote_app.so`).
  * Bridges runtime permissions, `voicenote://toggle` / `voicenote://record` deep links,
- * Share-in intents (`audio/*` and `text/plain`), proximity sensor, and haptics into `NativeBridge`.
+ * Share-in intents (audio and text MIME types), proximity sensor, and haptics into `NativeBridge`.
  */
 class MainActivity : NativeActivity(), SensorEventListener {
 

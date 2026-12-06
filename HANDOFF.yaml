@@ -93,6 +93,6 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все 3 этапа (v0.6.0) реализованы без заглушек и TODO; исправлены ошибки компиляции Rust (E0433/E0502 в voicenote-app), предупреждения Slint 1.9 (binding loop width и viewport-width -> content-width) и Cargo.toml для сборок Windows и Android."
+  - "Все 3 этапа (v0.6.0) реализованы без заглушек и TODO; исправлены ошибки компиляции Rust (E0433/E0502), предупреждения Slint 1.9, вложенный комментарий `audio/*` в `MainActivity.kt` и SxS-манифест Windows `crates/app/assets/voicenote.manifest` (`urn:schemas-microsoft-com:asm.v1` / `asm.v3`)."
   - "Все 90 исходных файлов Rust/Slint/Kotlin строго <= 500 строк, 0 несоответствий привязок Rust <-> Slint, 0 битых @image-url."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; сборка Windows .exe и Android .apk выполняется в GitHub Actions после коммита."

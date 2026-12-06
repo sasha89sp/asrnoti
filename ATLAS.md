@@ -90,7 +90,8 @@
 
 ## `crates/app` — Координатор и точки входа
 - `crates/app/Cargo.toml` — манифест крейта `voicenote-app` (`bin` + `cdylib` с `jni` для Android).
-- `crates/app/build.rs` — встраивание `voicenote.ico` и `PerMonitorV2` DPI-манифеста в Windows `.exe` через `winresource`.
+- `crates/app/build.rs` — встраивание `voicenote.ico` и `PerMonitorV2` DPI-манифеста `crates/app/assets/voicenote.manifest` в Windows `.exe` через `winresource`.
+- `crates/app/assets/voicenote.manifest` — валидный SxS-манифест Windows (`asm.v1`/`asm.v3`, `PerMonitorV2`).
 - `crates/app/src/android_jni.rs` — экспортируемые `#[no_mangle]` JNI-функции (`Java_app_voicenote_NativeBridge_*`) в `libvoicenote_app.so`.
 - `crates/app/src/appearance_controller.rs` — применение системной/светлой/тёмной темы и акцента ОС, сохранение/восстановление геометрии окна Windows, обработчики метода автозапуска и расписания бэкапов.
 - `crates/app/src/boot_guard.rs` — проверка совместимости `version.meta`, создание автобэкапа `.vnbak` перед обновлением и защита от даунгрейда версии/схемы.
