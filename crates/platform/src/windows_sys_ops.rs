@@ -125,80 +125,161 @@ pub fn detect_windows_accent_hex() -> String {
     "#2563eb".into()
 }
 
-/// Synchronizes HKCU\...\Run\VoiceNote autostart entry and self-heals the path if the portable folder moved.
-pub fn sync_windows_autostart(enabled: bool, minimized: bool) -> Result<(), String> {
+/// Synchronizes Windows autostart via either Registry (`HKCU\...\Run\VoiceNote`) or
+/// Startup Shortcut (`%APPDATA%\...\Startup\VoiceNote.lnk`), repairing moved portable paths.
+pub fn sync_windows_autostart(
+    enabled: bool,
+    minimized: bool,
+    use_shortcut: bool,
+) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        use std::ptr::null_mut;
-        use windows_sys::Win32::Foundation::ERROR_SUCCESS;
-        use windows_sys::Win32::System::Registry::{
-            RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
-            KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
-        };
-
-        let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-        let val_name = to_wide("VoiceNote");
-        let mut hkey: HKEY = null_mut();
-        let rc = unsafe {
-            RegCreateKeyExW(
-                HKEY_CURRENT_USER,
-                subkey.as_ptr(),
-                0,
-                std::ptr::null(),
-                REG_OPTION_NON_VOLATILE,
-                KEY_SET_VALUE,
-                std::ptr::null(),
-                &mut hkey,
-                std::ptr::null_mut(),
-            )
-        };
-        if rc != ERROR_SUCCESS {
-            return Err(format!("RegCreateKeyExW failed ({rc})"));
+        if !enabled {
+            let r1 = sync_registry_autostart(false, minimized);
+            let r2 = sync_shortcut_autostart(false, minimized);
+            return r1.and(r2);
         }
-
-        let res = if enabled {
-            let exe = std::env::current_exe()
-                .map_err(|e| e.to_string())?
-                .display()
-                .to_string();
-            let cmd = if minimized {
-                format!("\"{exe}\" --minimized")
-            } else {
-                format!("\"{exe}\"")
-            };
-            let wide_cmd = to_wide(&cmd);
-            let bytes = (wide_cmd.len() * 2) as u32;
-            let set_rc = unsafe {
-                RegSetValueExW(
-                    hkey,
-                    val_name.as_ptr(),
-                    0,
-                    REG_SZ,
-                    wide_cmd.as_ptr().cast(),
-                    bytes,
-                )
-            };
-            if set_rc == ERROR_SUCCESS {
-                Ok(())
-            } else {
-                Err(format!("RegSetValueExW failed ({set_rc})"))
-            }
+        if use_shortcut {
+            let _ = sync_registry_autostart(false, minimized);
+            sync_shortcut_autostart(true, minimized)
         } else {
-            unsafe {
-                let _ = RegDeleteValueW(hkey, val_name.as_ptr());
-            }
-            Ok(())
-        };
-
-        unsafe {
-            RegCloseKey(hkey);
+            let _ = sync_shortcut_autostart(false, minimized);
+            sync_registry_autostart(true, minimized)
         }
-        return res;
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (enabled, minimized);
+        let _ = (enabled, minimized, use_shortcut);
         Ok(())
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn sync_registry_autostart(enabled: bool, minimized: bool) -> Result<(), String> {
+    use std::ptr::null_mut;
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
+        KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
+    };
+
+    let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+    let val_name = to_wide("VoiceNote");
+    let mut hkey: HKEY = null_mut();
+    let rc = unsafe {
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            0,
+            std::ptr::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_SET_VALUE,
+            std::ptr::null(),
+            &mut hkey,
+            std::ptr::null_mut(),
+        )
+    };
+    if rc != ERROR_SUCCESS {
+        return Err(format!("RegCreateKeyExW failed ({rc})"));
+    }
+
+    let res = if enabled {
+        let exe = std::env::current_exe()
+            .map_err(|e| e.to_string())?
+            .display()
+            .to_string();
+        let cmd = if minimized {
+            format!("\"{exe}\" --minimized")
+        } else {
+            format!("\"{exe}\"")
+        };
+        let wide_cmd = to_wide(&cmd);
+        let bytes = (wide_cmd.len() * 2) as u32;
+        let set_rc = unsafe {
+            RegSetValueExW(
+                hkey,
+                val_name.as_ptr(),
+                0,
+                REG_SZ,
+                wide_cmd.as_ptr().cast(),
+                bytes,
+            )
+        };
+        if set_rc == ERROR_SUCCESS {
+            Ok(())
+        } else {
+            Err(format!("RegSetValueExW failed ({set_rc})"))
+        }
+    } else {
+        unsafe {
+            let _ = RegDeleteValueW(hkey, val_name.as_ptr());
+        }
+        Ok(())
+    };
+
+    unsafe {
+        RegCloseKey(hkey);
+    }
+    res
+}
+
+#[cfg(target_os = "windows")]
+fn sync_shortcut_autostart(enabled: bool, minimized: bool) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    use std::path::PathBuf;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let appdata = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .ok_or_else(|| "APPDATA is not set".to_string())?;
+    let startup_dir = appdata
+        .join("Microsoft")
+        .join("Windows")
+        .join("Start Menu")
+        .join("Programs")
+        .join("Startup");
+    let lnk_path = startup_dir.join("VoiceNote.lnk");
+
+    if !enabled {
+        if lnk_path.exists() {
+            std::fs::remove_file(&lnk_path).map_err(|e| e.to_string())?;
+        }
+        return Ok(());
+    }
+
+    std::fs::create_dir_all(&startup_dir).map_err(|e| e.to_string())?;
+    let exe_path = std::env::current_exe().map_err(|e| e.to_string())?;
+    let work_dir = exe_path
+        .parent()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+
+    let esc = |s: &str| s.replace('\'', "''");
+    let lnk_esc = esc(&lnk_path.display().to_string());
+    let exe_esc = esc(&exe_path.display().to_string());
+    let dir_esc = esc(&work_dir);
+    let args = if minimized { "--minimized" } else { "" };
+
+    let script = format!(
+        "$ws = New-Object -ComObject WScript.Shell; \
+         $sc = $ws.CreateShortcut('{lnk_esc}'); \
+         $sc.TargetPath = '{exe_esc}'; \
+         $sc.Arguments = '{args}'; \
+         $sc.WorkingDirectory = '{dir_esc}'; \
+         $sc.IconLocation = '{exe_esc},0'; \
+         $sc.WindowStyle = 7; \
+         $sc.Save()"
+    );
+
+    let status = std::process::Command::new("powershell.exe")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .status()
+        .map_err(|e| format!("Ошибка создания ярлыка: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("PowerShell завершился с кодом {}", status))
     }
 }
 

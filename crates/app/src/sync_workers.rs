@@ -1,9 +1,13 @@
+use crate::appearance_controller::apply_theme_and_accent_to_ui;
 use crate::presenter::project_to_ui;
 use crate::state::AppState;
 use slint::Weak;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use voicenote_core::{Note, Notebook, WebDavConfig};
-use voicenote_infra::{run_bidirectional_sync, CryptoVault, WebDavClient};
+use voicenote_core::{Note, Notebook, PortableSyncConfig, WebDavConfig};
+use voicenote_infra::{
+    run_bidirectional_sync, save_json_atomic, upload_vnbak_to_webdav, CryptoVault, WebDavClient,
+};
 use voicenote_ui::MainWindow;
 
 /// Tests WebDAV connectivity & directory creation on a background thread without blocking Slint UI.
@@ -52,6 +56,7 @@ pub fn spawn_webdav_sync(
     proxy_url: String,
     device_id: String,
     local_rev: u64,
+    local_config: PortableSyncConfig,
     local_notebooks: Vec<Notebook>,
     local_notes: Vec<Note>,
     vault: Option<Arc<CryptoVault>>,
@@ -65,6 +70,7 @@ pub fn spawn_webdav_sync(
             &proxy_url,
             &device_id,
             local_rev,
+            &local_config,
             &local_notebooks,
             &local_notes,
             vault.as_deref(),
@@ -82,6 +88,11 @@ pub fn spawn_webdav_sync(
                     for note in res.updated_notes {
                         let _ = s.store.upsert_note(note);
                     }
+                    if let Some(remote_cfg) = res.updated_config {
+                        s.config.apply_portable_sync(&remote_cfg);
+                        let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+                        s.push_log(format!("Настройки обновлены с сервера (cfg rev #{})", s.config.config_rev));
+                    }
                     s.sync_rev = res.new_rev;
                     let _ = s.vault_manager.bump_revision(res.new_rev, res.new_rev);
                     for conflict in res.conflicts {
@@ -89,12 +100,14 @@ pub fn spawn_webdav_sync(
                             .retain(|c| c.local.id != conflict.local.id);
                         s.pending_conflicts.push(conflict);
                     }
+                    let cfg_mark = if res.pulled_config { " · cfg↓" } else if res.pushed_config { " · cfg↑" } else { "" };
                     let summary = format!(
-                        "WebDAV rev #{}: ↑{} ↓{} · конфликтов: {}",
+                        "WebDAV rev #{}: ↑{} ↓{} · конфликтов: {}{}",
                         res.new_rev,
                         res.pushed_notes,
                         res.pulled_notes,
-                        s.pending_conflicts.len()
+                        s.pending_conflicts.len(),
+                        cfg_mark
                     );
                     s.webdav_test_status = summary.clone();
                     s.push_log(summary.clone());
@@ -106,6 +119,34 @@ pub fn spawn_webdav_sync(
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
                 }
+            }
+            if let Some(ui) = weak_ui.upgrade() {
+                apply_theme_and_accent_to_ui(&s, &ui);
+                project_to_ui(&s, &ui);
+            }
+        });
+    });
+}
+
+/// Uploads a `.vnbak` backup file to WebDAV in the background without blocking UI.
+pub fn spawn_vnbak_webdav_upload(
+    backups_dir: PathBuf,
+    file_name: String,
+    config: WebDavConfig,
+    password: String,
+    proxy_url: String,
+    state: Arc<Mutex<AppState>>,
+    weak_ui: Weak<MainWindow>,
+) {
+    std::thread::spawn(move || {
+        let outcome = upload_vnbak_to_webdav(&backups_dir, &file_name, &config, &password, &proxy_url);
+        let _ = slint::invoke_from_event_loop(move || {
+            let Ok(mut s) = state.lock() else {
+                return;
+            };
+            match outcome {
+                Ok(()) => s.push_log(format!("Бэкап {file_name} загружен в WebDAV")),
+                Err(err) => s.record_error(format!("Ошибка выгрузки бэкапа в WebDAV: {err}")),
             }
             if let Some(ui) = weak_ui.upgrade() {
                 project_to_ui(&s, &ui);

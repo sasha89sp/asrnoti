@@ -11,8 +11,8 @@ android {
         applicationId = "app.voicenote"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.5.3"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

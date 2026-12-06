@@ -1,5 +1,7 @@
 pub mod android_jni;
+pub mod appearance_controller;
 pub mod audio_controller;
+pub mod boot_guard;
 pub mod controller;
 pub mod note_actions;
 pub mod platform_controller;
@@ -17,12 +19,11 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use voicenote_infra::AudioCaptureController;
 use voicenote_platform::{create_platform_adapter, start_windows_tray};
-use voicenote_ui::{MainWindow, Theme};
+use voicenote_ui::MainWindow;
 
 pub fn run_app(override_data_dir: Option<PathBuf>, start_minimized: bool) -> Result<(), slint::PlatformError> {
     let platform = create_platform_adapter(override_data_dir);
     let is_desktop = !platform.is_mobile();
-    let prefers_dark = platform.os_prefers_dark();
     if is_desktop {
         let _ = start_windows_tray();
     }
@@ -30,9 +31,11 @@ pub fn run_app(override_data_dir: Option<PathBuf>, start_minimized: bool) -> Res
     let app_state = Arc::new(Mutex::new(state::AppState::bootstrap(platform)));
 
     let window = MainWindow::new()?;
-    window.global::<Theme>().set_is_dark(prefers_dark);
-
     if let Ok(s) = app_state.lock() {
+        appearance_controller::apply_theme_and_accent_to_ui(&s, &window);
+        if is_desktop {
+            appearance_controller::restore_window_geometry(&window, &s.config);
+        }
         window.set_gemini_api_key(s.gemini_api_key.clone().into());
         window.set_webdav_password(s.webdav_password.clone().into());
         presenter::project_to_ui(&s, &window);
@@ -45,10 +48,12 @@ pub fn run_app(override_data_dir: Option<PathBuf>, start_minimized: bool) -> Res
         let st_close = app_state.clone();
         let weak_close = window.as_weak();
         window.window().on_close_requested(move || {
-            let minimize = st_close
-                .lock()
-                .map(|s| s.config.windows.minimize_to_tray_on_close)
-                .unwrap_or(false);
+            let minimize = if let (Ok(mut s), Some(w)) = (st_close.lock(), weak_close.upgrade()) {
+                appearance_controller::capture_and_save_window_geometry(&w, &mut s);
+                s.config.windows.minimize_to_tray_on_close
+            } else {
+                false
+            };
             if minimize {
                 if let Some(w) = weak_close.upgrade() {
                     let _ = w.hide();

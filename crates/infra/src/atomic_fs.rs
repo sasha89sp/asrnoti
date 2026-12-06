@@ -14,6 +14,8 @@ pub enum FsError {
     PathEscape(String),
     #[error("Database schema v{found} is newer than supported v{supported}; upgrade VoiceNote first")]
     DowngradeBlocked { found: u32, supported: u32 },
+    #[error("UserData created by newer VoiceNote v{found} (current v{current}); upgrade VoiceNote first")]
+    AppDowngradeBlocked { found: String, current: String },
 }
 
 /// Safely resolves a relative sub-path strictly inside `base_dir`, blocking traversal (`..`, prefixes, root).
@@ -82,6 +84,12 @@ pub enum SchemaCompatibility {
     NeedsBackupAndUpgrade,
 }
 
+fn parse_semver_tuple(ver: &str) -> Option<(u32, u32, u32)> {
+    let clean = ver.trim().trim_start_matches('v').split('-').next()?;
+    let mut parts = clean.split('.').filter_map(|p| p.parse::<u32>().ok());
+    Some((parts.next()?, parts.next().unwrap_or(0), parts.next().unwrap_or(0)))
+}
+
 /// Guards against launching an older binary over newer data and signals when an upgrade auto-backup is needed.
 pub fn check_schema_compatibility(
     meta_path: &Path,
@@ -98,6 +106,17 @@ pub fn check_schema_compatibility(
             found: stored.schema_version,
             supported: supported_schema_version,
         });
+    }
+    if let (Some(found_ver), Some(cur_ver)) = (
+        parse_semver_tuple(&stored.app_version),
+        parse_semver_tuple(current_app_version),
+    ) {
+        if found_ver > cur_ver {
+            return Err(FsError::AppDowngradeBlocked {
+                found: stored.app_version,
+                current: current_app_version.to_string(),
+            });
+        }
     }
     if stored.schema_version < supported_schema_version
         || stored.app_version != current_app_version

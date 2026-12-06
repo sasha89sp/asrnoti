@@ -1,5 +1,6 @@
 import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 
 export component VaultSetupModal inherits Rectangle {
@@ -33,7 +34,7 @@ export component VaultSetupModal inherits Rectangle {
                     UiIcon { source: @image-url("../icons/lock.svg"); size: 15px; tint: Theme.accent; }
                     Text {
                         horizontal-stretch: 1;
-                        text: "Настройка E2EE (Argon2id + AES-256-GCM)";
+                        text: I18n.vlt-setup;
                         font-size: 13.5px;
                         font-weight: 700;
                         color: Theme.text;
@@ -45,7 +46,7 @@ export component VaultSetupModal inherits Rectangle {
             }
 
             Text {
-                text: "Мастер-пароль шифрует локальные аудиофайлы, бэкапы .vnbak и объекты WebDAV (<uuid>.enc).";
+                text: I18n.vlt-desc;
                 font-size: 11px;
                 color: Theme.text-muted;
                 wrap: word-wrap;
@@ -54,7 +55,7 @@ export component VaultSetupModal inherits Rectangle {
             LineEdit {
                 text <=> root.master-password-input;
                 input-type: InputType.password;
-                placeholder-text: "Введите новый мастер-пароль (от 4 символов)…";
+                placeholder-text: I18n.ph-vlt-pw;
                 accepted => { root.initialize-vault(root.master-password-input); }
             }
 
@@ -74,7 +75,7 @@ export component VaultSetupModal inherits Rectangle {
                     padding: 8px;
                     spacing: 4px;
                     Text {
-                        text: "Ключ восстановления (сохраните в надёжном месте):";
+                        text: I18n.vlt-rk-lbl;
                         font-size: 10.5px;
                         font-weight: 700;
                         color: Theme.warning;
@@ -92,9 +93,9 @@ export component VaultSetupModal inherits Rectangle {
             HorizontalLayout {
                 alignment: end;
                 spacing: 6px;
-                FluentButton { label: "Закрыть"; compact: true; clicked => { root.close(); } }
+                FluentButton { label: I18n.btn-close; compact: true; clicked => { root.close(); } }
                 FluentButton {
-                    label: "Создать ключ и E2EE";
+                    label: I18n.vlt-create;
                     accent: true;
                     compact: true;
                     clicked => { root.initialize-vault(root.master-password-input); }
@@ -131,7 +132,7 @@ export component VaultLockOverlay inherits Rectangle {
                 spacing: 8px;
                 UiIcon { source: @image-url("../icons/lock.svg"); size: 17px; tint: Theme.accent; }
                 Text {
-                    text: "VoiceNote заблокирован";
+                    text: I18n.vlt-locked;
                     font-size: 15px;
                     font-weight: 700;
                     color: Theme.text;
@@ -146,7 +147,7 @@ export component VaultLockOverlay inherits Rectangle {
             LineEdit {
                 text <=> root.password-input;
                 input-type: root.use-recovery-mode ? InputType.text : InputType.password;
-                placeholder-text: root.use-recovery-mode ? "VN26-XXXX-XXXX-..." : "Мастер-пароль…";
+                placeholder-text: root.use-recovery-mode ? "VN26-XXXX-XXXX-..." : I18n.ph-pw;
                 accepted => {
                     if root.use-recovery-mode { root.unlock-recovery(root.password-input); }
                     else { root.unlock-password(root.password-input); }
@@ -165,13 +166,13 @@ export component VaultLockOverlay inherits Rectangle {
                 spacing: 6px;
                 FluentButton {
                     horizontal-stretch: 1;
-                    label: root.use-recovery-mode ? "По паролю" : "Ключ восстан.";
+                    label: root.use-recovery-mode ? I18n.vlt-by-pw : I18n.vlt-by-rk;
                     compact: true;
                     clicked => { root.use-recovery-mode = !root.use-recovery-mode; }
                 }
                 FluentButton {
                     horizontal-stretch: 1;
-                    label: "Разблокировать";
+                    label: I18n.vlt-unlock;
                     accent: true;
                     compact: true;
                     clicked => {

@@ -1,0 +1,129 @@
+import { LineEdit, Switch } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { BackupItem } from "../types.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
+
+export component SettingsSyncPane inherits VerticalLayout {
+    in property <[BackupItem]> backups;
+    in property <int> config-rev: 0;
+    in-out property <string> webdav-url: "https://webdav.yandex.ru";
+    in-out property <string> webdav-user: "";
+    in-out property <string> webdav-password: "";
+    in-out property <bool> reveal-webdav-pass: false;
+    in-out property <int> webdav-interval-mins: 15;
+    in property <string> webdav-test-status: "";
+    in-out property <bool> e2ee-enabled: true;
+    in property <bool> vault-initialized: false;
+    in-out property <bool> backup-auto-upload: true;
+    in-out property <int> backup-interval-hours: 24;
+
+    callback set-webdav-preset(string);
+    callback test-webdav();
+    callback trigger-sync();
+    callback open-vault-setup();
+    callback open-lock-screen();
+    callback create-backup();
+    callback restore-backup(string);
+    callback set-backup-interval-hours(int);
+
+    spacing: 10px;
+
+    Rectangle {
+        background: Theme.bg-card;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.sync-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                StatusBadge { text: root.vault-initialized ? I18n.sync-key-ok : I18n.sync-key-none; tone: root.vault-initialized ? 2 : 3; }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 6px;
+                FluentButton { label: I18n.sync-yandex; compact: true; active: root.webdav-url == "https://webdav.yandex.ru"; clicked => { root.set-webdav-preset("https://webdav.yandex.ru"); } }
+                FluentButton { label: "Mail.ru"; compact: true; active: root.webdav-url == "https://webdav.cloud.mail.ru"; clicked => { root.set-webdav-preset("https://webdav.cloud.mail.ru"); } }
+                FluentButton { label: I18n.sync-custom; compact: true; clicked => { root.set-webdav-preset("https://dav.example.com"); } }
+            }
+            LineEdit { text <=> root.webdav-url; placeholder-text: I18n.ph-dav-url; }
+            HorizontalLayout {
+                spacing: 6px;
+                LineEdit { horizontal-stretch: 1; text <=> root.webdav-user; placeholder-text: I18n.ph-dav-user; }
+                LineEdit { horizontal-stretch: 1; text <=> root.webdav-password; input-type: root.reveal-webdav-pass ? InputType.text : InputType.password; placeholder-text: I18n.ph-dav-pass; }
+                FluentButton { label: root.reveal-webdav-pass ? I18n.btn-hide : I18n.btn-show; compact: true; clicked => { root.reveal-webdav-pass = !root.reveal-webdav-pass; } }
+            }
+            if root.webdav-test-status != "" : Text { text: root.webdav-test-status; font-size: 11px; color: Theme.accent; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.sync-interval; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 4px;
+                    FluentButton { label: I18n.min-5; compact: true; active: root.webdav-interval-mins == 5; clicked => { root.webdav-interval-mins = 5; } }
+                    FluentButton { label: I18n.min-15; compact: true; active: root.webdav-interval-mins == 15; clicked => { root.webdav-interval-mins = 15; } }
+                    FluentButton { label: I18n.min-30; compact: true; active: root.webdav-interval-mins == 30; clicked => { root.webdav-interval-mins = 30; } }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.sync-e2ee-toggle; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.e2ee-enabled; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.sync-cfg-rev; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                StatusBadge { text: "#\{root.config-rev}"; tone: 1; }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 6px;
+                FluentButton { label: I18n.sync-test; compact: true; clicked => { root.test-webdav(); } }
+                FluentButton { label: I18n.nav-sync; has-icon: true; icon: @image-url("../icons/sync.svg"); accent: true; compact: true; clicked => { root.trigger-sync(); } }
+                FluentButton { label: I18n.sync-master; has-icon: true; icon: @image-url("../icons/key.svg"); compact: true; clicked => { root.open-vault-setup(); } }
+                FluentButton { label: I18n.sync-lock; has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; clicked => { root.open-lock-screen(); } }
+            }
+        }
+    }
+
+    Rectangle {
+        background: Theme.bg-card;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.bak-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                FluentButton { label: I18n.bak-create; has-icon: true; icon: @image-url("../icons/plus.svg"); accent: true; compact: true; clicked => { root.create-backup(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.bak-sched; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 4px;
+                    FluentButton { label: I18n.lbl-off; compact: true; active: root.backup-interval-hours == 0; clicked => { root.backup-interval-hours = 0; root.set-backup-interval-hours(0); } }
+                    FluentButton { label: I18n.bak-12h; compact: true; active: root.backup-interval-hours == 12; clicked => { root.backup-interval-hours = 12; root.set-backup-interval-hours(12); } }
+                    FluentButton { label: I18n.bak-24h; compact: true; active: root.backup-interval-hours == 24; clicked => { root.backup-interval-hours = 24; root.set-backup-interval-hours(24); } }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.bak-upload; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.backup-auto-upload; }
+            }
+            if root.backups.length == 0 : Text { text: I18n.bak-empty; font-size: 11.5px; color: Theme.text-dim; }
+            for b in root.backups : HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: b.file_name + " · " + b.size_label + " (" + b.date_label + ")"; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                FluentButton { label: I18n.btn-restore; compact: true; clicked => { root.restore-backup(b.file_name); } }
+            }
+        }
+    }
+}

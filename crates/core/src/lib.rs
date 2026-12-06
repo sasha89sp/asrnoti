@@ -10,9 +10,10 @@ pub use audio_policy::{
     StreamingSessionMeta,
 };
 pub use config::{
-    AndroidConfig, AppConfig, AudioPolicyConfig, AutostartMethod, EditorFontSize, GeminiConfig,
-    HotkeyConfig, JoplinImportStrategy, Language, MobileStatusBarPos, OfflineSttMode, PasteMode,
-    SidebarMode, ThemeMode, UnlockMode, WebDavConfig, WindowsConfig,
+    merge_portable_configs, AndroidConfig, AppConfig, AudioPolicyConfig, AutostartMethod,
+    ConfigMergeOutcome, EditorFontSize, GeminiConfig, HotkeyConfig, JoplinImportStrategy, Language,
+    MobileStatusBarPos, OfflineSttMode, PasteMode, PortableSyncConfig, SidebarMode, ThemeMode,
+    UnlockMode, WebDavConfig, WindowsConfig,
 };
 pub use events::{
     filter_and_sort_notes, group_notes_by_day, AppCommand, AppEvent, DayGroup, EditorViewMode,

@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use voicenote_core::{Note, RecordingEvaluation, SttStatus};
 use voicenote_infra::{
-    recover_session_wav, AudioCaptureController, StreamingRecorder, SttRequest,
+    recover_session_wav, save_json_atomic, AudioCaptureController, StreamingRecorder, SttRequest,
 };
 use voicenote_ui::MainWindow;
 
@@ -226,6 +226,8 @@ pub fn bind_audio_and_ai_callbacks(
     ui.on_set_quick_mode(move |m| {
         if let Ok(mut s) = st.lock() {
             s.config.gemini.active_preset = m.to_string();
+            s.config.bump_config_rev(&s.device_id);
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
         }
         refresh(&st, &weak);
     });

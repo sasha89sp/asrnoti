@@ -4,9 +4,13 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use thiserror::Error;
-use voicenote_core::{merge_notes, MergeOutcome, Note, Notebook, SyncState, WebDavConfig};
+use voicenote_core::{
+    merge_notes, merge_portable_configs, ConfigMergeOutcome, MergeOutcome, Note, Notebook,
+    PortableSyncConfig, SyncState, WebDavConfig,
+};
 
 const LEASE_PATH: &str = "locks/sync.lease";
+const CONFIG_OBJECT_ID: &str = "app_config";
 const LEASE_TTL_MS: i64 = 120_000;
 
 #[derive(Debug, Error)]
@@ -33,6 +37,7 @@ struct SyncLease {
 enum SyncEnvelope {
     Note(Note),
     Notebook(Notebook),
+    Config(PortableSyncConfig),
 }
 
 #[derive(Debug, Clone)]
@@ -47,6 +52,9 @@ pub struct SyncOutcome {
     pub pushed_notes: usize,
     pub pulled_notes: usize,
     pub pulled_notebooks: usize,
+    pub pushed_config: bool,
+    pub pulled_config: bool,
+    pub updated_config: Option<PortableSyncConfig>,
     pub updated_notes: Vec<Note>,
     pub updated_notebooks: Vec<Notebook>,
     pub conflicts: Vec<ConflictRecord>,
@@ -54,12 +62,14 @@ pub struct SyncOutcome {
 
 /// Runs bidirectional WebDAV synchronization with lock/lease protection, AES-256-GCM E2EE (`<uuid>.enc`),
 /// and deterministic `rev`/`seq` merging via `voicenote_core::merge_notes`.
+#[allow(clippy::too_many_arguments)]
 pub fn run_bidirectional_sync(
     config: &WebDavConfig,
     password: &str,
     proxy_url: &str,
     device_id: &str,
     local_rev: u64,
+    local_config: &PortableSyncConfig,
     local_notebooks: &[Notebook],
     local_notes: &[Note],
     vault: Option<&CryptoVault>,
@@ -78,6 +88,7 @@ pub fn run_bidirectional_sync(
         &client,
         config.e2ee_enabled,
         local_rev,
+        local_config,
         local_notebooks,
         local_notes,
         vault,
@@ -90,6 +101,7 @@ fn sync_inner(
     client: &WebDavClient,
     e2ee: bool,
     local_rev: u64,
+    local_config: &PortableSyncConfig,
     local_notebooks: &[Notebook],
     local_notes: &[Note],
     vault: Option<&CryptoVault>,
@@ -102,6 +114,7 @@ fn sync_inner(
     let remote_files = client.list_files("objects")?;
     let mut remote_notes: HashMap<String, Note> = HashMap::new();
     let mut remote_notebooks: HashMap<String, Notebook> = HashMap::new();
+    let mut remote_config: Option<PortableSyncConfig> = None;
 
     for file_name in &remote_files {
         if !file_name.ends_with(".enc") && !file_name.ends_with(".json") {
@@ -126,6 +139,9 @@ fn sync_inner(
                 SyncEnvelope::Notebook(nb) => {
                     outcome.new_rev = outcome.new_rev.max(nb.rev);
                     remote_notebooks.insert(nb.id.clone(), nb);
+                }
+                SyncEnvelope::Config(cfg) => {
+                    remote_config = Some(cfg);
                 }
             }
         }
@@ -206,6 +222,38 @@ fn sync_inner(
             outcome.updated_notes.push(r_note);
             outcome.pulled_notes += 1;
         }
+    }
+
+    // 3. Deterministic config_rev counter merge for portable settings (no clock drift LWW)
+    match remote_config {
+        Some(r_cfg) => match merge_portable_configs(local_config, &r_cfg) {
+            ConfigMergeOutcome::AcceptRemote(accepted) => {
+                outcome.updated_config = Some(accepted);
+                outcome.pulled_config = true;
+            }
+            ConfigMergeOutcome::KeepLocal if local_config != &r_cfg => {
+                upload_envelope(
+                    client,
+                    e2ee,
+                    vault,
+                    CONFIG_OBJECT_ID,
+                    &SyncEnvelope::Config(local_config.clone()),
+                )?;
+                outcome.pushed_config = true;
+            }
+            ConfigMergeOutcome::KeepLocal => {}
+        },
+        None if local_config.config_rev > 0 => {
+            upload_envelope(
+                client,
+                e2ee,
+                vault,
+                CONFIG_OBJECT_ID,
+                &SyncEnvelope::Config(local_config.clone()),
+            )?;
+            outcome.pushed_config = true;
+        }
+        None => {}
     }
 
     Ok(outcome)

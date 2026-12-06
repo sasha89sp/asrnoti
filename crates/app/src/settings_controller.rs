@@ -1,11 +1,14 @@
 use crate::audio_controller::trigger_daily_summary;
 use crate::controller::refresh;
-use crate::state::{AppState, PendingUndo};
+use crate::state::AppState;
 use crate::vault_controller::trigger_webdav_sync;
 use crate::workers::{spawn_gemini_test, spawn_model_download};
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
-use voicenote_core::{HotkeyConfig, Language, OfflineSttMode, PasteMode, ScopeFilter};
+use voicenote_core::{
+    AutostartMethod, HotkeyConfig, Language, MobileStatusBarPos, OfflineSttMode, PasteMode,
+    ScopeFilter,
+};
 use voicenote_infra::{save_json_atomic, validate_proxy_url, AudioCaptureController};
 use voicenote_platform::{
     open_directory_in_shell, parse_hotkey_chord, save_dpapi_secrets, start_windows_hotkeys,
@@ -19,6 +22,7 @@ pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
         state.set_toast(err.to_string(), None);
         return;
     }
+    let prev_portable = state.config.to_portable_sync();
     state.gemini_api_key = ui.get_gemini_api_key().trim().to_string();
     state.webdav_password = ui.get_webdav_password().to_string();
     state.config.gemini.stt_model = ui.get_gemini_model().trim().to_string();
@@ -37,6 +41,7 @@ pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
     state.config.webdav.username = ui.get_webdav_user().to_string();
     state.config.webdav.interval_minutes = ui.get_webdav_interval_mins().clamp(1, 240) as u16;
     state.config.webdav.e2ee_enabled = ui.get_e2ee_enabled();
+    state.config.webdav.backup_auto_upload = ui.get_backup_auto_upload();
     state.config.plain_md_export_enabled = ui.get_plain_md_export();
     state.config.windows.minimize_to_tray_on_close = ui.get_win_minimize_tray();
     state.config.windows.autostart_enabled = ui.get_win_autostart();
@@ -55,10 +60,20 @@ pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
         Language::Ru
     };
     state.config.android.show_bottom_nav = ui.get_show_mobile_bottom_nav();
+    state.config.android.status_bar_pos = match ui.get_mobile_statusbar_pos().as_str() {
+        "bottom" => MobileStatusBarPos::Bottom,
+        "hidden" => MobileStatusBarPos::Hidden,
+        _ => MobileStatusBarPos::Top,
+    };
+    if state.config.to_portable_sync() != prev_portable {
+        state.config.bump_config_rev(&state.device_id);
+    }
 
+    let use_shortcut = state.config.windows.autostart_method == AutostartMethod::Shortcut;
     let _ = sync_windows_autostart(
         state.config.windows.autostart_enabled,
         state.config.windows.autostart_minimized,
+        use_shortcut,
     );
     let secrets = StoredSecrets {
         gemini_api_key: state.gemini_api_key.clone(),
@@ -231,20 +246,26 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_gemini_key_edited(move |val| {
         let trimmed = val.trim().to_string();
-        if let Ok(mut s) = st.lock() {
-            s.gemini_api_key = trimmed.clone();
-            s.gemini_key_state = 0;
-            if trimmed.is_empty() {
-                s.gemini_test_status.clear();
-            }
-        }
+        let en = st
+            .lock()
+            .map(|mut s| {
+                s.gemini_api_key = trimmed.clone();
+                s.gemini_key_state = 0;
+                if trimmed.is_empty() {
+                    s.gemini_test_status.clear();
+                }
+                s.config.language == Language::En
+            })
+            .unwrap_or(false);
         if let Some(w) = weak.upgrade() {
             w.set_gemini_key_state(0);
-            w.set_gemini_status_short(if trimmed.is_empty() {
-                "Gemini: нет ключа".into()
-            } else {
-                "Gemini: не проверен".into()
-            });
+            let msg = match (trimmed.is_empty(), en) {
+                (true, true) => "Gemini: no key",
+                (true, false) => "Gemini: нет ключа",
+                (false, true) => "Gemini: untested",
+                (false, false) => "Gemini: не проверен",
+            };
+            w.set_gemini_status_short(msg.into());
         }
     });
 
@@ -274,6 +295,8 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 "local" => OfflineSttMode::LocalEngine,
                 _ => OfflineSttMode::Hybrid,
             };
+            s.config.bump_config_rev(&s.device_id);
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
         }
         refresh(&st, &weak);
     });
@@ -282,11 +305,8 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_set_language(move |lang| {
         if let Ok(mut s) = st.lock() {
-            s.config.language = if lang.as_str() == "en" {
-                Language::En
-            } else {
-                Language::Ru
-            };
+            s.config.language = if lang.as_str() == "en" { Language::En } else { Language::Ru };
+            s.config.bump_config_rev(&s.device_id);
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
             let msg = if s.config.language == Language::En {
                 "Interface language set to English"
@@ -451,36 +471,5 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 spawn_gemini_test(key, cfg, st.clone(), weak.clone());
             }
         }
-    });
-
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_run_toast_undo(move || {
-        if let Ok(mut s) = st.lock() {
-            if let Some(PendingUndo::RestoreTrash(ids)) = s.pending_undo.take() {
-                for mut n in s.store.list_notes() {
-                    if ids.contains(&n.id) {
-                        n.is_trashed = false;
-                        n.trashed_at = None;
-                        n.touch();
-                        let _ = s.store.upsert_note(n);
-                    }
-                }
-                s.set_toast("Действие отменено", None);
-                s.push_log("Отменено перемещение заметок в корзину");
-            }
-        }
-        refresh(&st, &weak);
-    });
-
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_dismiss_toast(move || {
-        if let Ok(mut s) = st.lock() {
-            s.toast_message.clear();
-            s.pending_undo = None;
-            s.toast_expires_at = None;
-        }
-        refresh(&st, &weak);
     });
 }

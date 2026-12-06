@@ -1,6 +1,8 @@
+use crate::appearance_controller::capture_and_save_window_geometry;
 use crate::controller::refresh;
 use crate::presenter::project_to_ui;
 use crate::state::AppState;
+use crate::sync_workers::spawn_vnbak_webdav_upload;
 use crate::vault_controller::trigger_webdav_sync;
 use crate::workers::spawn_audio_transcription;
 use chrono::Local;
@@ -12,7 +14,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use voicenote_core::{Note, SttStatus};
-use voicenote_infra::{import_jex_archive, AudioCaptureController, SttRequest};
+use voicenote_infra::{create_vnbak_backup, import_jex_archive, AudioCaptureController, SttRequest};
 use voicenote_platform::{
     build_sanitized_diagnostic_report, clear_crash_log, copy_text_to_clipboard,
     drain_platform_events, paste_into_window, push_platform_event, PlatformEvent,
@@ -117,6 +119,7 @@ pub fn start_platform_event_pump(
     let timer = Timer::default();
     let weak = ui.as_weak();
     let last_auto_sync = Arc::new(Mutex::new(Instant::now()));
+    let last_auto_backup = Arc::new(Mutex::new(Instant::now()));
     let smoothed_level = RefCell::new(0.0_f32);
     let last_rec_sec = RefCell::new(None::<u64>);
     let tick_counter = RefCell::new(0_u32);
@@ -205,6 +208,17 @@ pub fn start_platform_event_pump(
             handle_platform_event(ev, &window, &state, &weak);
         }
 
+        // 2b. Live CPU%, RAM & error counter updates (every ~1.5s) only while Diagnostics tab is open.
+        if tick % 25 == 0 && window.get_in_settings() && window.get_settings_tab() == "diag" {
+            if let Ok(mut s) = state.lock() {
+                s.refresh_diagnostics();
+                let unit = if s.config.language == voicenote_core::Language::En { "MB" } else { "МБ" };
+                window.set_diag_ram_label(format!("{:.1} {unit}", s.diagnostics.ram_mb).into());
+                window.set_diag_cpu_label(format!("{:.1}%", s.diagnostics.cpu_pct).into());
+                window.set_diag_error_count(s.diagnostics.error_count as i32);
+            }
+        }
+
         // 3. Periodic WebDAV auto-sync trigger when configured and unlocked.
         let should_auto_sync = if let (Ok(s), Ok(mut last)) = (state.lock(), last_auto_sync.lock())
         {
@@ -225,6 +239,59 @@ pub fn start_platform_event_pump(
         };
         if should_auto_sync {
             trigger_webdav_sync(&state, &weak);
+        }
+
+        // 4. Scheduled .vnbak backup + optional WebDAV upload.
+        if tick % 40 == 0 {
+            let backup_upload =
+                if let (Ok(mut s), Ok(mut last_b)) = (state.lock(), last_auto_backup.lock()) {
+                    let hrs = u64::from(s.config.webdav.backup_interval_hours);
+                    if hrs > 0 && last_b.elapsed().as_secs() >= hrs * 3600 {
+                        *last_b = Instant::now();
+                        let paths = s.platform.paths().clone();
+                        let keep = usize::from(s.config.webdav.backup_retention_count);
+                        match create_vnbak_backup(
+                            s.store.as_ref(),
+                            &paths.backups_dir,
+                            &paths.config_path,
+                            s.vault_manager.meta_path(),
+                            s.vault_manager.vault(),
+                            keep,
+                        ) {
+                            Ok(m) => {
+                                s.push_log(format!("Автобэкап по расписанию: {}", m.file_name));
+                                if s.config.webdav.backup_auto_upload
+                                    && !s.config.webdav.endpoint_url.trim().is_empty()
+                                    && !s.config.webdav.username.trim().is_empty()
+                                    && !s.webdav_password.trim().is_empty()
+                                {
+                                    Some((
+                                        paths.backups_dir,
+                                        m.file_name,
+                                        s.config.webdav.clone(),
+                                        s.webdav_password.clone(),
+                                        s.config.gemini.proxy_url.clone(),
+                                    ))
+                                } else {
+                                    None
+                                }
+                            }
+                            Err(err) => {
+                                s.record_error(format!("Автобэкап не удался: {err}"));
+                                None
+                            }
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+            if let Some((dir, fname, cfg, pass, proxy)) = backup_upload {
+                spawn_vnbak_webdav_upload(
+                    dir, fname, cfg, pass, proxy, state.clone(), weak.clone(),
+                );
+            }
         }
     });
     timer
@@ -275,6 +342,9 @@ fn handle_platform_event(
             trigger_webdav_sync(state, weak);
         }
         PlatformEvent::RequestExit => {
+            if let Ok(mut s) = state.lock() {
+                capture_and_save_window_geometry(window, &mut s);
+            }
             let _ = slint::quit_event_loop();
         }
         PlatformEvent::ShareInText(text) => {

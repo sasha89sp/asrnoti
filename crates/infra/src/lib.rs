@@ -29,7 +29,8 @@ pub use audio_stream::{
 };
 pub use local_stt::{run_local_offline_stt, LocalTranscript};
 pub use backup::{
-    create_vnbak_backup, list_vnbak_backups, restore_vnbak_backup, BackupError,
+    create_vnbak_backup, list_vnbak_backups, restore_vnbak_backup, upload_vnbak_to_webdav,
+    BackupError,
 };
 pub use crypto::{derive_master_key, generate_recovery_key, CryptoError, CryptoVault};
 pub use gemini_client::GeminiClient;

@@ -1,5 +1,6 @@
 import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
 import { CmdPaletteItem, FolderItem, RevisionItem } from "../types.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
 
@@ -30,7 +31,7 @@ export component CommandPaletteModal inherits Rectangle {
                 LineEdit {
                     horizontal-stretch: 1;
                     text <=> root.query;
-                    placeholder-text: "Быстрый переход (Ctrl+K): заметка, папка, команда…";
+                    placeholder-text: I18n.ph-cmd;
                     edited(v) => { root.query-changed(v); }
                 }
                 FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; clicked => { root.close(); } }
@@ -100,7 +101,7 @@ export component RevisionsModal inherits Rectangle {
                 spacing: 8px;
                 Text {
                     horizontal-stretch: 1;
-                    text: "История версий (Note Revisions)";
+                    text: I18n.rev-title;
                     font-size: 14px;
                     font-weight: 700;
                     color: Theme.text;
@@ -137,7 +138,7 @@ export component RevisionsModal inherits Rectangle {
                                     overflow: elide;
                                 }
                                 FluentButton {
-                                    label: "Откатить";
+                                    label: I18n.btn-rollback;
                                     accent: true;
                                     compact: true;
                                     clicked => { root.restore-revision(rev.id); }
@@ -191,7 +192,7 @@ export component FolderManageModal inherits Rectangle {
                 spacing: 8px;
                 Text {
                     horizontal-stretch: 1;
-                    text: root.is-editing-existing ? "Управление блокнотом" : "Новый блокнот (Joplin)";
+                    text: root.is-editing-existing ? I18n.fld-edit : I18n.fld-new;
                     font-size: 14px;
                     font-weight: 700;
                     color: Theme.text;
@@ -203,22 +204,22 @@ export component FolderManageModal inherits Rectangle {
 
             LineEdit {
                 text <=> root.folder-name;
-                placeholder-text: "Название блокнота…";
+                placeholder-text: I18n.ph-fld-name;
                 accepted => { root.save-folder(root.folder-name); }
             }
 
             if root.is-editing-existing : HorizontalLayout {
                 alignment: start;
                 spacing: 6px;
-                FluentButton { label: "Папка по умолч."; has-icon: true; icon: @image-url("../icons/mic.svg"); compact: true; clicked => { root.set-default-voice(); } }
-                FluentButton { label: "Удалить папку"; has-icon: true; icon: @image-url("../icons/trash.svg"); danger: true; compact: true; clicked => { root.delete-folder(); } }
+                FluentButton { label: I18n.fld-default; has-icon: true; icon: @image-url("../icons/mic.svg"); compact: true; clicked => { root.set-default-voice(); } }
+                FluentButton { label: I18n.fld-delete; has-icon: true; icon: @image-url("../icons/trash.svg"); danger: true; compact: true; clicked => { root.delete-folder(); } }
             }
 
             HorizontalLayout {
                 alignment: end;
                 spacing: 6px;
-                FluentButton { label: "Отмена"; compact: true; clicked => { root.close(); } }
-                FluentButton { label: "Сохранить"; accent: true; compact: true; clicked => { root.save-folder(root.folder-name); } }
+                FluentButton { label: I18n.btn-cancel; compact: true; clicked => { root.close(); } }
+                FluentButton { label: I18n.btn-save; accent: true; compact: true; clicked => { root.save-folder(root.folder-name); } }
             }
         }
     }
@@ -259,9 +260,9 @@ export component QuickResultOverlay inherits Rectangle {
         HorizontalLayout {
             alignment: start;
             spacing: 6px;
-            FluentButton { label: "Додиктовать"; has-icon: true; icon: @image-url("../icons/mic.svg"); accent: true; compact: true; clicked => { root.append-voice(); } }
-            FluentButton { label: "Копировать"; has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; clicked => { root.copy-result(); } }
-            FluentButton { label: "Закрыть"; compact: true; clicked => { root.close(); } }
+            FluentButton { label: I18n.btn-append-voice; has-icon: true; icon: @image-url("../icons/mic.svg"); accent: true; compact: true; clicked => { root.append-voice(); } }
+            FluentButton { label: I18n.btn-copy; has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; clicked => { root.copy-result(); } }
+            FluentButton { label: I18n.btn-close; compact: true; clicked => { root.close(); } }
         }
     }
 }
@@ -293,7 +294,7 @@ export component BatchActionModal inherits Rectangle {
                 spacing: 8px;
                 Text {
                     horizontal-stretch: 1;
-                    text: root.mode == "move" ? "Перенести выделенные в блокнот" : "Добавить тег выделенным";
+                    text: root.mode == "move" ? I18n.batch-move : I18n.batch-tag;
                     font-size: 13.5px;
                     font-weight: 700;
                     color: Theme.text;
@@ -325,14 +326,14 @@ export component BatchActionModal inherits Rectangle {
                 spacing: 10px;
                 LineEdit {
                     text <=> root.tag-input;
-                    placeholder-text: "Имя тега (например: проект)…";
+                    placeholder-text: I18n.ph-tag-name;
                     accepted => { root.apply-tag(root.tag-input); }
                 }
                 HorizontalLayout {
                     alignment: end;
                     spacing: 6px;
-                    FluentButton { label: "Отмена"; compact: true; clicked => { root.close(); } }
-                    FluentButton { label: "Добавить тег"; accent: true; compact: true; clicked => { root.apply-tag(root.tag-input); } }
+                    FluentButton { label: I18n.btn-cancel; compact: true; clicked => { root.close(); } }
+                    FluentButton { label: I18n.btn-apply-tag; accent: true; compact: true; clicked => { root.apply-tag(root.tag-input); } }
                 }
             }
         }

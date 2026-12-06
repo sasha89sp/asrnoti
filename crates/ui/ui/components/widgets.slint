@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
 
 export component UiIcon inherits Rectangle {
     in property <image> source;
@@ -274,7 +275,7 @@ export component DesktopStatusBar inherits Rectangle {
                     }
                 }
 
-                HorizontalLayout {
+                if root.width >= 780px : HorizontalLayout {
                     horizontal-stretch: 1;
                     spacing: 5px;
                     alignment: start;
@@ -336,13 +337,14 @@ export component DesktopStatusBar inherits Rectangle {
 
                 FluentButton { label: "Ctrl+K"; compact: true; clicked => { root.open-cmd-palette(); } }
                 FluentButton {
-                    label: root.sidebar-mode == "full" ? "Панель: Полная"
-                        : (root.sidebar-mode == "icons" ? "Панель: Значки" : "Панель: Скрыта");
+                    label: root.width < 740px ? (root.sidebar-mode == "full" ? I18n.sb-panel : (root.sidebar-mode == "icons" ? I18n.sb-icons-short : I18n.sb-hidden-short))
+                        : (root.sidebar-mode == "full" ? I18n.sb-full
+                        : (root.sidebar-mode == "icons" ? I18n.sb-icons : I18n.sb-hidden));
                     compact: true;
                     clicked => { root.cycle-sidebar-mode(); }
                 }
                 StatusBadge {
-                    text: root.e2ee-enabled ? "E2EE" : "Открыто";
+                    text: root.e2ee-enabled ? "E2EE" : I18n.status-open;
                     has-icon: true;
                     icon: @image-url("../icons/lock.svg");
                     tone: root.e2ee-enabled ? 2 : 3;

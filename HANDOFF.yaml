@@ -1,6 +1,6 @@
 project: VoiceNote
-version: 0.5.2
-current_step: 9
+version: 0.5.4
+current_step: 11
 step_status: completed
 last_updated: "2026-12-06"
 
@@ -59,14 +59,33 @@ completed_milestones:
       - "OfflineModelManager: проверка реального файла model.bin (> 1 КБ) и очистка битых .part/пустых папок при ошибке"
       - "UI Настроек: горизонтальная шкала прогресса загрузки офлайн-моделей со счётчиком МБ/% (обновление каждые 150 мс) и баннер ошибок загрузки"
 
+  - id: step_10_master_prompt_completion
+    title: "Реализация всех 7 оставшихся пунктов основного ТЗ (v0.5.3)"
+    deliverables:
+      - "Геометрия окна Windows (сохранение/восстановление размера и позиции), минимальная ширина 640px и адаптивная вёрстка панелей при сжатии"
+      - "Системная тема (System/Dark/Light) по умолчанию и кнопка «Акцент ОС» (DWM/Accent реестр Windows) с персистентностью в config.json"
+      - "Выбор метода автозапуска Windows (Реестр HKCU\\...\\Run или Ярлык .lnk в Startup) со стартом --minimized и автопочинкой пути"
+      - "Автобэкап .vnbak перед обновлением .exe/схемы и защита от даунгрейда (блокировка записи в БД + предупреждающий баннер в UI)"
+      - "Живой расчёт CPU% процесса (GetProcessTimes / /proc/self/stat) и пользовательский счётчик ошибок в «Настройки → Диагностика»"
+      - "Расписание автобэкапов .vnbak (Выкл / 12ч / 24ч) и автовыгрузка снимков в WebDAV backups/ с ротацией"
+
+  - id: step_11_i18n_config_sync_swipe_dpi
+    title: "Перевод Slint RU/EN, синхронизация config_rev, жесты свайпа, PerMonitorV2 DPI и симулятор предпросмотра (v0.5.4)"
+    deliverables:
+      - "Реактивный словарь crates/ui/ui/i18n.slint (I18n RU/EN) по всем экранам, диалогам и единицам измерений"
+      - "Переносимая конфигурация PortableSyncConfig и слияние WebDAV по счётчикам config_rev (устойчиво к расхождению часов)"
+      - "Жесты свайпа мобильной шторки SwipeGestureHandler (MobileSwipeEdge + MobileDrawerOverlay) и сохранение размера шрифта / статус-бара"
+      - "Встроенный PerMonitorV2 DPI-манифест Windows (crates/app/build.rs) и скрытие неподдерживаемых опций по PlatformCapabilities в Theme"
+      - "Встраивание оригинального HTML-симулятора пользователя в предпросмотр AI Studio (src/App.tsx)"
+
 next_step:
-  id: master_prompt_remaining_polish
-  title: "Реализация оставшихся пунктов основного промпта (по подтверждению пользователя)"
+  id: ci_build_and_release
+  title: "Сборка релизного Windows .exe и тестирование на целевом устройстве"
   tasks:
-    - "Запоминание размера и позиции окна Windows, системная тема + кнопка «Акцент ОС», выбор метода автозапуска (Реестр / Ярлык)"
-    - "Живой CPU% и понятный счётчик ошибок в Диагностике, автобэкап при обновлении .exe + блокировка даунгрейда, расписание автозагрузки .vnbak в WebDAV"
+    - "Запушить изменения через Google AI Studio GitHub и проверить зелёную сборку build-windows.yml"
+    - "Проверить готовый VoiceNote.exe: переключение языка RU/EN, синхронизацию config_rev через WebDAV, свайпы, PerMonitorV2 DPI и скрытие опций по ОС"
 
 verification_notes:
-  - "Все функции спецификации и замечания по Windows-запуску реализованы без заглушек и TODO."
+  - "Все функции спецификации и задачи шага 11 реализованы без заглушек и TODO."
   - "Все исходные файлы Rust/Slint строго <= 500 строк, 0 несоответствий привязок Rust <-> Slint, 0 битых @image-url и 0 тофу-символов в .slint."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; сборка Windows .exe и Android .apk выполняется в GitHub Actions после коммита."

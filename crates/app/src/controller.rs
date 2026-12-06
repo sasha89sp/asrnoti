@@ -1,3 +1,4 @@
+use crate::appearance_controller::bind_appearance_and_autostart;
 use crate::audio_controller::bind_audio_and_ai_callbacks;
 use crate::note_actions::{
     attach_file_to_selected, batch_add_tag_checked, batch_merge_checked, batch_move_checked,
@@ -34,6 +35,7 @@ pub fn bind_callbacks(
     bind_editor_callbacks(ui, &state);
     bind_audio_and_ai_callbacks(ui, &state, capture, recorder);
     bind_settings_and_modals(ui, &state);
+    bind_appearance_and_autostart(ui, &state);
     bind_vault_sync_and_joplin(ui, &state);
     bind_diagnostics_and_platform(ui, &state);
 }
@@ -392,6 +394,37 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_trash_summary_sources(move || {
         if let Ok(mut s) = st.lock() {
             trash_summary_sources(&mut s);
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_run_toast_undo(move || {
+        if let Ok(mut s) = st.lock() {
+            if let Some(PendingUndo::RestoreTrash(ids)) = s.pending_undo.take() {
+                for mut n in s.store.list_notes() {
+                    if ids.contains(&n.id) {
+                        n.is_trashed = false;
+                        n.trashed_at = None;
+                        n.touch();
+                        let _ = s.store.upsert_note(n);
+                    }
+                }
+                s.set_toast("Действие отменено", None);
+                s.push_log("Отменено перемещение заметок в корзину");
+            }
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_dismiss_toast(move || {
+        if let Ok(mut s) = st.lock() {
+            s.toast_message.clear();
+            s.pending_undo = None;
+            s.toast_expires_at = None;
         }
         refresh(&st, &weak);
     });

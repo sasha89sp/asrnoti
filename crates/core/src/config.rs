@@ -157,6 +157,10 @@ fn default_remote_root() -> String {
     "VoiceNote".into()
 }
 
+fn default_backup_interval_hours() -> u16 {
+    24
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebDavConfig {
     pub endpoint_url: String,
@@ -169,6 +173,8 @@ pub struct WebDavConfig {
     pub unlock_mode: UnlockMode,
     pub backup_retention_count: u16,
     pub backup_auto_upload: bool,
+    #[serde(default = "default_backup_interval_hours")]
+    pub backup_interval_hours: u16,
 }
 
 impl Default for WebDavConfig {
@@ -183,8 +189,21 @@ impl Default for WebDavConfig {
             unlock_mode: UnlockMode::OsKeystore,
             backup_retention_count: 7,
             backup_auto_upload: true,
+            backup_interval_hours: default_backup_interval_hours(),
         }
     }
+}
+
+fn default_win_width() -> u32 {
+    1260
+}
+
+fn default_win_height() -> u32 {
+    790
+}
+
+fn default_win_pos() -> i32 {
+    -1
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -199,6 +218,14 @@ pub struct WindowsConfig {
     pub autostart_minimized: bool,
     pub autostart_method: AutostartMethod,
     pub auto_repair_portable_path: bool,
+    #[serde(default = "default_win_width")]
+    pub win_width: u32,
+    #[serde(default = "default_win_height")]
+    pub win_height: u32,
+    #[serde(default = "default_win_pos")]
+    pub win_x: i32,
+    #[serde(default = "default_win_pos")]
+    pub win_y: i32,
     pub hotkeys: HotkeyConfig,
 }
 
@@ -215,6 +242,10 @@ impl Default for WindowsConfig {
             autostart_minimized: true,
             autostart_method: AutostartMethod::Registry,
             auto_repair_portable_path: true,
+            win_width: default_win_width(),
+            win_height: default_win_height(),
+            win_x: default_win_pos(),
+            win_y: default_win_pos(),
             hotkeys: HotkeyConfig::default(),
         }
     }
@@ -249,8 +280,14 @@ impl Default for AndroidConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppConfig {
+    #[serde(default)]
+    pub config_rev: u64,
+    #[serde(default)]
+    pub config_updated_by: String,
     pub theme: ThemeMode,
     pub accent_hex: String,
+    #[serde(default)]
+    pub use_os_accent: bool,
     pub editor_font_size: EditorFontSize,
     pub language: Language,
     pub joplin_import_strategy: JoplinImportStrategy,
@@ -266,8 +303,11 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            theme: ThemeMode::Dark,
+            config_rev: 0,
+            config_updated_by: String::new(),
+            theme: ThemeMode::System,
             accent_hex: "#2563eb".into(),
+            use_os_accent: false,
             editor_font_size: EditorFontSize::Medium,
             language: Language::Ru,
             joplin_import_strategy: JoplinImportStrategy::UpdateIfNewer,
@@ -281,3 +321,130 @@ impl Default for AppConfig {
         }
     }
 }
+
+/// Cross-device portable configuration subset synced via WebDAV using version counters (`config_rev`).
+/// Excludes machine-local paths, window geometry, autostart, selected microphone, and API secrets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PortableSyncConfig {
+    pub config_rev: u64,
+    pub config_updated_by: String,
+    pub theme: ThemeMode,
+    pub accent_hex: String,
+    pub use_os_accent: bool,
+    pub editor_font_size: EditorFontSize,
+    pub language: Language,
+    pub joplin_import_strategy: JoplinImportStrategy,
+    pub plain_md_export_enabled: bool,
+    pub trash_retention_days: u16,
+    pub gemini: GeminiConfig,
+    pub audio: AudioPolicyConfig,
+    pub webdav_interval_minutes: u16,
+    pub webdav_auto_sync_triggers: bool,
+    pub webdav_backup_retention_count: u16,
+    pub webdav_backup_auto_upload: bool,
+    pub webdav_backup_interval_hours: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfigMergeOutcome {
+    KeepLocal,
+    AcceptRemote(PortableSyncConfig),
+}
+
+impl AppConfig {
+    pub fn bump_config_rev(&mut self, device_id: &str) {
+        self.config_rev = self.config_rev.saturating_add(1);
+        self.config_updated_by = device_id.to_string();
+    }
+
+    pub fn to_portable_sync(&self) -> PortableSyncConfig {
+        PortableSyncConfig {
+            config_rev: self.config_rev,
+            config_updated_by: self.config_updated_by.clone(),
+            theme: self.theme,
+            accent_hex: self.accent_hex.clone(),
+            use_os_accent: self.use_os_accent,
+            editor_font_size: self.editor_font_size,
+            language: self.language,
+            joplin_import_strategy: self.joplin_import_strategy,
+            plain_md_export_enabled: self.plain_md_export_enabled,
+            trash_retention_days: self.trash_retention_days,
+            gemini: self.gemini.clone(),
+            audio: self.audio.clone(),
+            webdav_interval_minutes: self.webdav.interval_minutes,
+            webdav_auto_sync_triggers: self.webdav.auto_sync_triggers,
+            webdav_backup_retention_count: self.webdav.backup_retention_count,
+            webdav_backup_auto_upload: self.webdav.backup_auto_upload,
+            webdav_backup_interval_hours: self.webdav.backup_interval_hours,
+        }
+    }
+
+    pub fn apply_portable_sync(&mut self, remote: &PortableSyncConfig) {
+        self.config_rev = remote.config_rev;
+        self.config_updated_by = remote.config_updated_by.clone();
+        self.theme = remote.theme;
+        self.accent_hex = remote.accent_hex.clone();
+        self.use_os_accent = remote.use_os_accent;
+        self.editor_font_size = remote.editor_font_size;
+        self.language = remote.language;
+        self.joplin_import_strategy = remote.joplin_import_strategy;
+        self.plain_md_export_enabled = remote.plain_md_export_enabled;
+        self.trash_retention_days = remote.trash_retention_days;
+        self.gemini = remote.gemini.clone();
+        self.audio = remote.audio.clone();
+        self.webdav.interval_minutes = remote.webdav_interval_minutes;
+        self.webdav.auto_sync_triggers = remote.webdav_auto_sync_triggers;
+        self.webdav.backup_retention_count = remote.webdav_backup_retention_count;
+        self.webdav.backup_auto_upload = remote.webdav_backup_auto_upload;
+        self.webdav.backup_interval_hours = remote.webdav_backup_interval_hours;
+    }
+}
+
+/// Deterministic settings merge based strictly on monotonic `config_rev` counters
+/// (with `config_updated_by` tie-breaker on equal counter) — immune to device clock drift.
+pub fn merge_portable_configs(
+    local: &PortableSyncConfig,
+    remote: &PortableSyncConfig,
+) -> ConfigMergeOutcome {
+    if remote.config_rev > local.config_rev {
+        return ConfigMergeOutcome::AcceptRemote(remote.clone());
+    }
+    if remote.config_rev < local.config_rev {
+        return ConfigMergeOutcome::KeepLocal;
+    }
+    if remote != local && remote.config_updated_by > local.config_updated_by {
+        ConfigMergeOutcome::AcceptRemote(remote.clone())
+    } else {
+        ConfigMergeOutcome::KeepLocal
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_uses_counters_and_preserves_local_machine_fields() {
+        let mut a = AppConfig::default();
+        a.windows.win_width = 900;
+        a.windows.selected_microphone = "Local USB Mic".into();
+        a.bump_config_rev("dev_a");
+
+        let mut b = AppConfig::default();
+        b.language = Language::En;
+        b.theme = ThemeMode::Dark;
+        b.bump_config_rev("dev_b");
+        b.bump_config_rev("dev_b");
+
+        match merge_portable_configs(&a.to_portable_sync(), &b.to_portable_sync()) {
+            ConfigMergeOutcome::AcceptRemote(r) => a.apply_portable_sync(&r),
+            ConfigMergeOutcome::KeepLocal => panic!("expected remote rev 2 to win over rev 1"),
+        }
+        assert_eq!(a.config_rev, 2);
+        assert_eq!(a.language, Language::En);
+        assert_eq!(a.theme, ThemeMode::Dark);
+        assert_eq!(a.windows.win_width, 900);
+        assert_eq!(a.windows.selected_microphone, "Local USB Mic");
+    }
+}
+

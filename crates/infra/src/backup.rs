@@ -1,11 +1,13 @@
 use crate::atomic_fs::{resolve_confined_path, write_atomic, FsError};
 use crate::crypto::{CryptoError, CryptoVault};
 use crate::storage::{BackupManifest, NoteStore, StorageError, CURRENT_SCHEMA_VERSION};
+use crate::webdav_client::{WebDavClient, WebDavError};
 use chrono::{Local, Utc};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
+use voicenote_core::WebDavConfig;
 
 const VNBAK_MAGIC: &[u8; 6] = b"VNBAK1";
 
@@ -19,6 +21,8 @@ pub enum BackupError {
     Storage(#[from] StorageError),
     #[error("Crypto error: {0}")]
     Crypto(#[from] CryptoError),
+    #[error("WebDAV error: {0}")]
+    WebDav(#[from] WebDavError),
     #[error("Serialization error: {0}")]
     Json(#[from] serde_json::Error),
     #[error("Некорректный формат архива .vnbak")]
@@ -164,6 +168,35 @@ pub fn restore_vnbak_backup(
         write_atomic(vault_meta_path, meta)?;
     }
     Ok(payload.schema_version)
+}
+
+/// Uploads a `.vnbak` file to WebDAV (`backups/<file_name>`) and rotates remote backups.
+pub fn upload_vnbak_to_webdav(
+    backups_dir: &Path,
+    file_name: &str,
+    config: &WebDavConfig,
+    password: &str,
+    proxy_url: &str,
+) -> Result<(), BackupError> {
+    let source = resolve_confined_path(backups_dir, Path::new(file_name))?;
+    let bytes = fs::read(&source)?;
+    let client = WebDavClient::new(config, password, proxy_url)?;
+    client.ensure_dir("")?;
+    client.ensure_dir("backups")?;
+    client.put_bytes(&format!("backups/{file_name}"), &bytes)?;
+
+    let keep = usize::from(config.backup_retention_count.max(1));
+    if let Ok(mut remote_files) = client.list_files("backups") {
+        remote_files.retain(|f| f.ends_with(".vnbak"));
+        remote_files.sort();
+        while remote_files.len() > keep {
+            if let Some(oldest) = remote_files.first().cloned() {
+                let _ = client.delete(&format!("backups/{oldest}"));
+                remote_files.remove(0);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn rotate_backups(backups_dir: &Path, keep: usize) -> Result<(), BackupError> {

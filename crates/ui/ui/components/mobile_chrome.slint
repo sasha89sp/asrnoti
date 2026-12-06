@@ -1,4 +1,7 @@
 import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { FolderItem, TagItem } from "../types.slint";
+import { SidebarPanel } from "sidebar.slint";
 import { FluentButton, UiIcon } from "widgets.slint";
 
 export component MobileTopHeader inherits Rectangle {
@@ -154,13 +157,13 @@ export component MobileBottomNav inherits Rectangle {
 
             MobileNavTab {
                 icon: @image-url("../icons/notes.svg");
-                label: "Заметки";
+                label: I18n.mob-notes;
                 active: root.active-scope == "all";
                 clicked => { root.select-scope("all"); }
             }
             MobileNavTab {
                 icon: @image-url("../icons/star.svg");
-                label: "Избр.";
+                label: I18n.mob-starred;
                 active: root.active-scope == "starred";
                 clicked => { root.select-scope("starred"); }
             }
@@ -191,15 +194,88 @@ export component MobileBottomNav inherits Rectangle {
 
             MobileNavTab {
                 icon: @image-url("../icons/tasks.svg");
-                label: "Задачи";
+                label: I18n.mob-tasks;
                 active: root.active-scope == "todo";
                 clicked => { root.select-scope("todo"); }
             }
             MobileNavTab {
                 icon: @image-url("../icons/plus.svg");
-                label: "Текст";
+                label: I18n.mob-text;
                 clicked => { root.create-text-note(); }
             }
+        }
+    }
+}
+
+export component MobileSwipeEdge inherits SwipeGestureHandler {
+    callback open-drawer();
+
+    width: 24px;
+    handle-swipe-right: true;
+    swiped => { root.open-drawer(); }
+
+    Rectangle {
+        x: 2px;
+        y: (parent.height - self.height) / 2;
+        width: 4px;
+        height: 54px;
+        border-radius: 2px;
+        background: Theme.border-strong;
+        opacity: 0.72;
+    }
+}
+
+export component MobileDrawerOverlay inherits Rectangle {
+    in property <bool> in-settings: false;
+    in property <string> active-scope: "all";
+    in property <int> conflict-count: 0;
+    in-out property <bool> folders-expanded: true;
+    in-out property <bool> tags-expanded: true;
+    in property <[FolderItem]> folders;
+    in property <[TagItem]> tags;
+
+    callback select-scope(string);
+    callback select-folder(string);
+    callback edit-folder(string, string);
+    callback create-folder();
+    callback select-tag(string);
+    callback open-settings();
+    callback trigger-sync();
+    callback close-drawer();
+
+    background: #00000088;
+    TouchArea { clicked => { root.close-drawer(); } }
+
+    SwipeGestureHandler {
+        x: 0px;
+        y: 0px;
+        width: 280px;
+        height: parent.height;
+        handle-swipe-left: true;
+        swiped => { root.close-drawer(); }
+
+        SidebarPanel {
+            width: 100%;
+            height: 100%;
+            icons-only: false;
+            show-drawer-header: true;
+            in-settings: root.in-settings;
+            active-scope: root.active-scope;
+            conflict-count: root.conflict-count;
+            folders-expanded: root.folders-expanded;
+            tags-expanded: root.tags-expanded;
+            folders: root.folders;
+            tags: root.tags;
+            select-scope(s) => { root.select-scope(s); }
+            select-folder(id) => { root.select-folder(id); }
+            edit-folder(id, name) => { root.edit-folder(id, name); }
+            create-folder => { root.create-folder(); }
+            toggle-folders => { root.folders-expanded = !root.folders-expanded; }
+            toggle-tags => { root.tags-expanded = !root.tags-expanded; }
+            select-tag(t) => { root.select-tag(t); }
+            open-settings => { root.open-settings(); }
+            trigger-sync => { root.trigger-sync(); }
+            close-drawer => { root.close-drawer(); }
         }
     }
 }

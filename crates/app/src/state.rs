@@ -1,15 +1,15 @@
+use crate::boot_guard::{evaluate_boot_version, finalize_upgrade_backup};
 use chrono::{Local, Utc};
 use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 use voicenote_core::{
-    apply_markdown_action, generate_joplin_id, replace_all_in_note, AppConfig, EditorViewMode,
-    MarkdownAction, Note, NoteRevision, NoteVariant, Notebook, ScopeFilter, SortOrder,
-    StreamingSessionMeta, UndoRedoHistory,
+    apply_markdown_action, generate_joplin_id, replace_all_in_note, AppConfig, AutostartMethod,
+    EditorViewMode, MarkdownAction, Note, NoteRevision, NoteVariant, Notebook, ScopeFilter,
+    SortOrder, StreamingSessionMeta, UndoRedoHistory,
 };
 use voicenote_infra::{
-    check_schema_compatibility, load_json_or_default, save_json_atomic, scan_interrupted_sessions,
-    AudioCaptureController, AudioPlaybackController, ConflictRecord, OfflineModelManager,
-    SchemaCompatibility, SqliteNoteStore, VaultManager, VersionMeta, CURRENT_SCHEMA_VERSION,
+    load_json_or_default, scan_interrupted_sessions, AudioCaptureController,
+    AudioPlaybackController, ConflictRecord, OfflineModelManager, SqliteNoteStore, VaultManager,
 };
 use voicenote_platform::{
     collect_process_diagnostics, install_panic_crash_logger, load_dpapi_secrets,
@@ -66,6 +66,8 @@ pub struct AppState {
     pub diagnostics: ProcessDiagnostics,
     pub crash_log_tail: String,
     pub event_log: Vec<String>,
+    pub error_count: usize,
+    pub downgrade_warning: String,
     pub pending_undo: Option<PendingUndo>,
     pub toast_message: String,
     pub toast_expires_at: Option<Instant>,
@@ -103,38 +105,39 @@ impl AppState {
             HotkeyStatus::default()
         };
 
-        // Self-heal portable Windows autostart Registry path if enabled.
+        // Self-heal portable Windows autostart (Registry or Startup Shortcut) if enabled.
         if config.windows.autostart_enabled && config.windows.auto_repair_portable_path {
-            let _ = sync_windows_autostart(true, config.windows.autostart_minimized);
+            let use_shortcut = config.windows.autostart_method == AutostartMethod::Shortcut;
+            let _ = sync_windows_autostart(true, config.windows.autostart_minimized, use_shortcut);
         }
 
-        if let Ok(SchemaCompatibility::FreshInstall | SchemaCompatibility::NeedsBackupAndUpgrade) =
-            check_schema_compatibility(
-                &paths.version_meta_path,
-                env!("CARGO_PKG_VERSION"),
-                CURRENT_SCHEMA_VERSION,
-            )
-        {
-            let meta = VersionMeta {
-                app_version: env!("CARGO_PKG_VERSION").to_string(),
-                schema_version: CURRENT_SCHEMA_VERSION,
-            };
-            let _ = save_json_atomic(&paths.version_meta_path, &meta);
-        }
-
+        let boot_guard = evaluate_boot_version(&paths, &mut event_log);
         let secrets = load_dpapi_secrets(&paths.secrets_path);
         let vault_manager = VaultManager::load(paths.db_dir.join("vault.meta"));
         let sync_rev = vault_manager.header().rev.max(1);
         let db_path = paths.db_dir.join("voicenote.db");
         let store: Box<dyn voicenote_infra::NoteStore> =
-            match SqliteNoteStore::open(&db_path, None) {
-                Ok(sql) => {
-                    event_log.push(format!("[db] SQLite + FTS5 открыт: {}", db_path.display()));
-                    Box::new(sql)
-                }
-                Err(err) => {
-                    event_log.push(format!("[db][ERR] {err}; fallback in-memory"));
-                    Box::new(SqliteNoteStore::open_in_memory().expect("SQLite fallback failed"))
+            if !boot_guard.downgrade_warning.is_empty() {
+                // Guard: do not run newer DB writes when binary is older than UserData schema.
+                Box::new(SqliteNoteStore::open_in_memory().expect("SQLite fallback failed"))
+            } else {
+                match SqliteNoteStore::open(&db_path, None) {
+                    Ok(sql) => {
+                        finalize_upgrade_backup(
+                            &boot_guard,
+                            &sql,
+                            &paths,
+                            &vault_manager,
+                            usize::from(config.webdav.backup_retention_count),
+                            &mut event_log,
+                        );
+                        event_log.push(format!("[db] SQLite + FTS5 открыт: {}", db_path.display()));
+                        Box::new(sql)
+                    }
+                    Err(err) => {
+                        event_log.push(format!("[db][ERR] {err}; fallback in-memory"));
+                        Box::new(SqliteNoteStore::open_in_memory().expect("SQLite fallback failed"))
+                    }
                 }
             };
 
@@ -143,6 +146,7 @@ impl AppState {
         let notebook_count = store.list_notebooks().len();
         let selected_note_id = store.list_notes().first().map(|n| n.id.clone());
         let model_manager = OfflineModelManager::new(paths.models_dir.clone());
+        let error_count = event_log.iter().filter(|l| l.contains("[ERR]")).count();
         let diagnostics = collect_process_diagnostics(
             platform.target_os(),
             &paths,
@@ -150,6 +154,7 @@ impl AppState {
             note_count,
             notebook_count,
             &hotkey_status,
+            error_count,
         );
         let crash_log_tail = read_crash_log_tail(&paths.crash_log_path, 60);
         event_log.push(format!(
@@ -207,6 +212,8 @@ impl AppState {
             diagnostics,
             crash_log_tail,
             event_log,
+            error_count,
+            downgrade_warning: boot_guard.downgrade_warning,
             pending_undo: None,
             toast_message: String::new(),
             toast_expires_at: None,
@@ -223,6 +230,7 @@ impl AppState {
             note_count,
             notebook_count,
             &self.hotkey_status,
+            self.error_count,
         );
         self.crash_log_tail = read_crash_log_tail(&self.platform.paths().crash_log_path, 60);
     }
@@ -236,9 +244,21 @@ impl AppState {
     }
 
     pub fn push_log(&mut self, msg: impl Into<String>) {
+        let raw = msg.into();
+        if raw.contains("Ошибка") || raw.contains("[ERR]") {
+            self.error_count = self.error_count.saturating_add(1);
+        }
+        let now = Local::now().format("%H:%M:%S");
+        let clean = sanitize_log_text(&raw);
+        self.event_log.insert(0, format!("[{now}] {clean}"));
+        self.event_log.truncate(80);
+    }
+
+    pub fn record_error(&mut self, msg: impl Into<String>) {
+        self.error_count = self.error_count.saturating_add(1);
         let now = Local::now().format("%H:%M:%S");
         let clean = sanitize_log_text(&msg.into());
-        self.event_log.insert(0, format!("[{now}] {clean}"));
+        self.event_log.insert(0, format!("[{now}] [ERR] {clean}"));
         self.event_log.truncate(80);
     }
 

@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
 import {
     BackupItem, CmdPaletteItem, ConflictItem, FolderItem, InternalLinkItem, NoteCardItem,
     OfflineModelItem, ResourceItem, RevisionItem, TagItem, TocItem,
@@ -7,13 +8,13 @@ import { DesktopStatusBar, FluentButton } from "components/widgets.slint";
 import { SidebarPanel } from "components/sidebar.slint";
 import { NotesWorkspace } from "components/notes_view.slint";
 import { SettingsWorkspace } from "components/settings_view.slint";
-import { MobileAppStatusBar, MobileBottomNav, MobileTopHeader } from "components/mobile_chrome.slint";
+import { MobileAppStatusBar, MobileBottomNav, MobileDrawerOverlay, MobileSwipeEdge, MobileTopHeader } from "components/mobile_chrome.slint";
 import { BatchActionModal, CommandPaletteModal, FolderManageModal, QuickResultOverlay, RevisionsModal } from "components/modals.slint";
 import { VaultLockOverlay, VaultSetupModal } from "components/vault_modals.slint";
 import { AndroidPermissionsModal } from "components/diagnostics_view.slint";
 
 export {
-    Theme, FolderItem, TagItem, NoteCardItem, OfflineModelItem, RevisionItem,
+    I18n, Theme, FolderItem, TagItem, NoteCardItem, OfflineModelItem, RevisionItem,
     CmdPaletteItem, TocItem, ConflictItem, BackupItem, ResourceItem, InternalLinkItem
 }
 
@@ -22,13 +23,14 @@ export component MainWindow inherits Window {
     icon: @image-url("icons/app_icon.png");
     preferred-width: 1260px;
     preferred-height: 790px;
-    min-width: Theme.is-mobile ? 320px : 820px;
-    min-height: Theme.is-mobile ? 480px : 540px;
+    min-width: Theme.is-mobile ? 320px : 640px;
+    min-height: Theme.is-mobile ? 480px : 520px;
     background: Theme.bg-app;
 
     in-out property <bool> in-settings: false;
     in-out property <string> settings-tab: "general";
     in-out property <string> ui-language: "ru";
+    in-out property <int> config-rev: 0;
     in-out property <string> sidebar-mode: "full";
     in-out property <bool> mobile-drawer-open: false;
     in-out property <bool> mobile-showing-editor: false;
@@ -94,7 +96,12 @@ export component MainWindow inherits Window {
     in-out property <string> crash-log-text: "";
     in-out property <string> diag-os-label: "";
     in-out property <string> diag-ram-label: "0.0 МБ";
+    in-out property <string> diag-cpu-label: "0.0%";
     in-out property <string> diag-uptime-label: "0 сек";
+    in-out property <int> diag-error-count: 0;
+    in-out property <string> downgrade-warning: "";
+    in-out property <string> theme-mode: "system";
+    in-out property <bool> use-os-accent: false;
     in-out property <string> hotkey-status-text: "Ctrl+Alt+Space";
     in-out property <bool> hotkey-ok: true;
     in-out property <string> hotkey-primary: "Ctrl + Alt + Space";
@@ -126,6 +133,9 @@ export component MainWindow inherits Window {
     in-out property <bool> plain-md-export: false;
     in-out property <bool> win-minimize-tray: true;
     in-out property <bool> win-autostart: false;
+    in-out property <string> win-autostart-method: "registry";
+    in-out property <bool> backup-auto-upload: true;
+    in-out property <int> backup-interval-hours: 24;
     in-out property <bool> win-auto-ducking: true;
     in-out property <bool> win-paste-active: true;
 
@@ -185,11 +195,14 @@ export component MainWindow inherits Window {
     callback create-backup(); callback restore-backup(string);
     callback set-joplin-strategy(string); callback export-jex(); callback import-jex(); callback export-plain-md();
     callback refresh-diagnostics(); callback copy-diagnostic-report(); callback clear-crash-log();
+    callback set-theme-mode(string); callback set-accent-choice(bool, string);
+    callback set-editor-font-size(float); callback set-mobile-statusbar-pos(string);
+    callback set-autostart-method(string); callback set-backup-interval-hours(int);
     callback save-settings(); callback run-toast-undo(); callback dismiss-toast();
 
     VerticalLayout {
         if Theme.is-mobile : MobileTopHeader {
-            title: root.in-settings ? "Настройки" : root.active-scope-label;
+            title: root.in-settings ? I18n.nav-settings : root.active-scope-label;
             open-drawer => { root.mobile-drawer-open = true; }
             trigger-sync => { root.trigger-sync(); }
             lock-app => { root.lock-vault(); }
@@ -226,6 +239,17 @@ export component MainWindow inherits Window {
                 horizontal-stretch: 1; background: Theme.bg-app;
                 VerticalLayout {
                     padding: 12px;
+                    spacing: 8px;
+                    if root.downgrade-warning != "" : Rectangle {
+                        border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.danger; background: Theme.danger-bg;
+                        HorizontalLayout {
+                            padding: 9px; spacing: 8px;
+                            Text {
+                                horizontal-stretch: 1; text: root.downgrade-warning;
+                                font-size: 12px; font-weight: 600; color: Theme.danger; wrap: word-wrap;
+                            }
+                        }
+                    }
                     if !root.in-settings : NotesWorkspace {
                         vertical-stretch: 1;
                         is-recording: root.is-recording; rec-timer: root.rec-timer; audio-level: root.audio-level; quick-mode: root.quick-mode;
@@ -272,7 +296,7 @@ export component MainWindow inherits Window {
                         duplicate-note => { root.duplicate-note(); }
                         set-view-mode(m) => { root.editor-view-mode = m; root.set-view-mode(m); }
                         set-note-variant(v) => { root.note-variant = v; root.set-note-variant(v); }
-                        set-font-size(sz) => { Theme.editor-font-size = sz; }
+                        set-font-size(sz) => { Theme.editor-font-size = sz; root.set-editor-font-size(sz / 1px); }
                         undo-edit => { root.undo-edit(); }
                         redo-edit => { root.redo-edit(); }
                         apply-md(a) => { root.apply-md(a); }
@@ -290,15 +314,21 @@ export component MainWindow inherits Window {
 
                     if root.in-settings : SettingsWorkspace {
                         vertical-stretch: 1; active-tab <=> root.settings-tab; ui-language <=> root.ui-language;
+                        config-rev: root.config-rev;
+                        theme-mode <=> root.theme-mode; use-os-accent <=> root.use-os-accent;
                         data-path-display: root.data-path-display; changelog-text: root.changelog-text;
                         event-log-text: root.event-log-text; crash-log-text: root.crash-log-text;
-                        diag-os-label: root.diag-os-label; diag-ram-label: root.diag-ram-label; diag-uptime-label: root.diag-uptime-label;
+                        diag-os-label: root.diag-os-label; diag-ram-label: root.diag-ram-label;
+                        diag-cpu-label: root.diag-cpu-label; diag-uptime-label: root.diag-uptime-label;
+                        diag-error-count: root.diag-error-count;
                         hotkey-status-text: root.hotkey-status-text; hotkey-ok: root.hotkey-ok; data-dir-writable: root.data-dir-writable;
                         selected-mic-name: root.mic-status-text; mic-testing: root.mic-testing; mic-test-level: root.mic-test-level;
                         hotkey-primary <=> root.hotkey-primary; hotkey-secondary <=> root.hotkey-secondary; hotkey-paste-last <=> root.hotkey-paste-last;
                         offline-models: root.offline-models; backups: root.backups;
                         show-mobile-bottom-nav <=> root.show-mobile-bottom-nav; mobile-statusbar-pos <=> root.mobile-statusbar-pos;
                         win-minimize-tray <=> root.win-minimize-tray; win-autostart <=> root.win-autostart;
+                        win-autostart-method <=> root.win-autostart-method;
+                        backup-auto-upload <=> root.backup-auto-upload; backup-interval-hours <=> root.backup-interval-hours;
                         win-auto-ducking <=> root.win-auto-ducking; win-paste-active <=> root.win-paste-active;
                         gemini-api-key <=> root.gemini-api-key; gemini-model <=> root.gemini-model; gemini-summary-model <=> root.gemini-summary-model;
                         proxy-url <=> root.proxy-url; custom-base-url <=> root.custom-base-url; custom-dictionary <=> root.custom-dictionary;
@@ -310,16 +340,18 @@ export component MainWindow inherits Window {
                         joplin-import-strategy <=> root.joplin-import-strategy; joplin-report-text: root.joplin-report-text; plain-md-export <=> root.plain-md-export;
 
                         close-settings => { root.in-settings = false; }
-                        set-dark-mode(d) => { Theme.is-dark = d; }
-                        set-accent(c, soft) => { Theme.accent = c; Theme.accent-soft = soft; }
-                        set-font-size(sz) => { Theme.editor-font-size = sz; }
-                        set-language(l) => { root.set-language(l); }
+                        set-theme-mode(m) => { root.set-theme-mode(m); }
+                        set-accent-choice(os, h) => { root.set-accent-choice(os, h); }
+                        set-autostart-method(m) => { root.set-autostart-method(m); }
+                        set-backup-interval-hours(h) => { root.set-backup-interval-hours(h); }
+                        set-font-size(sz) => { Theme.editor-font-size = sz; root.set-editor-font-size(sz / 1px); }
+                        set-language(l) => { I18n.lang = l; root.set-language(l); }
                         cycle-microphone => { root.cycle-microphone(); }
                         toggle-mic-test => { root.toggle-mic-test(); }
                         apply-hotkeys => { root.apply-hotkeys(); }
                         reset-hotkeys => { root.reset-hotkeys(); }
                         open-data-dir => { root.open-data-dir(); }
-                        set-mobile-statusbar-pos(p) => { root.mobile-statusbar-pos = p; }
+                        set-mobile-statusbar-pos(p) => { root.mobile-statusbar-pos = p; root.set-mobile-statusbar-pos(p); }
                         open-android-permissions => { root.permissions-modal-open = true; }
                         set-offline-mode(m) => { root.offline-stt-mode = m; root.set-offline-mode(m); }
                         gemini-key-edited(k) => { root.gemini-key-edited(k); }
@@ -370,25 +402,26 @@ export component MainWindow inherits Window {
         }
     }
 
-    if Theme.is-mobile && root.mobile-drawer-open : Rectangle {
-        x: 0px; y: 0px; width: parent.width; height: parent.height; background: #00000088;
-        TouchArea { clicked => { root.mobile-drawer-open = false; } }
-        SidebarPanel {
-            x: 0px; y: 0px; width: 280px; height: parent.height;
-            icons-only: false; show-drawer-header: true; in-settings: root.in-settings; active-scope: root.active-scope;
-            conflict-count: root.conflict-count; folders-expanded: root.folders-expanded; tags-expanded: root.tags-expanded;
-            folders: root.folders; tags: root.tags;
-            select-scope(s) => { root.in-settings = false; root.mobile-drawer-open = false; root.mobile-showing-editor = false; root.select-scope(s); }
-            select-folder(id) => { root.in-settings = false; root.mobile-drawer-open = false; root.mobile-showing-editor = false; root.select-folder(id); }
-            edit-folder(id, name) => { root.mobile-drawer-open = false; root.open-edit-folder(id, name); }
-            create-folder => { root.mobile-drawer-open = false; root.open-create-folder(); }
-            toggle-folders => { root.folders-expanded = !root.folders-expanded; }
-            toggle-tags => { root.tags-expanded = !root.tags-expanded; }
-            select-tag(t) => { root.in-settings = false; root.mobile-drawer-open = false; root.select-tag(t); }
-            open-settings => { root.in-settings = true; root.mobile-drawer-open = false; }
-            trigger-sync => { root.mobile-drawer-open = false; root.trigger-sync(); }
-            close-drawer => { root.mobile-drawer-open = false; }
-        }
+    if Theme.is-mobile && !root.mobile-drawer-open && !root.is-locked : MobileSwipeEdge {
+        x: 0px;
+        y: 48px;
+        height: parent.height - (root.show-mobile-bottom-nav ? 110px : 48px);
+        open-drawer => { root.mobile-drawer-open = true; }
+    }
+
+    if Theme.is-mobile && root.mobile-drawer-open : MobileDrawerOverlay {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        in-settings: root.in-settings; active-scope: root.active-scope;
+        conflict-count: root.conflict-count; folders-expanded <=> root.folders-expanded; tags-expanded <=> root.tags-expanded;
+        folders: root.folders; tags: root.tags;
+        select-scope(s) => { root.in-settings = false; root.mobile-drawer-open = false; root.mobile-showing-editor = false; root.select-scope(s); }
+        select-folder(id) => { root.in-settings = false; root.mobile-drawer-open = false; root.mobile-showing-editor = false; root.select-folder(id); }
+        edit-folder(id, name) => { root.mobile-drawer-open = false; root.open-edit-folder(id, name); }
+        create-folder => { root.mobile-drawer-open = false; root.open-create-folder(); }
+        select-tag(t) => { root.in-settings = false; root.mobile-drawer-open = false; root.select-tag(t); }
+        open-settings => { root.in-settings = true; root.mobile-drawer-open = false; }
+        trigger-sync => { root.mobile-drawer-open = false; root.trigger-sync(); }
+        close-drawer => { root.mobile-drawer-open = false; }
     }
 
     if root.cmd-palette-open : CommandPaletteModal {
@@ -451,7 +484,7 @@ export component MainWindow inherits Window {
         toast-row := HorizontalLayout {
             padding-left: 14px; padding-right: 8px; spacing: 8px; alignment: center;
             Text { text: root.toast-message; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
-            if root.toast-undoable : FluentButton { label: "Отменить"; accent: true; compact: true; clicked => { root.run-toast-undo(); } }
+            if root.toast-undoable : FluentButton { label: I18n.btn-undo; accent: true; compact: true; clicked => { root.run-toast-undo(); } }
             FluentButton { has-icon: true; icon: @image-url("icons/close.svg"); compact: true; clicked => { root.dismiss-toast(); } }
         }
     }

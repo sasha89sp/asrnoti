@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
 import { ConflictItem } from "../types.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 
@@ -25,7 +26,7 @@ export component ConflictResolutionPane inherits Rectangle {
                 UiIcon { source: @image-url("../icons/warning.svg"); size: 15px; tint: Theme.danger; }
                 Text {
                     horizontal-stretch: 1;
-                    text: "Конфликты синхронизации WebDAV (rev/seq)";
+                    text: I18n.cf-title;
                     font-size: 13.5px;
                     font-weight: 700;
                     color: Theme.text;
@@ -33,7 +34,7 @@ export component ConflictResolutionPane inherits Rectangle {
                     overflow: elide;
                 }
             }
-            StatusBadge { text: "Требуется выбор версии"; tone: 4; }
+            StatusBadge { text: I18n.cf-badge; tone: 4; }
         }
 
         csv := ScrollView {
@@ -73,7 +74,7 @@ export component ConflictResolutionPane inherits Rectangle {
                                 VerticalLayout {
                                     padding: 8px;
                                     spacing: 4px;
-                                    Text { text: "Локальная (" + c.local_rev + ")"; font-size: 10.5px; font-weight: 700; color: Theme.accent; }
+                                    Text { text: I18n.cf-local + c.local_rev + ")"; font-size: 10.5px; font-weight: 700; color: Theme.accent; }
                                     Text { text: c.local_preview; font-size: 11.5px; color: Theme.text-muted; wrap: word-wrap; }
                                 }
                             }
@@ -87,7 +88,7 @@ export component ConflictResolutionPane inherits Rectangle {
                                 VerticalLayout {
                                     padding: 8px;
                                     spacing: 4px;
-                                    Text { text: "Серверная (" + c.remote_rev + ")"; font-size: 10.5px; font-weight: 700; color: Theme.warning; }
+                                    Text { text: I18n.cf-remote + c.remote_rev + ")"; font-size: 10.5px; font-weight: 700; color: Theme.warning; }
                                     Text { text: c.remote_preview; font-size: 11.5px; color: Theme.text-muted; wrap: word-wrap; }
                                 }
                             }
@@ -97,18 +98,18 @@ export component ConflictResolutionPane inherits Rectangle {
                             alignment: start;
                             spacing: 6px;
                             FluentButton {
-                                label: "Оставить локальную";
+                                label: I18n.cf-keep-local;
                                 accent: true;
                                 compact: true;
                                 clicked => { root.resolve-conflict(c.note_id, "local"); }
                             }
                             FluentButton {
-                                label: "Принять с сервера";
+                                label: I18n.cf-accept-remote;
                                 compact: true;
                                 clicked => { root.resolve-conflict(c.note_id, "remote"); }
                             }
                             FluentButton {
-                                label: "Оставить обе";
+                                label: I18n.cf-keep-both;
                                 compact: true;
                                 clicked => { root.resolve-conflict(c.note_id, "both"); }
                             }

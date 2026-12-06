@@ -4,20 +4,28 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 use voicenote_core::{
-    compute_stats, extract_internal_links, extract_toc, filter_and_sort_notes,
-    JoplinImportStrategy, Language, MarkupLanguage, Note, NoteVariant, Notebook, OfflineSttMode,
-    ScopeFilter, SortOrder, SttStatus, SyncState,
+    compute_stats, extract_internal_links, extract_toc, filter_and_sort_notes, AutostartMethod,
+    JoplinImportStrategy, Language, MarkupLanguage, MobileStatusBarPos, Note, NoteVariant,
+    Notebook, OfflineSttMode, ScopeFilter, SortOrder, SttStatus, SyncState, ThemeMode,
 };
 use voicenote_infra::list_vnbak_backups;
 use voicenote_ui::{
-    BackupItem, CmdPaletteItem, ConflictItem, FolderItem, InternalLinkItem, MainWindow,
+    BackupItem, CmdPaletteItem, ConflictItem, FolderItem, I18n, InternalLinkItem, MainWindow,
     NoteCardItem, OfflineModelItem, ResourceItem, RevisionItem, TagItem, Theme, TocItem,
     EMBEDDED_CHANGELOG,
 };
 
 pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
+    let en = state.config.language == Language::En;
+    let caps = state.platform.capabilities();
     let theme = ui.global::<Theme>();
     theme.set_is_mobile(state.platform.is_mobile());
+    theme.set_has_tray(caps.has_system_tray);
+    theme.set_has_hotkeys(caps.has_global_hotkeys);
+    theme.set_has_autostart(caps.has_autostart_options);
+    theme.set_has_windows_ops(caps.has_system_tray || caps.has_active_window_paste || caps.has_auto_ducking);
+    theme.set_has_android_ops(caps.has_foreground_service || caps.has_widget_and_tile || caps.has_android_keystore);
+    ui.global::<I18n>().set_lang(if en { "en".into() } else { "ru".into() });
 
     let notebooks = state.store.list_notebooks();
     let all_notes = state.store.list_notes();
@@ -105,9 +113,9 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
                 .unwrap_or_else(Local::now);
             let note_date = dt.date_naive();
             let day_label = if note_date == today_date {
-                "Сегодня".to_string()
+                if en { "Today" } else { "Сегодня" }.to_string()
             } else if today_date.signed_duration_since(note_date).num_days() == 1 {
-                "Вчера".to_string()
+                if en { "Yesterday" } else { "Вчера" }.to_string()
             } else {
                 dt.format("%d.%m.%Y").to_string()
             };
@@ -115,10 +123,10 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
             prev_day_label = day_label.clone();
 
             let (status_badge, status_is_queue) = match n.stt_status {
-                SttStatus::Queued | SttStatus::Processing => ("Очередь STT".to_string(), true),
-                SttStatus::OfflineDraft => ("Офлайн".to_string(), true),
+                SttStatus::Queued | SttStatus::Processing => (if en { "STT Queue" } else { "Очередь STT" }.into(), true),
+                SttStatus::OfflineDraft => (if en { "Offline" } else { "Офлайн" }.into(), true),
                 SttStatus::Ready => match n.sync_state {
-                    SyncState::PendingUpload => ("Не синхр.".to_string(), false),
+                    SyncState::PendingUpload => (if en { "Pending" } else { "Не синхр." }.into(), false),
                     _ => (String::new(), false),
                 },
             };
@@ -224,7 +232,7 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
                 id: r.id.clone().into(),
                 filename: r.filename.clone().into(),
                 mime: r.mime.clone().into(),
-                size_label: format!("{} КБ", (r.size_bytes / 1024).max(1)).into(),
+                size_label: format!("{} {}", (r.size_bytes / 1024).max(1), if en { "KB" } else { "КБ" }).into(),
             })
             .collect();
         ui.set_resources(ModelRc::from(Rc::new(VecModel::from(resources))));
@@ -255,41 +263,28 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
         ui.set_audio_play_progress(state.playback.progress_fraction());
         ui.set_selected_has_summary_sources(!note.source_note_ids.is_empty());
         ui.set_selected_summary_source_count(note.source_note_ids.len() as i32);
-        ui.set_word_char_stats(format!("{} слов · {} симв.", stats.words, stats.chars).into());
-        ui.set_audio_duration_label(
-            format!(
-                "Аудио: {:02}:{:02}",
-                note.audio_duration_secs / 60,
-                note.audio_duration_secs % 60
-            )
-            .into(),
-        );
+        ui.set_word_char_stats(if en {
+            format!("{} words · {} chars", stats.words, stats.chars)
+        } else {
+            format!("{} слов · {} симв.", stats.words, stats.chars)
+        }.into());
+        ui.set_audio_duration_label(format!("{}: {:02}:{:02}", if en { "Audio" } else { "Аудио" }, note.audio_duration_secs / 60, note.audio_duration_secs % 60).into());
     }
+    ui.set_autosave_label(if en { "Saved" } else { "Сохранено" }.into());
 
-    // Command palette projection
     let cmd_q = state.cmd_palette_query.trim().to_lowercase();
     let mut cmd_items = vec![
-        CmdPaletteItem { id: "new_note".into(), kind: "cmd".into(), label: "Создать новую заметку".into(), hint: "Команда".into() },
-        CmdPaletteItem { id: "new_todo".into(), kind: "cmd".into(), label: "Создать новую задачу (To-Do)".into(), hint: "Команда".into() },
-        CmdPaletteItem { id: "daily_summary".into(), kind: "cmd".into(), label: "Сформировать Итоги дня (Gemini)".into(), hint: "ИИ".into() },
-        CmdPaletteItem { id: "open_settings".into(), kind: "cmd".into(), label: "Открыть Настройки".into(), hint: "Экран".into() },
-        CmdPaletteItem { id: "sync".into(), kind: "cmd".into(), label: "Запустить синхронизацию WebDAV".into(), hint: "Сеть".into() },
+        CmdPaletteItem { id: "new_note".into(), kind: "cmd".into(), label: if en { "New Note" } else { "Создать новую заметку" }.into(), hint: if en { "Cmd" } else { "Команда" }.into() },
+        CmdPaletteItem { id: "new_todo".into(), kind: "cmd".into(), label: if en { "New To-Do Task" } else { "Создать новую задачу (To-Do)" }.into(), hint: if en { "Cmd" } else { "Команда" }.into() },
+        CmdPaletteItem { id: "daily_summary".into(), kind: "cmd".into(), label: if en { "Generate Daily Summary (Gemini)" } else { "Сформировать Итоги дня (Gemini)" }.into(), hint: "AI".into() },
+        CmdPaletteItem { id: "open_settings".into(), kind: "cmd".into(), label: if en { "Open Settings" } else { "Открыть Настройки" }.into(), hint: if en { "View" } else { "Экран" }.into() },
+        CmdPaletteItem { id: "sync".into(), kind: "cmd".into(), label: if en { "Run WebDAV Sync" } else { "Запустить синхронизацию WebDAV" }.into(), hint: if en { "Net" } else { "Сеть" }.into() },
     ];
     for nb in &notebooks {
-        cmd_items.push(CmdPaletteItem {
-            id: nb.id.clone().into(),
-            kind: "folder".into(),
-            label: nb.title.clone().into(),
-            hint: "Блокнот".into(),
-        });
+        cmd_items.push(CmdPaletteItem { id: nb.id.clone().into(), kind: "folder".into(), label: nb.title.clone().into(), hint: if en { "Notebook" } else { "Блокнот" }.into() });
     }
     for n in &active_notes {
-        cmd_items.push(CmdPaletteItem {
-            id: n.id.clone().into(),
-            kind: "note".into(),
-            label: n.title.clone().into(),
-            hint: "Заметка".into(),
-        });
+        cmd_items.push(CmdPaletteItem { id: n.id.clone().into(), kind: "note".into(), label: n.title.clone().into(), hint: if en { "Note" } else { "Заметка" }.into() });
     }
     if !cmd_q.is_empty() {
         cmd_items.retain(|i| i.label.to_lowercase().contains(&cmd_q));
@@ -297,7 +292,7 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     cmd_items.truncate(20);
     ui.set_cmd_items(ModelRc::from(Rc::new(VecModel::from(cmd_items))));
 
-    ui.set_sync_status_text(format!("Синхронизировано · rev #{}", state.sync_rev).into());
+    ui.set_sync_status_text(if en { format!("Synced · rev #{}", state.sync_rev) } else { format!("Синхронизировано · rev #{}", state.sync_rev) }.into());
     ui.set_mic_status_text(state.config.windows.selected_microphone.clone().into());
     ui.set_app_version(format!("v{}", env!("CARGO_PKG_VERSION")).into());
     ui.set_data_path_display(state.platform.display_data_path().into());
@@ -305,17 +300,24 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     ui.set_event_log_text(state.event_log.join("\n").into());
     ui.set_crash_log_text(state.crash_log_tail.clone().into());
     ui.set_diag_os_label(state.diagnostics.os_label.clone().into());
-    ui.set_diag_ram_label(format!("{:.1} МБ", state.diagnostics.ram_mb).into());
-    ui.set_diag_uptime_label(format_uptime(state.diagnostics.uptime_secs).into());
+    ui.set_diag_ram_label(format!("{:.1} {}", state.diagnostics.ram_mb, if en { "MB" } else { "МБ" }).into());
+    ui.set_diag_cpu_label(format!("{:.1}%", state.diagnostics.cpu_pct).into());
+    ui.set_diag_uptime_label(format_uptime(state.diagnostics.uptime_secs, en).into());
+    ui.set_diag_error_count(state.diagnostics.error_count as i32);
+    ui.set_downgrade_warning(state.downgrade_warning.clone().into());
+    ui.set_theme_mode(match state.config.theme {
+        ThemeMode::Dark => "dark".into(),
+        ThemeMode::Light => "light".into(),
+        ThemeMode::System => "system".into(),
+    });
+    ui.set_use_os_accent(state.config.use_os_accent);
     ui.set_hotkey_status_text(state.hotkey_status.summary.clone().into());
     ui.set_hotkey_ok(state.hotkey_status.registered);
     ui.set_hotkey_primary(state.config.windows.hotkeys.primary.clone().into());
     ui.set_hotkey_secondary(state.config.windows.hotkeys.secondary_history.clone().into());
     ui.set_hotkey_paste_last(state.config.windows.hotkeys.paste_last.clone().into());
-    ui.set_ui_language(match state.config.language {
-        Language::En => "en".into(),
-        Language::Ru => "ru".into(),
-    });
+    ui.set_ui_language(if en { "en" } else { "ru" }.into());
+    ui.set_config_rev(state.config.config_rev as i32);
     ui.set_mic_testing(state.mic_testing);
     ui.set_data_dir_writable(state.diagnostics.data_dir_writable);
     ui.set_perm_mic_granted(state.android_permissions.record_audio_granted);
@@ -333,10 +335,10 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     ui.set_gemini_key_state(state.gemini_key_state);
     let gemini_short = match state.gemini_key_state {
         2 => "Gemini: OK",
-        3 => "Gemini: ошибка",
-        1 => "Gemini: проверка…",
-        _ if !state.gemini_api_key.trim().is_empty() => "Gemini: не проверен",
-        _ => "Gemini: нет ключа",
+        3 => if en { "Gemini: error" } else { "Gemini: ошибка" },
+        1 => if en { "Gemini: checking…" } else { "Gemini: проверка…" },
+        _ if !state.gemini_api_key.trim().is_empty() => if en { "Gemini: untested" } else { "Gemini: не проверен" },
+        _ => if en { "Gemini: no key" } else { "Gemini: нет ключа" },
     };
     ui.set_gemini_status_short(gemini_short.into());
     ui.set_webdav_url(state.config.webdav.endpoint_url.clone().into());
@@ -350,12 +352,23 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     ui.set_plain_md_export(state.config.plain_md_export_enabled);
     ui.set_win_minimize_tray(state.config.windows.minimize_to_tray_on_close);
     ui.set_win_autostart(state.config.windows.autostart_enabled);
+    ui.set_win_autostart_method(match state.config.windows.autostart_method {
+        AutostartMethod::Shortcut => "shortcut".into(),
+        AutostartMethod::Registry => "registry".into(),
+    });
+    ui.set_backup_auto_upload(state.config.webdav.backup_auto_upload);
+    ui.set_backup_interval_hours(i32::from(state.config.webdav.backup_interval_hours));
     ui.set_win_auto_ducking(state.config.windows.auto_ducking);
     ui.set_win_paste_active(matches!(
         state.config.windows.paste_mode,
         voicenote_core::PasteMode::ClipboardCtrlV
     ));
     ui.set_show_mobile_bottom_nav(state.config.android.show_bottom_nav);
+    ui.set_mobile_statusbar_pos(match state.config.android.status_bar_pos {
+        MobileStatusBarPos::Top => "top",
+        MobileStatusBarPos::Bottom => "bottom",
+        MobileStatusBarPos::Hidden => "hidden",
+    }.into());
 
     let backups: Vec<BackupItem> = list_vnbak_backups(&state.platform.paths().backups_dir)
         .into_iter()
@@ -366,7 +379,7 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
                 .unwrap_or_else(Local::now);
             BackupItem {
                 file_name: b.file_name.into(),
-                size_label: format!("{} КБ", (b.size_bytes / 1024).max(1)).into(),
+                size_label: format!("{} {}", (b.size_bytes / 1024).max(1), if en { "KB" } else { "КБ" }).into(),
                 date_label: dt.format("%d.%m %H:%M").to_string().into(),
             }
         })
@@ -386,11 +399,11 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
                 .map(|(_, lbl)| lbl.clone())
                 .unwrap_or_default();
             let size_label = if m.size_mb == 0 {
-                "Встроен".to_string()
+                if en { "Built-in" } else { "Встроен" }.to_string()
             } else if m.installed && m.installed_bytes > 0 {
-                format!("{:.1} МБ на диске", m.installed_bytes as f64 / (1024.0 * 1024.0))
+                format!("{:.1} {}", m.installed_bytes as f64 / (1024.0 * 1024.0), if en { "MB on disk" } else { "МБ на диске" })
             } else {
-                format!("~{} МБ", m.size_mb)
+                format!("~{} {}", m.size_mb, if en { "MB" } else { "МБ" })
             };
             OfflineModelItem {
                 id: m.id.into(),
@@ -421,12 +434,13 @@ fn resolve_scope_label(state: &AppState, notebooks: &[Notebook]) -> String {
             return nb.title.clone();
         }
     }
+    let en = state.config.language == Language::En;
     match state.active_scope {
-        ScopeFilter::All => "Все заметки".into(),
-        ScopeFilter::Starred => "Избранное".into(),
-        ScopeFilter::Todo => "Задачи".into(),
-        ScopeFilter::Conflicts => "Конфликты".into(),
-        ScopeFilter::Trash => "Корзина".into(),
+        ScopeFilter::All => if en { "All Notes" } else { "Все заметки" }.into(),
+        ScopeFilter::Starred => if en { "Starred" } else { "Избранное" }.into(),
+        ScopeFilter::Todo => if en { "Tasks" } else { "Задачи" }.into(),
+        ScopeFilter::Conflicts => if en { "Conflicts" } else { "Конфликты" }.into(),
+        ScopeFilter::Trash => if en { "Trash" } else { "Корзина" }.into(),
     }
 }
 
@@ -456,12 +470,12 @@ fn offline_mode_key(mode: OfflineSttMode) -> &'static str {
     }
 }
 
-fn format_uptime(secs: u64) -> String {
+fn format_uptime(secs: u64, en: bool) -> String {
     if secs < 60 {
-        format!("{secs} сек")
+        format!("{secs} {}", if en { "s" } else { "сек" })
     } else if secs < 3600 {
-        format!("{} мин {} сек", secs / 60, secs % 60)
+        format!("{} {} {} {}", secs / 60, if en { "m" } else { "мин" }, secs % 60, if en { "s" } else { "сек" })
     } else {
-        format!("{} ч {} мин", secs / 3600, (secs % 3600) / 60)
+        format!("{} {} {} {}", secs / 3600, if en { "h" } else { "ч" }, (secs % 3600) / 60, if en { "m" } else { "мин" })
     }
 }

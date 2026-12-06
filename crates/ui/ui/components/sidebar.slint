@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
 import { FolderItem, TagItem } from "../types.slint";
 import { FluentButton, NavRow, UiIcon } from "widgets.slint";
 
@@ -68,21 +69,21 @@ export component SidebarPanel inherits Rectangle {
             spacing: 2px;
             NavRow {
                 icon: @image-url("../icons/notes.svg");
-                label: "Все заметки";
+                label: I18n.scope-all;
                 icons-only: root.icons-only;
                 active: !root.in-settings && root.active-scope == "all";
                 clicked => { root.select-scope("all"); }
             }
             NavRow {
                 icon: @image-url("../icons/star.svg");
-                label: "Избранное";
+                label: I18n.scope-starred;
                 icons-only: root.icons-only;
                 active: !root.in-settings && root.active-scope == "starred";
                 clicked => { root.select-scope("starred"); }
             }
             NavRow {
                 icon: @image-url("../icons/tasks.svg");
-                label: "Задачи";
+                label: I18n.scope-todo;
                 icons-only: root.icons-only;
                 active: !root.in-settings && root.active-scope == "todo";
                 clicked => { root.select-scope("todo"); }
@@ -121,7 +122,7 @@ export component SidebarPanel inherits Rectangle {
                                 tint: Theme.text-dim;
                             }
                             Text {
-                                text: "БЛОКНОТЫ";
+                                text: I18n.sec-notebooks;
                                 font-size: 10.5px;
                                 font-weight: 700;
                                 color: Theme.text-dim;
@@ -232,7 +233,7 @@ export component SidebarPanel inherits Rectangle {
                             tint: Theme.text-dim;
                         }
                         Text {
-                            text: "ТЕГИ";
+                            text: I18n.sec-tags;
                             font-size: 10.5px;
                             font-weight: 700;
                             color: Theme.text-dim;
@@ -295,7 +296,7 @@ export component SidebarPanel inherits Rectangle {
 
             if root.conflict-count > 0 : NavRow {
                 icon: @image-url("../icons/warning.svg");
-                label: "Конфликты";
+                label: I18n.scope-conflicts;
                 icons-only: root.icons-only;
                 active: !root.in-settings && root.active-scope == "conflicts";
                 badge-text: "\{root.conflict-count}";
@@ -305,7 +306,7 @@ export component SidebarPanel inherits Rectangle {
 
             NavRow {
                 icon: @image-url("../icons/trash.svg");
-                label: "Корзина";
+                label: I18n.scope-trash;
                 icons-only: root.icons-only;
                 active: !root.in-settings && root.active-scope == "trash";
                 clicked => { root.select-scope("trash"); }
@@ -313,7 +314,7 @@ export component SidebarPanel inherits Rectangle {
 
             NavRow {
                 icon: @image-url("../icons/settings.svg");
-                label: "Настройки";
+                label: I18n.nav-settings;
                 icons-only: root.icons-only;
                 active: root.in-settings;
                 clicked => { root.open-settings(); }
@@ -321,7 +322,7 @@ export component SidebarPanel inherits Rectangle {
 
             NavRow {
                 icon: @image-url("../icons/sync.svg");
-                label: "Синхронизация";
+                label: I18n.nav-sync;
                 icons-only: root.icons-only;
                 clicked => { root.trigger-sync(); }
             }

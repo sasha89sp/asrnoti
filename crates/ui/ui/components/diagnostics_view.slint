@@ -1,10 +1,13 @@
 import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
 
 export component DiagnosticsTabPane inherits VerticalLayout {
     in property <string> diag-os-label: "";
     in property <string> diag-ram-label: "0.0 МБ";
+    in property <string> diag-cpu-label: "0.0%";
     in property <string> diag-uptime-label: "0 сек";
+    in property <int> diag-error-count: 0;
     in property <string> hotkey-status-text: "";
     in property <bool> hotkey-ok: true;
     in property <bool> data-dir-writable: true;
@@ -28,78 +31,81 @@ export component DiagnosticsTabPane inherits VerticalLayout {
             spacing: 8px;
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: "Мониторинг процесса и окружения"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.diag-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 6px;
-                    FluentButton { label: "Обновить"; has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; clicked => { root.refresh-diagnostics(); } }
-                    FluentButton { label: "Безопасный отчёт"; has-icon: true; icon: @image-url("../icons/copy.svg"); accent: true; compact: true; clicked => { root.copy-diagnostic-report(); } }
+                    FluentButton { label: I18n.btn-refresh; has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; clicked => { root.refresh-diagnostics(); } }
+                    FluentButton { label: I18n.diag-report; has-icon: true; icon: @image-url("../icons/copy.svg"); accent: true; compact: true; clicked => { root.copy-diagnostic-report(); } }
                 }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Rectangle {
-                    horizontal-stretch: 1;
-                    border-radius: Theme.radius-sm;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    background: Theme.bg-input;
+                    horizontal-stretch: 1; border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.border; background: Theme.bg-input;
                     VerticalLayout {
-                        padding: 9px;
-                        spacing: 3px;
-                        Text { text: "Платформа"; font-size: 10.5px; color: Theme.text-dim; }
-                        Text { text: root.diag-os-label; font-size: 14px; font-weight: 700; color: Theme.text; overflow: elide; }
+                        padding: 9px; spacing: 3px;
+                        Text { text: I18n.diag-os; font-size: 10.5px; color: Theme.text-dim; }
+                        Text { text: root.diag-os-label; font-size: 13.5px; font-weight: 700; color: Theme.text; overflow: elide; }
                     }
                 }
                 Rectangle {
-                    horizontal-stretch: 1;
-                    border-radius: Theme.radius-sm;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    background: Theme.bg-input;
+                    horizontal-stretch: 1; border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.border; background: Theme.bg-input;
                     VerticalLayout {
-                        padding: 9px;
-                        spacing: 3px;
+                        padding: 9px; spacing: 3px;
+                        Text { text: I18n.diag-cpu; font-size: 10.5px; color: Theme.text-dim; }
+                        Text { text: root.diag-cpu-label; font-size: 13.5px; font-weight: 700; color: Theme.accent; overflow: elide; }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1; border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.border; background: Theme.bg-input;
+                    VerticalLayout {
+                        padding: 9px; spacing: 3px;
                         Text { text: "RAM"; font-size: 10.5px; color: Theme.text-dim; }
-                        Text { text: root.diag-ram-label; font-size: 14px; font-weight: 700; color: Theme.accent; overflow: elide; }
+                        Text { text: root.diag-ram-label; font-size: 13.5px; font-weight: 700; color: Theme.accent; overflow: elide; }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    horizontal-stretch: 1; border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.border; background: Theme.bg-input;
+                    VerticalLayout {
+                        padding: 9px; spacing: 3px;
+                        Text { text: I18n.diag-uptime; font-size: 10.5px; color: Theme.text-dim; }
+                        Text { text: root.diag-uptime-label; font-size: 13.5px; font-weight: 700; color: Theme.text; overflow: elide; }
                     }
                 }
                 Rectangle {
-                    horizontal-stretch: 1;
-                    border-radius: Theme.radius-sm;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    background: Theme.bg-input;
+                    horizontal-stretch: 1; border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.border; background: Theme.bg-input;
                     VerticalLayout {
-                        padding: 9px;
-                        spacing: 3px;
-                        Text { text: "Аптайм"; font-size: 10.5px; color: Theme.text-dim; }
-                        Text { text: root.diag-uptime-label; font-size: 14px; font-weight: 700; color: Theme.text; overflow: elide; }
+                        padding: 9px; spacing: 3px;
+                        Text { text: I18n.diag-errors; font-size: 10.5px; color: Theme.text-dim; }
+                        Text {
+                            text: root.diag-error-count == 0 ? I18n.diag-err-ok : "\{root.diag-error-count}" + I18n.diag-err-suffix;
+                            font-size: 13.5px; font-weight: 700;
+                            color: root.diag-error-count == 0 ? Theme.success : Theme.danger;
+                            overflow: elide;
+                        }
                     }
                 }
                 Rectangle {
-                    horizontal-stretch: 1;
-                    border-radius: Theme.radius-sm;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    background: Theme.bg-input;
+                    horizontal-stretch: 1; border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.border; background: Theme.bg-input;
                     VerticalLayout {
-                        padding: 9px;
-                        spacing: 3px;
+                        padding: 9px; spacing: 3px;
                         Text { text: "crash.log"; font-size: 10.5px; color: Theme.text-dim; }
                         Text {
-                            text: root.data-dir-writable ? "Чист · OK" : "Нет записи";
-                            font-size: 13.5px;
-                            font-weight: 700;
+                            text: root.data-dir-writable ? I18n.diag-clean : I18n.diag-ro;
+                            font-size: 13.5px; font-weight: 700;
                             color: root.data-dir-writable ? Theme.success : Theme.danger;
                             overflow: elide;
                         }
                     }
                 }
             }
-            if !Theme.is-mobile : HorizontalLayout {
+            if Theme.has-hotkeys : HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: "Глобальные хоткеи Windows"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.diag-hotkeys; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                 StatusBadge { text: root.hotkey-status-text; tone: root.hotkey-ok ? 2 : 3; }
             }
             if !root.data-dir-writable : Rectangle {
@@ -110,7 +116,7 @@ export component DiagnosticsTabPane inherits VerticalLayout {
                 HorizontalLayout {
                     padding: 8px;
                     Text {
-                        text: "Внимание: папка UserData/ защищена от записи (например, внутри C:\\Program Files\\). Перенесите VoiceNote в пользовательскую папку.";
+                        text: I18n.diag-ro-warn;
                         font-size: 11.5px;
                         color: Theme.danger;
                         wrap: word-wrap;
@@ -128,7 +134,7 @@ export component DiagnosticsTabPane inherits VerticalLayout {
         VerticalLayout {
             padding: 12px;
             spacing: 6px;
-            Text { text: "Журнал событий (секреты скрыты)"; font-size: 13px; font-weight: 600; color: Theme.text; }
+            Text { text: I18n.diag-events; font-size: 13px; font-weight: 600; color: Theme.text; }
             Text { text: root.event-log-text; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
         }
     }
@@ -143,8 +149,8 @@ export component DiagnosticsTabPane inherits VerticalLayout {
             spacing: 6px;
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: "Журнал сбоев (crash.log)"; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                FluentButton { label: "Очистить crash.log"; danger: true; compact: true; clicked => { root.clear-crash-log(); } }
+                Text { horizontal-stretch: 1; text: I18n.diag-crash; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                FluentButton { label: I18n.diag-clear-crash; danger: true; compact: true; clicked => { root.clear-crash-log(); } }
             }
             Text { text: root.crash-log-text; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
         }
@@ -158,7 +164,7 @@ export component DiagnosticsTabPane inherits VerticalLayout {
         VerticalLayout {
             padding: 12px;
             spacing: 6px;
-            Text { text: "О программе · CHANGELOG.md (вшит в бинарник)"; font-size: 13px; font-weight: 600; color: Theme.text; }
+            Text { text: I18n.diag-about; font-size: 13px; font-weight: 600; color: Theme.text; }
             Text { text: root.changelog-text; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
         }
     }
@@ -186,31 +192,31 @@ export component AndroidPermissionsModal inherits Rectangle {
         VerticalLayout {
             padding: 16px;
             spacing: 10px;
-            Text { text: "Разрешения Android для фоновой записи"; font-size: 14px; font-weight: 700; color: Theme.text; }
+            Text { text: I18n.perm-title; font-size: 14px; font-weight: 700; color: Theme.text; }
             Text {
-                text: "Чтобы диктофон стабильно работал в кармане, с выключенным экраном и через Bluetooth-гарнитуру, проверьте разрешения ОС:";
+                text: I18n.perm-desc;
                 font-size: 11.5px;
                 color: Theme.text-muted;
                 wrap: word-wrap;
             }
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: "Микрофон (RECORD_AUDIO)"; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                StatusBadge { text: root.mic-granted ? "Разрешено" : "Требуется"; tone: root.mic-granted ? 2 : 3; }
+                Text { horizontal-stretch: 1; text: I18n.perm-mic; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                StatusBadge { text: root.mic-granted ? I18n.perm-ok : I18n.perm-req; tone: root.mic-granted ? 2 : 3; }
             }
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: "Уведомления службы (POST_NOTIFICATIONS)"; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                StatusBadge { text: root.notif-granted ? "Разрешено" : "Требуется"; tone: root.notif-granted ? 2 : 3; }
+                Text { horizontal-stretch: 1; text: I18n.perm-notif; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                StatusBadge { text: root.notif-granted ? I18n.perm-ok : I18n.perm-req; tone: root.notif-granted ? 2 : 3; }
             }
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: "Исключение оптимизации батареи"; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                StatusBadge { text: root.battery-ok ? "Отключена" : "Рекомендуется"; tone: root.battery-ok ? 2 : 3; }
+                Text { horizontal-stretch: 1; text: I18n.perm-bat; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                StatusBadge { text: root.battery-ok ? I18n.perm-bat-ok : I18n.perm-bat-rec; tone: root.battery-ok ? 2 : 3; }
             }
             HorizontalLayout {
                 alignment: end;
-                FluentButton { label: "Готово"; accent: true; compact: true; clicked => { root.close(); } }
+                FluentButton { label: I18n.btn-done; accent: true; compact: true; clicked => { root.close(); } }
             }
         }
     }

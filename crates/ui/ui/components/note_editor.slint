@@ -1,5 +1,6 @@
 import { CheckBox, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
 import { InternalLinkItem, ResourceItem, TocItem } from "../types.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 
@@ -66,14 +67,14 @@ export component NoteEditorPane inherits Rectangle {
         HorizontalLayout {
             spacing: 6px;
             if Theme.is-mobile : FluentButton {
-                label: "Назад";
+                label: I18n.btn-back;
                 compact: true;
                 clicked => { root.close-mobile-editor(); }
             }
             LineEdit {
                 horizontal-stretch: 1;
                 text <=> root.selected-title;
-                placeholder-text: "Заголовок заметки…";
+                placeholder-text: I18n.ph-note-title;
                 edited(val) => { root.title-edited(val); }
             }
             if root.selected-is-html : StatusBadge { text: "HTML (Joplin)"; tone: 3; }
@@ -94,19 +95,19 @@ export component NoteEditorPane inherits Rectangle {
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 4px;
-                FluentButton { label: "Редактор"; compact: true; active: root.editor-view-mode == "edit"; clicked => { root.set-view-mode("edit"); } }
-                FluentButton { label: "Просмотр"; compact: true; active: root.editor-view-mode == "preview"; clicked => { root.set-view-mode("preview"); } }
-                if !Theme.is-mobile : FluentButton { label: "Сплит"; compact: true; active: root.editor-view-mode == "split"; clicked => { root.set-view-mode("split"); } }
+                FluentButton { label: I18n.ed-edit; compact: true; active: root.editor-view-mode == "edit"; clicked => { root.set-view-mode("edit"); } }
+                FluentButton { label: I18n.ed-preview; compact: true; active: root.editor-view-mode == "preview"; clicked => { root.set-view-mode("preview"); } }
+                if !Theme.is-mobile : FluentButton { label: I18n.ed-split; compact: true; active: root.editor-view-mode == "split"; clicked => { root.set-view-mode("split"); } }
             }
 
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 4px;
-                FluentButton { label: "Умный"; compact: true; active: root.note-variant == "smart"; clicked => { root.set-note-variant("smart"); } }
-                FluentButton { label: "Дословно"; compact: true; active: root.note-variant == "verbatim"; clicked => { root.set-note-variant("verbatim"); } }
-                FluentButton { label: "Оглавление"; compact: true; active: root.toc-open; clicked => { root.toc-open = !root.toc-open; } }
-                FluentButton { label: "Найти"; compact: true; active: root.find-bar-open; clicked => { root.find-bar-open = !root.find-bar-open; } }
-                FluentButton { label: "Версии"; compact: true; clicked => { root.open-revisions(); } }
+                FluentButton { label: I18n.mode-smart; compact: true; active: root.note-variant == "smart"; clicked => { root.set-note-variant("smart"); } }
+                FluentButton { label: I18n.mode-verbatim; compact: true; active: root.note-variant == "verbatim"; clicked => { root.set-note-variant("verbatim"); } }
+                FluentButton { label: I18n.ed-toc; compact: true; active: root.toc-open; clicked => { root.toc-open = !root.toc-open; } }
+                FluentButton { label: I18n.ed-find; compact: true; active: root.find-bar-open; clicked => { root.find-bar-open = !root.find-bar-open; } }
+                FluentButton { label: I18n.ed-revisions; compact: true; clicked => { root.open-revisions(); } }
             }
         }
 
@@ -120,7 +121,7 @@ export component NoteEditorPane inherits Rectangle {
             VerticalLayout {
                 padding: 8px;
                 spacing: 3px;
-                Text { text: "Оглавление по заголовкам"; font-size: 10.5px; font-weight: 700; color: Theme.text-dim; }
+                Text { text: I18n.ed-toc-title; font-size: 10.5px; font-weight: 700; color: Theme.text-dim; }
                 for h in root.toc-items : Text {
                     text: (h.level == 1 ? "• " : (h.level == 2 ? "  - " : "    · ")) + h.title;
                     font-size: 11.5px;
@@ -146,7 +147,7 @@ export component NoteEditorPane inherits Rectangle {
                     UiIcon { source: @image-url("../icons/warning.svg"); size: 14px; tint: Theme.danger; }
                     Text {
                         horizontal-stretch: 1;
-                        text: "Конфликт синхронизации: требуется выбрать версию.";
+                        text: I18n.ed-conflict-banner;
                         font-size: 11.5px;
                         color: Theme.danger;
                         vertical-alignment: center;
@@ -154,7 +155,7 @@ export component NoteEditorPane inherits Rectangle {
                     }
                 }
                 FluentButton {
-                    label: "Решить";
+                    label: I18n.btn-resolve;
                     danger: true;
                     compact: true;
                     clicked => { root.open-conflicts-scope(); }
@@ -179,7 +180,7 @@ export component NoteEditorPane inherits Rectangle {
                     UiIcon { source: @image-url("../icons/sparkles.svg"); size: 14px; tint: Theme.accent; }
                     Text {
                         horizontal-stretch: 1;
-                        text: "ИИ-сводка (Gemini): собрано из \{root.selected-summary-source-count} исходников";
+                        text: I18n.ed-ai-summary-pre + " \{root.selected-summary-source-count} " + I18n.ed-ai-summary-post;
                         font-size: 11.5px;
                         color: Theme.text;
                         vertical-alignment: center;
@@ -187,7 +188,7 @@ export component NoteEditorPane inherits Rectangle {
                     }
                 }
                 FluentButton {
-                    label: "Убрать исходники";
+                    label: I18n.btn-trash-sources;
                     has-icon: true;
                     icon: @image-url("../icons/trash.svg");
                     compact: true;
@@ -199,9 +200,9 @@ export component NoteEditorPane inherits Rectangle {
         // In-Note Find & Replace Bar (Ctrl+F / Ctrl+H)
         if root.find-bar-open : HorizontalLayout {
             spacing: 6px;
-            LineEdit { horizontal-stretch: 1; text <=> root.find-query; placeholder-text: "Найти в тексте…"; }
-            LineEdit { horizontal-stretch: 1; text <=> root.replace-query; placeholder-text: "Заменить на…"; }
-            FluentButton { label: "Заменить"; accent: true; compact: true; clicked => { root.run-find-replace(); } }
+            LineEdit { horizontal-stretch: 1; text <=> root.find-query; placeholder-text: I18n.ph-find; }
+            LineEdit { horizontal-stretch: 1; text <=> root.replace-query; placeholder-text: I18n.ph-replace; }
+            FluentButton { label: I18n.btn-replace; accent: true; compact: true; clicked => { root.run-find-replace(); } }
         }
 
         // Markdown Formatting Toolbar + Visible Undo/Redo + Font Size S/M/L + To-Do
@@ -288,7 +289,7 @@ export component NoteEditorPane inherits Rectangle {
         if root.internal-links.length > 0 : HorizontalLayout {
             alignment: start;
             spacing: 5px;
-            Text { text: "Ссылки:"; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
+            Text { text: I18n.lbl-links; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
             for lnk in root.internal-links : FluentButton {
                 label: lnk.label;
                 compact: true;
@@ -300,7 +301,7 @@ export component NoteEditorPane inherits Rectangle {
         if root.resources.length > 0 : HorizontalLayout {
             alignment: start;
             spacing: 5px;
-            Text { text: "Вложения:"; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
+            Text { text: I18n.lbl-attachments; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
             for res in root.resources : StatusBadge {
                 text: res.filename + " (" + res.size_label + ")";
                 has-icon: true;
@@ -313,11 +314,11 @@ export component NoteEditorPane inherits Rectangle {
         HorizontalLayout {
             alignment: start;
             spacing: 6px;
-            FluentButton { label: "Додиктовать"; has-icon: true; icon: @image-url("../icons/mic.svg"); accent: true; compact: true; clicked => { root.append-voice(); } }
-            FluentButton { label: "Копировать"; has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; clicked => { root.copy-note-body(); } }
-            FluentButton { label: "Дублировать"; compact: true; clicked => { root.duplicate-note(); } }
+            FluentButton { label: I18n.btn-append-voice; has-icon: true; icon: @image-url("../icons/mic.svg"); accent: true; compact: true; clicked => { root.append-voice(); } }
+            FluentButton { label: I18n.btn-copy; has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; clicked => { root.copy-note-body(); } }
+            FluentButton { label: I18n.btn-duplicate; compact: true; clicked => { root.duplicate-note(); } }
             FluentButton {
-                label: root.selected-is-trashed ? "Восстановить" : "В корзину";
+                label: root.selected-is-trashed ? I18n.btn-restore : I18n.btn-to-trash;
                 has-icon: true;
                 icon: root.selected-is-trashed ? @image-url("../icons/restore.svg") : @image-url("../icons/trash.svg");
                 danger: !root.selected-is-trashed;
@@ -362,7 +363,7 @@ export component NoteEditorPane inherits Rectangle {
                     }
                     HorizontalLayout {
                         alignment: space-between;
-                        Text { text: "Расшифровка в памяти · AES-256-GCM"; font-size: 10px; color: Theme.text-dim; }
+                        Text { text: I18n.lbl-ram-decrypt; font-size: 10px; color: Theme.text-dim; }
                         Text { text: root.audio-duration-label; font-size: 10px; color: Theme.text-dim; }
                     }
                 }

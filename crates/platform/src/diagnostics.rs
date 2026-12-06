@@ -2,6 +2,7 @@ use crate::{AppPaths, HotkeyStatus, TargetOs};
 use chrono::Utc;
 use std::fs;
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::Instant;
 
 /// Live runtime process diagnostics displayed in the «Диагностика» settings tab.
@@ -9,11 +10,13 @@ use std::time::Instant;
 pub struct ProcessDiagnostics {
     pub os_label: String,
     pub ram_mb: f64,
+    pub cpu_pct: f32,
     pub uptime_secs: u64,
     pub data_dir_writable: bool,
     pub note_count: usize,
     pub notebook_count: usize,
     pub hotkey_summary: String,
+    pub error_count: usize,
 }
 
 /// Scrubs credentials, API keys, Basic/Bearer tokens, Recovery Keys, and URL passwords from logs.
@@ -94,6 +97,76 @@ pub fn current_process_ram_mb() -> f64 {
     }
 }
 
+static PREV_CPU_SAMPLE: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
+
+/// Measures current process CPU usage (%) across Windows (`GetProcessTimes`) and Linux/Android (`/proc/self/stat`).
+pub fn current_process_cpu_pct() -> f32 {
+    let now = Instant::now();
+    let total_cpu_100ns = sample_process_cpu_100ns();
+    let Ok(mut guard) = PREV_CPU_SAMPLE.lock() else {
+        return 0.0;
+    };
+    let pct = match *guard {
+        Some((prev_t, prev_cpu)) => {
+            let wall_100ns = now.duration_since(prev_t).as_nanos() / 100;
+            if wall_100ns > 10_000 {
+                let delta_cpu = total_cpu_100ns.saturating_sub(prev_cpu);
+                let raw = (delta_cpu as f64 / wall_100ns as f64) * 100.0;
+                (raw as f32).clamp(0.0, 100.0)
+            } else {
+                0.0
+            }
+        }
+        None => 0.0,
+    };
+    *guard = Some((now, total_cpu_100ns));
+    pct
+}
+
+fn sample_process_cpu_100ns() -> u64 {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::Foundation::FILETIME;
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+        let mut creation: FILETIME = unsafe { std::mem::zeroed() };
+        let mut exit: FILETIME = unsafe { std::mem::zeroed() };
+        let mut kernel: FILETIME = unsafe { std::mem::zeroed() };
+        let mut user: FILETIME = unsafe { std::mem::zeroed() };
+        let ok = unsafe {
+            GetProcessTimes(
+                GetCurrentProcess(),
+                &mut creation,
+                &mut exit,
+                &mut kernel,
+                &mut user,
+            )
+        };
+        if ok != 0 {
+            let k = (u64::from(kernel.dwHighDateTime) << 32) | u64::from(kernel.dwLowDateTime);
+            let u = (u64::from(user.dwHighDateTime) << 32) | u64::from(user.dwLowDateTime);
+            return k.saturating_add(u);
+        }
+        0
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        if let Ok(stat) = fs::read_to_string("/proc/self/stat") {
+            if let Some(rparen) = stat.rfind(')') {
+                let fields: Vec<&str> = stat[rparen + 2..].split_whitespace().collect();
+                let utime = fields.get(11).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+                let stime = fields.get(12).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+                // Linux default USER_HZ=100 -> 1 tick = 10ms = 100_000 * 100ns.
+                return (utime + stime).saturating_mul(100_000);
+            }
+        }
+        0
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "android")))]
+    {
+        0
+    }
+}
+
 /// Checks whether a directory is writable (detects read-only Program Files installs on Windows).
 pub fn verify_dir_writable(dir: &Path) -> bool {
     if fs::create_dir_all(dir).is_err() {
@@ -116,15 +189,18 @@ pub fn collect_process_diagnostics(
     note_count: usize,
     notebook_count: usize,
     hotkey_status: &HotkeyStatus,
+    error_count: usize,
 ) -> ProcessDiagnostics {
     ProcessDiagnostics {
         os_label: format!("{os:?} ({})", std::env::consts::ARCH),
         ram_mb: current_process_ram_mb(),
+        cpu_pct: current_process_cpu_pct(),
         uptime_secs: started_at.elapsed().as_secs(),
         data_dir_writable: verify_dir_writable(&paths.data_root),
         note_count,
         notebook_count,
         hotkey_summary: hotkey_status.summary.clone(),
+        error_count,
     }
 }
 
@@ -169,8 +245,8 @@ pub fn build_sanitized_diagnostic_report(
          Generated: {ts}\n\
          Version: {app_version}\n\
          OS/Arch: {}\n\
-         RAM (Working Set / RSS): {:.1} MB\n\
-         Uptime: {}s\n\
+         RAM (Working Set / RSS): {:.1} MB | CPU: {:.1}%\n\
+         Uptime: {}s | Errors: {}\n\
          Data Dir Writable: {}\n\
          Notes: {} | Notebooks: {}\n\
          Sync Rev: #{} | E2EE Enabled: {} | Vault Initialized: {}\n\
@@ -181,7 +257,9 @@ pub fn build_sanitized_diagnostic_report(
          {}\n",
         diag.os_label,
         diag.ram_mb,
+        diag.cpu_pct,
         diag.uptime_secs,
+        diag.error_count,
         diag.data_dir_writable,
         diag.note_count,
         diag.notebook_count,

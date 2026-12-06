@@ -48,6 +48,10 @@
 - **Решение**: разместить функции `#[no_mangle] pub extern "system" fn Java_app_voicenote_NativeBridge_*` непосредственно в крейте `voicenote-app` (`cdylib`) с пересылкой в общую потокобезопасную очередь `PlatformEvent`.
 - **Почему**: исключает удаление JNI-символов компоновщиком при сборке `libvoicenote_app.so` и объединяет обработку системных событий Windows (трей/хоткеи/Drag & Drop) и Android (`voicenote://toggle`, Widget, Quick Tile, Share-in, Proximity, разрешения) в едином неблокирующем насосе событий.
 
+## ADR-013: Слияние настроек по счётчику `config_rev`, словарь `I18n` в Slint и манифест `PerMonitorV2`
+- **Решение**: синхронизировать переносимые настройки (`PortableSyncConfig`) через WebDAV по монотонному счётчику `config_rev` (с `device_id` tie-breaker), выделить перевод UI в реактивный Slint `global I18n` и вшивать `PerMonitorV2` DPI-манифест в `voicenote.exe` через `crates/app/build.rs`.
+- **Почему**: исключает поломку слияния настроек при рассинхроне часов устройств и изолирует машинно-локальные поля (пути, геометрию окна, автозапуск, микрофон, секреты), обеспечивает мгновенное переключение `RU/EN` без перезапуска и гарантирует чёткий HiDPI-рендеринг Windows.
+
 ## Журнал внешних Rust-зависимостей (Шаги 1–6)
 - `slint` / `slint-build` (`1.9`) — декларативный нативный UI для Windows и Android.
 - `serde` / `serde_json` (`1`) — сериализация моделей Joplin, конфигурации `AppConfig` и метаданных синхронизации.

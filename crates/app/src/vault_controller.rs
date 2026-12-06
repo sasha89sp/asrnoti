@@ -27,6 +27,7 @@ pub fn trigger_webdav_sync(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>
                 s.config.gemini.proxy_url.clone(),
                 s.device_id.clone(),
                 s.sync_rev,
+                s.config.to_portable_sync(),
                 s.store.list_notebooks(),
                 s.store.list_notes(),
                 s.vault_manager.vault_arc(),
@@ -36,8 +37,8 @@ pub fn trigger_webdav_sync(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>
         None
     };
     refresh(state, weak);
-    if let Some((cfg, pass, proxy, dev_id, rev, nbs, notes, vault)) = payload {
-        spawn_webdav_sync(cfg, pass, proxy, dev_id, rev, nbs, notes, vault, state.clone(), weak.clone());
+    if let Some((cfg, pass, proxy, dev_id, rev, p_cfg, nbs, notes, vault)) = payload {
+        spawn_webdav_sync(cfg, pass, proxy, dev_id, rev, p_cfg, nbs, notes, vault, state.clone(), weak.clone());
     }
 }
 
@@ -203,7 +204,7 @@ pub fn bind_vault_sync_and_joplin(ui: &MainWindow, state: &Arc<Mutex<AppState>>)
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_create_backup(move || {
-        if let Ok(mut s) = st.lock() {
+        let upload_task = if let Ok(mut s) = st.lock() {
             let paths = s.platform.paths().clone();
             let max_keep = usize::from(s.config.webdav.backup_retention_count);
             let res = create_vnbak_backup(
@@ -219,11 +220,36 @@ pub fn bind_vault_sync_and_joplin(ui: &MainWindow, state: &Arc<Mutex<AppState>>)
                     let msg = format!("Создан бэкап {} ({} КБ)", m.file_name, (m.size_bytes / 1024).max(1));
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
+                    if s.config.webdav.backup_auto_upload
+                        && !s.config.webdav.endpoint_url.trim().is_empty()
+                        && !s.config.webdav.username.trim().is_empty()
+                        && !s.webdav_password.is_empty()
+                    {
+                        Some((
+                            paths.backups_dir,
+                            m.file_name,
+                            s.config.webdav.clone(),
+                            s.webdav_password.clone(),
+                            s.config.gemini.proxy_url.clone(),
+                        ))
+                    } else {
+                        None
+                    }
                 }
-                Err(err) => s.set_toast(format!("Ошибка бэкапа: {err}"), None),
+                Err(err) => {
+                    s.set_toast(format!("Ошибка бэкапа: {err}"), None);
+                    None
+                }
             }
-        }
+        } else {
+            None
+        };
         refresh(&st, &weak);
+        if let Some((dir, fname, cfg, pass, proxy)) = upload_task {
+            crate::sync_workers::spawn_vnbak_webdav_upload(
+                dir, fname, cfg, pass, proxy, st.clone(), weak.clone(),
+            );
+        }
     });
 
     let st = state.clone();
@@ -263,6 +289,7 @@ pub fn bind_vault_sync_and_joplin(ui: &MainWindow, state: &Arc<Mutex<AppState>>)
                 "folder" => JoplinImportStrategy::SeparateFolder,
                 _ => JoplinImportStrategy::UpdateIfNewer,
             };
+            s.config.bump_config_rev(&s.device_id);
         }
         refresh(&st, &weak);
     });
