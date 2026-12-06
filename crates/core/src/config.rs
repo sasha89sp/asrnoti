@@ -112,8 +112,8 @@ pub struct GeminiConfig {
 impl Default for GeminiConfig {
     fn default() -> Self {
         Self {
-            stt_model: "gemini-2.5-flash".into(),
-            summary_model: "gemini-2.5-flash".into(),
+            stt_model: "gemini-3.5-flash-lite".into(),
+            summary_model: "gemini-3.5-flash-lite".into(),
             proxy_url: String::new(),
             custom_base_url: String::new(),
             custom_dictionary: "Slint, WebDAV, SQLCipher, Argon2id, GigaAM, Joplin, FTS5".into(),

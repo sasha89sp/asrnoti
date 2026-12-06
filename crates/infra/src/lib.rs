@@ -48,7 +48,9 @@ pub use stt::{
     build_gemini_endpoint_url, default_offline_models_catalog, validate_proxy_url,
     OfflineModelInfo, SttEngine, SttEngineKind, SttError, SttRequest, SttResult,
 };
-pub use stt_manager::{route_transcription, OfflineModelManager, RoutedTranscript};
+pub use stt_manager::{
+    route_transcription, DownloadProgress, OfflineModelManager, RoutedTranscript,
+};
 pub use vault_manager::{VaultError, VaultHeader, VaultManager};
 pub use webdav_client::{WebDavClient, WebDavError};
 pub use webdav_sync::{run_bidirectional_sync, ConflictRecord, SyncError, SyncOutcome};

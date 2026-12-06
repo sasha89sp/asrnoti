@@ -203,11 +203,13 @@ pub fn spawn_audio_transcription(
 }
 
 /// Streams an offline STT model package into `UserData/models/<id>/` on a background thread
-/// with throttled live progress updates back to the Slint UI.
+/// with live byte/percentage progress updates back to the Slint UI.
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_model_download(
     model_id: String,
     display_name: String,
     download_url: String,
+    expected_size_mb: u32,
     proxy_url: String,
     models_dir: PathBuf,
     state: Arc<Mutex<AppState>>,
@@ -216,22 +218,48 @@ pub fn spawn_model_download(
     std::thread::spawn(move || {
         let mgr = OfflineModelManager::new(models_dir);
         let mut last_pct: u8 = 0;
-        let outcome = mgr.download_model_archive(&model_id, &download_url, &proxy_url, |pct| {
-            if pct >= last_pct.saturating_add(5) || pct == 100 {
-                last_pct = pct;
+        let mut last_emit = std::time::Instant::now()
+            .checked_sub(std::time::Duration::from_secs(1))
+            .unwrap_or_else(std::time::Instant::now);
+
+        let outcome = mgr.download_model_archive(
+            &model_id,
+            &download_url,
+            expected_size_mb,
+            &proxy_url,
+            |prog| {
+                let now = std::time::Instant::now();
+                let due = now.duration_since(last_emit).as_millis() >= 150
+                    || prog.pct > last_pct
+                    || prog.pct == 100;
+                if !due {
+                    return;
+                }
+                last_pct = prog.pct;
+                last_emit = now;
+
+                let dl_mb = prog.downloaded_bytes as f64 / (1024.0 * 1024.0);
+                let label = if prog.total_bytes > 0 {
+                    let tot_mb = prog.total_bytes as f64 / (1024.0 * 1024.0);
+                    format!("{dl_mb:.1} / {tot_mb:.1} МБ · {}%", prog.pct)
+                } else {
+                    format!("Скачано {dl_mb:.1} МБ…")
+                };
+
                 let st_p = state.clone();
                 let weak_p = weak_ui.clone();
                 let id_p = model_id.clone();
+                let pct_p = prog.pct;
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Ok(mut s) = st_p.lock() {
-                        s.model_download_progress.insert(id_p, pct);
+                        s.model_download_progress.insert(id_p, (pct_p, label));
                         if let Some(ui) = weak_p.upgrade() {
                             project_to_ui(&s, &ui);
                         }
                     }
                 });
-            }
-        });
+            },
+        );
 
         let _ = slint::invoke_from_event_loop(move || {
             let Ok(mut s) = state.lock() else {
@@ -239,13 +267,16 @@ pub fn spawn_model_download(
             };
             s.model_download_progress.remove(&model_id);
             match outcome {
-                Ok(_) => {
-                    let msg = format!("Офлайн-модель установлена: {display_name}");
+                Ok((_path, bytes)) => {
+                    let mb = bytes as f64 / (1024.0 * 1024.0);
+                    s.model_download_error.clear();
+                    let msg = format!("Модель скачана: {display_name} ({mb:.1} МБ)");
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
                 }
                 Err(err) => {
                     let msg = format!("Ошибка загрузки {display_name}: {err}");
+                    s.model_download_error = msg.clone();
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
                 }

@@ -1,8 +1,8 @@
 project: VoiceNote
-version: 0.5.0
-current_step: 7
+version: 0.5.2
+current_step: 9
 step_status: completed
-last_updated: "2026-12-04"
+last_updated: "2026-12-06"
 
 completed_milestones:
   - id: step_1_foundation
@@ -52,12 +52,19 @@ completed_milestones:
       - "Gemini API: модель по умолчанию gemini-2.5-flash + авто-фоллбэк HTTP 404, живая синхронизация ключа, цветной индикатор статуса в Настройках и статус-баре, прозрачный вывод ошибок"
       - "Плавный 60ms EMA-индикатор записи в фиксированном контейнере без перерасчёта макета"
 
+  - id: step_9_gemini_35_and_offline_stt_progress
+    title: "Переход на gemini-3.5-flash-lite и исправление загрузки офлайн-STT с живым прогресс-баром"
+    deliverables:
+      - "Gemini API: дефолт gemini-3.5-flash-lite, авто-миграция gemini-2.5-flash, динамический фоллбэк при HTTP 404 по тексту ответа Google"
+      - "OfflineModelManager: проверка реального файла model.bin (> 1 КБ) и очистка битых .part/пустых папок при ошибке"
+      - "UI Настроек: горизонтальная шкала прогресса загрузки офлайн-моделей со счётчиком МБ/% (обновление каждые 150 мс) и баннер ошибок загрузки"
+
 next_step:
-  id: ci_build_and_release_validation
-  title: "Запуск GitHub Actions для сборки обновлённых артефактов Windows (.exe) и Android (.apk)"
+  id: master_prompt_remaining_polish
+  title: "Реализация оставшихся пунктов основного промпта (по подтверждению пользователя)"
   tasks:
-    - "Закоммитить изменения в GitHub и дождаться зелёного прогона Windows + Android сборок"
-    - "Проверить на Windows: иконку в панели задач/трее, вкладки Настроек, статус ключа Gemini API и расшифровку голоса"
+    - "Запоминание размера и позиции окна Windows, системная тема + кнопка «Акцент ОС», выбор метода автозапуска (Реестр / Ярлык)"
+    - "Живой CPU% и понятный счётчик ошибок в Диагностике, автобэкап при обновлении .exe + блокировка даунгрейда, расписание автозагрузки .vnbak в WebDAV"
 
 verification_notes:
   - "Все функции спецификации и замечания по Windows-запуску реализованы без заглушек и TODO."

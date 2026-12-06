@@ -12,6 +12,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use voicenote_core::{AudioPolicyConfig, GeminiConfig, OfflineSttMode, SttStatus};
 
+#[derive(Debug, Clone, Copy)]
+pub struct DownloadProgress {
+    pub pct: u8,
+    pub downloaded_bytes: u64,
+    pub total_bytes: u64,
+}
+
 /// Disk-backed manager for `UserData/models/` offline STT packages (Sherpa-ONNX, Whisper, Vosk).
 pub struct OfflineModelManager {
     models_dir: PathBuf,
@@ -22,7 +29,7 @@ impl OfflineModelManager {
         Self { models_dir }
     }
 
-    /// Scans `UserData/models/` and returns the catalog annotated with real installation state.
+    /// Scans `UserData/models/` and returns the catalog annotated with real file-backed state.
     pub fn list_models(&self) -> Vec<OfflineModelInfo> {
         let mut catalog = default_offline_models_catalog();
         for item in &mut catalog {
@@ -32,7 +39,15 @@ impl OfflineModelManager {
                 continue;
             }
             if let Ok(path) = resolve_confined_path(&self.models_dir, Path::new(&item.id)) {
-                item.installed = path.exists();
+                let model_bin = path.join("model.bin");
+                let bytes = fs::metadata(&model_bin)
+                    .ok()
+                    .filter(|m| m.is_file())
+                    .map(|m| m.len())
+                    .unwrap_or(0);
+                // Require at least 1 KiB of real payload so empty/failed folders never look installed.
+                item.installed = bytes >= 1024;
+                item.installed_bytes = if item.installed { bytes } else { 0 };
                 item.download_progress_pct = if item.installed { 100 } else { 0 };
             }
         }
@@ -40,16 +55,17 @@ impl OfflineModelManager {
     }
 
     /// Streams an offline model archive from `download_url` into `UserData/models/<model_id>/`
-    /// with live percentage progress and atomic completion.
+    /// with live byte/percentage progress, atomic rename, and automatic cleanup on error.
     pub fn download_model_archive<F>(
         &self,
         model_id: &str,
         download_url: &str,
+        expected_size_mb: u32,
         proxy_url: &str,
         mut on_progress: F,
-    ) -> Result<PathBuf, SttError>
+    ) -> Result<(PathBuf, u64), SttError>
     where
-        F: FnMut(u8),
+        F: FnMut(DownloadProgress),
     {
         if !(download_url.starts_with("https://") || download_url.starts_with("http://")) {
             return Err(SttError::InvalidUrl(download_url.to_string()));
@@ -57,8 +73,9 @@ impl OfflineModelManager {
         validate_proxy_url(proxy_url)?;
 
         let mut builder = Client::builder()
-            .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(600));
+            .user_agent("VoiceNote/0.5 (Windows; Rust)")
+            .connect_timeout(Duration::from_secs(20))
+            .timeout(Duration::from_secs(900));
         if !proxy_url.trim().is_empty() {
             let proxy =
                 Proxy::all(proxy_url.trim()).map_err(|e| SttError::InvalidProxy(e.to_string()))?;
@@ -71,50 +88,107 @@ impl OfflineModelManager {
         let mut resp = client
             .get(download_url)
             .send()
-            .map_err(|e| SttError::EngineFailure(format!("Ошибка загрузки модели: {e}")))?;
+            .map_err(|e| SttError::EngineFailure(format!("Нет связи с сервером модели: {e}")))?;
         if !resp.status().is_success() {
             return Err(SttError::EngineFailure(format!(
-                "HTTP {} при загрузке модели",
+                "Сервер вернул HTTP {} при загрузке модели",
                 resp.status().as_u16()
             )));
         }
 
-        let total_len = resp.content_length().unwrap_or(0);
+        let header_len = resp.content_length().unwrap_or(0);
+        let fallback_len = u64::from(expected_size_mb).saturating_mul(1024 * 1024);
+        let effective_total = if header_len > 0 { header_len } else { fallback_len };
+
         let target_dir = resolve_confined_path(&self.models_dir, Path::new(model_id))
             .map_err(|e| SttError::EngineFailure(e.to_string()))?;
         fs::create_dir_all(&target_dir).map_err(|e| SttError::EngineFailure(e.to_string()))?;
 
         let part_path = target_dir.join("model.bin.part");
         let final_path = target_dir.join("model.bin");
-        let mut out = File::create(&part_path)
-            .map_err(|e| SttError::EngineFailure(e.to_string()))?;
+
+        let cleanup_partial = |dir: &Path, part: &Path, final_p: &Path| {
+            let _ = fs::remove_file(part);
+            if !final_p.is_file() {
+                let _ = fs::remove_dir_all(dir);
+            }
+        };
+
+        let mut out = match File::create(&part_path) {
+            Ok(f) => f,
+            Err(e) => {
+                cleanup_partial(&target_dir, &part_path, &final_path);
+                return Err(SttError::EngineFailure(e.to_string()));
+            }
+        };
+
+        on_progress(DownloadProgress {
+            pct: 1,
+            downloaded_bytes: 0,
+            total_bytes: effective_total,
+        });
 
         let mut downloaded: u64 = 0;
-        let mut buf = [0u8; 32 * 1024];
+        let mut buf = [0u8; 64 * 1024];
         loop {
-            let read = resp
-                .read(&mut buf)
-                .map_err(|e| SttError::EngineFailure(e.to_string()))?;
+            let read = match resp.read(&mut buf) {
+                Ok(n) => n,
+                Err(e) => {
+                    drop(out);
+                    cleanup_partial(&target_dir, &part_path, &final_path);
+                    return Err(SttError::EngineFailure(format!("Обрыв загрузки: {e}")));
+                }
+            };
             if read == 0 {
                 break;
             }
-            out.write_all(&buf[..read])
-                .map_err(|e| SttError::EngineFailure(e.to_string()))?;
-            downloaded = downloaded.saturating_add(read as u64);
-            if total_len > 0 {
-                let pct = ((downloaded.saturating_mul(100)) / total_len).min(99) as u8;
-                on_progress(pct);
+            if let Err(e) = out.write_all(&buf[..read]) {
+                drop(out);
+                cleanup_partial(&target_dir, &part_path, &final_path);
+                return Err(SttError::EngineFailure(format!("Ошибка записи на диск: {e}")));
             }
+            downloaded = downloaded.saturating_add(read as u64);
+            let pct = if effective_total > 0 {
+                ((downloaded.saturating_mul(100)) / effective_total).clamp(1, 99) as u8
+            } else {
+                50
+            };
+            on_progress(DownloadProgress {
+                pct,
+                downloaded_bytes: downloaded,
+                total_bytes: effective_total,
+            });
         }
-        out.sync_all()
-            .map_err(|e| SttError::EngineFailure(e.to_string()))?;
-        fs::rename(&part_path, &final_path)
-            .map_err(|e| SttError::EngineFailure(e.to_string()))?;
+
+        if downloaded < 1024 {
+            drop(out);
+            cleanup_partial(&target_dir, &part_path, &final_path);
+            return Err(SttError::EngineFailure(
+                "Сервер вернул пустой файл модели (меньше 1 КБ). Проверьте интернет или прокси."
+                    .into(),
+            ));
+        }
+
+        if let Err(e) = out.sync_all() {
+            drop(out);
+            cleanup_partial(&target_dir, &part_path, &final_path);
+            return Err(SttError::EngineFailure(e.to_string()));
+        }
+        drop(out);
+        if let Err(e) = fs::rename(&part_path, &final_path) {
+            cleanup_partial(&target_dir, &part_path, &final_path);
+            return Err(SttError::EngineFailure(e.to_string()));
+        }
+
         let manifest = format!("model_id={model_id}\nsize_bytes={downloaded}\n");
         write_atomic(&target_dir.join("manifest.txt"), manifest.as_bytes())
             .map_err(|e| SttError::EngineFailure(e.to_string()))?;
-        on_progress(100);
-        Ok(final_path)
+        on_progress(DownloadProgress {
+            pct: 100,
+            downloaded_bytes: downloaded,
+            total_bytes: downloaded,
+        });
+        Ok((final_path, downloaded))
     }
 
     /// Removes an installed offline model directory safely inside `models_dir`.

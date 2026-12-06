@@ -390,26 +390,16 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             if s.model_download_progress.contains_key(&id_str) {
                 s.set_toast("Эта модель уже скачивается…", None);
                 None
-            } else if let Some(info) = s
-                .model_manager
-                .list_models()
-                .into_iter()
-                .find(|m| m.id == id_str)
-            {
+            } else if let Some(info) = s.model_manager.list_models().into_iter().find(|m| m.id == id_str) {
                 if info.download_url.is_empty() {
                     s.set_toast("Системный движок уже встроен в ОС", None);
                     None
                 } else {
-                    s.model_download_progress.insert(id_str.clone(), 1);
+                    s.model_download_error.clear();
+                    s.model_download_progress.insert(id_str.clone(), (1, "Подключение к серверу…".into()));
                     s.push_log(format!("Запущена загрузка модели: {}", info.display_name));
                     s.set_toast(format!("Загрузка {}…", info.display_name), None);
-                    Some((
-                        id_str,
-                        info.display_name,
-                        info.download_url,
-                        s.config.gemini.proxy_url.clone(),
-                        s.platform.paths().models_dir.clone(),
-                    ))
+                    Some((id_str, info.display_name, info.download_url, info.size_mb, s.config.gemini.proxy_url.clone(), s.platform.paths().models_dir.clone()))
                 }
             } else {
                 None
@@ -418,8 +408,8 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             None
         };
         refresh(&st, &weak);
-        if let Some((mid, name, url, proxy, models_dir)) = task {
-            spawn_model_download(mid, name, url, proxy, models_dir, st.clone(), weak.clone());
+        if let Some((mid, name, url, size_mb, proxy, models_dir)) = task {
+            spawn_model_download(mid, name, url, size_mb, proxy, models_dir, st.clone(), weak.clone());
         }
     });
 
@@ -427,6 +417,7 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_delete_offline_model(move |id| {
         if let Ok(mut s) = st.lock() {
+            s.model_download_error.clear();
             match s.model_manager.delete_model(id.as_str()) {
                 Ok(()) => s.set_toast(format!("Модель {id} удалена"), None),
                 Err(err) => s.set_toast(err.to_string(), None),

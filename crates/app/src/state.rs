@@ -43,7 +43,8 @@ pub struct AppState {
     pub mic_testing: bool,
     pub available_mics: Vec<String>,
     pub playback: AudioPlaybackController,
-    pub model_download_progress: HashMap<String, u8>,
+    pub model_download_progress: HashMap<String, (u8, String)>,
+    pub model_download_error: String,
     pub append_recording: bool,
     pub recording_started_at: Option<Instant>,
     pub last_foreground_hwnd: isize,
@@ -82,18 +83,18 @@ impl AppState {
             event_log.push(format!("[boot] config fallback: {err}"));
             AppConfig::default()
         });
-        // Migrate legacy preview model placeholders to stable public gemini-2.5-flash.
+        // Migrate deprecated or preview model names to gemini-3.5-flash-lite.
         if matches!(
             config.gemini.stt_model.trim(),
-            "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen"
+            "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen" | "gemini-2.5-flash"
         ) {
-            config.gemini.stt_model = "gemini-2.5-flash".into();
+            config.gemini.stt_model = "gemini-3.5-flash-lite".into();
         }
         if matches!(
             config.gemini.summary_model.trim(),
-            "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen"
+            "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen" | "gemini-2.5-flash"
         ) {
-            config.gemini.summary_model = "gemini-2.5-flash".into();
+            config.gemini.summary_model = "gemini-3.5-flash-lite".into();
         }
 
         let hotkey_status = if !platform.is_mobile() {
@@ -180,6 +181,7 @@ impl AppState {
             available_mics: AudioCaptureController::list_input_devices(),
             playback: AudioPlaybackController::new(),
             model_download_progress: HashMap::new(),
+            model_download_error: String::new(),
             append_recording: false,
             recording_started_at: None,
             last_foreground_hwnd: 0,

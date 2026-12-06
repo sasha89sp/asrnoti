@@ -254,7 +254,7 @@ pub fn bind_audio_and_ai_callbacks(
                     let mut note = Note::new_text(meta.target_folder_id, "Восстановленная запись", false);
                     note.audio_duration_secs = dur;
                     note.stt_status = SttStatus::Processing;
-                    note.body_smart = "⏳ Распознавание восстановленной записи…".into();
+                    note.body_smart = "Распознавание восстановленной записи…".into();
                     let id = note.id.clone();
                     let _ = s.store.upsert_note(note);
                     s.selected_note_id = Some(id.clone());

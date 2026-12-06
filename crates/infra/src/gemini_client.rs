@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 use voicenote_core::{strip_codeword_suffix, GeminiConfig, Note};
 
-pub const DEFAULT_GEMINI_MODEL: &str = "gemini-2.5-flash";
+pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
 
 /// Production Gemini REST client supporting HTTP/SOCKS5 proxies, custom Base URLs,
 /// multimodal audio transcription, AI summaries, and automatic HTTP 404 fallback.
@@ -168,8 +168,8 @@ impl GeminiClient {
         Ok(format!("{}{}", summary_md.trim(), links_footer))
     }
 
-    /// Calls `generateContent` with `primary_model`; if the model returns HTTP 404
-    /// (e.g. legacy saved config name) and differs from `DEFAULT_GEMINI_MODEL`, retries once with `DEFAULT_GEMINI_MODEL`.
+    /// Calls `generateContent` with `primary_model`; on HTTP 404, retries with the model
+    /// recommended in Google's error message (if any) or `DEFAULT_GEMINI_MODEL`.
     fn post_with_fallback(
         &self,
         primary_model: &str,
@@ -178,12 +178,19 @@ impl GeminiClient {
         let primary_url = build_gemini_endpoint_url(&self.config.custom_base_url, primary_model)?;
         match self.post_generate_content(&primary_url, payload) {
             Ok(text) => Ok((text, primary_model.to_string())),
-            Err((Some(404), _)) if primary_model != DEFAULT_GEMINI_MODEL => {
+            Err((Some(404), err)) => {
+                let err_str = err.to_string();
+                let fallback_model = extract_suggested_model_from_404(&err_str)
+                    .filter(|m| m != primary_model)
+                    .unwrap_or_else(|| DEFAULT_GEMINI_MODEL.to_string());
+                if fallback_model == primary_model {
+                    return Err(err);
+                }
                 let fallback_url =
-                    build_gemini_endpoint_url(&self.config.custom_base_url, DEFAULT_GEMINI_MODEL)?;
+                    build_gemini_endpoint_url(&self.config.custom_base_url, &fallback_model)?;
                 self.post_generate_content(&fallback_url, payload)
-                    .map(|text| (text, DEFAULT_GEMINI_MODEL.to_string()))
-                    .map_err(|(_, err)| err)
+                    .map(|text| (text, fallback_model))
+                    .map_err(|(_, fallback_err)| fallback_err)
             }
             Err((_, err)) => Err(err),
         }
@@ -305,6 +312,22 @@ fn extract_google_error_message(body: &str) -> String {
         }
     }
     truncate_error(body, 200)
+}
+
+fn extract_suggested_model_from_404(err_msg: &str) -> Option<String> {
+    let marker = "use models/";
+    let idx = err_msg.find(marker)?;
+    let rest = &err_msg[idx + marker.len()..];
+    let candidate: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '.' || *c == '_')
+        .collect();
+    let trimmed = candidate.trim_end_matches('.');
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
 }
 
 fn truncate_error(s: &str, max_chars: usize) -> String {

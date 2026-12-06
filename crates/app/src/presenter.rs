@@ -373,27 +373,34 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
         .collect();
     ui.set_backups(ModelRc::from(Rc::new(VecModel::from(backups))));
 
+    ui.set_model_download_error(state.model_download_error.clone().into());
     let models: Vec<OfflineModelItem> = state
         .model_manager
         .list_models()
         .into_iter()
         .map(|m| {
-            let live_pct = state
-                .model_download_progress
-                .get(&m.id)
-                .copied()
-                .unwrap_or(m.download_progress_pct);
+            let active = state.model_download_progress.get(&m.id);
+            let is_downloading = active.is_some();
+            let live_pct = active.map(|(p, _)| *p).unwrap_or(m.download_progress_pct);
+            let progress_label = active
+                .map(|(_, lbl)| lbl.clone())
+                .unwrap_or_default();
+            let size_label = if m.size_mb == 0 {
+                "Встроен".to_string()
+            } else if m.installed && m.installed_bytes > 0 {
+                format!("{:.1} МБ на диске", m.installed_bytes as f64 / (1024.0 * 1024.0))
+            } else {
+                format!("~{} МБ", m.size_mb)
+            };
             OfflineModelItem {
                 id: m.id.into(),
                 display_name: m.display_name.into(),
                 language_hint: m.language_hint.into(),
-                size_label: if m.size_mb == 0 {
-                    "Встроен".into()
-                } else {
-                    format!("{} МБ", m.size_mb).into()
-                },
+                size_label: size_label.into(),
                 installed: m.installed,
+                is_downloading,
                 progress_pct: i32::from(live_pct),
+                progress_label: progress_label.into(),
             }
         })
         .collect();

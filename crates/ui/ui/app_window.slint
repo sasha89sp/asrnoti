@@ -102,8 +102,8 @@ export component MainWindow inherits Window {
     in-out property <string> hotkey-paste-last: "Ctrl + Alt + V";
     in-out property <bool> data-dir-writable: true;
     in-out property <string> gemini-api-key: "";
-    in-out property <string> gemini-model: "gemini-2.5-flash";
-    in-out property <string> gemini-summary-model: "gemini-2.5-flash";
+    in-out property <string> gemini-model: "gemini-3.5-flash-lite";
+    in-out property <string> gemini-summary-model: "gemini-3.5-flash-lite";
     in-out property <string> proxy-url: "";
     in-out property <string> custom-base-url: "";
     in-out property <string> custom-dictionary: "";
@@ -113,6 +113,7 @@ export component MainWindow inherits Window {
     in-out property <string> gemini-test-status: "";
     in-out property <int> gemini-key-state: 0;
     in-out property <string> gemini-status-short: "Gemini: нет ключа";
+    in-out property <string> model-download-error: "";
     in-out property <string> webdav-url: "https://webdav.yandex.ru";
     in-out property <string> webdav-user: "";
     in-out property <string> webdav-password: "";
@@ -303,6 +304,7 @@ export component MainWindow inherits Window {
                         proxy-url <=> root.proxy-url; custom-base-url <=> root.custom-base-url; custom-dictionary <=> root.custom-dictionary;
                         offline-stt-mode <=> root.offline-stt-mode; stop-by-codeword <=> root.stop-by-codeword; stream-audio-chunks <=> root.stream-audio-chunks;
                         gemini-test-status: root.gemini-test-status; gemini-key-state: root.gemini-key-state;
+                        model-download-error: root.model-download-error;
                         webdav-url <=> root.webdav-url; webdav-user <=> root.webdav-user; webdav-password <=> root.webdav-password; webdav-interval-mins <=> root.webdav-interval-mins;
                         webdav-test-status: root.webdav-test-status; e2ee-enabled <=> root.e2ee-enabled; vault-initialized: root.vault-initialized;
                         joplin-import-strategy <=> root.joplin-import-strategy; joplin-report-text: root.joplin-report-text; plain-md-export <=> root.plain-md-export;

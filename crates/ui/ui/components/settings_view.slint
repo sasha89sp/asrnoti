@@ -36,8 +36,8 @@ export component SettingsWorkspace inherits Rectangle {
 
     in-out property <string> gemini-api-key: "";
     in-out property <bool> reveal-gemini-key: false;
-    in-out property <string> gemini-model: "gemini-2.5-flash";
-    in-out property <string> gemini-summary-model: "gemini-2.5-flash";
+    in-out property <string> gemini-model: "gemini-3.5-flash-lite";
+    in-out property <string> gemini-summary-model: "gemini-3.5-flash-lite";
     in-out property <string> proxy-url: "";
     in-out property <string> custom-base-url: "";
     in-out property <string> custom-dictionary: "";
@@ -46,6 +46,7 @@ export component SettingsWorkspace inherits Rectangle {
     in-out property <bool> stream-audio-chunks: true;
     in property <string> gemini-test-status: "";
     in property <int> gemini-key-state: 0; // 0=unset/untested, 1=testing, 2=ok, 3=error
+    in property <string> model-download-error: "";
 
     in-out property <string> webdav-url: "https://webdav.yandex.ru";
     in-out property <string> webdav-user: "";
@@ -239,24 +240,24 @@ export component SettingsWorkspace inherits Rectangle {
                             }
                             HorizontalLayout {
                                 spacing: 6px;
-                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-model; placeholder-text: "STT (gemini-2.5-flash)"; }
-                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-summary-model; placeholder-text: "Итоги дня (gemini-2.5-flash)"; }
+                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-model; placeholder-text: "STT (gemini-3.5-flash-lite)"; }
+                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-summary-model; placeholder-text: "Итоги дня (gemini-3.5-flash-lite)"; }
                             }
                             HorizontalLayout {
                                 alignment: start;
                                 spacing: 5px;
                                 Text { text: "Быстрый выбор:"; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
                                 FluentButton {
-                                    label: "gemini-2.5-flash";
+                                    label: "gemini-3.5-flash-lite";
                                     compact: true;
-                                    active: root.gemini-model == "gemini-2.5-flash";
-                                    clicked => { root.gemini-model = "gemini-2.5-flash"; root.gemini-summary-model = "gemini-2.5-flash"; }
+                                    active: root.gemini-model == "gemini-3.5-flash-lite";
+                                    clicked => { root.gemini-model = "gemini-3.5-flash-lite"; root.gemini-summary-model = "gemini-3.5-flash-lite"; }
                                 }
                                 FluentButton {
-                                    label: "gemini-2.5-pro";
+                                    label: "gemini-3.5-flash";
                                     compact: true;
-                                    active: root.gemini-model == "gemini-2.5-pro";
-                                    clicked => { root.gemini-model = "gemini-2.5-pro"; root.gemini-summary-model = "gemini-2.5-pro"; }
+                                    active: root.gemini-model == "gemini-3.5-flash";
+                                    clicked => { root.gemini-model = "gemini-3.5-flash"; root.gemini-summary-model = "gemini-3.5-flash"; }
                                 }
                             }
                             HorizontalLayout {
@@ -293,32 +294,50 @@ export component SettingsWorkspace inherits Rectangle {
                                     FluentButton { label: "Гибрид"; compact: true; active: root.offline-stt-mode == "hybrid"; clicked => { root.set-offline-mode("hybrid"); } }
                                 }
                             }
-                            for m in root.offline-models : HorizontalLayout {
-                                spacing: 8px;
-                                Text { horizontal-stretch: 1; text: m.display_name + " (" + m.size_label + ")"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                            if root.model-download-error != "" : Rectangle {
+                                border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.danger; background: Theme.danger-bg;
                                 HorizontalLayout {
-                                    horizontal-stretch: 0;
-                                    spacing: 6px;
-                                    StatusBadge {
-                                        text: m.installed ? "Готов" : (m.progress_pct > 0 ? "Загрузка \{m.progress_pct}%" : "Не скачан");
-                                        tone: m.installed ? 2 : (m.progress_pct > 0 ? 1 : 0);
-                                    }
-                                    if !m.installed && m.progress_pct == 0 : FluentButton {
-                                        label: "Скачать";
-                                        has-icon: true;
-                                        icon: @image-url("../icons/download.svg");
-                                        accent: true;
-                                        compact: true;
-                                        clicked => { root.download-offline-model(m.id); }
-                                    }
-                                    if m.installed && m.id != "os-system-stt" : FluentButton {
-                                        label: "Удалить";
-                                        danger: true;
-                                        compact: true;
-                                        clicked => { root.delete-offline-model(m.id); }
-                                    }
+                                    padding: 8px; spacing: 6px;
+                                    UiIcon { source: @image-url("../icons/warning.svg"); size: 14px; tint: Theme.danger; }
+                                    Text { horizontal-stretch: 1; text: root.model-download-error; font-size: 11.5px; color: Theme.danger; wrap: word-wrap; }
                                 }
                             }
+                            for m in root.offline-models : VerticalLayout {
+                                spacing: 5px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text { horizontal-stretch: 1; text: m.display_name + " (" + m.size_label + ")"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                                    HorizontalLayout {
+                                        horizontal-stretch: 0;
+                                        spacing: 6px;
+                                        StatusBadge {
+                                            text: m.is_downloading ? "Загрузка \{m.progress_pct}%" : (m.installed ? "Готов" : "Не скачан");
+                                            tone: m.is_downloading ? 1 : (m.installed ? 2 : 0);
+                                        }
+                                        if !m.installed && !m.is_downloading : FluentButton {
+                                            label: "Скачать"; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true;
+                                            clicked => { root.download-offline-model(m.id); }
+                                        }
+                                        if m.installed && !m.is_downloading && m.id != "os-system-stt" : FluentButton {
+                                            label: "Удалить"; danger: true; compact: true;
+                                            clicked => { root.delete-offline-model(m.id); }
+                                        }
+                                    }
+                                }
+                                if m.is_downloading : VerticalLayout {
+                                    spacing: 3px;
+                                    Rectangle {
+                                        height: 7px; border-radius: 3.5px; background: Theme.bg-input; border-width: 1px; border-color: Theme.border; clip: true;
+                                        Rectangle {
+                                            x: 0px; y: 0px; height: parent.height; border-radius: 3.5px; background: Theme.accent;
+                                            width: parent.width * min(max(m.progress_pct, 2), 100) / 100;
+                                            animate width { duration: 150ms; easing: ease-out; }
+                                        }
+                                    }
+                                    Text { text: m.progress_label != "" ? m.progress_label : "Подключение к серверу…"; font-size: 10.5px; color: Theme.accent; overflow: elide; }
+                                }
+                            }
+                            Text { text: "Файлы моделей сохраняются в UserData/models/<id>/model.bin. При недоступности GitHub/HuggingFace укажите прокси выше."; font-size: 10.5px; color: Theme.text-dim; wrap: word-wrap; }
                         }
                     }
                 }
