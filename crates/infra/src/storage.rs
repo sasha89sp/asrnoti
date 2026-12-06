@@ -60,7 +60,50 @@ pub trait NoteStore: Send + Sync {
     fn enqueue_stt_job(&mut self, job: SttJob) -> Result<(), StorageError>;
     fn list_pending_stt_jobs(&self) -> Vec<SttJob>;
     fn complete_stt_job(&mut self, job_id: &str) -> Result<(), StorageError>;
+    fn list_tombstones(&self) -> Vec<(String, i64)>;
+    fn record_tombstone(&mut self, id: &str, deleted_at: i64) -> Result<(), StorageError>;
+    fn remove_tombstone(&mut self, id: &str) -> Result<(), StorageError>;
     fn snapshot_to(&self, destination: &Path) -> Result<(), StorageError>;
+}
+
+/// Removes unreferenced files in `UserData/blobs/` (skipping active `streams/` sessions).
+pub fn cleanup_orphan_blobs(blobs_dir: &Path, store: &dyn NoteStore) -> usize {
+    let Ok(entries) = std::fs::read_dir(blobs_dir) else {
+        return 0;
+    };
+    let mut referenced = std::collections::HashSet::new();
+    for note in store.list_notes() {
+        if let Some(blob) = &note.audio_blob_id {
+            referenced.insert(blob.clone());
+        }
+        for res in &note.resources {
+            referenced.insert(res.encrypted_blob_path.clone());
+        }
+    }
+    let now = std::time::SystemTime::now();
+    let mut removed = 0usize;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !referenced.contains(name) {
+            let old_enough = entry
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| now.duration_since(t).ok())
+                .map(|d| d.as_secs() > 60)
+                .unwrap_or(true);
+            if old_enough && std::fs::remove_file(&path).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    removed
 }
 
 /// Starter seed helper used when initializing an empty database on first launch.

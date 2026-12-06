@@ -24,6 +24,7 @@ class RecordingForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        NativeBridge.initHost(this)
         ensureChannel()
     }
 

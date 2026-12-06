@@ -1,0 +1,195 @@
+import { CheckBox } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { NoteCardItem } from "../types.slint";
+import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+
+export component NoteCardRow inherits VerticalLayout {
+    in property <NoteCardItem> note;
+    in-out property <bool> actions-open: false;
+
+    callback select-note(string);
+    callback toggle-checked(string);
+    callback quick-action(string, string);
+    callback generate-day-summary(string);
+
+    spacing: 4px;
+
+    if note.show_day_header : HorizontalLayout {
+        padding-top: 4px;
+        padding-left: 2px;
+        padding-right: 2px;
+        spacing: 6px;
+        alignment: space-between;
+
+        Text {
+            text: note.day_label;
+            font-size: 10.5px;
+            font-weight: 700;
+            color: Theme.text-dim;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 1px;
+            background: Theme.border;
+        }
+        FluentButton {
+            label: I18n.btn-day-sum;
+            has-icon: true;
+            icon: @image-url("../icons/sparkles.svg");
+            compact: true;
+            clicked => { root.generate-day-summary(note.day_label); }
+        }
+    }
+
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: note.is_selected ? Theme.accent : Theme.border;
+        background: note.is_selected ? Theme.bg-hover : Theme.bg-panel;
+
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.select-note(note.id); }
+        }
+
+        VerticalLayout {
+            padding: 9px;
+            spacing: 4px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 5px;
+                    alignment: start;
+                    CheckBox {
+                        checked: note.is_checked;
+                        toggled => { root.toggle-checked(note.id); }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: note.day_label + " · " + note.time_label;
+                        font-size: 10px;
+                        color: Theme.text-dim;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 4px;
+                    if note.is_html : StatusBadge { text: "HTML"; tone: 3; }
+                    if note.audio_label != "" : StatusBadge {
+                        text: note.audio_label;
+                        has-icon: true;
+                        icon: @image-url("../icons/mic.svg");
+                        tone: 0;
+                    }
+                    if note.status_badge != "" : StatusBadge {
+                        text: note.status_badge;
+                        tone: note.status_is_queue ? 1 : 3;
+                    }
+                    if note.is_conflict : StatusBadge { text: I18n.badge-conflict; tone: 4; }
+                    FluentButton {
+                        has-icon: true;
+                        icon: @image-url("../icons/more.svg");
+                        compact: true;
+                        active: root.actions-open;
+                        clicked => { root.actions-open = !root.actions-open; }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                if note.is_starred : UiIcon {
+                    source: @image-url("../icons/star_filled.svg");
+                    size: 12px;
+                    tint: Theme.warning;
+                }
+                if note.is_todo : UiIcon {
+                    source: @image-url("../icons/tasks.svg");
+                    size: 12px;
+                    tint: note.is_done ? Theme.success : Theme.accent;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: note.title;
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    color: note.is_done ? Theme.text-dim : Theme.text;
+                    overflow: elide;
+                }
+            }
+
+            Text {
+                text: note.preview;
+                font-size: 11px;
+                color: Theme.text-muted;
+                overflow: elide;
+            }
+
+            if note.match_snippet != "" : Rectangle {
+                border-radius: 4px;
+                background: Theme.accent-soft;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    padding-top: 3px;
+                    padding-bottom: 3px;
+                    Text {
+                        text: note.match_snippet;
+                        font-size: 10.5px;
+                        color: Theme.accent;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            if root.actions-open : HorizontalLayout {
+                padding-top: 4px;
+                alignment: start;
+                spacing: 4px;
+                FluentButton {
+                    has-icon: true;
+                    icon: note.is_starred ? @image-url("../icons/star_filled.svg") : @image-url("../icons/star.svg");
+                    compact: true;
+                    clicked => { root.actions-open = false; root.quick-action(note.id, "star"); }
+                }
+                FluentButton {
+                    label: I18n.btn-move;
+                    compact: true;
+                    clicked => { root.actions-open = false; root.quick-action(note.id, "open_move"); }
+                }
+                FluentButton {
+                    label: ":/id";
+                    compact: true;
+                    clicked => { root.actions-open = false; root.quick-action(note.id, "copy_link"); }
+                }
+                FluentButton {
+                    label: I18n.btn-duplicate;
+                    compact: true;
+                    clicked => { root.actions-open = false; root.quick-action(note.id, "duplicate"); }
+                }
+                FluentButton {
+                    label: I18n.btn-export-md;
+                    compact: true;
+                    clicked => { root.actions-open = false; root.quick-action(note.id, "export_md"); }
+                }
+                FluentButton {
+                    has-icon: true;
+                    icon: @image-url("../icons/trash.svg");
+                    danger: true;
+                    compact: true;
+                    clicked => { root.actions-open = false; root.quick-action(note.id, "trash"); }
+                }
+            }
+        }
+    }
+}

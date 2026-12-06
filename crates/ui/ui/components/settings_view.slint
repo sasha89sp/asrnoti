@@ -1,11 +1,12 @@
-import { LineEdit, ScrollView, Switch } from "std-widgets.slint";
+import { ScrollView, Switch } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { BackupItem, OfflineModelItem } from "../types.slint";
 import { DiagnosticsTabPane } from "diagnostics_view.slint";
 import { SettingsGeneralPane } from "settings_general.slint";
+import { SettingsSttPane } from "settings_stt.slint";
 import { SettingsSyncPane } from "settings_sync.slint";
-import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
 
 export component SettingsWorkspace inherits Rectangle {
     in-out property <string> active-tab: "general";
@@ -34,6 +35,10 @@ export component SettingsWorkspace inherits Rectangle {
     in-out property <string> hotkey-primary: "Ctrl + Alt + Space";
     in-out property <string> hotkey-secondary: "Ctrl + Alt + H";
     in-out property <string> hotkey-paste-last: "Ctrl + Alt + V";
+    in-out property <string> hotkey-cancel: "Esc";
+    in-out property <bool> hotkey-push-to-talk: true;
+    in-out property <bool> hotkey-capturing: false;
+    in-out property <string> hotkey-capture-target: "";
     in-out property <bool> show-mobile-bottom-nav: true;
     in-out property <string> mobile-statusbar-pos: "top";
     in-out property <bool> win-minimize-tray: true;
@@ -41,6 +46,12 @@ export component SettingsWorkspace inherits Rectangle {
     in-out property <string> win-autostart-method: "registry";
     in-out property <bool> win-auto-ducking: true;
     in-out property <bool> win-paste-active: true;
+    in-out property <bool> win-protect-clipboard: true;
+    in-out property <bool> android-side-button: true;
+    in-out property <bool> android-wakelock-bt: true;
+    in-out property <bool> android-widget-tile: true;
+    in-out property <bool> android-proximity-guard: true;
+    in-out property <bool> android-haptics: true;
 
     in-out property <string> gemini-api-key: "";
     in-out property <bool> reveal-gemini-key: false;
@@ -49,11 +60,16 @@ export component SettingsWorkspace inherits Rectangle {
     in-out property <string> proxy-url: "";
     in-out property <string> custom-base-url: "";
     in-out property <string> custom-dictionary: "";
+    in property <string> quick-mode: "smart";
     in-out property <string> offline-stt-mode: "hybrid";
     in-out property <bool> stop-by-codeword: true;
     in-out property <bool> stream-audio-chunks: true;
+    in-out property <bool> auto-stop-silence: false;
+    in-out property <int> max-duration-mins: 30;
+    in-out property <bool> compress-audio: true;
+    in-out property <bool> include-timestamps: false;
     in property <string> gemini-test-status: "";
-    in property <int> gemini-key-state: 0; // 0=unset/untested, 1=testing, 2=ok, 3=error
+    in property <int> gemini-key-state: 0;
     in property <string> model-download-error: "";
 
     in-out property <string> webdav-url: "https://webdav.yandex.ru";
@@ -61,9 +77,11 @@ export component SettingsWorkspace inherits Rectangle {
     in-out property <string> webdav-password: "";
     in-out property <bool> reveal-webdav-pass: false;
     in-out property <int> webdav-interval-mins: 15;
+    in-out property <bool> auto-sync-triggers: true;
     in property <string> webdav-test-status: "";
     in-out property <bool> e2ee-enabled: true;
     in property <bool> vault-initialized: false;
+    in property <string> unlock-mode: "os";
     in-out property <bool> backup-auto-upload: true;
     in-out property <int> backup-interval-hours: 24;
     in-out property <string> joplin-import-strategy: "update";
@@ -84,7 +102,9 @@ export component SettingsWorkspace inherits Rectangle {
     callback open-data-dir();
     callback set-mobile-statusbar-pos(string);
     callback open-android-permissions();
+    callback set-quick-mode(string);
     callback set-offline-mode(string);
+    callback set-max-duration-mins(int);
     callback gemini-key-edited(string);
     callback test-gemini-api();
     callback download-offline-model(string);
@@ -93,9 +113,11 @@ export component SettingsWorkspace inherits Rectangle {
     callback test-webdav();
     callback trigger-sync();
     callback open-vault-setup();
+    callback open-change-password();
     callback open-lock-screen();
+    callback set-unlock-mode(string);
     callback create-backup();
-    callback restore-backup(string);
+    callback request-restore-backup(string);
     callback set-joplin-strategy(string);
     callback export-jex();
     callback import-jex();
@@ -116,14 +138,7 @@ export component SettingsWorkspace inherits Rectangle {
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 6px;
-                FluentButton {
-                    label: I18n.btn-save;
-                    has-icon: true;
-                    icon: @image-url("../icons/check.svg");
-                    accent: true;
-                    compact: true;
-                    clicked => { root.save-settings(); }
-                }
+                FluentButton { label: I18n.btn-save; has-icon: true; icon: @image-url("../icons/check.svg"); accent: true; compact: true; clicked => { root.save-settings(); } }
                 FluentButton { label: I18n.btn-to-notes; compact: true; clicked => { root.close-settings(); } }
             }
         }
@@ -161,13 +176,23 @@ export component SettingsWorkspace inherits Rectangle {
                     hotkey-primary <=> root.hotkey-primary;
                     hotkey-secondary <=> root.hotkey-secondary;
                     hotkey-paste-last <=> root.hotkey-paste-last;
+                    hotkey-cancel <=> root.hotkey-cancel;
+                    hotkey-push-to-talk <=> root.hotkey-push-to-talk;
+                    hotkey-capturing <=> root.hotkey-capturing;
+                    hotkey-capture-target <=> root.hotkey-capture-target;
                     win-minimize-tray <=> root.win-minimize-tray;
                     win-autostart <=> root.win-autostart;
                     win-autostart-method <=> root.win-autostart-method;
                     win-auto-ducking <=> root.win-auto-ducking;
                     win-paste-active <=> root.win-paste-active;
+                    win-protect-clipboard <=> root.win-protect-clipboard;
                     show-mobile-bottom-nav <=> root.show-mobile-bottom-nav;
                     mobile-statusbar-pos <=> root.mobile-statusbar-pos;
+                    android-side-button <=> root.android-side-button;
+                    android-wakelock-bt <=> root.android-wakelock-bt;
+                    android-widget-tile <=> root.android-widget-tile;
+                    android-proximity-guard <=> root.android-proximity-guard;
+                    android-haptics <=> root.android-haptics;
 
                     set-theme-mode(m) => { root.set-theme-mode(m); }
                     set-accent-choice(os, h) => { root.set-accent-choice(os, h); }
@@ -183,179 +208,34 @@ export component SettingsWorkspace inherits Rectangle {
                     open-android-permissions => { root.open-android-permissions(); }
                 }
 
-                if root.active-tab == "stt" : VerticalLayout {
-                    spacing: 10px;
-                    Rectangle {
-                        background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
-                        VerticalLayout {
-                            padding: 12px; spacing: 8px;
-                            HorizontalLayout {
-                                spacing: 8px;
-                                HorizontalLayout {
-                                    horizontal-stretch: 1;
-                                    spacing: 8px;
-                                    alignment: start;
-                                    Text { text: I18n.stt-gemini-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                                    StatusBadge {
-                                        text: root.gemini-key-state == 2 ? I18n.gem-ok
-                                            : (root.gemini-key-state == 3 ? I18n.gem-err
-                                            : (root.gemini-key-state == 1 ? I18n.gem-checking
-                                            : (root.gemini-api-key != "" ? I18n.gem-untested : I18n.gem-nokey)));
-                                        tone: root.gemini-key-state == 2 ? 2
-                                            : (root.gemini-key-state == 3 ? 4
-                                            : (root.gemini-key-state == 1 ? 1
-                                            : (root.gemini-api-key != "" ? 3 : 0)));
-                                    }
-                                }
-                                FluentButton {
-                                    label: root.gemini-key-state == 1 ? I18n.gem-checking : I18n.btn-test-api;
-                                    has-icon: true;
-                                    icon: @image-url("../icons/sparkles.svg");
-                                    accent: true;
-                                    compact: true;
-                                    clicked => { root.test-gemini-api(); }
-                                }
-                            }
-                            if root.gemini-test-status != "" : Rectangle {
-                                border-radius: Theme.radius-sm;
-                                border-width: 1px;
-                                border-color: root.gemini-key-state == 2 ? Theme.success
-                                    : (root.gemini-key-state == 3 ? Theme.danger : Theme.accent);
-                                background: root.gemini-key-state == 2 ? Theme.success-bg
-                                    : (root.gemini-key-state == 3 ? Theme.danger-bg : Theme.accent-soft);
-                                HorizontalLayout {
-                                    padding: 8px;
-                                    spacing: 6px;
-                                    UiIcon {
-                                        source: root.gemini-key-state == 2 ? @image-url("../icons/check.svg")
-                                            : (root.gemini-key-state == 3 ? @image-url("../icons/warning.svg") : @image-url("../icons/sparkles.svg"));
-                                        size: 14px;
-                                        tint: root.gemini-key-state == 2 ? Theme.success
-                                            : (root.gemini-key-state == 3 ? Theme.danger : Theme.accent);
-                                    }
-                                    Text {
-                                        horizontal-stretch: 1;
-                                        text: root.gemini-test-status;
-                                        font-size: 11.5px;
-                                        color: root.gemini-key-state == 2 ? Theme.success
-                                            : (root.gemini-key-state == 3 ? Theme.danger : Theme.text);
-                                        wrap: word-wrap;
-                                    }
-                                }
-                            }
-                            HorizontalLayout {
-                                spacing: 6px;
-                                LineEdit {
-                                    horizontal-stretch: 1;
-                                    text <=> root.gemini-api-key;
-                                    input-type: root.reveal-gemini-key ? InputType.text : InputType.password;
-                                    placeholder-text: I18n.ph-gemini-key;
-                                    edited(val) => { root.gemini-key-edited(val); }
-                                }
-                                FluentButton { label: root.reveal-gemini-key ? I18n.btn-hide : I18n.btn-show; compact: true; clicked => { root.reveal-gemini-key = !root.reveal-gemini-key; } }
-                            }
-                            HorizontalLayout {
-                                spacing: 6px;
-                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-model; placeholder-text: "STT (gemini-3.5-flash-lite)"; }
-                                LineEdit { horizontal-stretch: 1; text <=> root.gemini-summary-model; placeholder-text: I18n.ph-gemini-sum; }
-                            }
-                            HorizontalLayout {
-                                alignment: start;
-                                spacing: 5px;
-                                Text { text: I18n.lbl-quick-pick; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
-                                FluentButton {
-                                    label: "gemini-3.5-flash-lite";
-                                    compact: true;
-                                    active: root.gemini-model == "gemini-3.5-flash-lite";
-                                    clicked => { root.gemini-model = "gemini-3.5-flash-lite"; root.gemini-summary-model = "gemini-3.5-flash-lite"; }
-                                }
-                                FluentButton {
-                                    label: "gemini-3.5-flash";
-                                    compact: true;
-                                    active: root.gemini-model == "gemini-3.5-flash";
-                                    clicked => { root.gemini-model = "gemini-3.5-flash"; root.gemini-summary-model = "gemini-3.5-flash"; }
-                                }
-                            }
-                            HorizontalLayout {
-                                spacing: 6px;
-                                LineEdit { horizontal-stretch: 1; text <=> root.proxy-url; placeholder-text: I18n.ph-proxy; }
-                                LineEdit { horizontal-stretch: 1; text <=> root.custom-base-url; placeholder-text: I18n.ph-base-url; }
-                            }
-                            LineEdit { text <=> root.custom-dictionary; placeholder-text: I18n.ph-dict; }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Text { horizontal-stretch: 1; text: I18n.lbl-codeword; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                                Switch { horizontal-stretch: 0; checked <=> root.stop-by-codeword; }
-                            }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Text { horizontal-stretch: 1; text: I18n.lbl-stream-chunks; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                                Switch { horizontal-stretch: 0; checked <=> root.stream-audio-chunks; }
-                            }
-                        }
-                    }
+                if root.active-tab == "stt" : SettingsSttPane {
+                    gemini-api-key <=> root.gemini-api-key;
+                    reveal-gemini-key <=> root.reveal-gemini-key;
+                    gemini-model <=> root.gemini-model;
+                    gemini-summary-model <=> root.gemini-summary-model;
+                    proxy-url <=> root.proxy-url;
+                    custom-base-url <=> root.custom-base-url;
+                    custom-dictionary <=> root.custom-dictionary;
+                    quick-mode: root.quick-mode;
+                    offline-stt-mode <=> root.offline-stt-mode;
+                    stop-by-codeword <=> root.stop-by-codeword;
+                    stream-audio-chunks <=> root.stream-audio-chunks;
+                    auto-stop-silence <=> root.auto-stop-silence;
+                    max-duration-mins <=> root.max-duration-mins;
+                    compress-audio <=> root.compress-audio;
+                    include-timestamps <=> root.include-timestamps;
+                    gemini-test-status: root.gemini-test-status;
+                    gemini-key-state: root.gemini-key-state;
+                    offline-models: root.offline-models;
+                    model-download-error: root.model-download-error;
 
-                    Rectangle {
-                        background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
-                        VerticalLayout {
-                            padding: 12px; spacing: 8px;
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Text { horizontal-stretch: 1; text: I18n.stt-offline-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                                HorizontalLayout {
-                                    horizontal-stretch: 0;
-                                    spacing: 4px;
-                                    FluentButton { label: I18n.stt-queue; compact: true; active: root.offline-stt-mode == "queue"; clicked => { root.set-offline-mode("queue"); } }
-                                    FluentButton { label: I18n.stt-local; compact: true; active: root.offline-stt-mode == "local"; clicked => { root.set-offline-mode("local"); } }
-                                    FluentButton { label: I18n.stt-hybrid; compact: true; active: root.offline-stt-mode == "hybrid"; clicked => { root.set-offline-mode("hybrid"); } }
-                                }
-                            }
-                            if root.model-download-error != "" : Rectangle {
-                                border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.danger; background: Theme.danger-bg;
-                                HorizontalLayout {
-                                    padding: 8px; spacing: 6px;
-                                    UiIcon { source: @image-url("../icons/warning.svg"); size: 14px; tint: Theme.danger; }
-                                    Text { horizontal-stretch: 1; text: root.model-download-error; font-size: 11.5px; color: Theme.danger; wrap: word-wrap; }
-                                }
-                            }
-                            for m in root.offline-models : VerticalLayout {
-                                spacing: 5px;
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    Text { horizontal-stretch: 1; text: m.display_name + " (" + m.size_label + ")"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                                    HorizontalLayout {
-                                        horizontal-stretch: 0;
-                                        spacing: 6px;
-                                        StatusBadge {
-                                            text: m.is_downloading ? I18n.mdl-loading + "\{m.progress_pct}%" : (m.installed ? I18n.mdl-ready : I18n.mdl-missing);
-                                            tone: m.is_downloading ? 1 : (m.installed ? 2 : 0);
-                                        }
-                                        if !m.installed && !m.is_downloading : FluentButton {
-                                            label: I18n.btn-download; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true;
-                                            clicked => { root.download-offline-model(m.id); }
-                                        }
-                                        if m.installed && !m.is_downloading && m.id != "os-system-stt" : FluentButton {
-                                            label: I18n.btn-delete; danger: true; compact: true;
-                                            clicked => { root.delete-offline-model(m.id); }
-                                        }
-                                    }
-                                }
-                                if m.is_downloading : VerticalLayout {
-                                    spacing: 3px;
-                                    Rectangle {
-                                        height: 7px; border-radius: 3.5px; background: Theme.bg-input; border-width: 1px; border-color: Theme.border; clip: true;
-                                        Rectangle {
-                                            x: 0px; y: 0px; height: parent.height; border-radius: 3.5px; background: Theme.accent;
-                                            width: parent.width * min(max(m.progress_pct, 2), 100) / 100;
-                                            animate width { duration: 150ms; easing: ease-out; }
-                                        }
-                                    }
-                                    Text { text: m.progress_label != "" ? m.progress_label : I18n.mdl-connecting; font-size: 10.5px; color: Theme.accent; overflow: elide; }
-                                }
-                            }
-                            Text { text: I18n.stt-offline-hint; font-size: 10.5px; color: Theme.text-dim; wrap: word-wrap; }
-                        }
-                    }
+                    gemini-key-edited(val) => { root.gemini-key-edited(val); }
+                    test-gemini-api => { root.test-gemini-api(); }
+                    set-quick-mode(m) => { root.set-quick-mode(m); }
+                    set-offline-mode(m) => { root.set-offline-mode(m); }
+                    set-max-duration-mins(m) => { root.set-max-duration-mins(m); }
+                    download-offline-model(id) => { root.download-offline-model(id); }
+                    delete-offline-model(id) => { root.delete-offline-model(id); }
                 }
 
                 if root.active-tab == "sync" : SettingsSyncPane {
@@ -366,9 +246,11 @@ export component SettingsWorkspace inherits Rectangle {
                     webdav-password <=> root.webdav-password;
                     reveal-webdav-pass <=> root.reveal-webdav-pass;
                     webdav-interval-mins <=> root.webdav-interval-mins;
+                    auto-sync-triggers <=> root.auto-sync-triggers;
                     webdav-test-status: root.webdav-test-status;
                     e2ee-enabled <=> root.e2ee-enabled;
                     vault-initialized: root.vault-initialized;
+                    unlock-mode: root.unlock-mode;
                     backup-auto-upload <=> root.backup-auto-upload;
                     backup-interval-hours <=> root.backup-interval-hours;
 
@@ -376,9 +258,11 @@ export component SettingsWorkspace inherits Rectangle {
                     test-webdav => { root.test-webdav(); }
                     trigger-sync => { root.trigger-sync(); }
                     open-vault-setup => { root.open-vault-setup(); }
+                    open-change-password => { root.open-change-password(); }
                     open-lock-screen => { root.open-lock-screen(); }
+                    set-unlock-mode(m) => { root.set-unlock-mode(m); }
                     create-backup => { root.create-backup(); }
-                    restore-backup(f) => { root.restore-backup(f); }
+                    request-restore-backup(f) => { root.request-restore-backup(f); }
                     set-backup-interval-hours(h) => { root.set-backup-interval-hours(h); }
                 }
 
@@ -403,8 +287,7 @@ export component SettingsWorkspace inherits Rectangle {
                             }
                         }
                         HorizontalLayout {
-                            alignment: start;
-                            spacing: 6px;
+                            alignment: start; spacing: 6px;
                             FluentButton { label: I18n.jpl-exp-jex; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true; clicked => { root.export-jex(); } }
                             FluentButton { label: I18n.jpl-imp-jex; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; clicked => { root.import-jex(); } }
                             FluentButton { label: I18n.jpl-exp-md; has-icon: true; icon: @image-url("../icons/notes.svg"); compact: true; clicked => { root.export-plain-md(); } }
@@ -417,10 +300,7 @@ export component SettingsWorkspace inherits Rectangle {
                         }
                         if root.plain-md-export && root.e2ee-enabled : Rectangle {
                             border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.warning; background: Theme.warning-bg;
-                            HorizontalLayout {
-                                padding: 8px;
-                                Text { text: I18n.jpl-plain-warn; font-size: 11.5px; color: Theme.warning; wrap: word-wrap; }
-                            }
+                            HorizontalLayout { padding: 8px; Text { text: I18n.jpl-plain-warn; font-size: 11.5px; color: Theme.warning; wrap: word-wrap; } }
                         }
                     }
                 }

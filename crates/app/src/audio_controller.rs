@@ -10,7 +10,24 @@ use voicenote_core::{Note, RecordingEvaluation, SttStatus};
 use voicenote_infra::{
     recover_session_wav, save_json_atomic, AudioCaptureController, StreamingRecorder, SttRequest,
 };
+use voicenote_platform::WindowsAutoDucker;
 use voicenote_ui::MainWindow;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordingStopReason {
+    Manual,
+    SilenceTimeout,
+    MaxDuration,
+    Cancel,
+}
+
+pub struct RecordingStopContext<'a> {
+    pub state: &'a Arc<Mutex<AppState>>,
+    pub weak: &'a Weak<MainWindow>,
+    pub capture: &'a Rc<RefCell<AudioCaptureController>>,
+    pub recorder: &'a Rc<RefCell<Option<StreamingRecorder>>>,
+    pub ducker: &'a Rc<RefCell<WindowsAutoDucker>>,
+}
 
 fn sync_live_gemini_from_ui(s: &mut AppState, weak: &Weak<MainWindow>) {
     if let Some(w) = weak.upgrade() {
@@ -29,7 +46,190 @@ fn sync_live_gemini_from_ui(s: &mut AppState, weak: &Weak<MainWindow>) {
         s.config.gemini.proxy_url = w.get_proxy_url().trim().to_string();
         s.config.gemini.custom_base_url = w.get_custom_base_url().trim().to_string();
         s.config.gemini.custom_dictionary = w.get_custom_dictionary().to_string();
+        s.config.gemini.compress_audio = w.get_compress_audio();
+        s.config.gemini.include_timestamps = w.get_include_timestamps();
     }
+}
+
+pub fn start_recording_session(
+    ctx: &RecordingStopContext<'_>,
+    append: bool,
+) {
+    let fg_hwnd = voicenote_platform::capture_foreground_window();
+    let (blobs_dir, folder_id, mic_name, auto_duck, haptics) = match ctx.state.lock() {
+        Ok(s) => (
+            s.platform.paths().blobs_dir.clone(),
+            s.default_folder_id(),
+            s.config.windows.selected_microphone.clone(),
+            s.config.windows.auto_ducking,
+            s.config.android.haptics_enabled,
+        ),
+        Err(_) => return,
+    };
+    if let Err(err) = ctx.capture.borrow_mut().start(&mic_name) {
+        if let Ok(mut s) = ctx.state.lock() {
+            s.set_toast(format!("Микрофон недоступен: {err}"), None);
+        }
+        refresh(ctx.state, ctx.weak);
+        return;
+    }
+    if auto_duck {
+        ctx.ducker.borrow_mut().duck();
+    }
+    if haptics {
+        voicenote_platform::android::trigger_android_haptic(false);
+    }
+    voicenote_platform::android::set_native_recording_active(true);
+    let sr = ctx.capture.borrow().sample_rate();
+    if let Ok(stream_rec) = StreamingRecorder::start(&blobs_dir, folder_id, sr) {
+        *ctx.recorder.borrow_mut() = Some(stream_rec);
+    }
+    if let Ok(mut s) = ctx.state.lock() {
+        s.is_recording = true;
+        s.append_recording = append;
+        s.recording_started_at = Some(std::time::Instant::now());
+        s.last_foreground_hwnd = fg_hwnd;
+        s.push_log("Запись голоса запущена (потоковый режим)");
+        s.set_toast(
+            if append {
+                "Додиктовка запущена…"
+            } else {
+                "Идёт запись голоса…"
+            },
+            None,
+        );
+    }
+    refresh(ctx.state, ctx.weak);
+}
+
+pub fn finish_active_recording(ctx: &RecordingStopContext<'_>, reason: RecordingStopReason) {
+    let pcm = ctx.capture.borrow_mut().stop();
+    ctx.ducker.borrow_mut().restore();
+    voicenote_platform::android::set_native_recording_active(false);
+    let maybe_rec = ctx.recorder.borrow_mut().take();
+
+    let (blobs_dir, models_dir, policy, gemini_cfg, api_key, append_mode, vault_arc, haptics) =
+        match ctx.state.lock() {
+            Ok(mut s) => {
+                s.is_recording = false;
+                s.recording_started_at = None;
+                sync_live_gemini_from_ui(&mut s, ctx.weak);
+                (
+                    s.platform.paths().blobs_dir.clone(),
+                    s.platform.paths().models_dir.clone(),
+                    s.config.audio.clone(),
+                    s.config.gemini.clone(),
+                    s.gemini_api_key.clone(),
+                    s.append_recording,
+                    s.vault_manager.vault_arc(),
+                    s.config.android.haptics_enabled,
+                )
+            }
+            Err(_) => return,
+        };
+
+    if haptics {
+        voicenote_platform::android::trigger_android_haptic(true);
+    }
+
+    let Some(mut stream_rec) = maybe_rec else {
+        refresh(ctx.state, ctx.weak);
+        return;
+    };
+
+    if reason == RecordingStopReason::Cancel {
+        stream_rec.cancel();
+        if let Ok(mut s) = ctx.state.lock() {
+            s.push_log("Запись отменена пользователем");
+            s.set_toast("Запись отменена", None);
+        }
+        refresh(ctx.state, ctx.weak);
+        return;
+    }
+
+    let _ = stream_rec.push_pcm16_chunk(&pcm);
+    if let Ok(finalized) = stream_rec.finish(
+        &blobs_dir,
+        &policy,
+        gemini_cfg.compress_audio,
+        vault_arc.as_deref(),
+    ) {
+        match finalized.evaluation {
+            RecordingEvaluation::DiscardAccidentalPress => {
+                if let Ok(mut s) = ctx.state.lock() {
+                    s.set_toast("Отброшено случайное нажатие (< 0.8 сек)", None);
+                }
+            }
+            RecordingEvaluation::DiscardSilentRecording => {
+                if let Ok(mut s) = ctx.state.lock() {
+                    s.set_toast("Запись содержит только тишину", None);
+                }
+            }
+            _ => {
+                let reason_toast = match reason {
+                    RecordingStopReason::SilenceTimeout => "Автостоп по тишине · распознавание…",
+                    RecordingStopReason::MaxDuration => "Достигнут лимит времени · распознавание…",
+                    _ => "Аудио отправлено на распознавание…",
+                };
+                let target_id = if let Ok(mut s) = ctx.state.lock() {
+                    let id = if append_mode {
+                        if let Some(mut existing) = s.selected_note() {
+                            existing.audio_duration_secs = existing
+                                .audio_duration_secs
+                                .saturating_add(finalized.duration_secs);
+                            if finalized.encrypted_blob_name.is_some() {
+                                existing.audio_blob_id = finalized.encrypted_blob_name.clone();
+                            }
+                            existing.touch();
+                            let eid = existing.id.clone();
+                            let _ = s.store.upsert_note(existing);
+                            eid
+                        } else {
+                            s.selected_note_id.clone().unwrap_or_default()
+                        }
+                    } else {
+                        let mut note = Note::new_text(
+                            s.default_folder_id(),
+                            format!("Голосовая заметка {}", Local::now().format("%H:%M")),
+                            gemini_cfg.active_preset == "tasks",
+                        );
+                        note.stt_status = SttStatus::Processing;
+                        note.audio_duration_secs = finalized.duration_secs;
+                        note.audio_blob_id = finalized.encrypted_blob_name.clone();
+                        note.body_smart = "Распознавание аудио…".into();
+                        let nid = note.id.clone();
+                        let _ = s.store.upsert_note(note);
+                        s.selected_note_id = Some(nid.clone());
+                        nid
+                    };
+                    s.mark_note_mutated();
+                    s.set_toast(reason_toast, None);
+                    id
+                } else {
+                    return;
+                };
+                let req = SttRequest {
+                    audio_bytes: finalized.wav_bytes,
+                    mime_type: "audio/wav".into(),
+                    mode: gemini_cfg.active_preset.clone(),
+                    custom_dictionary: gemini_cfg.custom_dictionary.clone(),
+                    include_timestamps: gemini_cfg.include_timestamps,
+                };
+                spawn_audio_transcription(
+                    api_key,
+                    gemini_cfg,
+                    policy,
+                    models_dir,
+                    req,
+                    target_id,
+                    append_mode,
+                    ctx.state.clone(),
+                    ctx.weak.clone(),
+                );
+            }
+        }
+    }
+    refresh(ctx.state, ctx.weak);
 }
 
 pub fn trigger_daily_summary(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>) {
@@ -65,7 +265,7 @@ pub fn bind_audio_and_ai_callbacks(
     capture: Rc<RefCell<AudioCaptureController>>,
     recorder: Rc<RefCell<Option<StreamingRecorder>>>,
 ) {
-    let ducker = Rc::new(RefCell::new(voicenote_platform::WindowsAutoDucker::new()));
+    let ducker = Rc::new(RefCell::new(WindowsAutoDucker::new()));
     let toggle_capture = {
         let st = state.clone();
         let weak = ui.as_weak();
@@ -74,145 +274,17 @@ pub fn bind_audio_and_ai_callbacks(
         let duck = ducker.clone();
         move |append: bool| {
             let currently_recording = st.lock().map(|s| s.is_recording).unwrap_or(false);
+            let ctx = RecordingStopContext {
+                state: &st,
+                weak: &weak,
+                capture: &cap,
+                recorder: &rec,
+                ducker: &duck,
+            };
             if !currently_recording {
-                let fg_hwnd = voicenote_platform::capture_foreground_window();
-                let (blobs_dir, folder_id, mic_name, auto_duck) = match st.lock() {
-                    Ok(s) => (
-                        s.platform.paths().blobs_dir.clone(),
-                        s.default_folder_id(),
-                        s.config.windows.selected_microphone.clone(),
-                        s.config.windows.auto_ducking,
-                    ),
-                    Err(_) => return,
-                };
-                if let Err(err) = cap.borrow_mut().start(&mic_name) {
-                    if let Ok(mut s) = st.lock() {
-                        s.set_toast(format!("Микрофон недоступен: {err}"), None);
-                    }
-                    refresh(&st, &weak);
-                    return;
-                }
-                if auto_duck {
-                    duck.borrow_mut().duck();
-                }
-                voicenote_platform::android::set_native_recording_active(true);
-                let sr = cap.borrow().sample_rate();
-                if let Ok(stream_rec) = StreamingRecorder::start(&blobs_dir, folder_id, sr) {
-                    *rec.borrow_mut() = Some(stream_rec);
-                }
-                if let Ok(mut s) = st.lock() {
-                    s.is_recording = true;
-                    s.append_recording = append;
-                    s.recording_started_at = Some(std::time::Instant::now());
-                    s.last_foreground_hwnd = fg_hwnd;
-                    s.push_log("Запись голоса запущена (потоковый режим)");
-                    s.set_toast(
-                        if append {
-                            "Додиктовка запущена…"
-                        } else {
-                            "Идёт запись голоса…"
-                        },
-                        None,
-                    );
-                }
-                refresh(&st, &weak);
+                start_recording_session(&ctx, append);
             } else {
-                let pcm = cap.borrow_mut().stop();
-                duck.borrow_mut().restore();
-                voicenote_platform::android::set_native_recording_active(false);
-                let maybe_rec = rec.borrow_mut().take();
-                let (blobs_dir, models_dir, policy, gemini_cfg, api_key, append_mode, vault_arc) =
-                    match st.lock() {
-                        Ok(mut s) => {
-                            s.is_recording = false;
-                            s.recording_started_at = None;
-                            sync_live_gemini_from_ui(&mut s, &weak);
-                            (
-                                s.platform.paths().blobs_dir.clone(),
-                                s.platform.paths().models_dir.clone(),
-                                s.config.audio.clone(),
-                                s.config.gemini.clone(),
-                                s.gemini_api_key.clone(),
-                                s.append_recording,
-                                s.vault_manager.vault_arc(),
-                            )
-                        }
-                        Err(_) => return,
-                    };
-                if let Some(mut stream_rec) = maybe_rec {
-                    let _ = stream_rec.push_pcm16_chunk(&pcm);
-                    if let Ok(finalized) = stream_rec.finish(&blobs_dir, &policy, vault_arc.as_deref()) {
-                        match finalized.evaluation {
-                            RecordingEvaluation::DiscardAccidentalPress => {
-                                if let Ok(mut s) = st.lock() {
-                                    s.set_toast("Отброшено случайное нажатие (< 0.8 сек)", None);
-                                }
-                            }
-                            RecordingEvaluation::DiscardSilentRecording => {
-                                if let Ok(mut s) = st.lock() {
-                                    s.set_toast("Запись содержит только тишину", None);
-                                }
-                            }
-                            _ => {
-                                let target_id = if let Ok(mut s) = st.lock() {
-                                    let id = if append_mode {
-                                        if let Some(mut existing) = s.selected_note() {
-                                            existing.audio_duration_secs = existing
-                                                .audio_duration_secs
-                                                .saturating_add(finalized.duration_secs);
-                                            if finalized.encrypted_blob_name.is_some() {
-                                                existing.audio_blob_id =
-                                                    finalized.encrypted_blob_name.clone();
-                                            }
-                                            let eid = existing.id.clone();
-                                            let _ = s.store.upsert_note(existing);
-                                            eid
-                                        } else {
-                                            s.selected_note_id.clone().unwrap_or_default()
-                                        }
-                                    } else {
-                                        let mut note = Note::new_text(
-                                            s.default_folder_id(),
-                                            format!("Голосовая заметка {}", Local::now().format("%H:%M")),
-                                            gemini_cfg.active_preset == "tasks",
-                                        );
-                                        note.stt_status = SttStatus::Processing;
-                                        note.audio_duration_secs = finalized.duration_secs;
-                                        note.audio_blob_id = finalized.encrypted_blob_name.clone();
-                                        note.body_smart = "Распознавание аудио…".into();
-                                        let nid = note.id.clone();
-                                        let _ = s.store.upsert_note(note);
-                                        s.selected_note_id = Some(nid.clone());
-                                        nid
-                                    };
-                                    s.set_toast("Аудио отправлено на распознавание…", None);
-                                    id
-                                } else {
-                                    return;
-                                };
-                                let req = SttRequest {
-                                    audio_bytes: finalized.wav_bytes,
-                                    mime_type: "audio/wav".into(),
-                                    mode: gemini_cfg.active_preset.clone(),
-                                    custom_dictionary: gemini_cfg.custom_dictionary.clone(),
-                                    include_timestamps: gemini_cfg.include_timestamps,
-                                };
-                                spawn_audio_transcription(
-                                    api_key,
-                                    gemini_cfg,
-                                    policy,
-                                    models_dir,
-                                    req,
-                                    target_id,
-                                    append_mode,
-                                    st.clone(),
-                                    weak.clone(),
-                                );
-                            }
-                        }
-                    }
-                }
-                refresh(&st, &weak);
+                finish_active_recording(&ctx, RecordingStopReason::Manual);
             }
         }
     };
@@ -228,6 +300,25 @@ pub fn bind_audio_and_ai_callbacks(
             s.config.gemini.active_preset = m.to_string();
             s.config.bump_config_rev(&s.device_id);
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_toggle_walk_mode(move |enabled| {
+        if let Ok(mut s) = st.lock() {
+            s.config.audio.walk_mode = enabled;
+            s.config.bump_config_rev(&s.device_id);
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+            s.set_toast(
+                if enabled {
+                    "Карманный Walk-режим включён (без авто-вставки и оверлеев)"
+                } else {
+                    "Walk-режим выключен"
+                },
+                None,
+            );
         }
         refresh(&st, &weak);
     });
@@ -260,6 +351,7 @@ pub fn bind_audio_and_ai_callbacks(
                     let id = note.id.clone();
                     let _ = s.store.upsert_note(note);
                     s.selected_note_id = Some(id.clone());
+                    s.mark_note_mutated();
                     s.set_toast("Прерванная запись восстановлена", None);
                     id
                 } else {
@@ -273,15 +365,7 @@ pub fn bind_audio_and_ai_callbacks(
                     include_timestamps: gemini_cfg.include_timestamps,
                 };
                 spawn_audio_transcription(
-                    api_key,
-                    gemini_cfg,
-                    policy,
-                    models_dir,
-                    req,
-                    nid,
-                    false,
-                    st.clone(),
-                    weak.clone(),
+                    api_key, gemini_cfg, policy, models_dir, req, nid, false, st.clone(), weak.clone(),
                 );
             }
         }
@@ -313,8 +397,7 @@ pub fn bind_audio_and_ai_callbacks(
                                 .decrypt_bytes(&raw)
                                 .map_err(|e| format!("Не удалось расшифровать аудио: {e}"))
                         } else {
-                            Err("Разблокируйте хранилище для воспроизведения зашифрованного аудио"
-                                .into())
+                            Err("Разблокируйте хранилище для воспроизведения зашифрованного аудио".into())
                         };
                         match wav.and_then(|bytes| s.playback.play_wav_bytes(bytes)) {
                             Ok(()) => {
@@ -327,9 +410,7 @@ pub fn bind_audio_and_ai_callbacks(
                             }
                         }
                     }
-                    Err(err) => {
-                        s.set_toast(format!("Аудиофайл не найден на диске: {err}"), None);
-                    }
+                    Err(err) => s.set_toast(format!("Аудиофайл не найден на диске: {err}"), None),
                 }
             }
         }
@@ -337,15 +418,18 @@ pub fn bind_audio_and_ai_callbacks(
     });
 
     let st = state.clone();
+    ui.on_seek_audio(move |frac| {
+        if let Ok(s) = st.lock() {
+            s.playback.seek_fraction(frac);
+        }
+    });
+
+    let st = state.clone();
     let weak = ui.as_weak();
     let cap_test = capture.clone();
     ui.on_toggle_mic_test(move || {
         let (is_recording, was_testing, mic_name) = match st.lock() {
-            Ok(s) => (
-                s.is_recording,
-                s.mic_testing,
-                s.config.windows.selected_microphone.clone(),
-            ),
+            Ok(s) => (s.is_recording, s.mic_testing, s.config.windows.selected_microphone.clone()),
             Err(_) => return,
         };
         if is_recording {

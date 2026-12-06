@@ -1,0 +1,165 @@
+use crate::state::AppState;
+use chrono::{Local, TimeZone};
+use slint::{ModelRc, VecModel};
+use std::rc::Rc;
+use voicenote_core::{
+    compute_stats, extract_internal_links, extract_toc, parse_preview_blocks, Language,
+    MarkupLanguage, NoteVariant, PreviewBlockKind,
+};
+use voicenote_ui::{
+    InternalLinkItem, MainWindow, NoteTagChipItem, PreviewBlockItem, ResourceItem, RevisionItem,
+    TocItem,
+};
+
+pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
+    let en = state.config.language == Language::En;
+    let notebooks = state.store.list_notebooks();
+    let all_notes = state.store.list_notes();
+
+    let Some(note) = state.selected_note() else {
+        ui.set_selected_title("".into());
+        ui.set_selected_body("".into());
+        ui.set_selected_folder_name("".into());
+        ui.set_selected_folder_id("".into());
+        ui.set_selected_tags(ModelRc::from(Rc::new(VecModel::<NoteTagChipItem>::default())));
+        ui.set_preview_blocks(ModelRc::from(Rc::new(VecModel::<PreviewBlockItem>::default())));
+        ui.set_toc_items(ModelRc::from(Rc::new(VecModel::<TocItem>::default())));
+        ui.set_revisions(ModelRc::from(Rc::new(VecModel::<RevisionItem>::default())));
+        ui.set_resources(ModelRc::from(Rc::new(VecModel::<ResourceItem>::default())));
+        ui.set_internal_links(ModelRc::from(Rc::new(VecModel::<InternalLinkItem>::default())));
+        ui.set_selected_has_audio(false);
+        ui.set_autosave_label(if en { "Saved" } else { "Сохранено" }.into());
+        return;
+    };
+
+    let body = match state.note_variant {
+        NoteVariant::Smart => &note.body_smart,
+        NoteVariant::Verbatim => &note.body_verbatim,
+    };
+    let is_html = note.markup_language == MarkupLanguage::Html;
+
+    let folder_name = notebooks
+        .iter()
+        .find(|f| f.id == note.folder_id)
+        .map(|f| f.title.clone())
+        .unwrap_or_default();
+    ui.set_selected_folder_name(folder_name.into());
+    ui.set_selected_folder_id(note.folder_id.clone().into());
+
+    let tag_chips: Vec<NoteTagChipItem> = note
+        .tags
+        .iter()
+        .map(|t| NoteTagChipItem { name: t.clone().into() })
+        .collect();
+    ui.set_selected_tags(ModelRc::from(Rc::new(VecModel::from(tag_chips))));
+
+    let blocks: Vec<PreviewBlockItem> = parse_preview_blocks(body, is_html)
+        .into_iter()
+        .map(|b| PreviewBlockItem {
+            kind: preview_kind_key(b.kind).into(),
+            text: b.text.into(),
+            checked: b.checked,
+            line_index: b.line_index as i32,
+            target_id: b.target_id.into(),
+        })
+        .collect();
+    ui.set_preview_blocks(ModelRc::from(Rc::new(VecModel::from(blocks))));
+
+    let stats = compute_stats(body);
+    let toc: Vec<TocItem> = extract_toc(body)
+        .into_iter()
+        .map(|h| TocItem {
+            title: h.title.into(),
+            level: i32::from(h.level),
+        })
+        .collect();
+    ui.set_toc_items(ModelRc::from(Rc::new(VecModel::from(toc))));
+
+    let revs: Vec<RevisionItem> = state
+        .store
+        .list_revisions(&note.id)
+        .into_iter()
+        .map(|r| {
+            let dt = Local
+                .timestamp_millis_opt(r.created_at)
+                .single()
+                .unwrap_or_else(Local::now);
+            RevisionItem {
+                id: r.id.into(),
+                title: r.title.into(),
+                time_label: dt.format("%d.%m %H:%M").to_string().into(),
+                origin: r.origin.into(),
+                preview: r.body.lines().next().unwrap_or("").to_string().into(),
+            }
+        })
+        .collect();
+    ui.set_revisions(ModelRc::from(Rc::new(VecModel::from(revs))));
+
+    let resources: Vec<ResourceItem> = note
+        .resources
+        .iter()
+        .map(|r| ResourceItem {
+            id: r.id.clone().into(),
+            filename: r.filename.clone().into(),
+            mime: r.mime.clone().into(),
+            size_label: format!("{} {}", (r.size_bytes / 1024).max(1), if en { "KB" } else { "КБ" }).into(),
+        })
+        .collect();
+    ui.set_resources(ModelRc::from(Rc::new(VecModel::from(resources))));
+
+    let links: Vec<InternalLinkItem> = extract_internal_links(body)
+        .into_iter()
+        .filter_map(|(_lbl, target_id)| {
+            all_notes
+                .iter()
+                .find(|n| n.id == target_id)
+                .map(|target| InternalLinkItem {
+                    target_id: target.id.clone().into(),
+                    label: target.title.clone().into(),
+                })
+        })
+        .collect();
+    ui.set_internal_links(ModelRc::from(Rc::new(VecModel::from(links))));
+
+    ui.set_selected_title(note.title.clone().into());
+    ui.set_selected_body(body.clone().into());
+    ui.set_selected_starred(note.is_starred);
+    ui.set_selected_is_todo(note.is_todo);
+    ui.set_selected_is_trashed(note.is_trashed);
+    ui.set_selected_is_html(is_html);
+    ui.set_selected_is_conflict(note.is_conflict);
+    ui.set_selected_has_audio(note.audio_duration_secs > 0 || note.audio_blob_id.is_some());
+    ui.set_is_audio_playing(state.playback.is_playing());
+    ui.set_audio_play_progress(state.playback.progress_fraction());
+    ui.set_selected_has_summary_sources(!note.source_note_ids.is_empty());
+    ui.set_selected_summary_source_count(note.source_note_ids.len() as i32);
+    ui.set_word_char_stats(if en {
+        format!("{} words · {} chars", stats.words, stats.chars)
+    } else {
+        format!("{} слов · {} симв.", stats.words, stats.chars)
+    }.into());
+    ui.set_audio_duration_label(
+        format!(
+            "{}: {:02}:{:02}",
+            if en { "Audio" } else { "Аудио" },
+            note.audio_duration_secs / 60,
+            note.audio_duration_secs % 60
+        )
+        .into(),
+    );
+    ui.set_autosave_label(if en { "Saved" } else { "Сохранено" }.into());
+}
+
+fn preview_kind_key(kind: PreviewBlockKind) -> &'static str {
+    match kind {
+        PreviewBlockKind::H1 => "h1",
+        PreviewBlockKind::H2 => "h2",
+        PreviewBlockKind::H3 => "h3",
+        PreviewBlockKind::Quote => "quote",
+        PreviewBlockKind::BulletItem => "bullet",
+        PreviewBlockKind::TodoItem => "todo",
+        PreviewBlockKind::HorizontalRule => "hr",
+        PreviewBlockKind::InternalLink => "link",
+        PreviewBlockKind::Paragraph => "p",
+    }
+}

@@ -32,7 +32,8 @@
 - `crates/infra/src/vault_manager.rs` — инициализация и разблокировка мастер-пароля (проверка тега AES-256-GCM), обёртывание ключа через Recovery Key (`vault.meta`).
 - `crates/infra/src/backup.rs` — создание зашифрованных архивов `.vnbak` (`VACUUM INTO` + `config.json` + `vault.meta`), ротация и проверенное восстановление.
 - `crates/infra/src/webdav_client.rs` — HTTP/WebDAV-клиент (Basic Auth, HTTP/SOCKS5-прокси, повторы, `MKCOL`/`PROPFIND`/`GET`/`PUT`/`DELETE`, XML `<href>` парсер).
-- `crates/infra/src/webdav_sync.rs` — двусторонняя синхронизация WebDAV с lock/lease (`locks/sync.lease`), E2EE-объектами `<uuid>.enc`, слиянием `rev`/`seq` и фиксацией конфликтов.
+- `crates/infra/src/webdav_blobs.rs` — загрузка и выгрузка E2EE-блобов аудио и вложений (`audio_blobs/`, `resources/`) по WebDAV.
+- `crates/infra/src/webdav_sync.rs` — двусторонняя синхронизация WebDAV с lock/lease (`locks/sync.lease`), E2EE-объектами `<uuid>.enc`, слиянием `rev`/`seq`, синхронизацией настроек `config_rev` и фиксацией конфликтов.
 - `crates/infra/src/joplin_format.rs` — 1-в-1 сериализатор и парсер Joplin RAW (`type_: 1/2/4/5/6`, 32-hex ID, HTML-заметки, таймстампы, `extra_meta`).
 - `crates/infra/src/joplin_io.rs` — экспорт и импорт TAR-архивов Joplin `.jex` (защита от Zip-Slip/симлинков, вложения `resources/<id>`, 3 стратегии импорта) и опциональный `.md`-экспорт.
 - `crates/infra/src/storage.rs` — трейт `NoteStore`, стартовые данные, версия схемы и структуры снимков/бэкапов `.vnbak`.
@@ -71,16 +72,21 @@
 - `crates/ui/ui/components/widgets.slint` — переиспользуемые Fluent-кнопки, бейджи и селектор акцента.
 - `crates/ui/ui/components/sidebar.slint` — чистая 3-зонная боковая панель и дерево блокнотов/тегов.
 - `crates/ui/ui/components/conflict_view.slint` — экран сравнения и разрешения конфликтов синхронизации WebDAV (`rev`/`seq`).
-- `crates/ui/ui/components/vault_modals.slint` — модальная настройка E2EE-ключа + Recovery Key и экран разблокировки (пароль / Recovery Key).
+- `crates/ui/ui/components/vault_modals.slint` — модальная настройка и смена E2EE мастер-пароля + Recovery Key и экран разблокировки (пароль / Recovery Key / OS Keystore).
 - `crates/ui/ui/components/diagnostics_view.slint` — вкладка «Диагностика» (CPU%, RAM, аптайм, счётчик ошибок, статус хоткеев, проверка `UserData/`, `crash.log`, безопасный отчёт) и модальное окно разрешений Android.
-- `crates/ui/ui/components/notes_view.slint` — панель быстрой записи (с адаптивным переносом для узких окон), баннер восстановления, экран конфликтов, пакетная панель и лента заметок.
-- `crates/ui/ui/components/note_editor.slint` — Markdown/HTML-редактор, оглавление (TOC), поиск/замена, Undo/Redo, кликабельные ссылки `:/<id>` и вложения.
-- `crates/ui/ui/components/modals.slint` — модальные окна: Палитра команд (`Ctrl+K`), История версий (`Note Revisions`), Управление блокнотом, Пакетный перенос / добавление тега (`BatchActionModal`).
-- `crates/ui/ui/components/settings_general.slint` — вкладка «Общие и ОС»: системная/тёмная/светлая тема, акцент ОС/пресеты, шрифт, язык `RU / EN`, редактор хоткеев, выбор/тест микрофона, `Открыть UserData/`, выбор метода автозапуска (Реестр / Ярлык) и переключатели Windows/Android.
-- `crates/ui/ui/components/settings_sync.slint` — вкладка «WebDAV и E2EE»: настройка сервера/интервала, мастер-пароль/блокировка, расписание автобэкапов `.vnbak` и автовыгрузка в WebDAV.
-- `crates/ui/ui/components/settings_view.slint` — корневой экран 5 вкладок Настроек (Общие/ОС, Запись/STT с прогрессом моделей, WebDAV/E2EE/Бэкапы, Joplin `.jex`/`.md`, Диагностика).
+- `crates/ui/ui/components/note_card.slint` — карточка заметки с заголовком дня, кнопкой `✨` сводки за день, сниппетом FTS5 и выпадающим меню `⋮` быстрых действий.
+- `crates/ui/ui/components/note_preview.slint` — нативный рендерер Markdown-предпросмотра (заголовки, кликабельные чекбоксы, списки, цитаты, разделители и `:/<id>` ссылки).
+- `crates/ui/ui/components/editor_bars.slint` — панель блокнота/тегов (`EditorMetaBar`) и интерактивный аудиоплеер со скраббером и перетранскрибацией (`EditorAudioPlayerBar`).
+- `crates/ui/ui/components/notes_view.slint` — панель быстрой записи (включая `Walk Mode`), баннер восстановления, экран конфликтов, пакетная панель и лента заметок.
+- `crates/ui/ui/components/note_editor.slint` — Markdown/HTML-редактор и предпросмотр, оглавление (TOC), поиск/замена, Undo/Redo, ссылки `:/<id>`, экспорт `.md` и вложения.
+- `crates/ui/ui/components/modals.slint` — модальные окна: Палитра команд (`Ctrl+K`), История версий (`Note Revisions`), Управление блокнотом (с выбором родительского), Подтверждение восстановления `.vnbak`, Пакетные действия.
+- `crates/ui/ui/components/settings_general.slint` — вкладка «Общие и ОС»: тема, акцент ОС/пресеты, шрифт, язык `RU / EN`, живой захват хоткеев, выбор/тест микрофона, защита буфера обмена и настройки Windows/Android.
+- `crates/ui/ui/components/settings_stt.slint` — вкладка «Запись / STT»: Gemini API, пресеты транскрибации, длительность/тишина/сжатие, словарь и офлайн-движки с прогресс-баром.
+- `crates/ui/ui/components/settings_sync.slint` — вкладка «WebDAV и E2EE»: настройка сервера/интервала/автосинхронизации, режим разблокировки, смена мастер-пароля и бэкапы `.vnbak`.
+- `crates/ui/ui/components/settings_view.slint` — корневой экран 5 вкладок Настроек (Общие/ОС, Запись/STT, WebDAV/E2EE/Бэкапы, Joplin `.jex`/`.md`, Диагностика).
 - `crates/ui/ui/components/mobile_chrome.slint` — мобильный заголовок, выдвижное 3-зонное меню со свайпом (`MobileSwipeEdge` + `MobileDrawerOverlay`), нижняя панель из 5 действий и мобильный статус-бар.
-- `crates/ui/ui/app_window.slint` — корневое окно `MainWindow` (`min-width: 640px`, Desktop + Mobile адаптивность, свайп-меню, баннер защиты от даунгрейда, статус-бар, модальные окна, блокировка и тосты).
+- `crates/ui/ui/components/window_overlays.slint` — хост модальных окон, экрана блокировки, `QuickResultOverlay` и тостов с кнопкой «Отменить».
+- `crates/ui/ui/app_window.slint` — корневое окно `MainWindow` (`min-width: 640px`, горячие клавиши `Ctrl+K`/`Ctrl+F`/`Esc`, Desktop + Mobile адаптивность, свайп-меню и статус-бар).
 
 ## `crates/app` — Координатор и точки входа
 - `crates/app/Cargo.toml` — манифест крейта `voicenote-app` (`bin` + `cdylib` с `jni` для Android).
@@ -89,13 +95,19 @@
 - `crates/app/src/appearance_controller.rs` — применение системной/светлой/тёмной темы и акцента ОС, сохранение/восстановление геометрии окна Windows, обработчики метода автозапуска и расписания бэкапов.
 - `crates/app/src/boot_guard.rs` — проверка совместимости `version.meta`, создание автобэкапа `.vnbak` перед обновлением и защита от даунгрейда версии/схемы.
 - `crates/app/src/platform_controller.rs` — 60ms/240ms-насос событий ОС (`PlatformEvent`), RMS-уровень микрофона, прогресс воспроизведения, живой CPU%/RAM/ошибки, плановый автобэкап + WebDAV-выгрузка и обработчики «Диагностики».
+- `crates/app/src/audio_policy_pump.rs` — политический цикл записи (таймер, автостоп тишины, лимит длительности, кодовая фраза, режим прогулки `Walk Mode`).
 - `crates/app/src/state.rs` — состояние приложения поверх `SqliteNoteStore`, `VaultManager`, `AudioPlaybackController`, DPAPI-секретов, счётчика ошибок и живой диагностики.
-- `crates/app/src/presenter.rs` — проекция состояния, FTS5, TOC, конфликтов, бэкапов `.vnbak`, ссылок `:/<id>`, прогресса загрузки моделей, CPU%/ошибок, темы/акцента и разрешений в Slint UI.
-- `crates/app/src/controller.rs` — связывание колбэков навигации, Markdown-редактора, пакетных операций и буфера обмена.
-- `crates/app/src/note_actions.rs` — пакетные операции (перенос в папку, массовый тег, объединение, корзина) и прикрепление зашифрованных файлов `📎`.
-- `crates/app/src/audio_controller.rs` — связывание потоковой записи (с сохранением `audio_blob_id`, E2EE, Auto-Ducking, запоминанием `HWND`), воспроизведения в памяти, теста микрофона, восстановления сессий и ИИ-сводок Gemini.
-- `crates/app/src/settings_controller.rs` — связывание настроек, языка `RU / EN`, переключения микрофона, горячих клавиш, открытия `UserData/`, загрузки офлайн-моделей, сохранения `config.json` + DPAPI и тостов с отменой.
-- `crates/app/src/vault_controller.rs` — обработчики E2EE-ключа/разблокировки, WebDAV-теста/синхронизации, конфликтов, `.vnbak` (с автовыгрузкой в WebDAV) и Joplin `.jex`/`.md` (с нативными диалогами файлов).
+- `crates/app/src/presenter_lists.rs` — проекция дерева блокнотов (`parent_id`), тегов, ленты заметок со сниппетами FTS5, конфликтов и палитры команд.
+- `crates/app/src/presenter_editor.rs` — проекция редактора, метаданных/тегов, блоков нативного предпросмотра, TOC, вложений, ссылок `:/<id>` и плеера.
+- `crates/app/src/presenter.rs` — сводная проекция состояния, настроек, прогресса моделей, CPU%/ошибок, темы/акцента и разрешений в Slint UI.
+- `crates/app/src/controller.rs` — связывание колбэков навигации, поиска, сортировки и буфера обмена.
+- `crates/app/src/editor_controller.rs` — связывание колбэков Markdown-редактора, предпросмотра (`toggle-todo-line`), тегов, переноса блокнота и экспорта `.md`.
+- `crates/app/src/modal_controller.rs` — обработчики модальных окон (блокноты, ревизии, палитра команд `Ctrl+K`) и тостов с отменой.
+- `crates/app/src/note_actions.rs` — пакетные операции (перенос в папку, массовый тег, объединение, корзина, быстрые действия карточки) и прикрепление файлов `📎`.
+- `crates/app/src/audio_controller.rs` — связывание потоковой записи (с сохранением `audio_blob_id`, E2EE, Auto-Ducking, запоминанием `HWND`), воспроизведения в памяти со скраббингом `seek-audio`, перетранскрибации и ИИ-сводок Gemini.
+- `crates/app/src/settings_controller.rs` — связывание настроек, языка `RU / EN`, переключения микрофона, горячих клавиш, открытия `UserData/`, загрузки офлайн-моделей и сохранения `config.json` + DPAPI.
+- `crates/app/src/joplin_controller.rs` — обработчики импорта/экспорта Joplin `.jex` и плоского Markdown `.md` с нативными диалогами ОС.
+- `crates/app/src/vault_controller.rs` — обработчики E2EE-ключа/смены пароля/разблокировки (пароль, Recovery Key, OS Keystore), WebDAV-теста/синхронизации, конфликтов и `.vnbak`.
 - `crates/app/src/workers.rs` — фоновые потоки для Gemini API, STT (Gemini + `local_stt`), загрузки офлайн-моделей с прогрессом и автовставки результата в активное окно Windows.
 - `crates/app/src/sync_workers.rs` — фоновые потоки для проверки WebDAV, двусторонней E2EE-синхронизации и автовыгрузки `.vnbak` в облако.
 - `crates/app/src/lib.rs` — общая функция запуска `run_app` (с восстановлением/сохранением геометрии окна, темой/акцентом ОС, треем, хоткеями, сворачиванием по «X») и точка входа Android (`android_main`).

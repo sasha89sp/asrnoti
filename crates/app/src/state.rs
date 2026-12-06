@@ -1,20 +1,20 @@
 use crate::boot_guard::{evaluate_boot_version, finalize_upgrade_backup};
-use chrono::{Local, Utc};
+use chrono::Local;
 use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 use voicenote_core::{
-    apply_markdown_action, generate_joplin_id, replace_all_in_note, AppConfig, AutostartMethod,
-    EditorViewMode, MarkdownAction, Note, NoteRevision, NoteVariant, Notebook, ScopeFilter,
-    SortOrder, StreamingSessionMeta, UndoRedoHistory,
+    generate_joplin_id, AppConfig, AutostartMethod, CursorMemory, EditorViewMode, Note,
+    NoteVariant, ScopeFilter, SortOrder, StreamingSessionMeta, UndoRedoHistory, UnlockMode,
 };
 use voicenote_infra::{
-    load_json_or_default, scan_interrupted_sessions, AudioCaptureController,
+    cleanup_orphan_blobs, load_json_or_default, scan_interrupted_sessions, AudioCaptureController,
     AudioPlaybackController, ConflictRecord, OfflineModelManager, SqliteNoteStore, VaultManager,
 };
 use voicenote_platform::{
     collect_process_diagnostics, install_panic_crash_logger, load_dpapi_secrets,
-    read_crash_log_tail, sanitize_log_text, start_windows_hotkeys, sync_windows_autostart,
-    AndroidPermissionState, HotkeyStatus, PlatformAdapter, ProcessDiagnostics,
+    read_crash_log_tail, sanitize_log_text, save_dpapi_secrets, start_windows_hotkeys,
+    sync_windows_autostart, AndroidPermissionState, HotkeyStatus, PlatformAdapter,
+    ProcessDiagnostics, StoredSecrets,
 };
 
 #[derive(Debug, Clone)]
@@ -29,6 +29,7 @@ pub struct AppState {
     pub vault_manager: VaultManager,
     pub model_manager: OfflineModelManager,
     pub undo_history: UndoRedoHistory,
+    pub cursor_memory: CursorMemory,
     pub active_scope: ScopeFilter,
     pub active_folder: Option<String>,
     pub active_tag: Option<String>,
@@ -36,6 +37,7 @@ pub struct AppState {
     pub sort_order: SortOrder,
     pub selected_note_id: Option<String>,
     pub checked_ids: BTreeSet<String>,
+    pub pending_note_move_id: Option<String>,
     pub note_variant: NoteVariant,
     pub view_mode: EditorViewMode,
     pub is_recording: bool,
@@ -47,6 +49,11 @@ pub struct AppState {
     pub model_download_error: String,
     pub append_recording: bool,
     pub recording_started_at: Option<Instant>,
+    pub last_undo_snapshot_at: Option<Instant>,
+    pub last_note_mutation_at: Option<Instant>,
+    pub startup_sync_pending: bool,
+    pub last_sync_error_at: Option<Instant>,
+    pub sync_in_flight: bool,
     pub last_foreground_hwnd: isize,
     pub last_transcript: String,
     pub sync_rev: u64,
@@ -56,6 +63,8 @@ pub struct AppState {
     pub gemini_key_state: i32, // 0=unset/untested, 1=testing, 2=ok, 3=error
     pub webdav_password: String,
     pub webdav_test_status: String,
+    pub sqlcipher_key_hex: String,
+    pub vault_master_hex: String,
     pub joplin_report_text: String,
     pub pending_conflicts: Vec<ConflictRecord>,
     pub cmd_palette_query: String,
@@ -85,7 +94,6 @@ impl AppState {
             event_log.push(format!("[boot] config fallback: {err}"));
             AppConfig::default()
         });
-        // Migrate deprecated or preview model names to gemini-3.5-flash-lite.
         if matches!(
             config.gemini.stt_model.trim(),
             "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen" | "gemini-2.5-flash"
@@ -105,23 +113,49 @@ impl AppState {
             HotkeyStatus::default()
         };
 
-        // Self-heal portable Windows autostart (Registry or Startup Shortcut) if enabled.
         if config.windows.autostart_enabled && config.windows.auto_repair_portable_path {
             let use_shortcut = config.windows.autostart_method == AutostartMethod::Shortcut;
             let _ = sync_windows_autostart(true, config.windows.autostart_minimized, use_shortcut);
         }
 
         let boot_guard = evaluate_boot_version(&paths, &mut event_log);
-        let secrets = load_dpapi_secrets(&paths.secrets_path);
-        let vault_manager = VaultManager::load(paths.db_dir.join("vault.meta"));
+        let mut secrets = load_dpapi_secrets(&paths.secrets_path);
+        let mut generated_db_key = false;
+        if secrets.sqlcipher_key_hex.len() != 64
+            || !secrets
+                .sqlcipher_key_hex
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit())
+        {
+            secrets.sqlcipher_key_hex = format!("{}{}", generate_joplin_id(), generate_joplin_id());
+            generated_db_key = true;
+        }
+        let sqlcipher_key_hex = secrets.sqlcipher_key_hex.clone();
+        let vault_master_hex = if config.webdav.unlock_mode == UnlockMode::OsKeystore {
+            secrets.vault_master_hex.clone()
+        } else {
+            String::new()
+        };
+        if generated_db_key {
+            let _ = save_dpapi_secrets(&paths.secrets_path, &secrets);
+        }
+
+        let mut vault_manager = VaultManager::load(paths.db_dir.join("vault.meta"));
+        if vault_manager.is_initialized()
+            && config.webdav.unlock_mode == UnlockMode::OsKeystore
+            && !vault_master_hex.is_empty()
+        {
+            if vault_manager.unlock_with_raw_key_hex(&vault_master_hex).is_ok() {
+                event_log.push("[vault] Разблокировано через Keystore/DPAPI ОС".into());
+            }
+        }
         let sync_rev = vault_manager.header().rev.max(1);
         let db_path = paths.db_dir.join("voicenote.db");
-        let store: Box<dyn voicenote_infra::NoteStore> =
+        let mut store: Box<dyn voicenote_infra::NoteStore> =
             if !boot_guard.downgrade_warning.is_empty() {
-                // Guard: do not run newer DB writes when binary is older than UserData schema.
                 Box::new(SqliteNoteStore::open_in_memory().expect("SQLite fallback failed"))
             } else {
-                match SqliteNoteStore::open(&db_path, None) {
+                match SqliteNoteStore::open(&db_path, Some(&sqlcipher_key_hex)) {
                     Ok(sql) => {
                         finalize_upgrade_backup(
                             &boot_guard,
@@ -140,6 +174,16 @@ impl AppState {
                     }
                 }
             };
+
+        if let Ok(purged) = store.purge_old_trash(config.trash_retention_days) {
+            if purged > 0 {
+                event_log.push(format!("[db] Автоочистка корзины: удалено {purged} шт."));
+            }
+        }
+        let orphan_blobs = cleanup_orphan_blobs(&paths.blobs_dir, store.as_ref());
+        if orphan_blobs > 0 {
+            event_log.push(format!("[storage] Удалено сиротских блобов: {orphan_blobs}"));
+        }
 
         let interrupted_sessions = scan_interrupted_sessions(&paths.blobs_dir);
         let note_count = store.list_notes().len();
@@ -164,6 +208,7 @@ impl AppState {
             diagnostics.data_dir_writable
         ));
 
+        let startup_sync_pending = config.webdav.auto_sync_triggers;
         Self {
             platform,
             config,
@@ -171,6 +216,7 @@ impl AppState {
             vault_manager,
             model_manager,
             undo_history: UndoRedoHistory::new(64),
+            cursor_memory: CursorMemory::default(),
             active_scope: ScopeFilter::All,
             active_folder: None,
             active_tag: None,
@@ -178,6 +224,7 @@ impl AppState {
             sort_order: SortOrder::UpdatedDesc,
             selected_note_id,
             checked_ids: BTreeSet::new(),
+            pending_note_move_id: None,
             note_variant: NoteVariant::Smart,
             view_mode: EditorViewMode::Edit,
             is_recording: false,
@@ -189,6 +236,11 @@ impl AppState {
             model_download_error: String::new(),
             append_recording: false,
             recording_started_at: None,
+            last_undo_snapshot_at: None,
+            last_note_mutation_at: None,
+            startup_sync_pending,
+            last_sync_error_at: None,
+            sync_in_flight: false,
             last_foreground_hwnd: 0,
             last_transcript: String::new(),
             sync_rev,
@@ -198,6 +250,8 @@ impl AppState {
             gemini_key_state: 0,
             webdav_password: secrets.webdav_password.clone(),
             webdav_test_status: String::new(),
+            sqlcipher_key_hex,
+            vault_master_hex,
             joplin_report_text: String::new(),
             pending_conflicts: Vec::new(),
             cmd_palette_query: String::new(),
@@ -220,6 +274,25 @@ impl AppState {
         }
     }
 
+    pub fn mark_note_mutated(&mut self) {
+        self.last_note_mutation_at = Some(Instant::now());
+    }
+
+    pub fn persist_secrets(&self) {
+        let master = if self.config.webdav.unlock_mode == UnlockMode::StrictPassword {
+            String::new()
+        } else {
+            self.vault_master_hex.clone()
+        };
+        let secrets = StoredSecrets {
+            gemini_api_key: self.gemini_api_key.clone(),
+            webdav_password: self.webdav_password.clone(),
+            sqlcipher_key_hex: self.sqlcipher_key_hex.clone(),
+            vault_master_hex: master,
+        };
+        let _ = save_dpapi_secrets(&self.platform.paths().secrets_path, &secrets);
+    }
+
     pub fn refresh_diagnostics(&mut self) {
         let note_count = self.store.list_notes().len();
         let notebook_count = self.store.list_notebooks().len();
@@ -237,7 +310,7 @@ impl AppState {
 
     pub fn reopen_store(&mut self) {
         let db_path = self.platform.paths().db_dir.join("voicenote.db");
-        if let Ok(sql) = SqliteNoteStore::open(&db_path, None) {
+        if let Ok(sql) = SqliteNoteStore::open(&db_path, Some(&self.sqlcipher_key_hex)) {
             self.store = Box::new(sql);
             self.selected_note_id = self.store.list_notes().first().map(|n| n.id.clone());
         }
@@ -319,180 +392,8 @@ impl AppState {
         let id = note.id.clone();
         let _ = self.store.upsert_note(note);
         self.selected_note_id = Some(id);
+        self.mark_note_mutated();
         self.push_log("Создана заметка в SQLite");
         self.set_toast("Заметка создана", None);
-    }
-
-    pub fn duplicate_selected_note(&mut self) {
-        let Some(mut copy) = self.selected_note() else {
-            return;
-        };
-        copy.id = generate_joplin_id();
-        copy.title = format!("{} (копия)", copy.title);
-        copy.user_created_time = Utc::now().timestamp_millis();
-        copy.touch();
-        let new_id = copy.id.clone();
-        let _ = self.store.upsert_note(copy);
-        self.selected_note_id = Some(new_id);
-        self.set_toast("Копия заметки создана", None);
-    }
-
-    pub fn save_folder(&mut self, name: String, editing_existing: bool) {
-        let clean = name.trim();
-        if clean.is_empty() {
-            self.set_toast("Введите название блокнота", None);
-            return;
-        }
-        if editing_existing {
-            if let Some(fid) = self.active_folder.clone() {
-                if self.store.rename_notebook(&fid, clean).is_ok() {
-                    self.push_log(format!("Блокнот переименован в «{clean}»"));
-                    self.set_toast(format!("Переименовано: «{clean}»"), None);
-                }
-            }
-        } else {
-            let nb = Notebook::new(clean, self.active_folder.clone(), false);
-            let _ = self.store.upsert_notebook(nb);
-            self.push_log(format!("Создан блокнот «{clean}»"));
-            self.set_toast(format!("Блокнот «{clean}» создан"), None);
-        }
-    }
-
-    pub fn set_active_folder_default(&mut self) {
-        if let Some(fid) = self.active_folder.clone() {
-            if self.store.set_default_voice_notebook(&fid).is_ok() {
-                self.push_log("Обновлена папка по умолчанию для голосовых заметок");
-                self.set_toast("Папка по умолчанию для диктовок обновлена", None);
-            }
-        }
-    }
-
-    pub fn delete_active_folder(&mut self) {
-        if let Some(fid) = self.active_folder.clone() {
-            match self.store.delete_notebook(&fid) {
-                Ok(()) => {
-                    self.active_folder = None;
-                    self.push_log("Блокнот удалён");
-                    self.set_toast("Блокнот удалён", None);
-                }
-                Err(err) => self.set_toast(err.to_string(), None),
-            }
-        }
-    }
-
-    pub fn snapshot_selected_revision(&mut self, origin: &str) {
-        if let Some(note) = self.selected_note() {
-            let rev = NoteRevision {
-                id: generate_joplin_id(),
-                note_id: note.id,
-                title: note.title,
-                body: note.body_smart,
-                created_at: Utc::now().timestamp_millis(),
-                origin: origin.to_string(),
-            };
-            let _ = self.store.add_revision(rev);
-        }
-    }
-
-    pub fn restore_revision(&mut self, rev_id: &str) {
-        let Some(mut note) = self.selected_note() else {
-            return;
-        };
-        let revisions = self.store.list_revisions(&note.id);
-        let Some(target) = revisions.into_iter().find(|r| r.id == rev_id) else {
-            return;
-        };
-        self.snapshot_selected_revision("before_rollback");
-        note.title = target.title;
-        note.body_smart = target.body;
-        note.touch();
-        let _ = self.store.upsert_note(note);
-        self.push_log("Выполнен откат заметки к предыдущей версии");
-        self.set_toast("Версия заметки восстановлена", None);
-    }
-
-    pub fn update_selected_title(&mut self, new_title: String) {
-        if let Some(mut note) = self.selected_note() {
-            note.title = new_title;
-            note.touch();
-            let _ = self.store.upsert_note(note);
-        }
-    }
-
-    pub fn update_selected_body(&mut self, new_body: String, record_undo: bool) {
-        if let Some(mut note) = self.selected_note() {
-            let current = match self.note_variant {
-                NoteVariant::Smart => &mut note.body_smart,
-                NoteVariant::Verbatim => &mut note.body_verbatim,
-            };
-            if record_undo {
-                self.undo_history.push_snapshot(&note.id, current.clone());
-            }
-            *current = new_body;
-            note.touch();
-            let _ = self.store.upsert_note(note);
-        }
-    }
-
-    pub fn apply_md(&mut self, action_key: &str) {
-        let action = match action_key {
-            "bold" => MarkdownAction::Bold,
-            "italic" => MarkdownAction::Italic,
-            "strike" => MarkdownAction::Strikethrough,
-            "h2" => MarkdownAction::Heading2,
-            "quote" => MarkdownAction::Quote,
-            "hr" => MarkdownAction::HorizontalRule,
-            "todo" => MarkdownAction::TodoCheckbox,
-            _ => return,
-        };
-        if let Some(note) = self.selected_note() {
-            let src = match self.note_variant {
-                NoteVariant::Smart => &note.body_smart,
-                NoteVariant::Verbatim => &note.body_verbatim,
-            };
-            let updated = apply_markdown_action(src, action);
-            self.update_selected_body(updated, true);
-        }
-    }
-
-    pub fn undo(&mut self) {
-        if let Some(note) = self.selected_note() {
-            let current = match self.note_variant {
-                NoteVariant::Smart => note.body_smart.clone(),
-                NoteVariant::Verbatim => note.body_verbatim.clone(),
-            };
-            if let Some(prev) = self.undo_history.undo(&note.id, current) {
-                self.update_selected_body(prev, false);
-            }
-        }
-    }
-
-    pub fn redo(&mut self) {
-        if let Some(note) = self.selected_note() {
-            let current = match self.note_variant {
-                NoteVariant::Smart => note.body_smart.clone(),
-                NoteVariant::Verbatim => note.body_verbatim.clone(),
-            };
-            if let Some(next) = self.undo_history.redo(&note.id, current) {
-                self.update_selected_body(next, false);
-            }
-        }
-    }
-
-    pub fn find_and_replace(&mut self, find: &str, replace_with: &str) {
-        if let Some(note) = self.selected_note() {
-            let src = match self.note_variant {
-                NoteVariant::Smart => &note.body_smart,
-                NoteVariant::Verbatim => &note.body_verbatim,
-            };
-            let (updated, count) = replace_all_in_note(src, find, replace_with);
-            if count > 0 {
-                self.snapshot_selected_revision("find_replace");
-                self.update_selected_body(updated, true);
-                self.set_toast(format!("Заменено совпадений: {count}"), None);
-            } else {
-                self.set_toast("Совпадений не найдено", None);
-            }
-        }
     }
 }

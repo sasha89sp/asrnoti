@@ -262,4 +262,41 @@ export global I18n {
     out property <string> vlt-by-pw: en ? "Use Password" : "По паролю";
     out property <string> vlt-by-rk: en ? "Recovery Key" : "Ключ восстан.";
     out property <string> vlt-unlock: en ? "Unlock" : "Разблокировать";
+    out property <string> vlt-unlock-os: en ? "Unlock via OS" : "Через ОС";
+
+    // Stage 3 Parity Additions
+    out property <string> btn-export-md: en ? "Export .md" : "В .md";
+    out property <string> btn-retranscribe: en ? "Re-STT" : "Перераспознать";
+    out property <string> btn-day-sum: en ? "Day Summary" : "Сводка дня";
+    out property <string> btn-capture: en ? "Capture" : "Захват";
+    out property <string> btn-capturing: en ? "Press key…" : "Нажмите…";
+    out property <string> lbl-folder: en ? "Notebook:" : "Блокнот:";
+    out property <string> ph-add-tag: en ? "+ tag…" : "+ тег…";
+    out property <string> stt-preset-lbl: en ? "Transcription preset" : "Режим транскрибации";
+    out property <string> stt-auto-stop: en ? "Auto-stop after prolonged silence" : "Автостоп при длительной тишине";
+    out property <string> stt-max-dur: en ? "Max recording duration limit" : "Лимит длительности одной записи";
+    out property <string> stt-compress: en ? "Trim edge silence & compress audio before Gemini" : "Обрезать тишину и сжимать WAV перед Gemini";
+    out property <string> stt-timestamps: en ? "Include timecodes [MM:SS] in transcript" : "Добавлять таймкоды [ММ:СС] в расшифровку";
+    out property <string> gen-hk-ptt: en ? "Push-to-Talk mode on primary hotkey" : "Режим удержания (Push-to-Talk) для записи";
+    out property <string> ph-hk-cancel: en ? "Cancel (Esc)" : "Отмена (Esc)";
+    out property <string> gen-hk-hint: en ? "Click Capture and press a key chord inside the window, then Apply." : "Нажмите «Захват» и введите комбинацию клавиш, затем «Применить».";
+    out property <string> gen-protect-clip: en ? "Restore previous clipboard after auto-paste" : "Сохранять и возвращать буфер обмена после автовставки";
+    out property <string> and-side-btn: en ? "Side/volume button quick record toggle" : "Боковая кнопка / громкость для старта/стопа записи";
+    out property <string> and-wakelock-bt: en ? "WakeLock + Bluetooth HFP headset mic" : "WakeLock (экран выкл.) + Bluetooth-гарнитура";
+    out property <string> and-widget-tile: en ? "Home widget & Quick Settings Tile" : "Виджет рабочего стола и шторка Quick Settings";
+    out property <string> and-proximity: en ? "Pocket proximity sensor guard" : "Защита карманного режима (датчик приближения)";
+    out property <string> and-haptics: en ? "Haptic vibration on start/stop" : "Тактильная вибрация при старте/стопе";
+    out property <string> sync-auto-triggers: en ? "Auto-sync on launch, after changes, with 60s retry backoff" : "Автосинхронизация при старте, изменениях и повтор через 60с";
+    out property <string> sync-unlock-mode: en ? "Vault unlock mode" : "Режим разблокировки хранилища";
+    out property <string> sync-mode-os: en ? "OS Keystore" : "Через ОС";
+    out property <string> sync-mode-strict: en ? "Strict Password" : "Строгий пароль";
+    out property <string> sync-change-pw: en ? "Change Master PW" : "Сменить пароль";
+    out property <string> fld-parent: en ? "Parent notebook:" : "Родительская папка:";
+    out property <string> fld-root: en ? "Top-level (root)" : "Корень (верхний уровень)";
+    out property <string> bak-confirm-title: en ? "Restore Backup (.vnbak)?" : "Восстановить из резервной копии?";
+    out property <string> bak-confirm-desc: en ? "Current local SQLite database and settings will be replaced with archive:" : "Текущая локальная база SQLite и настройки будут заменены содержимым архива:";
+    out property <string> btn-confirm-restore: en ? "Yes, Restore" : "Да, восстановить";
+    out property <string> chg-pw-title: en ? "Change E2EE Master Password" : "Смена мастер-пароля E2EE";
+    out property <string> chg-pw-desc: en ? "Existing master encryption key stays intact; a new Recovery Key will be generated." : "Текущий ключ шифрования сохранится; будет сгенерирован новый Recovery Key.";
+    out property <string> chg-pw-btn: en ? "Update Password" : "Обновить пароль";
 }

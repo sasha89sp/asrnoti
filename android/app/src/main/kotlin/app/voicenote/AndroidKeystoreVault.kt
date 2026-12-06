@@ -69,4 +69,11 @@ object AndroidKeystoreVault {
             null
         }
     }
+
+    fun deleteSecret(context: Context, name: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(name)
+            .apply()
+    }
 }

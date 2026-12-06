@@ -67,6 +67,10 @@ impl CryptoVault {
         Ok(Self { key })
     }
 
+    pub fn raw_key_hex(&self) -> String {
+        hex::encode(self.key)
+    }
+
     /// Encrypts plaintext into `nonce (12 bytes) || ciphertext || tag`.
     pub fn encrypt_bytes(&self, plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
         let cipher = Aes256Gcm::new_from_slice(&self.key).map_err(|_| CryptoError::InvalidKey)?;

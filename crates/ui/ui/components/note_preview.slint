@@ -1,0 +1,125 @@
+import { CheckBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { PreviewBlockItem } from "../types.slint";
+import { FluentButton } from "widgets.slint";
+
+export component NotePreviewPane inherits Rectangle {
+    in property <[PreviewBlockItem]> blocks;
+    in property <string> fallback-body: "";
+
+    callback toggle-todo-line(int);
+    callback open-internal-link(string);
+
+    background: Theme.bg-input;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    psv := ScrollView {
+        viewport-width: psv.visible-width;
+        VerticalLayout {
+            width: psv.visible-width;
+            padding: 10px;
+            alignment: start;
+            spacing: 6px;
+
+            if root.blocks.length == 0 : Text {
+                text: root.fallback-body;
+                font-size: Theme.editor-font-size;
+                color: Theme.text;
+                wrap: word-wrap;
+            }
+
+            for blk in root.blocks : VerticalLayout {
+                if blk.kind == "h1" : Text {
+                    text: blk.text;
+                    font-size: Theme.editor-font-size + 5.5px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+
+                if blk.kind == "h2" : Text {
+                    text: blk.text;
+                    font-size: Theme.editor-font-size + 3px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+
+                if blk.kind == "h3" : Text {
+                    text: blk.text;
+                    font-size: Theme.editor-font-size + 1.5px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+
+                if blk.kind == "todo" : CheckBox {
+                    text: blk.text;
+                    checked: blk.checked;
+                    toggled => { root.toggle-todo-line(blk.line_index); }
+                }
+
+                if blk.kind == "bullet" : HorizontalLayout {
+                    padding-left: 6px;
+                    spacing: 6px;
+                    Text {
+                        text: "•";
+                        font-size: Theme.editor-font-size;
+                        font-weight: 700;
+                        color: Theme.accent;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: blk.text;
+                        font-size: Theme.editor-font-size;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if blk.kind == "quote" : Rectangle {
+                    border-radius: 4px;
+                    background: Theme.bg-panel;
+                    HorizontalLayout {
+                        padding: 6px;
+                        spacing: 8px;
+                        Rectangle { width: 3px; border-radius: 2px; background: Theme.accent; }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: blk.text;
+                            font-size: Theme.editor-font-size;
+                            color: Theme.text-muted;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                if blk.kind == "hr" : Rectangle {
+                    height: 1px;
+                    background: Theme.border-strong;
+                }
+
+                if blk.kind == "link" : HorizontalLayout {
+                    alignment: start;
+                    FluentButton {
+                        label: ":/ " + blk.text;
+                        has-icon: true;
+                        icon: @image-url("../icons/notes.svg");
+                        compact: true;
+                        active: true;
+                        clicked => { root.open-internal-link(blk.target_id); }
+                    }
+                }
+
+                if blk.kind != "h1" && blk.kind != "h2" && blk.kind != "h3" && blk.kind != "todo" && blk.kind != "bullet" && blk.kind != "quote" && blk.kind != "hr" && blk.kind != "link" : Text {
+                    text: blk.text;
+                    font-size: Theme.editor-font-size;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

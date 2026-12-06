@@ -1,0 +1,244 @@
+use crate::state::AppState;
+use chrono::{Local, TimeZone};
+use slint::{ModelRc, VecModel};
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
+use voicenote_core::{
+    filter_and_sort_notes, Language, MarkupLanguage, Note, Notebook, ScopeFilter, SortOrder,
+    SttStatus, SyncState,
+};
+use voicenote_ui::{CmdPaletteItem, ConflictItem, FolderItem, MainWindow, NoteCardItem, TagItem};
+
+pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
+    let en = state.config.language == Language::En;
+    let notebooks = state.store.list_notebooks();
+    let all_notes = state.store.list_notes();
+    let active_notes: Vec<&Note> = all_notes.iter().filter(|n| !n.is_trashed).collect();
+
+    let folder_items: Vec<FolderItem> = notebooks
+        .iter()
+        .map(|f| {
+            let child_ids: Vec<&str> = notebooks
+                .iter()
+                .filter(|c| c.parent_id.as_deref() == Some(f.id.as_str()))
+                .map(|c| c.id.as_str())
+                .collect();
+            let count = active_notes
+                .iter()
+                .filter(|n| n.folder_id == f.id || child_ids.iter().any(|cid| *cid == n.folder_id))
+                .count() as i32;
+            FolderItem {
+                id: f.id.clone().into(),
+                parent_id: f.parent_id.clone().unwrap_or_default().into(),
+                name: f.title.clone().into(),
+                is_nested: f.parent_id.is_some(),
+                is_default_voice: f.is_default_voice,
+                note_count: count,
+                is_active: state.active_folder.as_deref() == Some(f.id.as_str()),
+            }
+        })
+        .collect();
+    ui.set_folders(ModelRc::from(Rc::new(VecModel::from(folder_items))));
+
+    let mut tag_counts: BTreeMap<String, i32> = BTreeMap::new();
+    for note in &active_notes {
+        for tag in &note.tags {
+            *tag_counts.entry(tag.clone()).or_default() += 1;
+        }
+    }
+    let tag_items: Vec<TagItem> = tag_counts
+        .into_iter()
+        .map(|(name, count)| TagItem {
+            is_active: state.active_tag.as_deref() == Some(name.as_str()),
+            name: name.into(),
+            count,
+        })
+        .collect();
+    ui.set_tags(ModelRc::from(Rc::new(VecModel::from(tag_items))));
+
+    let fts_hits: Option<HashMap<String, String>> = if state.search_query.trim().is_empty() {
+        None
+    } else {
+        state.store.fts5_search(&state.search_query).ok().map(|hits| {
+            hits.into_iter()
+                .map(|h| {
+                    let clean = h.snippet.replace("<b>", "«").replace("</b>", "»");
+                    (h.note_id, clean)
+                })
+                .collect()
+        })
+    };
+    let search_fallback = if fts_hits.is_some() {
+        ""
+    } else {
+        state.search_query.as_str()
+    };
+    let filtered: Vec<&Note> = filter_and_sort_notes(
+        &all_notes,
+        &notebooks,
+        state.active_scope,
+        state.active_folder.as_deref(),
+        state.active_tag.as_deref(),
+        search_fallback,
+        state.sort_order,
+    )
+    .into_iter()
+    .filter(|n| match &fts_hits {
+        Some(map) => map.contains_key(&n.id),
+        None => true,
+    })
+    .collect();
+
+    let today_date = Local::now().date_naive();
+    let mut prev_day_label = String::new();
+    let note_cards: Vec<NoteCardItem> = filtered
+        .iter()
+        .map(|n| {
+            let dt = Local
+                .timestamp_millis_opt(n.user_updated_time)
+                .single()
+                .unwrap_or_else(Local::now);
+            let note_date = dt.date_naive();
+            let day_label = if note_date == today_date {
+                if en { "Today" } else { "Сегодня" }.to_string()
+            } else if today_date.signed_duration_since(note_date).num_days() == 1 {
+                if en { "Yesterday" } else { "Вчера" }.to_string()
+            } else {
+                dt.format("%d.%m.%Y").to_string()
+            };
+            let show_day_header = day_label != prev_day_label;
+            prev_day_label = day_label.clone();
+
+            let (status_badge, status_is_queue) = match n.stt_status {
+                SttStatus::Queued | SttStatus::Processing => {
+                    (if en { "STT Queue" } else { "Очередь STT" }.into(), true)
+                }
+                SttStatus::OfflineDraft => {
+                    (if en { "Offline" } else { "Офлайн" }.into(), true)
+                }
+                SttStatus::Ready => match n.sync_state {
+                    SyncState::PendingUpload => {
+                        (if en { "Pending" } else { "Не синхр." }.into(), false)
+                    }
+                    _ => (String::new(), false),
+                },
+            };
+            let audio_label = if n.audio_duration_secs > 0 {
+                format!(
+                    "{:02}:{:02}",
+                    n.audio_duration_secs / 60,
+                    n.audio_duration_secs % 60
+                )
+            } else {
+                String::new()
+            };
+            let match_snippet = fts_hits
+                .as_ref()
+                .and_then(|map| map.get(&n.id))
+                .cloned()
+                .unwrap_or_default();
+
+            NoteCardItem {
+                id: n.id.clone().into(),
+                title: n.title.clone().into(),
+                preview: n.preview_text().into(),
+                match_snippet: match_snippet.into(),
+                day_label: day_label.into(),
+                show_day_header,
+                time_label: dt.format("%H:%M").to_string().into(),
+                is_starred: n.is_starred,
+                is_todo: n.is_todo,
+                is_done: n.todo_completed.is_some(),
+                is_html: n.markup_language == MarkupLanguage::Html,
+                is_selected: state.selected_note_id.as_deref() == Some(n.id.as_str()),
+                is_checked: state.checked_ids.contains(&n.id),
+                is_conflict: n.is_conflict,
+                status_badge: status_badge.into(),
+                status_is_queue,
+                audio_label: audio_label.into(),
+            }
+        })
+        .collect();
+    ui.set_notes(ModelRc::from(Rc::new(VecModel::from(note_cards))));
+
+    let conflict_items: Vec<ConflictItem> = state
+        .pending_conflicts
+        .iter()
+        .map(|c| ConflictItem {
+            note_id: c.local.id.clone().into(),
+            title: c.local.title.clone().into(),
+            local_rev: format!("rev #{} · seq #{}", c.local.rev, c.local.seq).into(),
+            remote_rev: format!("rev #{} · seq #{}", c.remote.rev, c.remote.seq).into(),
+            local_preview: c.local.body_smart.chars().take(240).collect::<String>().into(),
+            remote_preview: c.remote.body_smart.chars().take(240).collect::<String>().into(),
+        })
+        .collect();
+    let conflicts_count = conflict_items.len().max(
+        all_notes
+            .iter()
+            .filter(|n| !n.is_trashed && n.is_conflict)
+            .count(),
+    ) as i32;
+    ui.set_conflicts(ModelRc::from(Rc::new(VecModel::from(conflict_items))));
+    ui.set_conflict_count(conflicts_count);
+    ui.set_checked_count(state.checked_ids.len() as i32);
+    ui.set_interrupted_sessions_count(state.interrupted_sessions.len() as i32);
+    ui.set_active_scope(scope_to_key(state.active_scope).into());
+    ui.set_active_scope_label(resolve_scope_label(state, &notebooks).into());
+    ui.set_active_tag_label(state.active_tag.clone().unwrap_or_default().into());
+    ui.set_sort_mode(sort_to_key(state.sort_order).into());
+
+    let cmd_q = state.cmd_palette_query.trim().to_lowercase();
+    let mut cmd_items = vec![
+        CmdPaletteItem { id: "new_note".into(), kind: "cmd".into(), label: if en { "New Note" } else { "Создать новую заметку" }.into(), hint: if en { "Cmd" } else { "Команда" }.into() },
+        CmdPaletteItem { id: "new_todo".into(), kind: "cmd".into(), label: if en { "New To-Do Task" } else { "Создать новую задачу (To-Do)" }.into(), hint: if en { "Cmd" } else { "Команда" }.into() },
+        CmdPaletteItem { id: "daily_summary".into(), kind: "cmd".into(), label: if en { "Generate Daily Summary (Gemini)" } else { "Сформировать Итоги дня (Gemini)" }.into(), hint: "AI".into() },
+        CmdPaletteItem { id: "open_settings".into(), kind: "cmd".into(), label: if en { "Open Settings" } else { "Открыть Настройки" }.into(), hint: if en { "View" } else { "Экран" }.into() },
+        CmdPaletteItem { id: "sync".into(), kind: "cmd".into(), label: if en { "Run WebDAV Sync" } else { "Запустить синхронизацию WebDAV" }.into(), hint: if en { "Net" } else { "Сеть" }.into() },
+    ];
+    for nb in &notebooks {
+        cmd_items.push(CmdPaletteItem { id: nb.id.clone().into(), kind: "folder".into(), label: nb.title.clone().into(), hint: if en { "Notebook" } else { "Блокнот" }.into() });
+    }
+    for n in &active_notes {
+        cmd_items.push(CmdPaletteItem { id: n.id.clone().into(), kind: "note".into(), label: n.title.clone().into(), hint: if en { "Note" } else { "Заметка" }.into() });
+    }
+    if !cmd_q.is_empty() {
+        cmd_items.retain(|i| i.label.to_lowercase().contains(&cmd_q));
+    }
+    cmd_items.truncate(20);
+    ui.set_cmd_items(ModelRc::from(Rc::new(VecModel::from(cmd_items))));
+}
+
+fn resolve_scope_label(state: &AppState, notebooks: &[Notebook]) -> String {
+    if let Some(fid) = &state.active_folder {
+        if let Some(nb) = notebooks.iter().find(|n| &n.id == fid) {
+            return nb.title.clone();
+        }
+    }
+    let en = state.config.language == Language::En;
+    match state.active_scope {
+        ScopeFilter::All => if en { "All Notes" } else { "Все заметки" }.into(),
+        ScopeFilter::Starred => if en { "Starred" } else { "Избранное" }.into(),
+        ScopeFilter::Todo => if en { "Tasks" } else { "Задачи" }.into(),
+        ScopeFilter::Conflicts => if en { "Conflicts" } else { "Конфликты" }.into(),
+        ScopeFilter::Trash => if en { "Trash" } else { "Корзина" }.into(),
+    }
+}
+
+fn scope_to_key(scope: ScopeFilter) -> &'static str {
+    match scope {
+        ScopeFilter::All => "all",
+        ScopeFilter::Starred => "starred",
+        ScopeFilter::Todo => "todo",
+        ScopeFilter::Conflicts => "conflicts",
+        ScopeFilter::Trash => "trash",
+    }
+}
+
+fn sort_to_key(sort: SortOrder) -> &'static str {
+    match sort {
+        SortOrder::UpdatedDesc => "updated",
+        SortOrder::CreatedDesc => "created",
+        SortOrder::TitleAsc => "alpha",
+    }
+}

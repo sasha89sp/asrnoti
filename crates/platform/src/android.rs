@@ -3,9 +3,23 @@ use crate::{
     PlatformEvent, TargetOs,
 };
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    OnceLock,
+};
 
 static RECORDING_ACTIVE: AtomicBool = AtomicBool::new(false);
+static HAPTIC_HOOK: OnceLock<fn(bool)> = OnceLock::new();
+
+pub fn register_android_haptic_hook(cb: fn(bool)) {
+    let _ = HAPTIC_HOOK.set(cb);
+}
+
+pub fn trigger_android_haptic(double_pulse: bool) {
+    if let Some(cb) = HAPTIC_HOOK.get() {
+        cb(double_pulse);
+    }
+}
 
 /// Updates the shared atomic flag read by Android Quick Settings Tile and Foreground Service via JNI.
 pub fn set_native_recording_active(active: bool) {

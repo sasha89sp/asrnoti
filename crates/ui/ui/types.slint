@@ -1,5 +1,6 @@
 export struct FolderItem {
     id: string,
+    parent_id: string,
     name: string,
     is_nested: bool,
     is_default_voice: bool,
@@ -13,22 +14,36 @@ export struct TagItem {
     is_active: bool,
 }
 
+export struct NoteTagChipItem {
+    name: string,
+}
+
 export struct NoteCardItem {
     id: string,
     title: string,
     preview: string,
+    match_snippet: string,
     day_label: string,
     show_day_header: bool,
     time_label: string,
     is_starred: bool,
     is_todo: bool,
     is_done: bool,
+    is_html: bool,
     is_selected: bool,
     is_checked: bool,
     is_conflict: bool,
     status_badge: string,
     status_is_queue: bool,
     audio_label: string,
+}
+
+export struct PreviewBlockItem {
+    kind: string,
+    text: string,
+    checked: bool,
+    line_index: int,
+    target_id: string,
 }
 
 export struct OfflineModelItem {

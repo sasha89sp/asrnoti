@@ -31,10 +31,9 @@ pub fn run_local_offline_stt(
 
     for (model_id, bin_base, label) in candidates {
         let model_dir = models_dir.join(model_id);
-        let model_file = model_dir.join("model.bin");
-        if !model_file.is_file() {
+        let Some(model_file) = crate::stt_manager::find_weight_file(&model_dir) else {
             continue;
-        }
+        };
         let Some(runner) = find_runtime_binary(&model_dir, models_dir, bin_base) else {
             continue;
         };

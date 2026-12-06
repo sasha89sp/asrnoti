@@ -39,9 +39,8 @@ impl OfflineModelManager {
                 continue;
             }
             if let Ok(path) = resolve_confined_path(&self.models_dir, Path::new(&item.id)) {
-                let model_bin = path.join("model.bin");
-                let bytes = fs::metadata(&model_bin)
-                    .ok()
+                let bytes = find_weight_file(&path)
+                    .and_then(|p| fs::metadata(p).ok())
                     .filter(|m| m.is_file())
                     .map(|m| m.len())
                     .unwrap_or(0);
@@ -180,6 +179,10 @@ impl OfflineModelManager {
             return Err(SttError::EngineFailure(e.to_string()));
         }
 
+        if download_url.to_ascii_lowercase().ends_with(".tar") {
+            let _ = unpack_tar_safely(&final_path, &target_dir);
+        }
+
         let manifest = format!("model_id={model_id}\nsize_bytes={downloaded}\n");
         write_atomic(&target_dir.join("manifest.txt"), manifest.as_bytes())
             .map_err(|e| SttError::EngineFailure(e.to_string()))?;
@@ -201,6 +204,53 @@ impl OfflineModelManager {
         }
         Ok(())
     }
+}
+
+pub fn find_weight_file(model_dir: &Path) -> Option<PathBuf> {
+    let direct = model_dir.join("model.bin");
+    if direct.is_file() {
+        return Some(direct);
+    }
+    let Ok(entries) = fs::read_dir(model_dir) else {
+        return None;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file() {
+            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+            if matches!(ext.as_str(), "bin" | "onnx" | "gguf" | "tflite") {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+fn unpack_tar_safely(tar_path: &Path, target_dir: &Path) -> Result<(), SttError> {
+    let file = File::open(tar_path).map_err(|e| SttError::EngineFailure(e.to_string()))?;
+    let mut archive = tar::Archive::new(file);
+    let entries = archive.entries().map_err(|e| SttError::EngineFailure(e.to_string()))?;
+    for entry_res in entries {
+        let mut entry = match entry_res {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        let Ok(rel) = entry.path() else {
+            continue;
+        };
+        let rel_buf = rel.to_path_buf();
+        if let Ok(dest) = resolve_confined_path(target_dir, &rel_buf) {
+            if entry.header().entry_type().is_dir() {
+                let _ = fs::create_dir_all(&dest);
+            } else if entry.header().entry_type().is_file() {
+                if let Some(parent) = dest.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                let _ = entry.unpack(&dest);
+            }
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone)]

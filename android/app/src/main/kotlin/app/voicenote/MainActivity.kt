@@ -24,6 +24,7 @@ class MainActivity : NativeActivity(), SensorEventListener {
     private var proximitySensor: Sensor? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        NativeBridge.initHost(this)
         super.onCreate(savedInstanceState)
         PermissionOnboardingHelper.requestMissingRuntimePermissions(this)
         PermissionOnboardingHelper.syncPermissionsToNative(this)

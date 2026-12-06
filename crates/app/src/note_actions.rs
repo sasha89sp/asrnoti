@@ -1,8 +1,14 @@
+use crate::controller::refresh;
+use crate::editor_controller::{duplicate_note_by_id, snapshot_selected_revision};
 use crate::state::{AppState, PendingUndo};
-use chrono::Utc;
-use std::path::Path;
-use voicenote_core::{generate_joplin_id, Note, Resource};
-use voicenote_infra::write_atomic;
+use crate::workers::{spawn_audio_transcription, spawn_gemini_summary};
+use chrono::{Local, TimeZone, Utc};
+use slint::Weak;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use voicenote_core::{generate_joplin_id, Note, Resource, SttStatus};
+use voicenote_infra::{write_atomic, SttRequest};
+use voicenote_ui::MainWindow;
 
 pub fn batch_merge_checked(s: &mut AppState) {
     let selected: Vec<Note> = s
@@ -29,6 +35,7 @@ pub fn batch_merge_checked(s: &mut AppState) {
     let _ = s.store.upsert_note(combined);
     s.selected_note_id = Some(id);
     s.checked_ids.clear();
+    s.mark_note_mutated();
     s.set_toast("Заметки объединены", None);
 }
 
@@ -48,6 +55,7 @@ pub fn batch_trash_checked(s: &mut AppState) {
     }
     let count = ids.len();
     s.checked_ids.clear();
+    s.mark_note_mutated();
     s.set_toast(
         format!("Перенесено в корзину: {count} шт."),
         Some(PendingUndo::RestoreTrash(ids)),
@@ -72,6 +80,7 @@ pub fn trash_summary_sources(s: &mut AppState) {
         }
     }
     let count = ids.len();
+    s.mark_note_mutated();
     s.push_log(format!("Исходники сводки ({count} шт.) перенесены в корзину"));
     s.set_toast(
         format!("Исходники ({count} шт.) убраны в корзину"),
@@ -95,6 +104,7 @@ pub fn batch_move_checked(s: &mut AppState, folder_id: &str) {
         }
     }
     s.checked_ids.clear();
+    s.mark_note_mutated();
     s.push_log(format!("Перенесено заметок в блокнот: {moved}"));
     s.set_toast(format!("Перенесено заметок: {moved}"), None);
 }
@@ -117,6 +127,7 @@ pub fn batch_add_tag_checked(s: &mut AppState, raw_tag: &str) {
         }
     }
     s.checked_ids.clear();
+    s.mark_note_mutated();
     s.push_log(format!("Тег #{tag} добавлен к заметкам: {updated}"));
     s.set_toast(format!("Добавлен тег #{tag} ({updated} шт.)"), None);
 }
@@ -191,6 +202,256 @@ pub fn attach_file_to_selected(s: &mut AppState, path: &Path) {
     note.body_smart.push_str(&format!("\n[{filename}](:/{res_id})\n"));
     note.touch();
     let _ = s.store.upsert_note(note);
+    s.mark_note_mutated();
     s.push_log(format!("Прикреплён файл: {filename}"));
     s.set_toast(format!("Прикреплён: {filename}"), None);
+}
+
+pub fn export_note_markdown(s: &mut AppState, note_id: Option<&str>) {
+    let note = match note_id {
+        Some(id) => s.store.list_notes().into_iter().find(|n| n.id == id),
+        None => s.selected_note(),
+    };
+    let Some(note) = note else {
+        s.set_toast("Нет заметки для экспорта", None);
+        return;
+    };
+    let safe_name: String = note
+        .title
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' || c == ' ' { c } else { '_' })
+        .collect::<String>()
+        .trim()
+        .replace(' ', "_");
+    let fname = format!("{}.md", if safe_name.is_empty() { &note.id } else { &safe_name });
+    let chosen = voicenote_platform::pick_save_file(
+        "Экспорт заметки в Markdown (.md)",
+        &fname,
+        "Markdown (*.md)",
+        "*.md",
+        "md",
+    );
+    let dest: PathBuf = match chosen {
+        Some(p) => p,
+        None if cfg!(target_os = "windows") => return,
+        None => s.platform.paths().backups_dir.join("markdown_export").join(&fname),
+    };
+    if let Some(parent) = dest.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let tags_line = if note.tags.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "Теги: {}\n\n",
+            note.tags.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join(" ")
+        )
+    };
+    let content = format!("# {}\n\n{tags_line}{}", note.title, note.body_smart);
+    match std::fs::write(&dest, content) {
+        Ok(()) => {
+            s.push_log(format!("Экспортирована заметка: {}", dest.display()));
+            s.set_toast(
+                format!("Сохранено в {}", dest.file_name().and_then(|n| n.to_str()).unwrap_or(&fname)),
+                None,
+            );
+        }
+        Err(err) => s.set_toast(format!("Ошибка экспорта .md: {err}"), None),
+    }
+}
+
+pub fn handle_note_quick_action(
+    st: &Arc<Mutex<AppState>>,
+    weak: &Weak<MainWindow>,
+    note_id: &str,
+    action: &str,
+) {
+    match action {
+        "star" => {
+            if let Ok(mut s) = st.lock() {
+                if let Some(mut note) = s.store.list_notes().into_iter().find(|n| n.id == note_id) {
+                    note.is_starred = !note.is_starred;
+                    note.touch();
+                    let _ = s.store.upsert_note(note);
+                    s.mark_note_mutated();
+                }
+            }
+            refresh(st, weak);
+        }
+        "duplicate" => {
+            if let Ok(mut s) = st.lock() {
+                duplicate_note_by_id(&mut s, Some(note_id));
+            }
+            refresh(st, weak);
+        }
+        "copy_link" => {
+            if let Ok(mut s) = st.lock() {
+                if let Some(note) = s.store.list_notes().into_iter().find(|n| n.id == note_id) {
+                    let link = note.internal_link();
+                    let _ = voicenote_platform::copy_text_to_clipboard(&link);
+                    s.set_toast(format!("Скопировано: {link}"), None);
+                }
+            }
+            refresh(st, weak);
+        }
+        "export_md" => {
+            if let Ok(mut s) = st.lock() {
+                export_note_markdown(&mut s, Some(note_id));
+            }
+            refresh(st, weak);
+        }
+        "open_move" => {
+            if let Ok(mut s) = st.lock() {
+                s.pending_note_move_id = Some(note_id.to_string());
+            }
+            if let Some(w) = weak.upgrade() {
+                w.set_batch_modal_mode("move".into());
+                w.set_batch_modal_open(true);
+            }
+            refresh(st, weak);
+        }
+        "trash" => {
+            if let Ok(mut s) = st.lock() {
+                if let Some(mut note) = s.store.list_notes().into_iter().find(|n| n.id == note_id) {
+                    note.is_trashed = !note.is_trashed;
+                    note.trashed_at = note.is_trashed.then(|| Utc::now().timestamp_millis());
+                    let trashed = note.is_trashed;
+                    note.touch();
+                    let _ = s.store.upsert_note(note);
+                    s.mark_note_mutated();
+                    if trashed {
+                        s.set_toast(
+                            "Заметка перенесена в корзину",
+                            Some(PendingUndo::RestoreTrash(vec![note_id.to_string()])),
+                        );
+                    } else {
+                        s.set_toast("Заметка восстановлена", None);
+                    }
+                }
+            }
+            refresh(st, weak);
+        }
+        _ => {}
+    }
+}
+
+pub fn retranscribe_selected_note(st: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>) {
+    let task = if let Ok(mut s) = st.lock() {
+        let Some(mut note) = s.selected_note() else {
+            return;
+        };
+        let Some(blob_id) = note.audio_blob_id.clone() else {
+            s.set_toast("Нет аудиофайла для повторного распознавания", None);
+            drop(s);
+            refresh(st, weak);
+            return;
+        };
+        let blob_path = s.platform.paths().blobs_dir.join(&blob_id);
+        let raw = match std::fs::read(&blob_path) {
+            Ok(b) => b,
+            Err(err) => {
+                s.set_toast(format!("Не удалось прочитать аудио: {err}"), None);
+                drop(s);
+                refresh(st, weak);
+                return;
+            }
+        };
+        let wav = if raw.len() >= 4 && &raw[0..4] == b"RIFF" {
+            Ok(raw)
+        } else if let Some(vault) = s.vault_manager.vault() {
+            vault.decrypt_bytes(&raw).map_err(|e| e.to_string())
+        } else {
+            Err("Разблокируйте хранилище для доступа к аудио".into())
+        };
+        match wav {
+            Ok(wav_bytes) => {
+                snapshot_selected_revision(&mut s, "before_retranscribe");
+                note.stt_status = SttStatus::Processing;
+                note.touch();
+                let nid = note.id.clone();
+                let _ = s.store.upsert_note(note);
+                s.set_toast("Повторное распознавание аудио…", None);
+                Some((
+                    s.gemini_api_key.clone(),
+                    s.config.gemini.clone(),
+                    s.config.audio.clone(),
+                    s.platform.paths().models_dir.clone(),
+                    wav_bytes,
+                    nid,
+                ))
+            }
+            Err(err) => {
+                s.set_toast(err, None);
+                None
+            }
+        }
+    } else {
+        None
+    };
+    refresh(st, weak);
+    if let Some((api_key, gcfg, policy, models_dir, wav_bytes, nid)) = task {
+        let req = SttRequest {
+            audio_bytes: wav_bytes,
+            mime_type: "audio/wav".into(),
+            mode: gcfg.active_preset.clone(),
+            custom_dictionary: gcfg.custom_dictionary.clone(),
+            include_timestamps: gcfg.include_timestamps,
+        };
+        spawn_audio_transcription(
+            api_key, gcfg, policy, models_dir, req, nid, false, st.clone(), weak.clone(),
+        );
+    }
+}
+
+pub fn generate_summary_for_day(
+    st: &Arc<Mutex<AppState>>,
+    weak: &Weak<MainWindow>,
+    day_label: &str,
+) {
+    let payload = if let Ok(mut s) = st.lock() {
+        let today = Local::now().date_naive();
+        let en = s.config.language == voicenote_core::Language::En;
+        let today_lbl = if en { "Today" } else { "Сегодня" };
+        let yest_lbl = if en { "Yesterday" } else { "Вчера" };
+        let notes: Vec<Note> = s
+            .store
+            .list_notes()
+            .into_iter()
+            .filter(|n| !n.is_trashed && n.source_note_ids.is_empty())
+            .filter(|n| {
+                let dt = Local
+                    .timestamp_millis_opt(n.user_updated_time)
+                    .single()
+                    .unwrap_or_else(Local::now);
+                let d = dt.date_naive();
+                let lbl = if d == today {
+                    today_lbl.to_string()
+                } else if today.signed_duration_since(d).num_days() == 1 {
+                    yest_lbl.to_string()
+                } else {
+                    dt.format("%d.%m.%Y").to_string()
+                };
+                lbl == day_label
+            })
+            .take(12)
+            .collect();
+        if notes.is_empty() {
+            s.set_toast("За этот день нет заметок для сводки", None);
+            None
+        } else {
+            s.set_toast(format!("Генерация сводки за «{day_label}»…"), None);
+            Some((
+                s.gemini_api_key.clone(),
+                s.config.gemini.clone(),
+                notes,
+                format!("Итоги ({day_label})"),
+            ))
+        }
+    } else {
+        None
+    };
+    refresh(st, weak);
+    if let Some((key, cfg, notes, heading)) = payload {
+        spawn_gemini_summary(key, cfg, notes, heading, st.clone(), weak.clone());
+    }
 }

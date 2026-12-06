@@ -12,9 +12,11 @@ export component SettingsSyncPane inherits VerticalLayout {
     in-out property <string> webdav-password: "";
     in-out property <bool> reveal-webdav-pass: false;
     in-out property <int> webdav-interval-mins: 15;
+    in-out property <bool> auto-sync-triggers: true;
     in property <string> webdav-test-status: "";
     in-out property <bool> e2ee-enabled: true;
     in property <bool> vault-initialized: false;
+    in property <string> unlock-mode: "os";
     in-out property <bool> backup-auto-upload: true;
     in-out property <int> backup-interval-hours: 24;
 
@@ -22,9 +24,11 @@ export component SettingsSyncPane inherits VerticalLayout {
     callback test-webdav();
     callback trigger-sync();
     callback open-vault-setup();
+    callback open-change-password();
     callback open-lock-screen();
+    callback set-unlock-mode(string);
     callback create-backup();
-    callback restore-backup(string);
+    callback request-restore-backup(string);
     callback set-backup-interval-hours(int);
 
     spacing: 10px;
@@ -70,8 +74,23 @@ export component SettingsSyncPane inherits VerticalLayout {
             }
             HorizontalLayout {
                 spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.sync-auto-triggers; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.auto-sync-triggers; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.sync-e2ee-toggle; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                 Switch { horizontal-stretch: 0; checked <=> root.e2ee-enabled; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.sync-unlock-mode; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 4px;
+                    FluentButton { label: I18n.sync-mode-os; compact: true; active: root.unlock-mode != "strict"; clicked => { root.set-unlock-mode("os"); } }
+                    FluentButton { label: I18n.sync-mode-strict; compact: true; active: root.unlock-mode == "strict"; clicked => { root.set-unlock-mode("strict"); } }
+                }
             }
             HorizontalLayout {
                 spacing: 8px;
@@ -84,6 +103,7 @@ export component SettingsSyncPane inherits VerticalLayout {
                 FluentButton { label: I18n.sync-test; compact: true; clicked => { root.test-webdav(); } }
                 FluentButton { label: I18n.nav-sync; has-icon: true; icon: @image-url("../icons/sync.svg"); accent: true; compact: true; clicked => { root.trigger-sync(); } }
                 FluentButton { label: I18n.sync-master; has-icon: true; icon: @image-url("../icons/key.svg"); compact: true; clicked => { root.open-vault-setup(); } }
+                if root.vault-initialized : FluentButton { label: I18n.sync-change-pw; compact: true; clicked => { root.open-change-password(); } }
                 FluentButton { label: I18n.sync-lock; has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; clicked => { root.open-lock-screen(); } }
             }
         }
@@ -122,7 +142,7 @@ export component SettingsSyncPane inherits VerticalLayout {
             for b in root.backups : HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: b.file_name + " · " + b.size_label + " (" + b.date_label + ")"; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                FluentButton { label: I18n.btn-restore; compact: true; clicked => { root.restore-backup(b.file_name); } }
+                FluentButton { label: I18n.btn-restore; compact: true; clicked => { root.request-restore-backup(b.file_name); } }
             }
         }
     }

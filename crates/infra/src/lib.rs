@@ -14,6 +14,7 @@ pub mod storage;
 pub mod stt;
 pub mod stt_manager;
 pub mod vault_manager;
+pub mod webdav_blobs;
 pub mod webdav_client;
 pub mod webdav_sync;
 
@@ -21,8 +22,12 @@ pub use atomic_fs::{
     check_schema_compatibility, load_json_or_default, resolve_confined_path, save_json_atomic,
     write_atomic, FsError, SchemaCompatibility, VersionMeta,
 };
-pub use audio_capture::AudioCaptureController;
-pub use audio_playback::{parse_wav_pcm16, AudioPlaybackController};
+pub use audio_capture::{
+    push_global_external_pcm, register_external_capture_hooks, AudioCaptureController,
+};
+pub use audio_playback::{
+    parse_wav_pcm16, register_external_playback_hooks, AudioPlaybackController,
+};
 pub use audio_stream::{
     encode_pcm16_to_wav, ingest_external_audio_file, recover_session_wav,
     scan_interrupted_sessions, AudioStreamError, FinalizedAudio, StreamingRecorder,
@@ -42,8 +47,8 @@ pub use joplin_io::{
 };
 pub use sqlite_store::SqliteNoteStore;
 pub use storage::{
-    starter_workspace_seed, BackupManifest, FtsHit, NoteStore, StorageError, VaultMeta,
-    CURRENT_SCHEMA_VERSION,
+    cleanup_orphan_blobs, starter_workspace_seed, BackupManifest, FtsHit, NoteStore, StorageError,
+    VaultMeta, CURRENT_SCHEMA_VERSION,
 };
 pub use stt::{
     build_gemini_endpoint_url, default_offline_models_catalog, validate_proxy_url,

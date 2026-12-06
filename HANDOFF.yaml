@@ -1,6 +1,6 @@
 project: VoiceNote
-version: 0.5.4
-current_step: 11
+version: 0.6.0
+current_step: 12
 step_status: completed
 last_updated: "2026-12-06"
 
@@ -78,14 +78,21 @@ completed_milestones:
       - "Встроенный PerMonitorV2 DPI-манифест Windows (crates/app/build.rs) и скрытие неподдерживаемых опций по PlatformCapabilities в Theme"
       - "Встраивание оригинального HTML-симулятора пользователя в предпросмотр AI Studio (src/App.tsx)"
 
+  - id: step_12_full_three_stage_parity
+    title: "Завершение 3 этапов доработки: E2EE/WebDAV/SQLCipher/Android аудио, политики записи и полный паритет UI со симулятором (v0.6.0)"
+    deliverables:
+      - "Этап 1: синхронизация аудио-блобов и ресурсов по WebDAV (webdav_blobs.rs), смена мастер-пароля, OS Keystore unlock, SQLCipher и воспроизведение AudioTrack / аппаратные триггеры Android"
+      - "Этап 2: audio_policy_pump.rs (таймер, тишина, кодовая фраза, Walk Mode), seek-audio скраббинг, перетранскрибация, дневные сводки по дате, экспорт заметки в .md и разделение editor/joplin/modal контроллеров"
+      - "Этап 3: нативный предпросмотр note_preview.slint (кликабельные чекбоксы и :/<id> ссылки), карточки note_card.slint (⋮ меню, ✨ сводка дня, FTS5 сниппет), мета-панель и плеер editor_bars.slint, живой захват хоткеев и горячие клавиши Ctrl+K/Ctrl+F/Esc"
+
 next_step:
   id: ci_build_and_release
-  title: "Сборка релизного Windows .exe и тестирование на целевом устройстве"
+  title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
   tasks:
-    - "Запушить изменения через Google AI Studio GitHub и проверить зелёную сборку build-windows.yml"
-    - "Проверить готовый VoiceNote.exe: переключение языка RU/EN, синхронизацию config_rev через WebDAV, свайпы, PerMonitorV2 DPI и скрытие опций по ОС"
+    - "Запушить изменения через Google AI Studio GitHub и проверить зелёные сборки build-windows.yml и build-android.yml"
+    - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все функции спецификации и задачи шага 11 реализованы без заглушек и TODO."
-  - "Все исходные файлы Rust/Slint строго <= 500 строк, 0 несоответствий привязок Rust <-> Slint, 0 битых @image-url и 0 тофу-символов в .slint."
+  - "Все 3 этапа (v0.6.0) реализованы без заглушек и TODO."
+  - "Все 90 исходных файлов Rust/Slint/Kotlin строго <= 500 строк, 0 несоответствий привязок Rust <-> Slint, 0 битых @image-url."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; сборка Windows .exe и Android .apk выполняется в GitHub Actions после коммита."

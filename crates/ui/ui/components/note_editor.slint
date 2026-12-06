@@ -1,12 +1,20 @@
-import { CheckBox, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
+import { CheckBox, LineEdit, TextEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
-import { InternalLinkItem, ResourceItem, TocItem } from "../types.slint";
+import {
+    InternalLinkItem, NoteTagChipItem, PreviewBlockItem, ResourceItem, TocItem,
+} from "../types.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { NotePreviewPane } from "note_preview.slint";
+import { EditorAudioPlayerBar, EditorMetaBar } from "editor_bars.slint";
 
 export component NoteEditorPane inherits Rectangle {
     in-out property <string> selected-title: "";
     in-out property <string> selected-body: "";
+    in property <string> selected-folder-name: "";
+    in property <[NoteTagChipItem]> selected-tags;
+    in-out property <string> new-tag-input: "";
+    in property <[PreviewBlockItem]> preview-blocks;
     in property <bool> selected-starred: false;
     in-out property <bool> selected-is-todo: false;
     in property <bool> selected-is-trashed: false;
@@ -48,11 +56,18 @@ export component NoteEditorPane inherits Rectangle {
     callback append-voice();
     callback copy-internal-link();
     callback copy-note-body();
+    callback export-single-note-md();
     callback open-conflicts-scope();
     callback toggle-audio-play();
+    callback seek-audio(float);
+    callback retranscribe-selected();
     callback attach-file();
     callback open-internal-link(string);
     callback trash-summary-sources();
+    callback toggle-todo-line(int);
+    callback add-note-tag(string);
+    callback remove-note-tag(string);
+    callback move-selected-note(string);
 
     background: Theme.bg-card;
     border-radius: Theme.radius-md;
@@ -61,7 +76,7 @@ export component NoteEditorPane inherits Rectangle {
 
     VerticalLayout {
         padding: 10px;
-        spacing: 8px;
+        spacing: 7px;
 
         // Title Row
         HorizontalLayout {
@@ -85,6 +100,16 @@ export component NoteEditorPane inherits Rectangle {
                 compact: true;
                 clicked => { root.toggle-star(); }
             }
+        }
+
+        // Notebook Switch & Editable Tag Chips
+        EditorMetaBar {
+            selected-folder-name: root.selected-folder-name;
+            selected-tags: root.selected-tags;
+            new-tag-input <=> root.new-tag-input;
+            move-note-cycle => { root.move-selected-note(""); }
+            add-tag(t) => { root.add-note-tag(t); }
+            remove-tag(t) => { root.remove-note-tag(t); }
         }
 
         // View Mode, Variant, TOC, Find/Replace, Revisions
@@ -111,7 +136,7 @@ export component NoteEditorPane inherits Rectangle {
             }
         }
 
-        // Collapsible Table of Contents
+        // Collapsible Table of Contents (clickable headings jump to Preview)
         if root.toc-open && root.toc-items.length > 0 : Rectangle {
             border-radius: Theme.radius-sm;
             border-width: 1px;
@@ -122,10 +147,25 @@ export component NoteEditorPane inherits Rectangle {
                 padding: 8px;
                 spacing: 3px;
                 Text { text: I18n.ed-toc-title; font-size: 10.5px; font-weight: 700; color: Theme.text-dim; }
-                for h in root.toc-items : Text {
-                    text: (h.level == 1 ? "• " : (h.level == 2 ? "  - " : "    · ")) + h.title;
-                    font-size: 11.5px;
-                    color: Theme.accent;
+                for h in root.toc-items : Rectangle {
+                    height: 20px;
+                    border-radius: 3px;
+                    background: hta.has-hover ? Theme.bg-hover : Colors.transparent;
+                    Text {
+                        x: 4px;
+                        width: parent.width - 8px;
+                        text: (h.level == 1 ? "• " : (h.level == 2 ? "  - " : "    · ")) + h.title;
+                        font-size: 11.5px;
+                        color: Theme.accent;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    hta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if root.editor-view-mode == "edit" { root.set-view-mode("preview"); }
+                        }
+                    }
                 }
             }
         }
@@ -136,7 +176,6 @@ export component NoteEditorPane inherits Rectangle {
             border-width: 1px;
             border-color: Theme.danger;
             background: Theme.danger-bg;
-
             HorizontalLayout {
                 padding: 8px;
                 spacing: 8px;
@@ -145,21 +184,9 @@ export component NoteEditorPane inherits Rectangle {
                     spacing: 6px;
                     alignment: start;
                     UiIcon { source: @image-url("../icons/warning.svg"); size: 14px; tint: Theme.danger; }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: I18n.ed-conflict-banner;
-                        font-size: 11.5px;
-                        color: Theme.danger;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
+                    Text { horizontal-stretch: 1; text: I18n.ed-conflict-banner; font-size: 11.5px; color: Theme.danger; vertical-alignment: center; overflow: elide; }
                 }
-                FluentButton {
-                    label: I18n.btn-resolve;
-                    danger: true;
-                    compact: true;
-                    clicked => { root.open-conflicts-scope(); }
-                }
+                FluentButton { label: I18n.btn-resolve; danger: true; compact: true; clicked => { root.open-conflicts-scope(); } }
             }
         }
 
@@ -169,7 +196,6 @@ export component NoteEditorPane inherits Rectangle {
             border-width: 1px;
             border-color: Theme.accent;
             background: Theme.accent-soft;
-
             HorizontalLayout {
                 padding: 8px;
                 spacing: 8px;
@@ -181,23 +207,13 @@ export component NoteEditorPane inherits Rectangle {
                     Text {
                         horizontal-stretch: 1;
                         text: I18n.ed-ai-summary-pre + " \{root.selected-summary-source-count} " + I18n.ed-ai-summary-post;
-                        font-size: 11.5px;
-                        color: Theme.text;
-                        vertical-alignment: center;
-                        overflow: elide;
+                        font-size: 11.5px; color: Theme.text; vertical-alignment: center; overflow: elide;
                     }
                 }
-                FluentButton {
-                    label: I18n.btn-trash-sources;
-                    has-icon: true;
-                    icon: @image-url("../icons/trash.svg");
-                    compact: true;
-                    clicked => { root.trash-summary-sources(); }
-                }
+                FluentButton { label: I18n.btn-trash-sources; has-icon: true; icon: @image-url("../icons/trash.svg"); compact: true; clicked => { root.trash-summary-sources(); } }
             }
         }
 
-        // In-Note Find & Replace Bar (Ctrl+F / Ctrl+H)
         if root.find-bar-open : HorizontalLayout {
             spacing: 6px;
             LineEdit { horizontal-stretch: 1; text <=> root.find-query; placeholder-text: I18n.ph-find; }
@@ -205,18 +221,16 @@ export component NoteEditorPane inherits Rectangle {
             FluentButton { label: I18n.btn-replace; accent: true; compact: true; clicked => { root.run-find-replace(); } }
         }
 
-        // Markdown Formatting Toolbar + Visible Undo/Redo + Font Size S/M/L + To-Do
+        // Markdown Formatting Toolbar + Undo/Redo + Font Size S/M/L + To-Do
         Rectangle {
             background: Theme.bg-input;
             border-radius: Theme.radius-sm;
             border-width: 1px;
             border-color: Theme.border;
-
             HorizontalLayout {
                 padding: 4px;
                 spacing: 4px;
                 alignment: space-between;
-
                 HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 3px;
@@ -232,27 +246,21 @@ export component NoteEditorPane inherits Rectangle {
                     FluentButton { label: ":/id"; compact: true; clicked => { root.copy-internal-link(); } }
                     FluentButton { has-icon: true; icon: @image-url("../icons/attach.svg"); compact: true; clicked => { root.attach-file(); } }
                 }
-
                 HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 4px;
                     FluentButton { label: "S"; compact: true; active: Theme.editor-font-size == 11px; clicked => { root.set-font-size(11px); } }
                     FluentButton { label: "M"; compact: true; active: Theme.editor-font-size == 12.5px; clicked => { root.set-font-size(12.5px); } }
                     FluentButton { label: "L"; compact: true; active: Theme.editor-font-size == 14.5px; clicked => { root.set-font-size(14.5px); } }
-                    CheckBox {
-                        text: "To-Do";
-                        checked <=> root.selected-is-todo;
-                        toggled => { root.toggle-is-todo(root.selected-is-todo); }
-                    }
+                    CheckBox { text: "To-Do"; checked <=> root.selected-is-todo; toggled => { root.toggle-is-todo(root.selected-is-todo); } }
                 }
             }
         }
 
-        // Editor / Preview / Split
+        // Editor / Block Preview / Split
         HorizontalLayout {
             vertical-stretch: 1;
             spacing: 8px;
-
             if root.editor-view-mode != "preview" : TextEdit {
                 horizontal-stretch: 1;
                 text <=> root.selected-body;
@@ -260,32 +268,15 @@ export component NoteEditorPane inherits Rectangle {
                 wrap: word-wrap;
                 edited(val) => { root.body-edited(val); }
             }
-
-            if root.editor-view-mode != "edit" : Rectangle {
+            if root.editor-view-mode != "edit" : NotePreviewPane {
                 horizontal-stretch: 1;
-                background: Theme.bg-input;
-                border-radius: Theme.radius-sm;
-                border-width: 1px;
-                border-color: Theme.border;
-
-                psv := ScrollView {
-                    viewport-width: psv.visible-width;
-                    VerticalLayout {
-                        width: psv.visible-width;
-                        padding: 10px;
-                        alignment: start;
-                        Text {
-                            text: root.selected-body;
-                            font-size: Theme.editor-font-size;
-                            color: Theme.text;
-                            wrap: word-wrap;
-                        }
-                    }
-                }
+                blocks: root.preview-blocks;
+                fallback-body: root.selected-body;
+                toggle-todo-line(idx) => { root.toggle-todo-line(idx); }
+                open-internal-link(id) => { root.open-internal-link(id); }
             }
         }
 
-        // Clickable Joplin Internal Links (:/<id>)
         if root.internal-links.length > 0 : HorizontalLayout {
             alignment: start;
             spacing: 5px;
@@ -297,7 +288,6 @@ export component NoteEditorPane inherits Rectangle {
             }
         }
 
-        // Attached Resources (:/<id>)
         if root.resources.length > 0 : HorizontalLayout {
             alignment: start;
             spacing: 5px;
@@ -310,13 +300,13 @@ export component NoteEditorPane inherits Rectangle {
             }
         }
 
-        // Note Actions Row
         HorizontalLayout {
             alignment: start;
             spacing: 6px;
             FluentButton { label: I18n.btn-append-voice; has-icon: true; icon: @image-url("../icons/mic.svg"); accent: true; compact: true; clicked => { root.append-voice(); } }
             FluentButton { label: I18n.btn-copy; has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; clicked => { root.copy-note-body(); } }
             FluentButton { label: I18n.btn-duplicate; compact: true; clicked => { root.duplicate-note(); } }
+            FluentButton { label: I18n.btn-export-md; has-icon: true; icon: @image-url("../icons/download.svg"); compact: true; clicked => { root.export-single-note-md(); } }
             FluentButton {
                 label: root.selected-is-trashed ? I18n.btn-restore : I18n.btn-to-trash;
                 has-icon: true;
@@ -327,50 +317,15 @@ export component NoteEditorPane inherits Rectangle {
             }
         }
 
-        // Built-in In-Memory Decrypted Audio Player
-        if root.selected-has-audio : Rectangle {
-            border-radius: Theme.radius-sm;
-            border-width: 1px;
-            border-color: Theme.border;
-            background: Theme.bg-input;
-
-            HorizontalLayout {
-                padding: 8px;
-                spacing: 8px;
-                FluentButton {
-                    has-icon: true;
-                    icon: root.is-audio-playing ? @image-url("../icons/pause.svg") : @image-url("../icons/play.svg");
-                    active: root.is-audio-playing;
-                    compact: true;
-                    clicked => { root.toggle-audio-play(); }
-                }
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 4px;
-                    alignment: center;
-                    Rectangle {
-                        height: 6px;
-                        border-radius: 3px;
-                        background: Theme.border;
-                        Rectangle {
-                            x: 0px;
-                            y: 0px;
-                            width: parent.width * max(0.03, min(1.0, root.audio-play-progress));
-                            height: parent.height;
-                            border-radius: 3px;
-                            background: Theme.accent;
-                        }
-                    }
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Text { text: I18n.lbl-ram-decrypt; font-size: 10px; color: Theme.text-dim; }
-                        Text { text: root.audio-duration-label; font-size: 10px; color: Theme.text-dim; }
-                    }
-                }
-            }
+        if root.selected-has-audio : EditorAudioPlayerBar {
+            is-audio-playing: root.is-audio-playing;
+            audio-play-progress: root.audio-play-progress;
+            audio-duration-label: root.audio-duration-label;
+            toggle-audio-play => { root.toggle-audio-play(); }
+            seek-audio(f) => { root.seek-audio(f); }
+            retranscribe => { root.retranscribe-selected(); }
         }
 
-        // Editor Footer
         HorizontalLayout {
             alignment: space-between;
             StatusBadge { text: root.autosave-label; tone: 2; }

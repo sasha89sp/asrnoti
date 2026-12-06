@@ -22,6 +22,15 @@ impl SqliteNoteStore {
         if let Some(parent) = db_path.parent() {
             fs::create_dir_all(parent).map_err(|e| StorageError::Backend(e.to_string()))?;
         }
+        #[cfg(feature = "sqlcipher")]
+        if let Some(hex_key) = encryption_key_hex {
+            if db_path.exists()
+                && hex_key.len() == 64
+                && hex_key.bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                let _ = crate::sqlite_schema::migrate_plaintext_to_sqlcipher(db_path, hex_key);
+            }
+        }
         let conn = Connection::open(db_path)?;
         Self::initialize(conn, encryption_key_hex)
     }
@@ -265,6 +274,7 @@ impl NoteStore for SqliteNoteStore {
     }
 
     fn delete_note_permanently(&mut self, note_id: &str) -> Result<(), StorageError> {
+        let now = Utc::now().timestamp_millis();
         let conn = self
             .conn
             .lock()
@@ -272,15 +282,35 @@ impl NoteStore for SqliteNoteStore {
         conn.execute("DELETE FROM notes WHERE id = ?1", params![note_id])?;
         conn.execute("DELETE FROM notes_fts WHERE note_id = ?1", params![note_id])?;
         conn.execute("DELETE FROM note_revisions WHERE note_id = ?1", params![note_id])?;
+        conn.execute(
+            "INSERT OR REPLACE INTO deleted_tombstones (id, deleted_at) VALUES (?1, ?2)",
+            params![note_id, now],
+        )?;
         Ok(())
     }
 
     fn purge_old_trash(&mut self, retention_days: u16) -> Result<usize, StorageError> {
-        let cutoff = Utc::now().timestamp_millis() - i64::from(retention_days) * 86_400_000;
+        let now = Utc::now().timestamp_millis();
+        let cutoff = now - i64::from(retention_days) * 86_400_000;
         let conn = self
             .conn
             .lock()
             .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        let ids: Vec<String> = {
+            let mut stmt = conn.prepare(
+                "SELECT id FROM notes WHERE is_trashed = 1 AND trashed_at IS NOT NULL AND trashed_at < ?1",
+            )?;
+            let mapped = stmt.query_map(params![cutoff], |row| row.get(0))?;
+            mapped.filter_map(Result::ok).collect()
+        };
+        for id in &ids {
+            conn.execute("DELETE FROM notes_fts WHERE note_id = ?1", params![id])?;
+            conn.execute("DELETE FROM note_revisions WHERE note_id = ?1", params![id])?;
+            conn.execute(
+                "INSERT OR REPLACE INTO deleted_tombstones (id, deleted_at) VALUES (?1, ?2)",
+                params![id, now],
+            )?;
+        }
         let deleted = conn.execute(
             "DELETE FROM notes WHERE is_trashed = 1 AND trashed_at IS NOT NULL AND trashed_at < ?1",
             params![cutoff],
@@ -396,6 +426,39 @@ impl NoteStore for SqliteNoteStore {
             .lock()
             .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
         conn.execute("DELETE FROM stt_jobs WHERE id = ?1", params![job_id])?;
+        Ok(())
+    }
+
+    fn list_tombstones(&self) -> Vec<(String, i64)> {
+        let Ok(conn) = self.conn.lock() else {
+            return Vec::new();
+        };
+        let Ok(mut stmt) = conn.prepare("SELECT id, deleted_at FROM deleted_tombstones") else {
+            return Vec::new();
+        };
+        stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
+            .map(|rows| rows.filter_map(Result::ok).collect())
+            .unwrap_or_default()
+    }
+
+    fn record_tombstone(&mut self, id: &str, deleted_at: i64) -> Result<(), StorageError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        conn.execute(
+            "INSERT OR REPLACE INTO deleted_tombstones (id, deleted_at) VALUES (?1, ?2)",
+            params![id, deleted_at],
+        )?;
+        Ok(())
+    }
+
+    fn remove_tombstone(&mut self, id: &str) -> Result<(), StorageError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        conn.execute("DELETE FROM deleted_tombstones WHERE id = ?1", params![id])?;
         Ok(())
     }
 

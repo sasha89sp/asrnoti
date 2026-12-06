@@ -1,18 +1,14 @@
-use crate::audio_controller::trigger_daily_summary;
 use crate::controller::refresh;
 use crate::state::AppState;
-use crate::vault_controller::trigger_webdav_sync;
 use crate::workers::{spawn_gemini_test, spawn_model_download};
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
     AutostartMethod, HotkeyConfig, Language, MobileStatusBarPos, OfflineSttMode, PasteMode,
-    ScopeFilter,
 };
 use voicenote_infra::{save_json_atomic, validate_proxy_url, AudioCaptureController};
 use voicenote_platform::{
-    open_directory_in_shell, parse_hotkey_chord, save_dpapi_secrets, start_windows_hotkeys,
-    sync_windows_autostart, StoredSecrets,
+    open_directory_in_shell, parse_hotkey_chord, start_windows_hotkeys, sync_windows_autostart,
 };
 use voicenote_ui::MainWindow;
 
@@ -30,6 +26,10 @@ pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
     state.config.gemini.proxy_url = proxy;
     state.config.gemini.custom_base_url = ui.get_custom_base_url().trim().to_string();
     state.config.gemini.custom_dictionary = ui.get_custom_dictionary().to_string();
+    state.config.gemini.compress_audio = ui.get_compress_audio();
+    state.config.gemini.include_timestamps = ui.get_include_timestamps();
+    state.config.audio.auto_stop_silence = ui.get_auto_stop_silence();
+    state.config.audio.max_duration_minutes = ui.get_max_duration_mins().clamp(1, 240) as u16;
     state.config.audio.stop_by_codeword = ui.get_stop_by_codeword();
     state.config.audio.stream_chunks_to_disk = ui.get_stream_audio_chunks();
     state.config.audio.offline_mode = match ui.get_offline_stt_mode().as_str() {
@@ -39,6 +39,7 @@ pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
     };
     state.config.webdav.endpoint_url = ui.get_webdav_url().to_string();
     state.config.webdav.username = ui.get_webdav_user().to_string();
+    state.config.webdav.auto_sync_triggers = ui.get_auto_sync_triggers();
     state.config.webdav.interval_minutes = ui.get_webdav_interval_mins().clamp(1, 240) as u16;
     state.config.webdav.e2ee_enabled = ui.get_e2ee_enabled();
     state.config.webdav.backup_auto_upload = ui.get_backup_auto_upload();
@@ -46,20 +47,28 @@ pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
     state.config.windows.minimize_to_tray_on_close = ui.get_win_minimize_tray();
     state.config.windows.autostart_enabled = ui.get_win_autostart();
     state.config.windows.auto_ducking = ui.get_win_auto_ducking();
+    state.config.windows.protect_clipboard = ui.get_win_protect_clipboard();
     state.config.windows.paste_mode = if ui.get_win_paste_active() {
         PasteMode::ClipboardCtrlV
     } else {
         PasteMode::DirectInput
     };
     state.config.windows.hotkeys.primary = ui.get_hotkey_primary().to_string();
+    state.config.windows.hotkeys.primary_push_to_talk = ui.get_hotkey_push_to_talk();
     state.config.windows.hotkeys.secondary_history = ui.get_hotkey_secondary().to_string();
     state.config.windows.hotkeys.paste_last = ui.get_hotkey_paste_last().to_string();
+    state.config.windows.hotkeys.cancel = ui.get_hotkey_cancel().to_string();
     state.config.language = if ui.get_ui_language().as_str() == "en" {
         Language::En
     } else {
         Language::Ru
     };
     state.config.android.show_bottom_nav = ui.get_show_mobile_bottom_nav();
+    state.config.android.side_button_toggle = ui.get_android_side_button();
+    state.config.android.wakelock_and_bt_mic = ui.get_android_wakelock_bt();
+    state.config.android.widget_and_quick_tile = ui.get_android_widget_tile();
+    state.config.android.proximity_pocket_guard = ui.get_android_proximity_guard();
+    state.config.android.haptics_enabled = ui.get_android_haptics();
     state.config.android.status_bar_pos = match ui.get_mobile_statusbar_pos().as_str() {
         "bottom" => MobileStatusBarPos::Bottom,
         "hidden" => MobileStatusBarPos::Hidden,
@@ -75,15 +84,11 @@ pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
         state.config.windows.autostart_minimized,
         use_shortcut,
     );
-    let secrets = StoredSecrets {
-        gemini_api_key: state.gemini_api_key.clone(),
-        webdav_password: state.webdav_password.clone(),
-    };
-    let _ = save_dpapi_secrets(&state.platform.paths().secrets_path, &secrets);
+    state.persist_secrets();
 
     match save_json_atomic(&state.platform.paths().config_path, &state.config) {
         Ok(()) => {
-            state.push_log("Настройки сохранены атомарно (config.json + DPAPI)");
+            state.push_log("Настройки сохранены атомарно (config.json + DPAPI/Keystore)");
             state.set_toast("Настройки сохранены", None);
         }
         Err(err) => {
@@ -94,154 +99,6 @@ pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
 }
 
 pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_open_create_folder(move || {
-        if let Some(w) = weak.upgrade() {
-            w.set_folder_modal_editing(false);
-            w.set_folder_modal_name("".into());
-            w.set_folder_modal_open(true);
-        }
-        refresh(&st, &weak);
-    });
-
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_open_edit_folder(move |id, name| {
-        if let Ok(mut s) = st.lock() {
-            s.active_folder = Some(id.to_string());
-        }
-        if let Some(w) = weak.upgrade() {
-            w.set_folder_modal_editing(true);
-            w.set_folder_modal_name(name);
-            w.set_folder_modal_open(true);
-        }
-        refresh(&st, &weak);
-    });
-
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_save_folder_modal(move |name| {
-        let editing = weak.upgrade().map(|w| w.get_folder_modal_editing()).unwrap_or(false);
-        if let Ok(mut s) = st.lock() {
-            s.save_folder(name.to_string(), editing);
-        }
-        refresh(&st, &weak);
-    });
-
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_set_active_folder_default(move || {
-        if let Ok(mut s) = st.lock() {
-            s.set_active_folder_default();
-        }
-        refresh(&st, &weak);
-    });
-
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_delete_active_folder(move || {
-        if let Ok(mut s) = st.lock() {
-            s.delete_active_folder();
-        }
-        refresh(&st, &weak);
-    });
-
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_open_revisions(move || {
-        if let Ok(mut s) = st.lock() {
-            s.snapshot_selected_revision("manual_view");
-        }
-        if let Some(w) = weak.upgrade() {
-            w.set_revisions_modal_open(true);
-        }
-        refresh(&st, &weak);
-    });
-
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_restore_revision(move |id| {
-        if let Ok(mut s) = st.lock() {
-            s.restore_revision(id.as_str());
-        }
-        refresh(&st, &weak);
-    });
-
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_open_cmd_palette(move || {
-        if let Ok(mut s) = st.lock() {
-            s.cmd_palette_query.clear();
-        }
-        if let Some(w) = weak.upgrade() {
-            w.set_cmd_palette_query("".into());
-            w.set_cmd_palette_open(true);
-        }
-        refresh(&st, &weak);
-    });
-
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_cmd_palette_query_changed(move |q| {
-        if let Ok(mut s) = st.lock() {
-            s.cmd_palette_query = q.to_string();
-        }
-        refresh(&st, &weak);
-    });
-
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_cmd_palette_execute(move |kind, id| {
-        match kind.as_str() {
-            "note" => {
-                if let Ok(mut s) = st.lock() {
-                    s.selected_note_id = Some(id.to_string());
-                }
-                if let Some(w) = weak.upgrade() {
-                    w.set_in_settings(false);
-                }
-            }
-            "folder" => {
-                if let Ok(mut s) = st.lock() {
-                    s.active_folder = Some(id.to_string());
-                    s.active_scope = ScopeFilter::All;
-                }
-                if let Some(w) = weak.upgrade() {
-                    w.set_in_settings(false);
-                }
-            }
-            "cmd" => match id.as_str() {
-                "new_note" => {
-                    if let Ok(mut s) = st.lock() {
-                        s.create_note(false, false);
-                    }
-                }
-                "new_todo" => {
-                    if let Ok(mut s) = st.lock() {
-                        s.create_note(true, false);
-                    }
-                }
-                "daily_summary" => {
-                    trigger_daily_summary(&st, &weak);
-                    return;
-                }
-                "open_settings" => {
-                    if let Some(w) = weak.upgrade() {
-                        w.set_in_settings(true);
-                    }
-                }
-                "sync" => {
-                    trigger_webdav_sync(&st, &weak);
-                    return;
-                }
-                _ => {}
-            },
-            _ => {}
-        }
-        refresh(&st, &weak);
-    });
-
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_gemini_key_edited(move |val| {
@@ -303,6 +160,17 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
 
     let st = state.clone();
     let weak = ui.as_weak();
+    ui.on_set_max_duration_mins(move |mins| {
+        if let Ok(mut s) = st.lock() {
+            s.config.audio.max_duration_minutes = mins.clamp(1, 240) as u16;
+            s.config.bump_config_rev(&s.device_id);
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
     ui.on_set_language(move |lang| {
         if let Ok(mut s) = st.lock() {
             s.config.language = if lang.as_str() == "en" { Language::En } else { Language::Ru };
@@ -350,18 +218,19 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 let p = w.get_hotkey_primary().to_string();
                 let h = w.get_hotkey_secondary().to_string();
                 let v = w.get_hotkey_paste_last().to_string();
+                let c = w.get_hotkey_cancel().to_string();
                 if parse_hotkey_chord(&p).is_none()
                     || parse_hotkey_chord(&h).is_none()
                     || parse_hotkey_chord(&v).is_none()
+                    || (!c.trim().is_empty() && parse_hotkey_chord(&c).is_none())
                 {
-                    s.set_toast(
-                        "Неверный формат комбинации (пример: Ctrl + Alt + Space)",
-                        None,
-                    );
+                    s.set_toast("Неверный формат комбинации (пример: Ctrl + Alt + Space)", None);
                 } else {
                     s.config.windows.hotkeys.primary = p;
+                    s.config.windows.hotkeys.primary_push_to_talk = w.get_hotkey_push_to_talk();
                     s.config.windows.hotkeys.secondary_history = h;
                     s.config.windows.hotkeys.paste_last = v;
+                    s.config.windows.hotkeys.cancel = c;
                     let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
                     if !s.platform.is_mobile() {
                         s.hotkey_status = start_windows_hotkeys(&s.config.windows.hotkeys);

@@ -1,8 +1,10 @@
 use crate::crypto::{CryptoError, CryptoVault};
+use crate::webdav_blobs::{sync_blobs, sync_vault_meta};
 use crate::webdav_client::{WebDavClient, WebDavError};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use thiserror::Error;
 use voicenote_core::{
     merge_notes, merge_portable_configs, ConfigMergeOutcome, MergeOutcome, Note, Notebook,
@@ -38,6 +40,7 @@ enum SyncEnvelope {
     Note(Note),
     Notebook(Notebook),
     Config(PortableSyncConfig),
+    Tombstone { id: String, deleted_at_ms: i64 },
 }
 
 #[derive(Debug, Clone)]
@@ -52,16 +55,19 @@ pub struct SyncOutcome {
     pub pushed_notes: usize,
     pub pulled_notes: usize,
     pub pulled_notebooks: usize,
+    pub synced_blobs: usize,
     pub pushed_config: bool,
     pub pulled_config: bool,
     pub updated_config: Option<PortableSyncConfig>,
+    pub adopted_vault_meta: Option<Vec<u8>>,
+    pub deleted_note_ids: Vec<String>,
     pub updated_notes: Vec<Note>,
     pub updated_notebooks: Vec<Notebook>,
     pub conflicts: Vec<ConflictRecord>,
 }
 
 /// Runs bidirectional WebDAV synchronization with lock/lease protection, AES-256-GCM E2EE (`<uuid>.enc`),
-/// and deterministic `rev`/`seq` merging via `voicenote_core::merge_notes`.
+/// binary `blobs/` sync, `db/vault.meta` sharing, tombstones, and deterministic `rev`/`seq` merging.
 #[allow(clippy::too_many_arguments)]
 pub fn run_bidirectional_sync(
     config: &WebDavConfig,
@@ -72,16 +78,27 @@ pub fn run_bidirectional_sync(
     local_config: &PortableSyncConfig,
     local_notebooks: &[Notebook],
     local_notes: &[Note],
+    local_tombstones: &[(String, i64)],
+    blobs_dir: &Path,
+    local_vault_meta: Option<&[u8]>,
     vault: Option<&CryptoVault>,
 ) -> Result<SyncOutcome, SyncError> {
-    if config.e2ee_enabled && vault.is_none() {
-        return Err(SyncError::VaultLocked);
-    }
-
     let client = WebDavClient::new(config, password, proxy_url)?;
     client.ensure_dir("")?;
     client.ensure_dir("objects")?;
     client.ensure_dir("locks")?;
+
+    let adopted_vault_meta = sync_vault_meta(&client, local_vault_meta)?;
+    if config.e2ee_enabled && vault.is_none() {
+        if let Some(meta) = adopted_vault_meta {
+            return Ok(SyncOutcome {
+                new_rev: local_rev.max(1),
+                adopted_vault_meta: Some(meta),
+                ..Default::default()
+            });
+        }
+        return Err(SyncError::VaultLocked);
+    }
 
     acquire_lease(&client, device_id)?;
     let result = sync_inner(
@@ -91,12 +108,16 @@ pub fn run_bidirectional_sync(
         local_config,
         local_notebooks,
         local_notes,
+        local_tombstones,
+        blobs_dir,
+        adopted_vault_meta,
         vault,
     );
     let _ = client.delete(LEASE_PATH);
     result
 }
 
+#[allow(clippy::too_many_arguments)]
 fn sync_inner(
     client: &WebDavClient,
     e2ee: bool,
@@ -104,16 +125,21 @@ fn sync_inner(
     local_config: &PortableSyncConfig,
     local_notebooks: &[Notebook],
     local_notes: &[Note],
+    local_tombstones: &[(String, i64)],
+    blobs_dir: &Path,
+    adopted_vault_meta: Option<Vec<u8>>,
     vault: Option<&CryptoVault>,
 ) -> Result<SyncOutcome, SyncError> {
     let mut outcome = SyncOutcome {
         new_rev: local_rev.max(1),
+        adopted_vault_meta,
         ..Default::default()
     };
 
     let remote_files = client.list_files("objects")?;
     let mut remote_notes: HashMap<String, Note> = HashMap::new();
     let mut remote_notebooks: HashMap<String, Notebook> = HashMap::new();
+    let mut remote_tombstones: HashMap<String, i64> = HashMap::new();
     let mut remote_config: Option<PortableSyncConfig> = None;
 
     for file_name in &remote_files {
@@ -143,8 +169,38 @@ fn sync_inner(
                 SyncEnvelope::Config(cfg) => {
                     remote_config = Some(cfg);
                 }
+                SyncEnvelope::Tombstone { id, deleted_at_ms } => {
+                    remote_tombstones
+                        .entry(id)
+                        .and_modify(|prev| *prev = (*prev).max(deleted_at_ms))
+                        .or_insert(deleted_at_ms);
+                }
             }
         }
+    }
+
+    // 0. Propagate local permanent-deletion tombstones to WebDAV
+    let mut tomb_map: HashMap<String, i64> = remote_tombstones.clone();
+    for (tid, l_ts) in local_tombstones {
+        let should_push_tomb = remote_tombstones.get(tid).map(|r_ts| *l_ts > *r_ts).unwrap_or(true);
+        if should_push_tomb {
+            upload_envelope(
+                client,
+                e2ee,
+                vault,
+                &format!("tomb_{tid}"),
+                &SyncEnvelope::Tombstone {
+                    id: tid.clone(),
+                    deleted_at_ms: *l_ts,
+                },
+            )?;
+            let _ = client.delete(&format!("objects/{tid}.enc"));
+            let _ = client.delete(&format!("objects/{tid}.json"));
+        }
+        tomb_map
+            .entry(tid.clone())
+            .and_modify(|prev| *prev = (*prev).max(*l_ts))
+            .or_insert(*l_ts);
     }
 
     // 1. Merge notebooks (pull newer remote, push newer local)
@@ -170,11 +226,19 @@ fn sync_inner(
         }
     }
 
-    // 2. Deterministic rev/seq merge for notes
-    let mut handled_ids = std::collections::HashSet::new();
+    // 2. Deterministic rev/seq merge for notes + tombstone enforcement
+    let mut handled_ids = HashSet::new();
+    let mut active_notes_for_blobs: Vec<Note> = Vec::new();
 
     for l_note in local_notes {
         handled_ids.insert(l_note.id.clone());
+        if let Some(&del_ts) = tomb_map.get(&l_note.id) {
+            if del_ts >= l_note.user_updated_time {
+                outcome.deleted_note_ids.push(l_note.id.clone());
+                continue;
+            }
+        }
+        active_notes_for_blobs.push(l_note.clone());
         match remote_notes.get(&l_note.id) {
             None => {
                 let mut pushed = l_note.clone();
@@ -204,6 +268,7 @@ fn sync_inner(
                     }
                 }
                 MergeOutcome::AcceptRemote(accepted) => {
+                    active_notes_for_blobs.push(accepted.clone());
                     outcome.updated_notes.push(accepted);
                     outcome.pulled_notes += 1;
                 }
@@ -217,14 +282,20 @@ fn sync_inner(
 
     for (id, mut r_note) in remote_notes {
         if !handled_ids.contains(&id) {
+            if let Some(&del_ts) = tomb_map.get(&id) {
+                if del_ts >= r_note.user_updated_time {
+                    continue;
+                }
+            }
             r_note.sync_state = SyncState::Synced;
             r_note.is_conflict = false;
+            active_notes_for_blobs.push(r_note.clone());
             outcome.updated_notes.push(r_note);
             outcome.pulled_notes += 1;
         }
     }
 
-    // 3. Deterministic config_rev counter merge for portable settings (no clock drift LWW)
+    // 3. Deterministic config_rev counter merge for portable settings
     match remote_config {
         Some(r_cfg) => match merge_portable_configs(local_config, &r_cfg) {
             ConfigMergeOutcome::AcceptRemote(accepted) => {
@@ -255,6 +326,9 @@ fn sync_inner(
         }
         None => {}
     }
+
+    // 4. Sync referenced encrypted binary blobs (audio & resources)
+    outcome.synced_blobs = sync_blobs(client, blobs_dir, &active_notes_for_blobs, e2ee, vault)?;
 
     Ok(outcome)
 }

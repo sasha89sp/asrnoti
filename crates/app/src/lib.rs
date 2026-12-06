@@ -1,11 +1,17 @@
 pub mod android_jni;
 pub mod appearance_controller;
 pub mod audio_controller;
+pub mod audio_policy_pump;
 pub mod boot_guard;
 pub mod controller;
+pub mod editor_controller;
+pub mod joplin_controller;
+pub mod modal_controller;
 pub mod note_actions;
 pub mod platform_controller;
 pub mod presenter;
+pub mod presenter_editor;
+pub mod presenter_lists;
 pub mod settings_controller;
 pub mod state;
 pub mod sync_workers;
@@ -17,11 +23,14 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use voicenote_infra::AudioCaptureController;
+use voicenote_infra::{AudioCaptureController, StreamingRecorder};
 use voicenote_platform::{create_platform_adapter, start_windows_tray};
 use voicenote_ui::MainWindow;
 
-pub fn run_app(override_data_dir: Option<PathBuf>, start_minimized: bool) -> Result<(), slint::PlatformError> {
+pub fn run_app(
+    override_data_dir: Option<PathBuf>,
+    start_minimized: bool,
+) -> Result<(), slint::PlatformError> {
     let platform = create_platform_adapter(override_data_dir);
     let is_desktop = !platform.is_mobile();
     if is_desktop {
@@ -39,10 +48,12 @@ pub fn run_app(override_data_dir: Option<PathBuf>, start_minimized: bool) -> Res
         window.set_gemini_api_key(s.gemini_api_key.clone().into());
         window.set_webdav_password(s.webdav_password.clone().into());
         presenter::project_to_ui(&s, &window);
+        window.set_is_locked(s.vault_manager.is_initialized() && !s.vault_manager.is_unlocked());
     }
 
     let capture = Rc::new(RefCell::new(AudioCaptureController::new()));
-    controller::bind_callbacks(&window, app_state.clone(), capture.clone());
+    let recorder: Rc<RefCell<Option<StreamingRecorder>>> = Rc::new(RefCell::new(None));
+    controller::bind_callbacks(&window, app_state.clone(), capture.clone(), recorder.clone());
 
     if is_desktop {
         let st_close = app_state.clone();
@@ -66,7 +77,8 @@ pub fn run_app(override_data_dir: Option<PathBuf>, start_minimized: bool) -> Res
         });
     }
 
-    let _pump_timer = platform_controller::start_platform_event_pump(&window, app_state, capture);
+    let _pump_timer =
+        platform_controller::start_platform_event_pump(&window, app_state, capture, recorder);
     if is_desktop {
         if !start_minimized {
             window.show()?;

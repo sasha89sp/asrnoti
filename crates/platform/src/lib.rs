@@ -25,8 +25,14 @@ pub use diagnostics::{
 };
 pub use windows_dialogs::{open_directory_in_shell, pick_open_file, pick_save_file};
 pub use windows_hotkeys::{parse_hotkey_chord, start_windows_hotkeys};
-pub use windows_paste::{capture_foreground_window, copy_text_to_clipboard, paste_into_window};
-pub use windows_secrets::{load_dpapi_secrets, save_dpapi_secrets, StoredSecrets};
+pub use windows_paste::{
+    capture_foreground_window, copy_text_to_clipboard, paste_into_window,
+    paste_into_window_with_options,
+};
+pub use windows_secrets::{
+    load_dpapi_secrets, register_external_secret_hooks, save_dpapi_secrets, ExternalSecretHooks,
+    StoredSecrets,
+};
 pub use windows_sys_ops::{
     detect_windows_accent_hex, detect_windows_dark_theme, sync_windows_autostart,
     SingleInstanceGuard, WindowsAutoDucker,

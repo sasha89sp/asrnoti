@@ -39,6 +39,8 @@ pub struct VaultHeader {
     pub recovery_salt_hex: String,
     pub verifier_enc_b64: String,
     pub recovery_wrapped_key_b64: String,
+    #[serde(default)]
+    pub password_wrapped_key_b64: String,
     pub updated_at_ms: i64,
 }
 
@@ -124,6 +126,7 @@ impl VaultManager {
             recovery_salt_hex: hex::encode(recovery_salt),
             verifier_enc_b64: b64.encode(verifier),
             recovery_wrapped_key_b64: b64.encode(wrapped_master),
+            password_wrapped_key_b64: String::new(),
             updated_at_ms: Utc::now().timestamp_millis(),
         };
         save_json_atomic(&self.meta_path, &self.header)?;
@@ -142,7 +145,21 @@ impl VaultManager {
             .decode(&self.header.verifier_enc_b64)
             .map_err(|e| VaultError::MalformedMeta(e.to_string()))?;
 
-        let candidate = CryptoVault::from_password(password, &salt)?;
+        let candidate = if !self.header.password_wrapped_key_b64.is_empty() {
+            let wrap_vault = CryptoVault::from_password(password, &salt)?;
+            let wrapped = base64::engine::general_purpose::STANDARD
+                .decode(&self.header.password_wrapped_key_b64)
+                .map_err(|e| VaultError::MalformedMeta(e.to_string()))?;
+            let raw_key = wrap_vault
+                .decrypt_bytes(&wrapped)
+                .map_err(|_| VaultError::WrongCredentials)?;
+            let key_arr: [u8; 32] = raw_key
+                .try_into()
+                .map_err(|_| VaultError::MalformedMeta("Invalid master key length".into()))?;
+            CryptoVault::from_key(key_arr)
+        } else {
+            CryptoVault::from_password(password, &salt)?
+        };
         let decrypted = candidate
             .decrypt_bytes(&verifier_bytes)
             .map_err(|_| VaultError::WrongCredentials)?;
@@ -184,6 +201,93 @@ impl VaultManager {
         }
         self.unlocked_vault = Some(Arc::new(candidate));
         Ok(())
+    }
+
+    pub fn master_key_hex(&self) -> Option<String> {
+        self.unlocked_vault.as_ref().map(|v| v.raw_key_hex())
+    }
+
+    pub fn unlock_with_raw_key_hex(&mut self, hex_key: &str) -> Result<(), VaultError> {
+        if !self.is_initialized() {
+            return Err(VaultError::NotInitialized);
+        }
+        let raw = hex::decode(hex_key.trim())
+            .map_err(|e| VaultError::MalformedMeta(e.to_string()))?;
+        let key_arr: [u8; 32] = raw
+            .try_into()
+            .map_err(|_| VaultError::WrongCredentials)?;
+        let candidate = CryptoVault::from_key(key_arr);
+        let verifier_bytes = base64::engine::general_purpose::STANDARD
+            .decode(&self.header.verifier_enc_b64)
+            .map_err(|e| VaultError::MalformedMeta(e.to_string()))?;
+        let decrypted = candidate
+            .decrypt_bytes(&verifier_bytes)
+            .map_err(|_| VaultError::WrongCredentials)?;
+        if decrypted != VERIFIER_PLAINTEXT {
+            return Err(VaultError::WrongCredentials);
+        }
+        self.unlocked_vault = Some(Arc::new(candidate));
+        Ok(())
+    }
+
+    pub fn adopt_remote_header(&mut self, remote_bytes: &[u8]) -> Result<bool, VaultError> {
+        let remote: VaultHeader = serde_json::from_slice(remote_bytes)
+            .map_err(|e| VaultError::MalformedMeta(e.to_string()))?;
+        if !remote.is_initialized() {
+            return Ok(false);
+        }
+        if !self.is_initialized() {
+            self.header = remote;
+            self.unlocked_vault = None;
+            save_json_atomic(&self.meta_path, &self.header)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    pub fn change_password(&mut self, new_password: &str) -> Result<String, VaultError> {
+        if !self.is_initialized() {
+            return Err(VaultError::NotInitialized);
+        }
+        if new_password.trim().len() < 4 {
+            return Err(VaultError::WeakPassword);
+        }
+        let Some(current) = self.unlocked_vault.as_ref() else {
+            return Err(VaultError::WrongCredentials);
+        };
+        let master_hex = current.raw_key_hex();
+        let raw_vec = hex::decode(master_hex)
+            .map_err(|e| VaultError::MalformedMeta(e.to_string()))?;
+        let master_key: [u8; 32] = raw_vec
+            .try_into()
+            .map_err(|_| VaultError::MalformedMeta("Invalid master key".into()))?;
+
+        let mut salt = [0u8; 24];
+        let mut recovery_salt = [0u8; 24];
+        OsRng.fill_bytes(&mut salt);
+        OsRng.fill_bytes(&mut recovery_salt);
+
+        let pw_wrap_vault = CryptoVault::from_password(new_password, &salt)?;
+        let pw_wrapped_master = pw_wrap_vault.encrypt_bytes(&master_key)?;
+        let same_vault = CryptoVault::from_key(master_key);
+        let verifier = same_vault.encrypt_bytes(VERIFIER_PLAINTEXT)?;
+
+        let recovery_key = generate_recovery_key();
+        let recovery_wrap_vault = CryptoVault::from_password(&recovery_key, &recovery_salt)?;
+        let wrapped_master = recovery_wrap_vault.encrypt_bytes(&master_key)?;
+
+        let b64 = base64::engine::general_purpose::STANDARD;
+        self.header.rev = self.header.rev.saturating_add(1);
+        self.header.seq = self.header.seq.saturating_add(1);
+        self.header.kdf_salt_hex = hex::encode(salt);
+        self.header.recovery_salt_hex = hex::encode(recovery_salt);
+        self.header.verifier_enc_b64 = b64.encode(verifier);
+        self.header.recovery_wrapped_key_b64 = b64.encode(wrapped_master);
+        self.header.password_wrapped_key_b64 = b64.encode(pw_wrapped_master);
+        self.header.updated_at_ms = Utc::now().timestamp_millis();
+        save_json_atomic(&self.meta_path, &self.header)?;
+        self.unlocked_vault = Some(Arc::new(same_vault));
+        Ok(recovery_key)
     }
 
     pub fn meta_path(&self) -> &Path {

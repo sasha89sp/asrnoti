@@ -15,6 +15,10 @@ export component SettingsGeneralPane inherits VerticalLayout {
     in-out property <string> hotkey-primary: "Ctrl + Alt + Space";
     in-out property <string> hotkey-secondary: "Ctrl + Alt + H";
     in-out property <string> hotkey-paste-last: "Ctrl + Alt + V";
+    in-out property <string> hotkey-cancel: "Esc";
+    in-out property <bool> hotkey-push-to-talk: true;
+    in-out property <bool> hotkey-capturing: false;
+    in-out property <string> hotkey-capture-target: "";
 
     in-out property <string> theme-mode: "system";
     in-out property <bool> use-os-accent: false;
@@ -23,8 +27,14 @@ export component SettingsGeneralPane inherits VerticalLayout {
     in-out property <string> win-autostart-method: "registry";
     in-out property <bool> win-auto-ducking: true;
     in-out property <bool> win-paste-active: true;
+    in-out property <bool> win-protect-clipboard: true;
     in-out property <bool> show-mobile-bottom-nav: true;
     in-out property <string> mobile-statusbar-pos: "top";
+    in-out property <bool> android-side-button: true;
+    in-out property <bool> android-wakelock-bt: true;
+    in-out property <bool> android-widget-tile: true;
+    in-out property <bool> android-proximity-guard: true;
+    in-out property <bool> android-haptics: true;
 
     callback set-theme-mode(string);
     callback set-accent-choice(bool, string);
@@ -38,6 +48,10 @@ export component SettingsGeneralPane inherits VerticalLayout {
     callback open-data-dir();
     callback set-mobile-statusbar-pos(string);
     callback open-android-permissions();
+
+    property <string> cap-prefix: "";
+    property <string> cap-key: "";
+    property <string> cap-full: "";
 
     spacing: 10px;
 
@@ -99,34 +113,93 @@ export component SettingsGeneralPane inherits VerticalLayout {
         }
     }
 
-    if Theme.has-hotkeys : Rectangle {
-        background: Theme.bg-card;
-        border-radius: Theme.radius-md;
-        border-width: 1px;
-        border-color: Theme.border;
-        VerticalLayout {
-            padding: 12px;
-            spacing: 8px;
-            HorizontalLayout {
+    if Theme.has-hotkeys : hk-scope := FocusScope {
+        key-pressed(event) => {
+            if !root.hotkey-capturing { return reject; }
+            if event.text == Key.Control || event.text == Key.Alt || event.text == Key.Shift || event.text == Key.Meta {
+                return accept;
+            }
+            root.cap-prefix = (event.modifiers.control ? "Ctrl + " : "")
+                + (event.modifiers.alt ? "Alt + " : "")
+                + (event.modifiers.shift ? "Shift + " : "");
+            if event.text == Key.Escape { root.cap-key = "Esc"; }
+            else if event.text == Key.Space || event.text == " " { root.cap-key = "Space"; }
+            else if event.text == Key.Return { root.cap-key = "Enter"; }
+            else { root.cap-key = event.text; }
+            if root.cap-key != "" {
+                root.cap-full = root.cap-prefix + root.cap-key;
+                if root.hotkey-capture-target == "primary" { root.hotkey-primary = root.cap-full; }
+                else if root.hotkey-capture-target == "secondary" { root.hotkey-secondary = root.cap-full; }
+                else if root.hotkey-capture-target == "paste" { root.hotkey-paste-last = root.cap-full; }
+                else if root.hotkey-capture-target == "cancel" { root.hotkey-cancel = root.cap-full; }
+                root.hotkey-capturing = false;
+                root.hotkey-capture-target = "";
+            }
+            return accept;
+        }
+
+        Rectangle {
+            background: Theme.bg-card;
+            border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: root.hotkey-capturing ? Theme.accent : Theme.border;
+            VerticalLayout {
+                padding: 12px;
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.gen-hotkeys-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    FluentButton { label: I18n.btn-apply; accent: true; compact: true; clicked => { root.apply-hotkeys(); } }
-                    FluentButton { label: I18n.btn-reset; compact: true; clicked => { root.reset-hotkeys(); } }
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.gen-hotkeys-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                    HorizontalLayout {
+                        horizontal-stretch: 0;
+                        spacing: 4px;
+                        FluentButton { label: I18n.btn-apply; accent: true; compact: true; clicked => { root.apply-hotkeys(); } }
+                        FluentButton { label: I18n.btn-reset; compact: true; clicked => { root.reset-hotkeys(); } }
+                    }
                 }
-            }
-            HorizontalLayout {
-                spacing: 6px;
-                LineEdit { horizontal-stretch: 1; text <=> root.hotkey-primary; placeholder-text: I18n.ph-hk-primary; }
-                LineEdit { horizontal-stretch: 1; text <=> root.hotkey-secondary; placeholder-text: I18n.ph-hk-secondary; }
-                LineEdit { horizontal-stretch: 1; text <=> root.hotkey-paste-last; placeholder-text: I18n.ph-hk-paste; }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.gen-hotkey-status; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                StatusBadge { text: root.hotkey-status-text; tone: root.hotkey-ok ? 2 : 3; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    LineEdit { horizontal-stretch: 1; text <=> root.hotkey-primary; placeholder-text: I18n.ph-hk-primary; }
+                    FluentButton {
+                        label: (root.hotkey-capturing && root.hotkey-capture-target == "primary") ? I18n.btn-capturing : I18n.btn-capture;
+                        active: root.hotkey-capturing && root.hotkey-capture-target == "primary";
+                        compact: true;
+                        clicked => { root.hotkey-capture-target = "primary"; root.hotkey-capturing = true; hk-scope.focus(); }
+                    }
+                    LineEdit { horizontal-stretch: 1; text <=> root.hotkey-secondary; placeholder-text: I18n.ph-hk-secondary; }
+                    FluentButton {
+                        label: (root.hotkey-capturing && root.hotkey-capture-target == "secondary") ? I18n.btn-capturing : I18n.btn-capture;
+                        active: root.hotkey-capturing && root.hotkey-capture-target == "secondary";
+                        compact: true;
+                        clicked => { root.hotkey-capture-target = "secondary"; root.hotkey-capturing = true; hk-scope.focus(); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    LineEdit { horizontal-stretch: 1; text <=> root.hotkey-paste-last; placeholder-text: I18n.ph-hk-paste; }
+                    FluentButton {
+                        label: (root.hotkey-capturing && root.hotkey-capture-target == "paste") ? I18n.btn-capturing : I18n.btn-capture;
+                        active: root.hotkey-capturing && root.hotkey-capture-target == "paste";
+                        compact: true;
+                        clicked => { root.hotkey-capture-target = "paste"; root.hotkey-capturing = true; hk-scope.focus(); }
+                    }
+                    LineEdit { horizontal-stretch: 1; text <=> root.hotkey-cancel; placeholder-text: I18n.ph-hk-cancel; }
+                    FluentButton {
+                        label: (root.hotkey-capturing && root.hotkey-capture-target == "cancel") ? I18n.btn-capturing : I18n.btn-capture;
+                        active: root.hotkey-capturing && root.hotkey-capture-target == "cancel";
+                        compact: true;
+                        clicked => { root.hotkey-capture-target = "cancel"; root.hotkey-capturing = true; hk-scope.focus(); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.gen-hk-ptt; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                    Switch { horizontal-stretch: 0; checked <=> root.hotkey-push-to-talk; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.gen-hk-hint; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                    StatusBadge { text: root.hotkey-status-text; tone: root.hotkey-ok ? 2 : 3; }
+                }
             }
         }
     }
@@ -158,17 +231,10 @@ export component SettingsGeneralPane inherits VerticalLayout {
                     clicked => { root.toggle-mic-test(); }
                 }
                 Rectangle {
-                    horizontal-stretch: 1;
-                    height: 8px;
-                    border-radius: 4px;
-                    background: Theme.border;
+                    horizontal-stretch: 1; height: 8px; border-radius: 4px; background: Theme.border;
                     Rectangle {
-                        x: 0px;
-                        y: 0px;
-                        width: parent.width * max(0.04, min(1.0, root.mic-test-level));
-                        height: parent.height;
-                        border-radius: 4px;
-                        background: root.mic-testing ? Theme.accent : Theme.text-dim;
+                        x: 0px; y: 0px; width: parent.width * max(0.04, min(1.0, root.mic-test-level)); height: parent.height;
+                        border-radius: 4px; background: root.mic-testing ? Theme.accent : Theme.text-dim;
                         animate width { duration: 70ms; easing: ease-out; }
                     }
                 }
@@ -177,6 +243,11 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-paste; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
                 Switch { horizontal-stretch: 0; checked <=> root.win-paste-active; }
+            }
+            if Theme.has-windows-ops : HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-protect-clip; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.win-protect-clipboard; }
             }
             if Theme.has-windows-ops : HorizontalLayout {
                 spacing: 8px;
@@ -240,7 +311,31 @@ export component SettingsGeneralPane inherits VerticalLayout {
                     FluentButton { label: I18n.btn-hide; compact: true; active: root.mobile-statusbar-pos == "hidden"; clicked => { root.set-mobile-statusbar-pos("hidden"); } }
                 }
             }
-            Text { text: "voicenote://toggle · Foreground Service + WakeLock + Bluetooth + Proximity + Haptics"; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.and-side-btn; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.android-side-button; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.and-wakelock-bt; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.android-wakelock-bt; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.and-widget-tile; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.android-widget-tile; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.and-proximity; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.android-proximity-guard; }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.and-haptics; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Switch { horizontal-stretch: 0; checked <=> root.android-haptics; }
+            }
         }
     }
 }

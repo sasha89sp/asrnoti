@@ -21,7 +21,8 @@ pub use events::{
 };
 pub use markdown::{
     apply_markdown_action, auto_continue_list, compute_stats, extract_internal_links, extract_toc,
-    replace_all_in_note, CursorMemory, MarkdownAction, TextStats, TocHeading, UndoRedoHistory,
+    parse_preview_blocks, replace_all_in_note, toggle_markdown_checkbox_at_line, CursorMemory,
+    MarkdownAction, PreviewBlock, PreviewBlockKind, TextStats, TocHeading, UndoRedoHistory,
 };
 pub use models::{
     generate_joplin_id, is_valid_joplin_id, MarkupLanguage, Note, NoteRevision, Notebook, Resource,

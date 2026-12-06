@@ -1,9 +1,21 @@
 use std::sync::{
-    atomic::{AtomicBool, AtomicU32, Ordering},
-    Arc,
+    atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering},
+    Arc, Mutex, OnceLock,
 };
 use std::thread;
 use std::time::Duration;
+
+#[derive(Clone, Copy)]
+struct ExternalPlaybackHooks {
+    start: fn(&[u8], u32) -> Result<(), String>,
+    stop: fn(),
+}
+
+static EXTERNAL_PLAYBACK_HOOKS: OnceLock<ExternalPlaybackHooks> = OnceLock::new();
+
+pub fn register_external_playback_hooks(start: fn(&[u8], u32) -> Result<(), String>, stop: fn()) {
+    let _ = EXTERNAL_PLAYBACK_HOOKS.set(ExternalPlaybackHooks { start, stop });
+}
 
 /// Decodes a standard uncompressed 16-bit PCM WAV byte slice into `(sample_rate, channels, samples)`.
 pub fn parse_wav_pcm16(wav: &[u8]) -> Result<(u32, u16, Vec<i16>), String> {
@@ -52,11 +64,13 @@ pub fn parse_wav_pcm16(wav: &[u8]) -> Result<(u32, u16, Vec<i16>), String> {
     Ok((sample_rate, channels, samples))
 }
 
-/// Non-blocking in-memory decrypted audio playback controller.
-/// Streams PCM directly to the OS output device on Windows (`cpal`) with zero unencrypted temp files.
+/// Non-blocking in-memory decrypted audio playback controller with seek/scrub support.
+/// Streams PCM directly to Windows WASAPI (`cpal`) or Android `AudioTrack` with zero temp files.
 pub struct AudioPlaybackController {
     playing: Arc<AtomicBool>,
     progress_milli: Arc<AtomicU32>,
+    seek_target_milli: Arc<AtomicI32>,
+    last_wav: Arc<Mutex<Option<Vec<u8>>>>,
 }
 
 impl AudioPlaybackController {
@@ -64,6 +78,8 @@ impl AudioPlaybackController {
         Self {
             playing: Arc::new(AtomicBool::new(false)),
             progress_milli: Arc::new(AtomicU32::new(0)),
+            seek_target_milli: Arc::new(AtomicI32::new(-1)),
+            last_wav: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -76,19 +92,43 @@ impl AudioPlaybackController {
         (self.progress_milli.load(Ordering::Relaxed) as f32) / 1000.0
     }
 
+    /// Seeks playback to `fraction` in `[0.0, 1.0]`.
+    pub fn seek_fraction(&self, fraction: f32) {
+        let clamped = (fraction.clamp(0.0, 1.0) * 1000.0) as i32;
+        self.progress_milli.store(clamped as u32, Ordering::Relaxed);
+        self.seek_target_milli.store(clamped, Ordering::SeqCst);
+        if !self.playing.load(Ordering::Relaxed) {
+            if let Ok(guard) = self.last_wav.lock() {
+                if let Some(wav) = guard.clone() {
+                    drop(guard);
+                    let _ = self.play_wav_bytes(wav);
+                    self.seek_target_milli.store(clamped, Ordering::SeqCst);
+                }
+            }
+        }
+    }
+
     pub fn stop(&self) {
         self.playing.store(false, Ordering::SeqCst);
         self.progress_milli.store(0, Ordering::Relaxed);
+        self.seek_target_milli.store(-1, Ordering::SeqCst);
+        if let Some(hooks) = EXTERNAL_PLAYBACK_HOOKS.get() {
+            (hooks.stop)();
+        }
     }
 
     /// Plays decrypted WAV bytes purely from RAM on a background thread.
     pub fn play_wav_bytes(&self, wav_bytes: Vec<u8>) -> Result<(), String> {
         let (sample_rate, channels, samples) = parse_wav_pcm16(&wav_bytes)?;
+        if let Ok(mut guard) = self.last_wav.lock() {
+            *guard = Some(wav_bytes);
+        }
         self.stop();
         thread::sleep(Duration::from_millis(15));
 
         let playing = self.playing.clone();
         let progress = self.progress_milli.clone();
+        let seek_req = self.seek_target_milli.clone();
         playing.store(true, Ordering::SeqCst);
         progress.store(0, Ordering::Relaxed);
 
@@ -97,17 +137,20 @@ impl AudioPlaybackController {
             .spawn(move || {
                 #[cfg(target_os = "windows")]
                 {
-                    if play_windows_cpal(sample_rate, channels, &samples, &playing, &progress).is_err()
-                    {
-                        play_timed_fallback(sample_rate, channels, samples.len(), &playing, &progress);
+                    if play_windows_cpal(sample_rate, channels, &samples, &playing, &progress, &seek_req).is_err() {
+                        play_timed_or_external(sample_rate, channels, &samples, &playing, &progress, &seek_req);
                     }
                 }
                 #[cfg(not(target_os = "windows"))]
                 {
-                    play_timed_fallback(sample_rate, channels, samples.len(), &playing, &progress);
+                    play_timed_or_external(sample_rate, channels, &samples, &playing, &progress, &seek_req);
+                }
+                if let Some(hooks) = EXTERNAL_PLAYBACK_HOOKS.get() {
+                    (hooks.stop)();
                 }
                 playing.store(false, Ordering::SeqCst);
                 progress.store(0, Ordering::Relaxed);
+                seek_req.store(-1, Ordering::SeqCst);
             })
             .map_err(|e| format!("Не удалось запустить поток воспроизведения: {e}"))?;
         Ok(())
@@ -120,19 +163,46 @@ impl Default for AudioPlaybackController {
     }
 }
 
-fn play_timed_fallback(
+fn samples_to_pcm_bytes(samples: &[i16]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(samples.len() * 2);
+    for &s in samples {
+        out.extend_from_slice(&s.to_le_bytes());
+    }
+    out
+}
+
+fn play_timed_or_external(
     sample_rate: u32,
     channels: u16,
-    sample_count: usize,
+    samples: &[i16],
     playing: &Arc<AtomicBool>,
     progress: &Arc<AtomicU32>,
+    seek_req: &Arc<AtomicI32>,
 ) {
-    let total_ms = ((sample_count as u64) * 1000)
-        / (u64::from(sample_rate) * u64::from(channels.max(1))).max(1);
-    let total_ms = total_ms.max(400);
+    let total_ms = (((samples.len() as u64) * 1000)
+        / (u64::from(sample_rate) * u64::from(channels.max(1))).max(1))
+    .max(400);
+    let hooks = EXTERNAL_PLAYBACK_HOOKS.get().copied();
+    let pcm_all = hooks.map(|_| samples_to_pcm_bytes(samples));
+    if let (Some(h), Some(pcm)) = (hooks, pcm_all.as_ref()) {
+        let _ = (h.start)(pcm, sample_rate);
+    }
+
     let step = 50u64;
     let mut elapsed = 0u64;
     while elapsed < total_ms && playing.load(Ordering::Relaxed) {
+        let req = seek_req.swap(-1, Ordering::SeqCst);
+        if req >= 0 {
+            elapsed = (total_ms * (req.clamp(0, 999) as u64)) / 1000;
+            if let (Some(h), Some(pcm)) = (hooks, pcm_all.as_ref()) {
+                (h.stop)();
+                let sample_offset = (samples.len() * (req.clamp(0, 999) as usize)) / 1000;
+                let byte_offset = (sample_offset * 2).min(pcm.len());
+                if byte_offset < pcm.len() {
+                    let _ = (h.start)(&pcm[byte_offset..], sample_rate);
+                }
+            }
+        }
         let pct = ((elapsed * 1000) / total_ms).min(1000) as u32;
         progress.store(pct, Ordering::Relaxed);
         thread::sleep(Duration::from_millis(step));
@@ -147,6 +217,7 @@ fn play_windows_cpal(
     samples: &[i16],
     playing: &Arc<AtomicBool>,
     progress: &Arc<AtomicU32>,
+    seek_req: &Arc<AtomicI32>,
 ) -> Result<(), String> {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use std::sync::atomic::AtomicUsize;
@@ -161,7 +232,6 @@ fn play_windows_cpal(
     let out_rate = cfg.sample_rate().0.max(8_000);
     let out_channels = cfg.channels() as usize;
 
-    // Resample mono/source PCM16 linearly to output sample rate in memory.
     let mono: Vec<f32> = samples
         .chunks(usize::from(src_channels.max(1)))
         .map(|f| f32::from(f[0]) / f32::from(i16::MAX))
@@ -180,12 +250,18 @@ fn play_windows_cpal(
     let c_play = playing.clone();
     let c_prog = progress.clone();
     let c_cur = cursor.clone();
+    let c_seek = seek_req.clone();
     let c_data = data.clone();
 
     let stream = match cfg.sample_format() {
         cpal::SampleFormat::F32 => device.build_output_stream(
             &cfg.into(),
             move |out: &mut [f32], _| {
+                let req = c_seek.swap(-1, Ordering::SeqCst);
+                if req >= 0 {
+                    let target = ((total * (req.clamp(0, 999) as usize)) / 1000).min(total.saturating_sub(1));
+                    c_cur.store(target, Ordering::Relaxed);
+                }
                 let mut pos = c_cur.load(Ordering::Relaxed);
                 for frame in out.chunks_mut(out_channels.max(1)) {
                     let s = if c_play.load(Ordering::Relaxed) && pos < c_data.len() {
@@ -211,6 +287,11 @@ fn play_windows_cpal(
         cpal::SampleFormat::I16 => device.build_output_stream(
             &cfg.into(),
             move |out: &mut [i16], _| {
+                let req = c_seek.swap(-1, Ordering::SeqCst);
+                if req >= 0 {
+                    let target = ((total * (req.clamp(0, 999) as usize)) / 1000).min(total.saturating_sub(1));
+                    c_cur.store(target, Ordering::Relaxed);
+                }
                 let mut pos = c_cur.load(Ordering::Relaxed);
                 for frame in out.chunks_mut(out_channels.max(1)) {
                     let s = if c_play.load(Ordering::Relaxed) && pos < c_data.len() {

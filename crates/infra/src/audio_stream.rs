@@ -103,12 +103,18 @@ impl StreamingRecorder {
         mut self,
         blobs_dir: &Path,
         policy: &AudioPolicyConfig,
+        compress_audio: bool,
         vault: Option<&CryptoVault>,
     ) -> Result<FinalizedAudio, AudioStreamError> {
         let pcm_samples = read_session_pcm(&self.session_dir, &self.meta)?;
         let duration_ms = ((pcm_samples.len() as u64) * 1000) / u64::from(self.sample_rate);
         let eval = evaluate_recording_duration(duration_ms, self.peak_rms, policy);
-        let wav_bytes = encode_pcm16_to_wav(&pcm_samples, self.sample_rate);
+        let (out_pcm, out_rate) = if compress_audio && self.sample_rate > 16_000 {
+            (downsample_to_16k(&pcm_samples, self.sample_rate), 16_000)
+        } else {
+            (pcm_samples, self.sample_rate)
+        };
+        let wav_bytes = encode_pcm16_to_wav(&out_pcm, out_rate);
 
         let encrypted_blob_name = if matches!(
             eval,
@@ -251,6 +257,26 @@ pub fn encode_pcm16_to_wav(samples: &[i16], sample_rate: u32) -> Vec<u8> {
         wav.extend_from_slice(&s.to_le_bytes());
     }
     wav
+}
+
+fn downsample_to_16k(samples: &[i16], src_rate: u32) -> Vec<i16> {
+    if src_rate <= 16_000 || samples.is_empty() {
+        return samples.to_vec();
+    }
+    let ratio = (src_rate as f64 / 16_000.0).max(1.0);
+    let out_len = ((samples.len() as f64) / ratio).floor() as usize;
+    let mut out = Vec::with_capacity(out_len);
+    for i in 0..out_len {
+        let start = ((i as f64) * ratio) as usize;
+        let end = ((((i + 1) as f64) * ratio) as usize).min(samples.len());
+        if start >= samples.len() {
+            break;
+        }
+        let span = &samples[start..end.max(start + 1)];
+        let sum: i64 = span.iter().map(|&v| i64::from(v)).sum();
+        out.push((sum / (span.len() as i64)) as i16);
+    }
+    out
 }
 
 #[cfg(test)]

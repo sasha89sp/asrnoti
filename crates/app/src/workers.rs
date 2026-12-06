@@ -3,7 +3,7 @@ use crate::state::AppState;
 use slint::Weak;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use voicenote_core::{AudioPolicyConfig, GeminiConfig, Note, SttStatus};
+use voicenote_core::{AudioPolicyConfig, GeminiConfig, Note, PasteMode, SttStatus};
 use voicenote_infra::{route_transcription, GeminiClient, OfflineModelManager, SttRequest};
 use voicenote_ui::MainWindow;
 
@@ -81,6 +81,7 @@ pub fn spawn_gemini_summary(
                     let _ = s.store.upsert_note(note);
                     s.selected_note_id = Some(id);
                     s.checked_ids.clear();
+                    s.mark_note_mutated();
                     s.push_log(format!("Gemini API сформировал сводку «{heading}»"));
                     s.set_toast(format!("Сводка «{heading}» готова"), None);
                 }
@@ -151,23 +152,26 @@ pub fn spawn_audio_transcription(
                     note.stt_status = routed.stt_status;
                     note.touch();
                     let _ = s.store.upsert_note(note);
+                    s.mark_note_mutated();
                     s.last_transcript = pasted_text.clone();
+                    let walk = s.config.audio.walk_mode;
                     if routed.used_gemini
+                        && !walk
                         && !s.platform.is_mobile()
                         && s.last_foreground_hwnd != 0
-                        && matches!(
-                            s.config.windows.paste_mode,
-                            voicenote_core::PasteMode::ClipboardCtrlV
-                        )
                     {
-                        let _ = voicenote_platform::paste_into_window(
+                        let direct = matches!(s.config.windows.paste_mode, PasteMode::DirectInput);
+                        let protect = s.config.windows.protect_clipboard;
+                        let _ = voicenote_platform::paste_into_window_with_options(
                             s.last_foreground_hwnd,
                             &pasted_text,
+                            direct,
+                            protect,
                         );
                     }
                     s.push_log(format!("Распознавание завершено ({})", routed.engine_label));
                     s.set_toast(format!("Готово: {}", routed.engine_label), None);
-                    if routed.stt_status == SttStatus::Ready {
+                    if routed.stt_status == SttStatus::Ready && !walk {
                         if let Some(ui) = weak_ui.upgrade() {
                             let preview: String = pasted_text.chars().take(180).collect();
                             ui.set_quick_result_badge(
@@ -188,6 +192,7 @@ pub fn spawn_audio_transcription(
                     }
                     note.touch();
                     let _ = s.store.upsert_note(note);
+                    s.mark_note_mutated();
                     let msg = format!("Ошибка Gemini API: {err_str}");
                     s.gemini_key_state = 3;
                     s.gemini_test_status = msg.clone();

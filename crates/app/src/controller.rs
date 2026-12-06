@@ -1,14 +1,22 @@
 use crate::appearance_controller::bind_appearance_and_autostart;
 use crate::audio_controller::bind_audio_and_ai_callbacks;
+use crate::editor_controller::{
+    add_tag_to_selected, apply_md, duplicate_note_by_id, find_and_replace, move_note_by_id,
+    move_selected_note_to_folder, redo, remove_tag_from_selected, select_note,
+    toggle_selected_checkbox_line, undo, update_selected_body, update_selected_title,
+};
+use crate::joplin_controller::bind_joplin_callbacks;
+use crate::modal_controller::bind_modal_and_toast_callbacks;
 use crate::note_actions::{
     attach_file_to_selected, batch_add_tag_checked, batch_merge_checked, batch_move_checked,
-    batch_trash_checked, trash_summary_sources,
+    batch_trash_checked, export_note_markdown, generate_summary_for_day, handle_note_quick_action,
+    retranscribe_selected_note, trash_summary_sources,
 };
 use crate::platform_controller::bind_diagnostics_and_platform;
 use crate::presenter::project_to_ui;
 use crate::settings_controller::bind_settings_and_modals;
-use crate::state::{AppState, PendingUndo};
-use crate::vault_controller::bind_vault_sync_and_joplin;
+use crate::state::AppState;
+use crate::vault_controller::bind_vault_and_sync_callbacks;
 use chrono::Utc;
 use slint::{ComponentHandle, Weak};
 use std::cell::RefCell;
@@ -28,15 +36,16 @@ pub fn bind_callbacks(
     ui: &MainWindow,
     state: Arc<Mutex<AppState>>,
     capture: Rc<RefCell<AudioCaptureController>>,
+    recorder: Rc<RefCell<Option<StreamingRecorder>>>,
 ) {
-    let recorder: Rc<RefCell<Option<StreamingRecorder>>> = Rc::new(RefCell::new(None));
-
     bind_navigation_callbacks(ui, &state);
     bind_editor_callbacks(ui, &state);
     bind_audio_and_ai_callbacks(ui, &state, capture, recorder);
     bind_settings_and_modals(ui, &state);
+    bind_modal_and_toast_callbacks(ui, &state);
     bind_appearance_and_autostart(ui, &state);
-    bind_vault_sync_and_joplin(ui, &state);
+    bind_vault_and_sync_callbacks(ui, &state);
+    bind_joplin_callbacks(ui, &state);
     bind_diagnostics_and_platform(ui, &state);
 }
 
@@ -137,7 +146,11 @@ fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_batch_move_to_folder(move |folder_id| {
         if let Ok(mut s) = st.lock() {
-            batch_move_checked(&mut s, folder_id.as_str());
+            if let Some(single_id) = s.pending_note_move_id.take() {
+                move_note_by_id(&mut s, &single_id, folder_id.as_str());
+            } else {
+                batch_move_checked(&mut s, folder_id.as_str());
+            }
         }
         refresh(&st, &weak);
     });
@@ -158,6 +171,18 @@ fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             batch_trash_checked(&mut s);
         }
         refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_note_quick_action(move |note_id, action| {
+        handle_note_quick_action(&st, &weak, note_id.as_str(), action.as_str());
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_generate_day_summary(move |day_label| {
+        generate_summary_for_day(&st, &weak, day_label.as_str());
     });
 }
 
@@ -184,7 +209,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_select_note(move |id| {
         if let Ok(mut s) = st.lock() {
-            s.selected_note_id = Some(id.to_string());
+            select_note(&mut s, id.as_str());
         }
         refresh(&st, &weak);
     });
@@ -193,7 +218,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_title_edited(move |t| {
         if let Ok(mut s) = st.lock() {
-            s.update_selected_title(t.to_string());
+            update_selected_title(&mut s, t.to_string());
         }
         refresh(&st, &weak);
     });
@@ -202,7 +227,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_body_edited(move |b| {
         if let Ok(mut s) = st.lock() {
-            s.update_selected_body(b.to_string(), true);
+            update_selected_body(&mut s, b.to_string(), true);
         }
         refresh(&st, &weak);
     });
@@ -215,6 +240,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 note.is_starred = !note.is_starred;
                 note.touch();
                 let _ = s.store.upsert_note(note);
+                s.mark_note_mutated();
             }
         }
         refresh(&st, &weak);
@@ -228,6 +254,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 note.is_todo = v;
                 note.touch();
                 let _ = s.store.upsert_note(note);
+                s.mark_note_mutated();
             }
         }
         refresh(&st, &weak);
@@ -244,6 +271,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 let trashed = note.is_trashed;
                 note.touch();
                 let _ = s.store.upsert_note(note);
+                s.mark_note_mutated();
                 if trashed {
                     s.set_toast(
                         "Заметка перенесена в корзину",
@@ -261,7 +289,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_duplicate_note(move || {
         if let Ok(mut s) = st.lock() {
-            s.duplicate_selected_note();
+            duplicate_note_by_id(&mut s, None);
         }
         refresh(&st, &weak);
     });
@@ -296,7 +324,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_undo_edit(move || {
         if let Ok(mut s) = st.lock() {
-            s.undo();
+            undo(&mut s);
         }
         refresh(&st, &weak);
     });
@@ -305,7 +333,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_redo_edit(move || {
         if let Ok(mut s) = st.lock() {
-            s.redo();
+            redo(&mut s);
         }
         refresh(&st, &weak);
     });
@@ -314,9 +342,60 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_apply_md(move |a| {
         if let Ok(mut s) = st.lock() {
-            s.apply_md(a.as_str());
+            apply_md(&mut s, a.as_str());
         }
         refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_toggle_todo_line(move |idx| {
+        if let Ok(mut s) = st.lock() {
+            toggle_selected_checkbox_line(&mut s, idx.max(0) as usize);
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_add_note_tag(move |tag| {
+        if let Ok(mut s) = st.lock() {
+            add_tag_to_selected(&mut s, tag.as_str());
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_remove_note_tag(move |tag| {
+        if let Ok(mut s) = st.lock() {
+            remove_tag_from_selected(&mut s, tag.as_str());
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_move_selected_note(move |fid| {
+        if let Ok(mut s) = st.lock() {
+            move_selected_note_to_folder(&mut s, fid.as_str());
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_export_single_note_md(move || {
+        if let Ok(mut s) = st.lock() {
+            export_note_markdown(&mut s, None);
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_retranscribe_selected(move || {
+        retranscribe_selected_note(&st, &weak);
     });
 
     let st = state.clone();
@@ -324,7 +403,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_run_find_replace(move || {
         if let Some(w) = weak.upgrade() {
             if let Ok(mut s) = st.lock() {
-                s.find_and_replace(&w.get_find_query(), &w.get_replace_query());
+                find_and_replace(&mut s, &w.get_find_query(), &w.get_replace_query());
             }
             refresh(&st, &weak);
         }
@@ -394,37 +473,6 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_trash_summary_sources(move || {
         if let Ok(mut s) = st.lock() {
             trash_summary_sources(&mut s);
-        }
-        refresh(&st, &weak);
-    });
-
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_run_toast_undo(move || {
-        if let Ok(mut s) = st.lock() {
-            if let Some(PendingUndo::RestoreTrash(ids)) = s.pending_undo.take() {
-                for mut n in s.store.list_notes() {
-                    if ids.contains(&n.id) {
-                        n.is_trashed = false;
-                        n.trashed_at = None;
-                        n.touch();
-                        let _ = s.store.upsert_note(n);
-                    }
-                }
-                s.set_toast("Действие отменено", None);
-                s.push_log("Отменено перемещение заметок в корзину");
-            }
-        }
-        refresh(&st, &weak);
-    });
-
-    let st = state.clone();
-    let weak = ui.as_weak();
-    ui.on_dismiss_toast(move || {
-        if let Ok(mut s) = st.lock() {
-            s.toast_message.clear();
-            s.pending_undo = None;
-            s.toast_expires_at = None;
         }
         refresh(&st, &weak);
     });

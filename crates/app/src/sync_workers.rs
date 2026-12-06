@@ -4,6 +4,7 @@ use crate::state::AppState;
 use slint::Weak;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use voicenote_core::{Note, Notebook, PortableSyncConfig, WebDavConfig};
 use voicenote_infra::{
     run_bidirectional_sync, save_json_atomic, upload_vnbak_to_webdav, CryptoVault, WebDavClient,
@@ -48,7 +49,7 @@ pub fn spawn_webdav_test(
     });
 }
 
-/// Runs bidirectional E2EE WebDAV synchronization with lock/lease and rev/seq merge on a background thread.
+/// Runs bidirectional E2EE WebDAV synchronization with lock/lease, blobs, tombstones, and rev/seq merge.
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_webdav_sync(
     config: WebDavConfig,
@@ -59,6 +60,9 @@ pub fn spawn_webdav_sync(
     local_config: PortableSyncConfig,
     local_notebooks: Vec<Notebook>,
     local_notes: Vec<Note>,
+    local_tombstones: Vec<(String, i64)>,
+    blobs_dir: PathBuf,
+    local_vault_meta: Option<Vec<u8>>,
     vault: Option<Arc<CryptoVault>>,
     state: Arc<Mutex<AppState>>,
     weak_ui: Weak<MainWindow>,
@@ -73,6 +77,9 @@ pub fn spawn_webdav_sync(
             &local_config,
             &local_notebooks,
             &local_notes,
+            &local_tombstones,
+            &blobs_dir,
+            local_vault_meta.as_deref(),
             vault.as_deref(),
         );
 
@@ -80,18 +87,37 @@ pub fn spawn_webdav_sync(
             let Ok(mut s) = state.lock() else {
                 return;
             };
+            s.sync_in_flight = false;
             match outcome {
                 Ok(res) => {
+                    s.last_sync_error_at = None;
+                    if let Some(meta) = res.adopted_vault_meta {
+                        if matches!(s.vault_manager.adopt_remote_header(&meta), Ok(true)) {
+                            s.push_log("Загружен заголовок хранилища E2EE (vault.meta) с сервера");
+                            s.set_toast("Обнаружено E2EE-хранилище WebDAV — введите мастер-пароль", None);
+                            if let Some(ui) = weak_ui.upgrade() {
+                                ui.set_is_locked(true);
+                                project_to_ui(&s, &ui);
+                            }
+                            return;
+                        }
+                    }
                     for nb in res.updated_notebooks {
                         let _ = s.store.upsert_notebook(nb);
                     }
                     for note in res.updated_notes {
                         let _ = s.store.upsert_note(note);
                     }
+                    for del_id in res.deleted_note_ids {
+                        let _ = s.store.delete_note_permanently(&del_id);
+                    }
                     if let Some(remote_cfg) = res.updated_config {
                         s.config.apply_portable_sync(&remote_cfg);
                         let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
-                        s.push_log(format!("Настройки обновлены с сервера (cfg rev #{})", s.config.config_rev));
+                        s.push_log(format!(
+                            "Настройки обновлены с сервера (cfg rev #{})",
+                            s.config.config_rev
+                        ));
                     }
                     s.sync_rev = res.new_rev;
                     let _ = s.vault_manager.bump_revision(res.new_rev, res.new_rev);
@@ -100,12 +126,19 @@ pub fn spawn_webdav_sync(
                             .retain(|c| c.local.id != conflict.local.id);
                         s.pending_conflicts.push(conflict);
                     }
-                    let cfg_mark = if res.pulled_config { " · cfg↓" } else if res.pushed_config { " · cfg↑" } else { "" };
+                    let cfg_mark = if res.pulled_config {
+                        " · cfg↓"
+                    } else if res.pushed_config {
+                        " · cfg↑"
+                    } else {
+                        ""
+                    };
                     let summary = format!(
-                        "WebDAV rev #{}: ↑{} ↓{} · конфликтов: {}{}",
+                        "WebDAV rev #{}: ↑{} ↓{} · blobs: {} · конфликтов: {}{}",
                         res.new_rev,
                         res.pushed_notes,
                         res.pulled_notes,
+                        res.synced_blobs,
                         s.pending_conflicts.len(),
                         cfg_mark
                     );
@@ -114,6 +147,7 @@ pub fn spawn_webdav_sync(
                     s.set_toast(summary, None);
                 }
                 Err(err) => {
+                    s.last_sync_error_at = Some(Instant::now());
                     let msg = format!("Синхронизация WebDAV: {err}");
                     s.webdav_test_status = msg.clone();
                     s.push_log(msg.clone());

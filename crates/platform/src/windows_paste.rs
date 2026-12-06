@@ -63,25 +63,96 @@ pub fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
     }
 }
 
-/// Copies text to clipboard, restores focus to `hwnd_raw`, and dispatches `Ctrl+V` via `SendInput`.
-pub fn paste_into_window(hwnd_raw: isize, text: &str) -> Result<(), String> {
-    copy_text_to_clipboard(text)?;
+/// Copies text to clipboard or types directly (`KEYEVENTF_UNICODE`), restores focus to `hwnd_raw`,
+/// and optionally preserves/restores prior clipboard text (`protect_clipboard`).
+pub fn paste_into_window_with_options(
+    hwnd_raw: isize,
+    text: &str,
+    direct_input: bool,
+    protect_clipboard: bool,
+) -> Result<(), String> {
+    if text.is_empty() {
+        return Ok(());
+    }
 
     #[cfg(target_os = "windows")]
     {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-            SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_CONTROL,
-            VK_V,
+            SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
+            KEYEVENTF_UNICODE, VK_CONTROL, VK_V,
         };
         use windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
-        if hwnd_raw != 0 {
-            let hwnd = hwnd_raw as *mut core::ffi::c_void;
-            unsafe {
-                SetForegroundWindow(hwnd);
+        if direct_input {
+            focus_hwnd(hwnd_raw);
+            let mut batch: Vec<INPUT> = Vec::with_capacity(200);
+            for unit in text.encode_utf16() {
+                if unit == b'\n' as u16 {
+                    // Send Enter directly so multiline transcripts keep line breaks
+                    for flags in [0u32, KEYEVENTF_KEYUP] {
+                        batch.push(INPUT {
+                            r#type: INPUT_KEYBOARD,
+                            Anonymous: INPUT_0 {
+                                ki: KEYBDINPUT {
+                                    wVk: 0x0D,
+                                    wScan: 0,
+                                    dwFlags: flags,
+                                    time: 0,
+                                    dwExtraInfo: 0,
+                                },
+                            },
+                        });
+                    }
+                } else {
+                    for flags in [KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP] {
+                        batch.push(INPUT {
+                            r#type: INPUT_KEYBOARD,
+                            Anonymous: INPUT_0 {
+                                ki: KEYBDINPUT {
+                                    wVk: 0,
+                                    wScan: unit,
+                                    dwFlags: flags,
+                                    time: 0,
+                                    dwExtraInfo: 0,
+                                },
+                            },
+                        });
+                    }
+                }
+                if batch.len() >= 180 {
+                    let _ = unsafe {
+                        SendInput(
+                            batch.len() as u32,
+                            batch.as_ptr(),
+                            std::mem::size_of::<INPUT>() as i32,
+                        )
+                    };
+                    batch.clear();
+                }
             }
-            std::thread::sleep(std::time::Duration::from_millis(45));
+            if !batch.is_empty() {
+                let sent = unsafe {
+                    SendInput(
+                        batch.len() as u32,
+                        batch.as_ptr(),
+                        std::mem::size_of::<INPUT>() as i32,
+                    )
+                };
+                if sent == 0 {
+                    return Err("Не удалось отправить прямой ввод текста в активное окно".into());
+                }
+            }
+            return Ok(());
         }
+
+        let previous_clip = if protect_clipboard {
+            read_clipboard_text_windows()
+        } else {
+            None
+        };
+
+        copy_text_to_clipboard(text)?;
+        focus_hwnd(hwnd_raw);
 
         let make_key = |vk: u16, flags: u32| INPUT {
             r#type: INPUT_KEYBOARD,
@@ -108,13 +179,72 @@ pub fn paste_into_window(hwnd_raw: isize, text: &str) -> Result<(), String> {
                 std::mem::size_of::<INPUT>() as i32,
             )
         };
+        if let Some(prev) = previous_clip {
+            std::thread::sleep(std::time::Duration::from_millis(180));
+            let _ = copy_text_to_clipboard(&prev);
+        }
         if sent as usize != inputs.len() {
             return Err("Не удалось отправить Ctrl+V в активное окно".into());
         }
+        let _ = SetForegroundWindow;
+        Ok(())
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = hwnd_raw;
+        let _ = (hwnd_raw, direct_input, protect_clipboard);
+        Ok(())
     }
-    Ok(())
+}
+
+/// Copies text to clipboard, restores focus to `hwnd_raw`, and dispatches `Ctrl+V` via `SendInput`.
+pub fn paste_into_window(hwnd_raw: isize, text: &str) -> Result<(), String> {
+    paste_into_window_with_options(hwnd_raw, text, false, false)
+}
+
+#[cfg(target_os = "windows")]
+fn focus_hwnd(hwnd_raw: isize) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+    if hwnd_raw != 0 {
+        let hwnd = hwnd_raw as *mut core::ffi::c_void;
+        unsafe {
+            SetForegroundWindow(hwnd);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(45));
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn read_clipboard_text_windows() -> Option<String> {
+    use std::ptr::null_mut;
+    use windows_sys::Win32::System::DataExchange::{
+        CloseClipboard, GetClipboardData, OpenClipboard,
+    };
+    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+
+    const CF_UNICODETEXT_FMT: u32 = 13;
+    unsafe {
+        if OpenClipboard(null_mut()) == 0 {
+            return None;
+        }
+        let handle = GetClipboardData(CF_UNICODETEXT_FMT);
+        if handle.is_null() {
+            CloseClipboard();
+            return None;
+        }
+        let byte_size = GlobalSize(handle);
+        let ptr = GlobalLock(handle) as *const u16;
+        let out = if ptr.is_null() || byte_size < 2 {
+            None
+        } else {
+            let max_units = byte_size / 2;
+            let raw = std::slice::from_raw_parts(ptr, max_units);
+            let nul_pos = raw.iter().position(|&c| c == 0).unwrap_or(raw.len());
+            Some(String::from_utf16_lossy(&raw[..nul_pos]))
+        };
+        if !ptr.is_null() {
+            GlobalUnlock(handle);
+        }
+        CloseClipboard();
+        out
+    }
 }

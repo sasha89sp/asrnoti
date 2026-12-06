@@ -74,6 +74,11 @@ CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
     tokenize='unicode61'
 );
 
+CREATE TABLE IF NOT EXISTS deleted_tombstones (
+    id TEXT PRIMARY KEY,
+    deleted_at INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_notes_folder ON notes(folder_id);
 CREATE INDEX IF NOT EXISTS idx_notes_updated ON notes(user_updated_time DESC);
 CREATE INDEX IF NOT EXISTS idx_revisions_note ON note_revisions(note_id, created_at DESC);
@@ -182,4 +187,43 @@ pub fn row_to_note(row: &Row<'_>) -> rusqlite::Result<Note> {
         rev: row.get::<_, i64>(22)?.max(0) as u64,
         seq: row.get::<_, i64>(23)?.max(0) as u64,
     })
+}
+
+#[cfg(feature = "sqlcipher")]
+pub fn migrate_plaintext_to_sqlcipher(
+    db_path: &std::path::Path,
+    hex_key: &str,
+) -> Result<(), crate::storage::StorageError> {
+    use rusqlite::Connection;
+    use std::fs;
+    use std::io::Read;
+
+    let mut head = [0u8; 16];
+    {
+        let Ok(mut f) = fs::File::open(db_path) else {
+            return Ok(());
+        };
+        if f.read_exact(&mut head).is_err() {
+            return Ok(());
+        }
+    }
+    if &head != b"SQLite format 3\0" {
+        return Ok(());
+    }
+    let enc_tmp = db_path.with_extension("db.enc.tmp");
+    let _ = fs::remove_file(&enc_tmp);
+    {
+        let plain = Connection::open(db_path)?;
+        let esc = enc_tmp.to_string_lossy().replace('\'', "''");
+        plain.execute_batch(&format!(
+            "ATTACH DATABASE '{esc}' AS encrypted KEY \"x'{hex_key}'\";
+             SELECT sqlcipher_export('encrypted');
+             DETACH DATABASE encrypted;"
+        ))?;
+    }
+    let _ = fs::remove_file(db_path.with_extension("db-wal"));
+    let _ = fs::remove_file(db_path.with_extension("db-shm"));
+    fs::rename(&enc_tmp, db_path)
+        .map_err(|e| crate::storage::StorageError::Backend(e.to_string()))?;
+    Ok(())
 }

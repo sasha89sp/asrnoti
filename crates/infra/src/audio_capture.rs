@@ -1,7 +1,34 @@
 use std::sync::{
     atomic::{AtomicBool, AtomicU32, Ordering},
-    Arc, Mutex,
+    Arc, Mutex, OnceLock,
 };
+
+#[derive(Clone, Copy)]
+struct ExternalCaptureHooks {
+    start: fn() -> Result<(), String>,
+    stop: fn(),
+}
+
+static GLOBAL_CAPTURE_ACTIVE: AtomicBool = AtomicBool::new(false);
+static GLOBAL_EXTERNAL_RMS_MILLI: AtomicU32 = AtomicU32::new(0);
+static GLOBAL_EXTERNAL_PCM: Mutex<Vec<i16>> = Mutex::new(Vec::new());
+static EXTERNAL_CAPTURE_HOOKS: OnceLock<ExternalCaptureHooks> = OnceLock::new();
+
+pub fn register_external_capture_hooks(start: fn() -> Result<(), String>, stop: fn()) {
+    let _ = EXTERNAL_CAPTURE_HOOKS.set(ExternalCaptureHooks { start, stop });
+}
+
+/// Feeds PCM16 samples from Android Kotlin `AudioRecord` / JNI into the active capture buffer.
+pub fn push_global_external_pcm(samples: &[i16]) {
+    if !GLOBAL_CAPTURE_ACTIVE.load(Ordering::Relaxed) || samples.is_empty() {
+        return;
+    }
+    let rms = voicenote_core::detect_silence_rms(samples);
+    GLOBAL_EXTERNAL_RMS_MILLI.store((rms.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
+    if let Ok(mut guard) = GLOBAL_EXTERNAL_PCM.lock() {
+        guard.extend_from_slice(samples);
+    }
+}
 
 /// Platform-isolated microphone enumerator and live capture handle.
 /// Uses native WASAPI via `cpal` on Windows, and clean PCM ingestion on Android/other OS.
@@ -57,8 +84,25 @@ impl AudioCaptureController {
         self.active.load(Ordering::Relaxed)
     }
 
+    fn sync_external_pcm(&self) {
+        if !self.active.load(Ordering::Relaxed) {
+            return;
+        }
+        if let Ok(mut ext) = GLOBAL_EXTERNAL_PCM.lock() {
+            if !ext.is_empty() {
+                if let Ok(mut dst) = self.pcm_buffer.lock() {
+                    dst.extend_from_slice(&ext);
+                }
+                ext.clear();
+                let rms = GLOBAL_EXTERNAL_RMS_MILLI.load(Ordering::Relaxed);
+                self.latest_rms_milli.store(rms, Ordering::Relaxed);
+            }
+        }
+    }
+
     /// Returns latest microphone RMS level in `[0.0, 1.0]` for the live meter.
     pub fn current_level(&self) -> f32 {
+        self.sync_external_pcm();
         (self.latest_rms_milli.load(Ordering::Relaxed) as f32) / 1000.0
     }
 
@@ -66,15 +110,32 @@ impl AudioCaptureController {
         if let Ok(mut buf) = self.pcm_buffer.lock() {
             buf.clear();
         }
+        if let Ok(mut ext) = GLOBAL_EXTERNAL_PCM.lock() {
+            ext.clear();
+        }
+        GLOBAL_EXTERNAL_RMS_MILLI.store(0, Ordering::Relaxed);
+        self.latest_rms_milli.store(0, Ordering::Relaxed);
         self.active.store(true, Ordering::SeqCst);
+        GLOBAL_CAPTURE_ACTIVE.store(true, Ordering::SeqCst);
 
         #[cfg(target_os = "windows")]
         {
-            self.start_windows_wasapi(preferred_device)?;
+            if let Err(err) = self.start_windows_wasapi(preferred_device) {
+                self.active.store(false, Ordering::SeqCst);
+                GLOBAL_CAPTURE_ACTIVE.store(false, Ordering::SeqCst);
+                return Err(err);
+            }
         }
         #[cfg(not(target_os = "windows"))]
         {
             let _ = preferred_device;
+            if let Some(hooks) = EXTERNAL_CAPTURE_HOOKS.get() {
+                if let Err(err) = (hooks.start)() {
+                    self.active.store(false, Ordering::SeqCst);
+                    GLOBAL_CAPTURE_ACTIVE.store(false, Ordering::SeqCst);
+                    return Err(err);
+                }
+            }
         }
         Ok(())
     }
@@ -93,6 +154,7 @@ impl AudioCaptureController {
     }
 
     pub fn drain_captured_pcm(&self) -> Vec<i16> {
+        self.sync_external_pcm();
         self.pcm_buffer
             .lock()
             .map(|mut buf| std::mem::take(&mut *buf))
@@ -100,13 +162,25 @@ impl AudioCaptureController {
     }
 
     pub fn stop(&mut self) -> Vec<i16> {
+        self.sync_external_pcm();
         self.active.store(false, Ordering::SeqCst);
+        GLOBAL_CAPTURE_ACTIVE.store(false, Ordering::SeqCst);
         self.latest_rms_milli.store(0, Ordering::Relaxed);
+        GLOBAL_EXTERNAL_RMS_MILLI.store(0, Ordering::Relaxed);
         #[cfg(target_os = "windows")]
         {
             self.stream = None;
         }
-        self.drain_captured_pcm()
+        #[cfg(not(target_os = "windows"))]
+        {
+            if let Some(hooks) = EXTERNAL_CAPTURE_HOOKS.get() {
+                (hooks.stop)();
+            }
+        }
+        self.pcm_buffer
+            .lock()
+            .map(|mut buf| std::mem::take(&mut *buf))
+            .unwrap_or_default()
     }
 
     #[cfg(target_os = "windows")]

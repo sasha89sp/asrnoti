@@ -1,0 +1,312 @@
+use crate::state::AppState;
+use chrono::Utc;
+use std::time::Instant;
+use voicenote_core::{
+    apply_markdown_action, generate_joplin_id, replace_all_in_note,
+    toggle_markdown_checkbox_at_line, MarkdownAction, NoteRevision, NoteVariant, Notebook,
+};
+
+pub fn select_note(s: &mut AppState, note_id: &str) {
+    if let Some(prev) = s.selected_note_id.clone() {
+        if prev != note_id {
+            s.cursor_memory.save(&prev, 0, 0.0);
+        }
+    }
+    s.selected_note_id = Some(note_id.to_string());
+}
+
+pub fn duplicate_note_by_id(s: &mut AppState, note_id: Option<&str>) {
+    let target = match note_id {
+        Some(id) => s.store.list_notes().into_iter().find(|n| n.id == id),
+        None => s.selected_note(),
+    };
+    let Some(mut copy) = target else {
+        return;
+    };
+    copy.id = generate_joplin_id();
+    copy.title = format!("{} (копия)", copy.title);
+    copy.user_created_time = Utc::now().timestamp_millis();
+    copy.touch();
+    let new_id = copy.id.clone();
+    let _ = s.store.upsert_note(copy);
+    s.selected_note_id = Some(new_id);
+    s.mark_note_mutated();
+    s.set_toast("Копия заметки создана", None);
+}
+
+pub fn save_folder(
+    s: &mut AppState,
+    name: String,
+    parent_id: Option<String>,
+    editing_existing: bool,
+) {
+    let clean = name.trim();
+    if clean.is_empty() {
+        s.set_toast("Введите название блокнота", None);
+        return;
+    }
+    if editing_existing {
+        if let Some(fid) = s.active_folder.clone() {
+            let clean_parent = parent_id.filter(|p| !p.trim().is_empty() && p != &fid);
+            if let Some(mut nb) = s.store.list_notebooks().into_iter().find(|n| n.id == fid) {
+                nb.title = clean.to_string();
+                nb.parent_id = clean_parent;
+                nb.user_updated_time = Utc::now().timestamp_millis();
+                nb.seq = nb.seq.saturating_add(1);
+                if s.store.upsert_notebook(nb).is_ok() {
+                    s.mark_note_mutated();
+                    s.push_log(format!("Блокнот обновлён: «{clean}»"));
+                    s.set_toast(format!("Обновлено: «{clean}»"), None);
+                }
+            }
+        }
+    } else {
+        let chosen_parent = parent_id
+            .filter(|p| !p.trim().is_empty())
+            .or_else(|| s.active_folder.clone());
+        let nb = Notebook::new(clean, chosen_parent, false);
+        let _ = s.store.upsert_notebook(nb);
+        s.mark_note_mutated();
+        s.push_log(format!("Создан блокнот «{clean}»"));
+        s.set_toast(format!("Блокнот «{clean}» создан"), None);
+    }
+}
+
+pub fn set_active_folder_default(s: &mut AppState) {
+    if let Some(fid) = s.active_folder.clone() {
+        if s.store.set_default_voice_notebook(&fid).is_ok() {
+            s.mark_note_mutated();
+            s.push_log("Обновлена папка по умолчанию для голосовых заметок");
+            s.set_toast("Папка по умолчанию для диктовок обновлена", None);
+        }
+    }
+}
+
+pub fn delete_active_folder(s: &mut AppState) {
+    if let Some(fid) = s.active_folder.clone() {
+        match s.store.delete_notebook(&fid) {
+            Ok(()) => {
+                s.active_folder = None;
+                s.mark_note_mutated();
+                s.push_log("Блокнот удалён");
+                s.set_toast("Блокнот удалён", None);
+            }
+            Err(err) => s.set_toast(err.to_string(), None),
+        }
+    }
+}
+
+pub fn snapshot_selected_revision(s: &mut AppState, origin: &str) {
+    if let Some(note) = s.selected_note() {
+        let rev = NoteRevision {
+            id: generate_joplin_id(),
+            note_id: note.id,
+            title: note.title,
+            body: note.body_smart,
+            created_at: Utc::now().timestamp_millis(),
+            origin: origin.to_string(),
+        };
+        let _ = s.store.add_revision(rev);
+    }
+}
+
+pub fn restore_revision(s: &mut AppState, rev_id: &str) {
+    let Some(mut note) = s.selected_note() else {
+        return;
+    };
+    let revisions = s.store.list_revisions(&note.id);
+    let Some(target) = revisions.into_iter().find(|r| r.id == rev_id) else {
+        return;
+    };
+    snapshot_selected_revision(s, "before_rollback");
+    note.title = target.title;
+    note.body_smart = target.body;
+    note.touch();
+    let _ = s.store.upsert_note(note);
+    s.mark_note_mutated();
+    s.push_log("Выполнен откат заметки к предыдущей версии");
+    s.set_toast("Версия заметки восстановлена", None);
+}
+
+pub fn update_selected_title(s: &mut AppState, new_title: String) {
+    if let Some(mut note) = s.selected_note() {
+        note.title = new_title;
+        note.touch();
+        let _ = s.store.upsert_note(note);
+        s.mark_note_mutated();
+    }
+}
+
+pub fn update_selected_body(s: &mut AppState, new_body: String, record_undo: bool) {
+    if let Some(mut note) = s.selected_note() {
+        let prev_len = match s.note_variant {
+            NoteVariant::Smart => note.body_smart.chars().count(),
+            NoteVariant::Verbatim => note.body_verbatim.chars().count(),
+        };
+        let new_len = new_body.chars().count();
+        let should_push = record_undo
+            && (s
+                .last_undo_snapshot_at
+                .map(|t| t.elapsed().as_millis() >= 800)
+                .unwrap_or(true)
+                || new_len.abs_diff(prev_len) >= 12);
+
+        let current = match s.note_variant {
+            NoteVariant::Smart => &mut note.body_smart,
+            NoteVariant::Verbatim => &mut note.body_verbatim,
+        };
+        if should_push {
+            s.undo_history.push_snapshot(&note.id, current.clone());
+            s.last_undo_snapshot_at = Some(Instant::now());
+        }
+        *current = new_body;
+        note.touch();
+        let _ = s.store.upsert_note(note);
+        s.mark_note_mutated();
+    }
+}
+
+pub fn apply_md(s: &mut AppState, action_key: &str) {
+    let action = match action_key {
+        "bold" => MarkdownAction::Bold,
+        "italic" => MarkdownAction::Italic,
+        "strike" => MarkdownAction::Strikethrough,
+        "h2" => MarkdownAction::Heading2,
+        "quote" => MarkdownAction::Quote,
+        "hr" => MarkdownAction::HorizontalRule,
+        "todo" => MarkdownAction::TodoCheckbox,
+        _ => return,
+    };
+    if let Some(note) = s.selected_note() {
+        let src = match s.note_variant {
+            NoteVariant::Smart => &note.body_smart,
+            NoteVariant::Verbatim => &note.body_verbatim,
+        };
+        let updated = apply_markdown_action(src, action);
+        s.last_undo_snapshot_at = None;
+        update_selected_body(s, updated, true);
+    }
+}
+
+pub fn undo(s: &mut AppState) {
+    if let Some(note) = s.selected_note() {
+        let current = match s.note_variant {
+            NoteVariant::Smart => note.body_smart.clone(),
+            NoteVariant::Verbatim => note.body_verbatim.clone(),
+        };
+        if let Some(prev) = s.undo_history.undo(&note.id, current) {
+            update_selected_body(s, prev, false);
+        }
+    }
+}
+
+pub fn redo(s: &mut AppState) {
+    if let Some(note) = s.selected_note() {
+        let current = match s.note_variant {
+            NoteVariant::Smart => note.body_smart.clone(),
+            NoteVariant::Verbatim => note.body_verbatim.clone(),
+        };
+        if let Some(next) = s.undo_history.redo(&note.id, current) {
+            update_selected_body(s, next, false);
+        }
+    }
+}
+
+pub fn find_and_replace(s: &mut AppState, find: &str, replace_with: &str) {
+    if let Some(note) = s.selected_note() {
+        let src = match s.note_variant {
+            NoteVariant::Smart => &note.body_smart,
+            NoteVariant::Verbatim => &note.body_verbatim,
+        };
+        let (updated, count) = replace_all_in_note(src, find, replace_with);
+        if count > 0 {
+            snapshot_selected_revision(s, "find_replace");
+            s.last_undo_snapshot_at = None;
+            update_selected_body(s, updated, true);
+            s.set_toast(format!("Заменено совпадений: {count}"), None);
+        } else {
+            s.set_toast("Совпадений не найдено", None);
+        }
+    }
+}
+
+pub fn add_tag_to_selected(s: &mut AppState, raw_tag: &str) {
+    let clean = raw_tag.trim().trim_start_matches('#').to_string();
+    if clean.is_empty() {
+        return;
+    }
+    if let Some(mut note) = s.selected_note() {
+        if !note.tags.iter().any(|t| t.eq_ignore_ascii_case(&clean)) {
+            note.tags.push(clean.clone());
+            note.touch();
+            let _ = s.store.upsert_note(note);
+            s.mark_note_mutated();
+            s.set_toast(format!("Добавлен тег #{clean}"), None);
+        }
+    }
+}
+
+pub fn remove_tag_from_selected(s: &mut AppState, tag: &str) {
+    if let Some(mut note) = s.selected_note() {
+        let before = note.tags.len();
+        note.tags.retain(|t| t != tag);
+        if note.tags.len() != before {
+            note.touch();
+            let _ = s.store.upsert_note(note);
+            s.mark_note_mutated();
+            s.set_toast(format!("Удалён тег #{tag}"), None);
+        }
+    }
+}
+
+pub fn move_note_by_id(s: &mut AppState, note_id: &str, folder_id: &str) {
+    if folder_id.trim().is_empty() {
+        return;
+    }
+    if let Some(mut note) = s.store.list_notes().into_iter().find(|n| n.id == note_id) {
+        note.folder_id = folder_id.to_string();
+        note.touch();
+        let _ = s.store.upsert_note(note);
+        s.mark_note_mutated();
+        let fname = s
+            .store
+            .list_notebooks()
+            .into_iter()
+            .find(|f| f.id == folder_id)
+            .map(|f| f.title)
+            .unwrap_or_else(|| "Блокнот".into());
+        s.set_toast(format!("Перемещено в «{fname}»"), None);
+    }
+}
+
+pub fn move_selected_note_to_folder(s: &mut AppState, folder_id: &str) {
+    let target_fid = if folder_id.trim().is_empty() {
+        let folders = s.store.list_notebooks();
+        let cur = s.selected_note().map(|n| n.folder_id).unwrap_or_default();
+        let next_idx = folders
+            .iter()
+            .position(|f| f.id == cur)
+            .map(|i| (i + 1) % folders.len().max(1))
+            .unwrap_or(0);
+        folders.get(next_idx).map(|f| f.id.clone()).unwrap_or(cur)
+    } else {
+        folder_id.to_string()
+    };
+    if let Some(nid) = s.selected_note_id.clone() {
+        move_note_by_id(s, &nid, &target_fid);
+    }
+}
+
+pub fn toggle_selected_checkbox_line(s: &mut AppState, line_idx: usize) {
+    let Some(note) = s.selected_note() else {
+        return;
+    };
+    let src = match s.note_variant {
+        NoteVariant::Smart => &note.body_smart,
+        NoteVariant::Verbatim => &note.body_verbatim,
+    };
+    if let Some(updated) = toggle_markdown_checkbox_at_line(src, line_idx) {
+        s.last_undo_snapshot_at = None;
+        update_selected_body(s, updated, true);
+    }
+}

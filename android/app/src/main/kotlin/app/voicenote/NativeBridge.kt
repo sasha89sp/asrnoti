@@ -1,13 +1,18 @@
 package app.voicenote
 
+import android.content.Context
+
 /**
  * JNI bridge connecting Kotlin Android components (MainActivity, ForegroundService,
- * QuickRecordTileService, AppWidget, Proximity & Share-in) to the Rust `voicenote_app` cdylib.
+ * QuickRecordTileService, AppWidget, Keystore, AudioRecord/AudioTrack) to the Rust `voicenote_app` cdylib.
  */
 object NativeBridge {
 
     @Volatile
     private var loaded: Boolean = false
+
+    @Volatile
+    private var appContext: Context? = null
 
     private fun ensureLoaded(): Boolean {
         if (loaded) return true
@@ -17,6 +22,17 @@ object NativeBridge {
             true
         } catch (_: UnsatisfiedLinkError) {
             false
+        }
+    }
+
+    fun initHost(context: Context) {
+        appContext = context.applicationContext
+        if (ensureLoaded()) {
+            try {
+                nativeInitHost()
+            } catch (_: UnsatisfiedLinkError) {
+                // Native host init skipped if symbol unavailable.
+            }
         }
     }
 
@@ -48,6 +64,76 @@ object NativeBridge {
             false
         }
     }
+
+    fun feedAudioPcm(samples: ShortArray) {
+        if (samples.isEmpty() || !ensureLoaded()) return
+        try {
+            nativeFeedAudioPcm(samples)
+        } catch (_: UnsatisfiedLinkError) {
+            // Native entrypoint not yet attached.
+        }
+    }
+
+    @JvmStatic
+    fun putVaultSecret(alias: String, value: String): Boolean {
+        val ctx = appContext ?: return false
+        return try {
+            if (value.isEmpty()) {
+                AndroidKeystoreVault.deleteSecret(ctx, alias)
+            } else {
+                AndroidKeystoreVault.putSecret(ctx, alias, value)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @JvmStatic
+    fun getVaultSecret(alias: String): String {
+        val ctx = appContext ?: return ""
+        return try {
+            AndroidKeystoreVault.getSecret(ctx, alias) ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    @JvmStatic
+    fun triggerAndroidHaptic(doublePulse: Boolean) {
+        val ctx = appContext ?: return
+        try {
+            PermissionOnboardingHelper.triggerHapticPulse(ctx, doublePulse)
+        } catch (_: Exception) {
+        }
+    }
+
+    @JvmStatic
+    fun startAndroidAudioCapture(): Boolean {
+        val ctx = appContext ?: return false
+        return AndroidAudioCapture.startCapture(ctx)
+    }
+
+    @JvmStatic
+    fun stopAndroidAudioCapture() {
+        AndroidAudioCapture.stopCapture()
+    }
+
+    @JvmStatic
+    fun startAndroidAudioPlayback(pcmBytes: ByteArray, sampleRate: Int): Boolean {
+        return AndroidAudioCapture.startPlayback(pcmBytes, sampleRate)
+    }
+
+    @JvmStatic
+    fun stopAndroidAudioPlayback() {
+        AndroidAudioCapture.stopPlayback()
+    }
+
+    @JvmStatic
+    private external fun nativeInitHost()
+
+    @JvmStatic
+    private external fun nativeFeedAudioPcm(samples: ShortArray)
 
     @JvmStatic
     private external fun nativePushAction(action: String, payload: String)
