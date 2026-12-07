@@ -128,6 +128,8 @@ export component SettingsWorkspace inherits Rectangle {
     callback set-joplin-strategy(string);
     callback export-jex();
     callback import-jex();
+    callback export-joplin-raw();
+    callback import-joplin-raw();
     callback export-plain-md();
     callback refresh-diagnostics();
     callback copy-diagnostic-report();
@@ -306,6 +308,11 @@ export component SettingsWorkspace inherits Rectangle {
                             FluentButton { label: I18n.jpl-exp-jex; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true; clicked => { root.export-jex(); } }
                             FluentButton { label: I18n.jpl-imp-jex; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; clicked => { root.import-jex(); } }
                             FluentButton { label: I18n.jpl-exp-md; has-icon: true; icon: @image-url("../icons/notes.svg"); compact: true; clicked => { root.export-plain-md(); } }
+                        }
+                        HorizontalLayout {
+                            alignment: start; spacing: 6px;
+                            FluentButton { label: I18n.jpl-exp-raw; has-icon: true; icon: @image-url("../icons/folder.svg"); compact: true; clicked => { root.export-joplin-raw(); } }
+                            FluentButton { label: I18n.jpl-imp-raw; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; clicked => { root.import-joplin-raw(); } }
                         }
                         if root.joplin-report-text != "" : Text { text: root.joplin-report-text; font-size: 11.5px; color: Theme.accent; wrap: word-wrap; }
                         HorizontalLayout {

@@ -5,11 +5,15 @@ mod jni_exports {
     use jni::{JNIEnv, JavaVM};
     use std::sync::OnceLock;
     use voicenote_infra::{
-        push_global_external_pcm, register_external_capture_hooks, register_external_playback_hooks,
+        push_global_external_pcm, register_external_capture_hooks, register_external_os_stt_hook,
+        register_external_playback_hooks,
     };
     use voicenote_platform::android::{
         dispatch_android_action, is_native_recording_active, register_android_alarm_hooks,
-        register_android_haptic_hook, register_android_notify_hook, AndroidIntentAction,
+        register_android_biometric_hook, register_android_haptic_hook,
+        register_android_notify_hook, register_android_pocket_guard_hook,
+        register_android_saf_hooks, register_android_share_hook,
+        update_android_system_appearance, AndroidIntentAction,
     };
     use voicenote_platform::{
         register_external_secret_hooks, AndroidPermissionState, ExternalSecretHooks,
@@ -138,13 +142,11 @@ mod jni_exports {
 
     fn jni_show_notification(title: &str, body: &str, note_id: &str, is_todo: bool) {
         let _ = with_bridge_class(|env, cls| {
-            let Ok(j_title) = env.new_string(title) else {
-                return;
-            };
-            let Ok(j_body) = env.new_string(body) else {
-                return;
-            };
-            let Ok(j_id) = env.new_string(note_id) else {
+            let (Ok(j_title), Ok(j_body), Ok(j_id)) = (
+                env.new_string(title),
+                env.new_string(body),
+                env.new_string(note_id),
+            ) else {
                 return;
             };
             let _ = env.call_static_method(
@@ -163,10 +165,7 @@ mod jni_exports {
 
     fn jni_schedule_alarm(note_id: &str, title: &str, due_ms: i64) {
         let _ = with_bridge_class(|env, cls| {
-            let Ok(j_id) = env.new_string(note_id) else {
-                return;
-            };
-            let Ok(j_title) = env.new_string(title) else {
+            let (Ok(j_id), Ok(j_title)) = (env.new_string(note_id), env.new_string(title)) else {
                 return;
             };
             let _ = env.call_static_method(
@@ -196,6 +195,129 @@ mod jni_exports {
         });
     }
 
+    fn jni_prompt_biometric(title: &str, subtitle: &str) -> bool {
+        with_bridge_class(|env, cls| {
+            let (Ok(j_t), Ok(j_s)) = (env.new_string(title), env.new_string(subtitle)) else {
+                return false;
+            };
+            env.call_static_method(
+                cls,
+                "promptAndroidBiometric",
+                "(Ljava/lang/String;Ljava/lang/String;)Z",
+                &[JValue::Object(&j_t), JValue::Object(&j_s)],
+            )
+            .ok()
+            .and_then(|v| v.z().ok())
+            .unwrap_or(false)
+        })
+        .unwrap_or(false)
+    }
+
+    fn jni_share_text(title: &str, text: &str) -> Result<(), String> {
+        let ok = with_bridge_class(|env, cls| {
+            let (Ok(j_t), Ok(j_body)) = (env.new_string(title), env.new_string(text)) else {
+                return false;
+            };
+            env.call_static_method(
+                cls,
+                "shareAndroidText",
+                "(Ljava/lang/String;Ljava/lang/String;)Z",
+                &[JValue::Object(&j_t), JValue::Object(&j_body)],
+            )
+            .ok()
+            .and_then(|v| v.z().ok())
+            .unwrap_or(false)
+        })
+        .unwrap_or(false);
+        if ok {
+            Ok(())
+        } else {
+            Err("Не удалось открыть Android Share".into())
+        }
+    }
+
+    fn jni_set_pocket_guard(active: bool) {
+        let _ = with_bridge_class(|env, cls| {
+            let _ = env.call_static_method(
+                cls,
+                "setAndroidPocketGuard",
+                "(Z)V",
+                &[JValue::Bool(u8::from(active))],
+            );
+        });
+    }
+
+    fn jni_saf_open(kind: &str, mime: &str) -> bool {
+        with_bridge_class(|env, cls| {
+            let (Ok(j_k), Ok(j_m)) = (env.new_string(kind), env.new_string(mime)) else {
+                return false;
+            };
+            env.call_static_method(
+                cls,
+                "launchAndroidSafOpen",
+                "(Ljava/lang/String;Ljava/lang/String;)Z",
+                &[JValue::Object(&j_k), JValue::Object(&j_m)],
+            )
+            .ok()
+            .and_then(|v| v.z().ok())
+            .unwrap_or(false)
+        })
+        .unwrap_or(false)
+    }
+
+    fn jni_saf_save(src_path: &str, suggested_name: &str, mime: &str) -> bool {
+        with_bridge_class(|env, cls| {
+            let (Ok(j_p), Ok(j_n), Ok(j_m)) = (
+                env.new_string(src_path),
+                env.new_string(suggested_name),
+                env.new_string(mime),
+            ) else {
+                return false;
+            };
+            env.call_static_method(
+                cls,
+                "launchAndroidSafSave",
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",
+                &[JValue::Object(&j_p), JValue::Object(&j_n), JValue::Object(&j_m)],
+            )
+            .ok()
+            .and_then(|v| v.z().ok())
+            .unwrap_or(false)
+        })
+        .unwrap_or(false)
+    }
+
+    fn jni_run_os_stt(wav_bytes: &[u8], lang_hint: &str) -> Result<String, String> {
+        with_bridge_class(|env, cls| {
+            let jbytes = env
+                .byte_array_from_slice(wav_bytes)
+                .map_err(|e| e.to_string())?;
+            let jlang = env.new_string(lang_hint).map_err(|e| e.to_string())?;
+            let val = env
+                .call_static_method(
+                    cls,
+                    "runAndroidOsStt",
+                    "([BLjava/lang/String;)Ljava/lang/String;",
+                    &[JValue::Object(&jbytes), JValue::Object(&jlang)],
+                )
+                .map_err(|e| e.to_string())?;
+            let obj = val.l().map_err(|e| e.to_string())?;
+            if obj.is_null() {
+                return Err("Пустой ответ Android SpeechRecognizer".into());
+            }
+            let jstr = JString::from(obj);
+            let res: String = env.get_string(&jstr).map_err(|e| e.to_string())?.into();
+            if let Some(err) = res.strip_prefix("ERR:") {
+                Err(err.to_string())
+            } else if res.trim().is_empty() {
+                Err("Android SpeechRecognizer не распознал речь".into())
+            } else {
+                Ok(res)
+            }
+        })
+        .unwrap_or_else(|| Err("Android JNI host not initialized".into()))
+    }
+
     #[no_mangle]
     pub extern "system" fn Java_app_voicenote_NativeBridge_nativeInitHost(
         env: JNIEnv,
@@ -213,9 +335,14 @@ mod jni_exports {
         });
         register_external_capture_hooks(jni_start_capture, jni_stop_capture);
         register_external_playback_hooks(jni_start_playback, jni_stop_playback);
+        register_external_os_stt_hook(jni_run_os_stt);
         register_android_haptic_hook(jni_haptic);
         register_android_notify_hook(jni_show_notification);
         register_android_alarm_hooks(jni_schedule_alarm, jni_cancel_alarm);
+        register_android_biometric_hook(jni_prompt_biometric);
+        register_android_share_hook(jni_share_text);
+        register_android_pocket_guard_hook(jni_set_pocket_guard);
+        register_android_saf_hooks(jni_saf_open, jni_saf_save);
     }
 
     #[no_mangle]
@@ -260,6 +387,10 @@ mod jni_exports {
             "share_text" => Some(AndroidIntentAction::ShareInText(payload_str)),
             "share_audio" => Some(AndroidIntentAction::ShareInAudioPath(payload_str)),
             "proximity" => Some(AndroidIntentAction::ProximityNear(payload_str == "near")),
+            "biometric_unlock" => Some(AndroidIntentAction::BiometricUnlockApproved),
+            "saf_import_jex" => Some(AndroidIntentAction::SafImportJex(payload_str)),
+            "saf_attach_file" => Some(AndroidIntentAction::SafAttachFile(payload_str)),
+            "saf_export_done" => Some(AndroidIntentAction::SafExportResult(payload_str)),
             "complete_task" => Some(AndroidIntentAction::CompleteTask(payload_str)),
             "snooze_task" => Some(AndroidIntentAction::SnoozeTask(payload_str, 15)),
             _ => None,
@@ -284,6 +415,20 @@ mod jni_exports {
                 battery_unrestricted: battery_unrestricted != 0,
             },
         ));
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_app_voicenote_NativeBridge_nativeUpdateSystemAppearance(
+        mut env: JNIEnv,
+        _class: JClass,
+        is_dark: jboolean,
+        accent_hex: JString,
+    ) {
+        let hex: String = env
+            .get_string(&accent_hex)
+            .map(Into::into)
+            .unwrap_or_else(|_| "#2563eb".into());
+        update_android_system_appearance(is_dark != 0, hex);
     }
 
     #[no_mangle]

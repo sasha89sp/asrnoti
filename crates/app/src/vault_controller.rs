@@ -164,6 +164,13 @@ pub fn bind_vault_and_sync_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState
                 let hex = s.vault_master_hex.clone();
                 if hex.is_empty() {
                     w.set_lock_error_message("Ключ ОС не сохранён — введите мастер-пароль".into());
+                } else if cfg!(target_os = "android") && s.config.android.biometric_keystore {
+                    if !voicenote_platform::android::trigger_android_biometric(
+                        "VoiceNote",
+                        "Подтвердите личность для доступа к заметкам",
+                    ) {
+                        w.set_lock_error_message("Не удалось запустить биометрию — введите пароль".into());
+                    }
                 } else {
                     match s.vault_manager.unlock_with_raw_key_hex(&hex) {
                         Ok(()) => {

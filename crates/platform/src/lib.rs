@@ -4,6 +4,8 @@ pub mod fallback;
 pub mod unix_desktop;
 pub mod windows;
 pub mod windows_dialogs;
+pub mod windows_drop;
+pub mod windows_ducking;
 pub mod windows_hotkeys;
 pub mod windows_notifications;
 pub mod windows_paste;
@@ -24,7 +26,11 @@ pub use diagnostics::{
     current_process_cpu_pct, current_process_ram_mb, read_crash_log_tail, sanitize_log_text,
     verify_dir_writable, ProcessDiagnostics,
 };
-pub use windows_dialogs::{open_directory_in_shell, pick_open_file, pick_save_file};
+pub use windows_dialogs::{
+    open_directory_in_shell, open_file_in_shell, pick_folder, pick_open_file, pick_save_file,
+};
+pub use windows_drop::install_windows_drop_target;
+pub use windows_ducking::WindowsAutoDucker;
 pub use windows_hotkeys::{parse_hotkey_chord, start_windows_hotkeys};
 pub use windows_notifications::show_windows_os_notification;
 pub use windows_paste::{
@@ -38,7 +44,7 @@ pub use windows_secrets::{
 pub use windows_sys_ops::{
     detect_windows_accent_hex, detect_windows_dark_theme, focus_existing_voicenote_window,
     show_fatal_error_dialog, sync_windows_autostart, windows_virtual_screen_bounds,
-    SingleInstanceGuard, WindowsAutoDucker,
+    SingleInstanceGuard,
 };
 pub use windows_tray::{show_tray_balloon, start_windows_tray};
 
@@ -55,6 +61,23 @@ pub fn show_os_notification(title: &str, body: &str, note_id: &str, is_todo: boo
     #[cfg(not(any(target_os = "windows", target_os = "android")))]
     {
         let _ = (title, body, note_id, is_todo);
+    }
+}
+
+/// Shares text via native OS share sheet on Android, or copies formatted text to clipboard on desktop.
+pub fn share_text_os(title: &str, text: &str) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        android::trigger_android_share_text(title, text)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let payload = if title.trim().is_empty() {
+            text.to_string()
+        } else {
+            format!("# {}\n\n{}", title.trim(), text)
+        };
+        copy_text_to_clipboard(&payload)
     }
 }
 
@@ -119,7 +142,11 @@ pub enum PlatformEvent {
     ShareInText(String),
     IncomingAudioFile(PathBuf),
     IncomingJexFile(PathBuf),
+    AttachDroppedFile(PathBuf),
     ProximityChanged(bool),
+    SystemAppearanceChanged,
+    BiometricUnlockApproved,
+    AndroidSafExportResult(String),
     AndroidPermissionsUpdated(AndroidPermissionState),
     CompleteTask(String),
     SnoozeTask(String, u32),

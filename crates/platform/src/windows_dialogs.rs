@@ -152,3 +152,52 @@ pub fn open_directory_in_shell(dir: &Path) -> Result<(), String> {
         Err("Открытие проводника недоступно на мобильной ОС".into())
     }
 }
+
+/// Opens a file with the OS default application (ShellExecuteW / xdg-open / open).
+pub fn open_file_in_shell(path: &Path) -> Result<(), String> {
+    open_directory_in_shell(path)
+}
+
+/// Opens a native OS folder selection dialog (Win32 `SHBrowseForFolderW` on Windows).
+pub fn pick_folder(title: &str) -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::ffi::OsString;
+        use std::os::windows::ffi::OsStringExt;
+        use windows_sys::Win32::System::Com::CoTaskMemFree;
+        use windows_sys::Win32::UI::Shell::{
+            SHBrowseForFolderW, SHGetPathFromIDListW, BROWSEINFOW,
+        };
+
+        const BIF_RETURNONLYFSDIRS: u32 = 0x0001;
+        const BIF_NEWDIALOGSTYLE: u32 = 0x0040;
+
+        let title_w: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+        let mut bi: BROWSEINFOW = unsafe { std::mem::zeroed() };
+        bi.lpszTitle = title_w.as_ptr();
+        bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+
+        let pidl = unsafe { SHBrowseForFolderW(&mut bi) };
+        if pidl.is_null() {
+            return None;
+        }
+        let mut path_buf = vec![0u16; 4096];
+        let ok = unsafe { SHGetPathFromIDListW(pidl, path_buf.as_mut_ptr()) != 0 };
+        unsafe {
+            CoTaskMemFree(pidl.cast());
+        }
+        if !ok {
+            return None;
+        }
+        let end = path_buf.iter().position(|&c| c == 0).unwrap_or(path_buf.len());
+        if end == 0 {
+            return None;
+        }
+        Some(PathBuf::from(OsString::from_wide(&path_buf[..end])))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = title;
+        None
+    }
+}

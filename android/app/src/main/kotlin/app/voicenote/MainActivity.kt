@@ -1,8 +1,10 @@
 package app.voicenote
 
+import android.app.Activity
 import android.app.NativeActivity
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -10,26 +12,39 @@ import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
 import java.io.File
 
 /**
  * Thin Android host over Rust + Slint (`libvoicenote_app.so`).
- * Bridges runtime permissions, `voicenote://toggle` / `voicenote://record` deep links,
- * Share-in intents (audio and text MIME types), proximity sensor, and haptics into `NativeBridge`.
+ * Bridges runtime permissions, deep links, Share-in/Share-out, SAF file pickers,
+ * proximity pocket screen-off wake lock, Material You theme/accent, biometrics, and haptics.
  */
 class MainActivity : NativeActivity(), SensorEventListener {
 
+    companion object {
+        private const val REQ_SAF_OPEN_JEX = 4101
+        private const val REQ_SAF_ATTACH = 4102
+        private const val REQ_SAF_EXPORT = 4103
+    }
+
     private var sensorManager: SensorManager? = null
     private var proximitySensor: Sensor? = null
+    private var proximityWakeLock: PowerManager.WakeLock? = null
+    @Volatile
+    private var pendingExportSrcPath: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         NativeBridge.initHost(this)
+        NativeBridge.attachActivity(this)
         super.onCreate(savedInstanceState)
         TaskReminderScheduler.ensureChannels(this)
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+        syncSystemAppearanceToNative()
         intent?.let { handleIncomingIntent(it) }
 
         window?.decorView?.post {
@@ -40,6 +55,8 @@ class MainActivity : NativeActivity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
+        NativeBridge.attachActivity(this)
+        syncSystemAppearanceToNative()
         PermissionOnboardingHelper.syncPermissionsToNative(this)
         proximitySensor?.let { sensor ->
             sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
@@ -49,6 +66,17 @@ class MainActivity : NativeActivity(), SensorEventListener {
     override fun onPause() {
         sensorManager?.unregisterListener(this)
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        setPocketGuardActive(false)
+        NativeBridge.detachActivity(this)
+        super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        syncSystemAppearanceToNative()
     }
 
     override fun onRequestPermissionsResult(
@@ -71,6 +99,135 @@ class MainActivity : NativeActivity(), SensorEventListener {
         }
     }
 
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != Activity.RESULT_OK) {
+            if (requestCode == REQ_SAF_EXPORT) {
+                pendingExportSrcPath?.let { File(it).delete() }
+                pendingExportSrcPath = null
+            }
+            return
+        }
+        val uri = data?.data ?: return
+        when (requestCode) {
+            REQ_SAF_OPEN_JEX -> {
+                copyUriToCache(uri, "saf_in", "import_${System.currentTimeMillis()}.jex", 100L * 1024L * 1024L)
+                    ?.let { NativeBridge.pushAction("saf_import_jex", it) }
+            }
+            REQ_SAF_ATTACH -> {
+                val displayName = queryDisplayName(uri) ?: "attachment_${System.currentTimeMillis()}.bin"
+                copyUriToCache(uri, "saf_in", displayName, 25L * 1024L * 1024L)
+                    ?.let { NativeBridge.pushAction("saf_attach_file", it) }
+            }
+            REQ_SAF_EXPORT -> {
+                val srcPath = pendingExportSrcPath
+                pendingExportSrcPath = null
+                if (srcPath != null) {
+                    val srcFile = File(srcPath)
+                    try {
+                        contentResolver.openOutputStream(uri)?.use { out ->
+                            srcFile.inputStream().use { input -> input.copyTo(out) }
+                        }
+                        NativeBridge.pushAction("saf_export_done", "Экспорт сохранён через Android SAF")
+                    } catch (e: Exception) {
+                        NativeBridge.pushAction("saf_export_done", "Ошибка SAF-экспорта: ${e.message}")
+                    } finally {
+                        srcFile.delete()
+                    }
+                }
+            }
+        }
+    }
+
+    fun setPocketGuardActive(active: Boolean) {
+        try {
+            if (active) {
+                if (proximityWakeLock?.isHeld == true) return
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+                if (pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {
+                    val wl = pm.newWakeLock(
+                        PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
+                        "VoiceNote:PocketProximityGuard"
+                    )
+                    wl.setReferenceCounted(false)
+                    wl.acquire(60L * 60L * 1000L)
+                    proximityWakeLock = wl
+                }
+            } else {
+                proximityWakeLock?.let { wl ->
+                    if (wl.isHeld) {
+                        wl.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
+                    }
+                }
+                proximityWakeLock = null
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun shareTextOut(title: String, text: String) {
+        runOnUiThread {
+            try {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    if (title.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                startActivity(Intent.createChooser(send, title.ifBlank { "Поделиться заметкой" }))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun launchSafOpen(kind: String, mimeType: String) {
+        runOnUiThread {
+            try {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = mimeType.ifBlank { "*/*" }
+                }
+                val code = if (kind == "jex") REQ_SAF_OPEN_JEX else REQ_SAF_ATTACH
+                startActivityForResult(intent, code)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun launchSafSave(srcPath: String, suggestedName: String, mimeType: String) {
+        pendingExportSrcPath = srcPath
+        runOnUiThread {
+            try {
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = mimeType.ifBlank { "application/octet-stream" }
+                    putExtra(Intent.EXTRA_TITLE, suggestedName)
+                }
+                startActivityForResult(intent, REQ_SAF_EXPORT)
+            } catch (_: Exception) {
+                pendingExportSrcPath = null
+            }
+        }
+    }
+
+    private fun syncSystemAppearanceToNative() {
+        val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val accentHex = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                val colorInt = getColor(android.R.color.system_accent1_500)
+                String.format("#%06x", colorInt and 0xFFFFFF)
+            } catch (_: Exception) {
+                "#2563eb"
+            }
+        } else {
+            "#2563eb"
+        }
+        NativeBridge.updateSystemAppearance(isDark, accentHex)
+    }
+
     override fun onSensorChanged(event: SensorEvent?) {
         val sensor = proximitySensor ?: return
         if (event?.sensor?.type == Sensor.TYPE_PROXIMITY) {
@@ -79,9 +236,7 @@ class MainActivity : NativeActivity(), SensorEventListener {
         }
     }
 
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-        // Not required for binary near/far proximity pocket detection.
-    }
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     private fun handleIncomingIntent(intent: Intent) {
         val dataUri = intent.dataString
@@ -130,7 +285,12 @@ class MainActivity : NativeActivity(), SensorEventListener {
                     intent.getParcelableExtra(Intent.EXTRA_STREAM)
                 }
                 if (streamUri != null) {
-                    copySharedAudioToCache(streamUri)?.let { cachedPath ->
+                    copyUriToCache(
+                        streamUri,
+                        "share_in",
+                        "shared_${System.currentTimeMillis()}.audio",
+                        50L * 1024L * 1024L
+                    )?.let { cachedPath ->
                         NativeBridge.pushAction("share_audio", cachedPath)
                     }
                 }
@@ -145,11 +305,25 @@ class MainActivity : NativeActivity(), SensorEventListener {
         ContextCompat.startForegroundService(this, svc)
     }
 
-    private fun copySharedAudioToCache(uri: Uri): String? {
+    private fun queryDisplayName(uri: Uri): String? {
         return try {
-            val shareDir = File(cacheDir, "share_in").apply { mkdirs() }
-            val outFile = File(shareDir, "shared_${System.currentTimeMillis()}.audio")
-            val maxBytes = 50L * 1024L * 1024L
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val raw = cursor.getString(0)?.trim().orEmpty()
+                        raw.replace(Regex("[^a-zA-Z0-9._\\-а-яА-ЯёЁ ]"), "_").takeIf { it.isNotBlank() }
+                    } else null
+                }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun copyUriToCache(uri: Uri, subDir: String, fileName: String, maxBytes: Long): String? {
+        return try {
+            val dir = File(cacheDir, subDir).apply { mkdirs() }
+            val safeName = File(fileName).name
+            val outFile = File(dir, safeName)
             var copied = 0L
             contentResolver.openInputStream(uri)?.use { input ->
                 outFile.outputStream().use { output ->

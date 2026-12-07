@@ -38,6 +38,7 @@
 - `crates/infra/src/webdav_sync.rs` — двусторонняя синхронизация WebDAV с lock/lease (`locks/sync.lease`), E2EE-объектами `<uuid>.enc`, слиянием `rev`/`seq`, синхронизацией настроек `config_rev` и фиксацией конфликтов.
 - `crates/infra/src/joplin_format.rs` — 1-в-1 сериализатор и парсер Joplin RAW (`type_: 1/2/4/5/6`, 32-hex ID, HTML-заметки, таймстампы, `extra_meta`).
 - `crates/infra/src/joplin_io.rs` — экспорт и импорт TAR-архивов Joplin `.jex` (защита от Zip-Slip/симлинков, вложения `resources/<id>`, 3 стратегии импорта) и опциональный `.md`-экспорт.
+- `crates/infra/src/joplin_raw.rs` — экспорт и импорт каталогов Joplin RAW (`*.md` + `resources/<id>`) с проверкой границ путей и симлинков.
 - `crates/infra/src/storage.rs` — трейт `NoteStore`, стартовые данные, версия схемы и структуры снимков/бэкапов `.vnbak`.
 - `crates/infra/src/sqlite_schema.rs` — DDL миграции (`notes`, `notebooks`, `note_revisions`, `stt_jobs`, `notes_fts`, поля To-Do), санитайзер FTS5 и мапперы строк.
 - `crates/infra/src/sqlite_notes.rs` — CRUD-операции над заметками/задачами, фильтрация, корзина и полнотекстовый поиск FTS5 для `SqliteNoteStore`.
@@ -47,8 +48,9 @@
 - `crates/infra/src/audio_playback.rs` — неблокирующее воспроизведение расшифрованного WAV-аудио в оперативной памяти (`cpal` на Windows с линейным ресемплингом, таймерный fallback на прочих ОС).
 - `crates/infra/src/archive_unpack.rs` — распаковка `.tar.bz2`, `.zip` и `.tar` архивов моделей и бинарников офлайн-STT с защитой от Zip-Slip.
 - `crates/infra/src/stt.rs` — трейт `SttEngine`, каталог офлайн-моделей (`Sherpa-ONNX`, `Whisper`, `Vosk`, системный) с URL загрузки, флагами готовности раннера, валидацией Base URL и прокси.
-- `crates/infra/src/local_stt.rs` — локальный раннер офлайн-движков STT (`whisper-cli`, `sherpa-onnx-offline` с `--nemo-ctc-model`/Transducer, `vosk-transcriber`) с рекурсивным поиском весов и безконсольным запуском на Windows.
-- `crates/infra/src/local_stt_install.rs` — автоматическая загрузка и распаковка исполняемых бинарников `whisper-cli` и `sherpa-onnx-offline` в `UserData/models/bin/` с прогрессом.
+- `crates/infra/src/local_stt.rs` — локальный раннер офлайн-движков STT (`whisper-cli`, `sherpa-onnx-offline` с `--nemo-ctc-model`/Transducer, `vosk-transcriber` `.exe`/`.cmd`) с фоллбэком на системный STT ОС.
+- `crates/infra/src/local_stt_install.rs` — автоматическая загрузка и распаковка исполняемых бинарников `whisper-cli` / `sherpa-onnx-offline` и делегирование установки Vosk Python-обёртки в `UserData/models/bin/`.
+- `crates/infra/src/os_stt.rs` — нативный мост системного STT ОС (Windows SAPI `System.Speech` + Android JNI-хук) и 1-клик установщик `vosk-transcriber.cmd`/`.py`.
 - `crates/infra/src/task_extractor.rs` — эвристическое выделение отдельных To-Do задач и заметок из голосовой расшифровки.
 - `crates/infra/src/gemini_client.rs` — реальный REST-клиент Gemini API (`gemini-3.5-flash-lite`, тест API, ИИ-сводки, HTTP/SOCKS5-прокси).
 - `crates/infra/src/stt_manager.rs` — менеджер офлайн-моделей `UserData/models/` (сканирование, авто-распаковка при загрузке, удаление) и маршрутизация `QueueOnly`/`LocalEngine`/`Hybrid` с подробной диагностикой ошибок.
@@ -58,10 +60,12 @@
 - `crates/platform/src/lib.rs` — трейт `PlatformAdapter`, единая очередь системных событий `PlatformEvent`, санитайзер паник и `crash.log`.
 - `crates/platform/src/diagnostics.rs` — живой мониторинг RAM/аптайма процесса, проверка прав записи `UserData/`, чтение `crash.log` и генерация безопасного отчёта без секретов.
 - `crates/platform/src/windows.rs` — адаптер Windows (`UserData/` рядом с `.exe`, определение темы и акцента ОС).
-- `crates/platform/src/windows_sys_ops.rs` — `SingleInstanceGuard` (Named Mutex), чтение темы/акцента Windows из реестра, автозапуск с автопочинкой пути и `WindowsAutoDucker`.
+- `crates/platform/src/windows_sys_ops.rs` — `SingleInstanceGuard` (Named Mutex), чтение темы/акцента Windows из реестра, автозапуск с автопочинкой пути и границы виртуального экрана.
+- `crates/platform/src/windows_drop.rs` — Win32 Drag & Drop (`WM_DROPFILES`) на главном окне VoiceNote (аудио → диктовка, `.jex` → импорт, прочие файлы → вложения).
+- `crates/platform/src/windows_ducking.rs` — системное WASAPI Core Audio автоприглушение сторонних приложений (`IAudioSessionManager2` / `ISimpleAudioVolume`) на выделенном COM MTA-потоке.
 - `crates/platform/src/windows_secrets.rs` — шифрование секретов (`gemini_api_key`, `webdav_password`) через Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`) с затиранием в памяти.
-- `crates/platform/src/windows_hotkeys.rs` — настраиваемые глобальные хоткеи (`parse_hotkey_chord`, горячая перерегистрация через `PostThreadMessageW`) с диагностикой конфликтов ОС.
-- `crates/platform/src/windows_dialogs.rs` — нативные диалоги открытия/сохранения файлов Win32 (`GetOpenFileNameW`/`GetSaveFileNameW`) и открытие `UserData/` (`ShellExecuteW`/`xdg-open`/`open`).
+- `crates/platform/src/windows_hotkeys.rs` — настраиваемые глобальные хоткеи и настоящий Push-to-Talk (`GetAsyncKeyState`, горячая перерегистрация через `PostThreadMessageW`) с диагностикой конфликтов ОС.
+- `crates/platform/src/windows_dialogs.rs` — нативные диалоги открытия/сохранения файлов (`GetOpenFileNameW`/`GetSaveFileNameW`), выбора папок (`SHBrowseForFolderW`) и открытия файлов/папок в оболочке ОС.
 - `crates/platform/src/windows_notifications.rs` — локальные уведомления задач Windows (системный трей-баллун / PowerShell Toast fallback).
 - `crates/platform/src/windows_tray.rs` — нативная иконка системного трея (`Shell_NotifyIconW`) с контекстным меню и уведомлениями.
 - `crates/platform/src/windows_paste.rs` — запоминание активного `HWND`, системный буфер обмена `CF_UNICODETEXT` и автовставка `Ctrl+V` (`SendInput`) без потери фокуса.
@@ -124,6 +128,7 @@
 - `crates/app/src/settings_controller.rs` — связывание настроек, языка `RU / EN`, микрофона, горячих клавиш, уведомлений, загрузки моделей и авто-установки бинарников офлайн-STT.
 - `crates/app/src/joplin_controller.rs` — обработчики импорта/экспорта Joplin `.jex` и плоского Markdown `.md` с нативными диалогами ОС.
 - `crates/app/src/vault_controller.rs` — обработчики E2EE-ключа/смены пароля/разблокировки (пароль, Recovery Key, OS Keystore), WebDAV-теста/синхронизации, конфликтов и `.vnbak`.
+- `crates/app/src/stt_queue_worker.rs` — фоновый авто-повтор распознавания заметок в статусах `Queued` / `OfflineDraft` с интервалом и кулдауном.
 - `crates/app/src/workers.rs` — фоновые потоки для Gemini API, STT (Gemini + `local_stt`), загрузки офлайн-моделей с прогрессом и автовставки результата в активное окно Windows.
 - `crates/app/src/sync_workers.rs` — фоновые потоки для проверки WebDAV, двусторонней E2EE-синхронизации и автовыгрузки `.vnbak` в облако.
 - `crates/app/src/lib.rs` — общая функция запуска `run_app` (с восстановлением/сохранением геометрии окна, темой/акцентом ОС, треем, хоткеями, сворачиванием по «X») и точка входа Android (`android_main`).
@@ -135,8 +140,10 @@
 - `android/app/src/main/AndroidManifest.xml` — манифест с `MainActivity`, `voicenote://toggle`, `voicenote://record`, Share-in, `Foreground Service`, `Quick Settings Tile`, `AppWidget`, `TaskReminderReceiver` и `BootCompletedReceiver`.
 - `android/app/src/main/kotlin/app/voicenote/NativeBridge.kt` — JNI-мост из Kotlin-сервисов в Rust `libvoicenote_app.so`.
 - `android/app/src/main/kotlin/app/voicenote/AndroidKeystoreVault.kt` — аппаратное AES-256-GCM хранилище секретов поверх `AndroidKeyStore`.
+- `android/app/src/main/kotlin/app/voicenote/AndroidBiometricHelper.kt` — нативная биометрическая разблокировка (`BiometricPrompt`, API 28+, совместима напрямую с `NativeActivity`).
+- `android/app/src/main/kotlin/app/voicenote/AndroidOsStt.kt` — офлайн-распознавание аудиофайлов через встроенный `SpeechRecognizer` (Android 13+ API 33 `EXTRA_AUDIO_SOURCE` PCM-pipe).
 - `android/app/src/main/kotlin/app/voicenote/PermissionOnboardingHelper.kt` — проверка и запрос разрешений (`RECORD_AUDIO`, `POST_NOTIFICATIONS`, `BLUETOOTH_CONNECT`, исключение батареи) и виброотклик (Haptics).
-- `android/app/src/main/kotlin/app/voicenote/MainActivity.kt` — тонкий наследник `NativeActivity` (deep links, Share-in аудио/текста с лимитом 50 МБ, датчик приближения, Haptics и синхронизация разрешений).
+- `android/app/src/main/kotlin/app/voicenote/MainActivity.kt` — тонкий наследник `NativeActivity` (deep links, Share-in/Share-out, SAF-пикеры, `PROXIMITY_SCREEN_OFF_WAKE_LOCK`, тёмная тема и акцент Material You, Haptics и синхронизация разрешений).
 - `android/app/src/main/kotlin/app/voicenote/RecordingForegroundService.kt` — фоновая служба записи с `WakeLock`, Bluetooth-микрофоном, Haptics и уведомлением «Стоп/Отмена».
 - `android/app/src/main/kotlin/app/voicenote/QuickRecordTileService.kt` — плитка шторки Quick Settings с отображением активной записи из Rust.
 - `android/app/src/main/kotlin/app/voicenote/VoiceNoteWidgetProvider.kt` — виджет рабочего стола.

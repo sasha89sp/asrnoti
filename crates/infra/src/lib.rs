@@ -8,8 +8,10 @@ pub mod crypto;
 pub mod gemini_client;
 pub mod joplin_format;
 pub mod joplin_io;
+pub mod joplin_raw;
 pub mod local_stt;
 pub mod local_stt_install;
+pub mod os_stt;
 pub mod sqlite_notes;
 pub mod sqlite_schema;
 pub mod sqlite_store;
@@ -48,8 +50,10 @@ pub use joplin_format::{
 pub use joplin_io::{
     export_jex_archive, export_plain_markdown_dir, import_jex_archive, JoplinIoError,
 };
+pub use joplin_raw::{export_joplin_raw_dir, import_joplin_raw_dir};
 pub use local_stt::{has_runtime_binary_for_engine, run_local_offline_stt, LocalTranscript};
 pub use local_stt_install::install_windows_runtime_binary;
+pub use os_stt::{has_os_system_stt, register_external_os_stt_hook, run_os_system_stt};
 pub use sqlite_store::SqliteNoteStore;
 pub use storage::{
     cleanup_orphan_blobs, starter_workspace_seed, BackupManifest, FtsHit, NoteStore, StorageError,

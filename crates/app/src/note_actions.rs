@@ -6,8 +6,8 @@ use chrono::Utc;
 use slint::Weak;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use voicenote_core::{generate_joplin_id, Note, Resource};
-use voicenote_infra::write_atomic;
+use voicenote_core::{generate_joplin_id, Note, NoteVariant, Resource};
+use voicenote_infra::{resolve_confined_path, write_atomic};
 use voicenote_ui::MainWindow;
 
 pub fn batch_merge_checked(s: &mut AppState) {
@@ -254,12 +254,120 @@ pub fn export_note_markdown(s: &mut AppState, note_id: Option<&str>) {
     match std::fs::write(&dest, content) {
         Ok(()) => {
             s.push_log(format!("Экспортирована заметка: {}", dest.display()));
+            if cfg!(target_os = "android") {
+                let src_str = dest.to_string_lossy().to_string();
+                if voicenote_platform::android::trigger_android_saf_save(
+                    &src_str,
+                    &fname,
+                    "text/markdown",
+                ) {
+                    s.set_toast("Выберите папку Android для сохранения .md", None);
+                    return;
+                }
+            }
             s.set_toast(
-                format!("Сохранено в {}", dest.file_name().and_then(|n| n.to_str()).unwrap_or(&fname)),
+                format!(
+                    "Сохранено в {}",
+                    dest.file_name().and_then(|n| n.to_str()).unwrap_or(&fname)
+                ),
                 None,
             );
         }
         Err(err) => s.set_toast(format!("Ошибка экспорта .md: {err}"), None),
+    }
+}
+
+pub fn open_resource_by_id(s: &mut AppState, res_id: &str) -> bool {
+    let found = s
+        .selected_note()
+        .and_then(|n| n.resources.into_iter().find(|r| r.id == res_id))
+        .or_else(|| {
+            s.store
+                .list_notes()
+                .into_iter()
+                .flat_map(|n| n.resources.into_iter())
+                .find(|r| r.id == res_id)
+        });
+    let Some(res) = found else {
+        return false;
+    };
+    if res.encrypted_blob_path.is_empty() {
+        s.set_toast("Файл вложения отсутствует на диске", None);
+        return true;
+    }
+    let blobs_dir = s.platform.paths().blobs_dir.clone();
+    let Ok(blob_path) = resolve_confined_path(&blobs_dir, Path::new(&res.encrypted_blob_path)) else {
+        s.set_toast("Некорректный путь вложения", None);
+        return true;
+    };
+    let Ok(raw) = std::fs::read(&blob_path) else {
+        s.set_toast("Не удалось прочитать вложение", None);
+        return true;
+    };
+    let plain = match s.vault_manager.vault() {
+        Some(v) => v.decrypt_bytes(&raw).unwrap_or(raw),
+        None => raw,
+    };
+    let safe_name: String = res
+        .filename
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let clean_name = if safe_name.trim().is_empty() {
+        format!("{}.bin", res.id)
+    } else {
+        safe_name
+    };
+    let preview_dir = std::env::temp_dir().join("voicenote_preview");
+    let _ = std::fs::create_dir_all(&preview_dir);
+    let tmp_path = preview_dir.join(&clean_name);
+    if let Err(err) = std::fs::write(&tmp_path, &plain) {
+        s.set_toast(format!("Ошибка распаковки вложения: {err}"), None);
+        return true;
+    }
+    if cfg!(target_os = "android") {
+        let src_str = tmp_path.to_string_lossy().to_string();
+        if voicenote_platform::android::trigger_android_saf_save(&src_str, &clean_name, &res.mime) {
+            s.set_toast(format!("Сохранение вложения: {}", res.filename), None);
+        } else {
+            s.set_toast("Не удалось открыть Android SAF для вложения", None);
+        }
+    } else {
+        match voicenote_platform::open_file_in_shell(&tmp_path) {
+            Ok(()) => {
+                s.push_log(format!("Открыто вложение: {}", res.filename));
+                s.set_toast(format!("Открыто: {}", res.filename), None);
+            }
+            Err(err) => s.set_toast(format!("Ошибка открытия файла: {err}"), None),
+        }
+    }
+    true
+}
+
+pub fn share_selected_note(s: &mut AppState) {
+    let Some(note) = s.selected_note() else {
+        s.set_toast("Нет выбранной заметки", None);
+        return;
+    };
+    let body = match s.note_variant {
+        NoteVariant::Smart => &note.body_smart,
+        NoteVariant::Verbatim => &note.body_verbatim,
+    };
+    match voicenote_platform::share_text_os(&note.title, body) {
+        Ok(()) => {
+            if cfg!(target_os = "android") {
+                s.set_toast("Открыто системное меню «Поделиться»", None);
+            } else {
+                s.set_toast("Заметка скопирована для отправки", None);
+            }
+        }
+        Err(err) => s.set_toast(format!("Ошибка отправки: {err}"), None),
     }
 }
 

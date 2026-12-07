@@ -286,6 +286,7 @@ fn handle_platform_event(
                 crate::appearance_controller::restore_window_geometry(window, &cfg);
             }
             voicenote_platform::focus_existing_voicenote_window();
+            voicenote_platform::install_windows_drop_target();
             window.set_in_settings(false);
         }
         PlatformEvent::RepasteLastTranscript => {
@@ -348,6 +349,36 @@ fn handle_platform_event(
                     }
                     Err(err) => s.set_toast(format!("Ошибка .jex: {err}"), None),
                 }
+                project_to_ui(&s, window);
+            }
+        }
+        PlatformEvent::AttachDroppedFile(path) => {
+            if let Ok(mut s) = state.lock() {
+                crate::note_actions::attach_file_to_selected(&mut s, &path);
+                project_to_ui(&s, window);
+            }
+        }
+        PlatformEvent::SystemAppearanceChanged => {
+            if let Ok(s) = state.lock() {
+                crate::appearance_controller::apply_theme_and_accent_to_ui(&s, window);
+            }
+        }
+        PlatformEvent::BiometricUnlockApproved => {
+            if let Ok(mut s) = state.lock() {
+                let hex = s.vault_master_hex.clone();
+                if !hex.is_empty() && s.vault_manager.unlock_with_raw_key_hex(&hex).is_ok() {
+                    window.set_is_locked(false);
+                    window.set_lock_error_message("".into());
+                    s.push_log("Хранилище разблокировано биометрией Android");
+                    s.set_toast("VoiceNote разблокирован", None);
+                    project_to_ui(&s, window);
+                }
+            }
+        }
+        PlatformEvent::AndroidSafExportResult(msg) => {
+            if let Ok(mut s) = state.lock() {
+                s.push_log(msg.clone());
+                s.set_toast(msg, None);
                 project_to_ui(&s, window);
             }
         }

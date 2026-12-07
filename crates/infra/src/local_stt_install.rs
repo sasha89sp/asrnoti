@@ -45,9 +45,7 @@ where
             &["sherpa-onnx-offline.exe"],
         ),
         SttEngineKind::Vosk => {
-            return Err(SttError::EngineFailure(
-                "Для Vosk на Windows нет готового .exe: установите `pip install vosk` либо используйте GigaAM / Whisper.".into(),
-            ));
+            return crate::os_stt::install_vosk_python_runtime(models_dir, &mut on_progress);
         }
         _ => {
             return Err(SttError::EngineFailure(

@@ -5,14 +5,21 @@ use crate::{
 use std::path::PathBuf;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    OnceLock,
+    Mutex, OnceLock,
 };
 
 static RECORDING_ACTIVE: AtomicBool = AtomicBool::new(false);
+static ANDROID_DARK_THEME: AtomicBool = AtomicBool::new(true);
+static ANDROID_ACCENT_HEX: OnceLock<Mutex<String>> = OnceLock::new();
 static HAPTIC_HOOK: OnceLock<fn(bool)> = OnceLock::new();
 static NOTIFY_HOOK: OnceLock<fn(&str, &str, &str, bool)> = OnceLock::new();
 static ALARM_SCHEDULE_HOOK: OnceLock<fn(&str, &str, i64)> = OnceLock::new();
 static ALARM_CANCEL_HOOK: OnceLock<fn(&str)> = OnceLock::new();
+static BIOMETRIC_HOOK: OnceLock<fn(&str, &str) -> bool> = OnceLock::new();
+static SHARE_TEXT_HOOK: OnceLock<fn(&str, &str) -> Result<(), String>> = OnceLock::new();
+static POCKET_GUARD_HOOK: OnceLock<fn(bool)> = OnceLock::new();
+static SAF_OPEN_HOOK: OnceLock<fn(&str, &str) -> bool> = OnceLock::new();
+static SAF_SAVE_HOOK: OnceLock<fn(&str, &str, &str) -> bool> = OnceLock::new();
 
 pub fn register_android_haptic_hook(cb: fn(bool)) {
     let _ = HAPTIC_HOOK.set(cb);
@@ -51,6 +58,67 @@ pub fn cancel_android_task_alarm(note_id: &str) {
     }
 }
 
+pub fn register_android_biometric_hook(cb: fn(&str, &str) -> bool) {
+    let _ = BIOMETRIC_HOOK.set(cb);
+}
+
+pub fn trigger_android_biometric(title: &str, subtitle: &str) -> bool {
+    BIOMETRIC_HOOK.get().map(|cb| cb(title, subtitle)).unwrap_or(false)
+}
+
+pub fn register_android_share_hook(cb: fn(&str, &str) -> Result<(), String>) {
+    let _ = SHARE_TEXT_HOOK.set(cb);
+}
+
+pub fn trigger_android_share_text(title: &str, text: &str) -> Result<(), String> {
+    if let Some(cb) = SHARE_TEXT_HOOK.get() {
+        cb(title, text)
+    } else {
+        Err("Android Share bridge недоступен".into())
+    }
+}
+
+pub fn register_android_pocket_guard_hook(cb: fn(bool)) {
+    let _ = POCKET_GUARD_HOOK.set(cb);
+}
+
+pub fn set_android_pocket_guard(active: bool) {
+    if let Some(cb) = POCKET_GUARD_HOOK.get() {
+        cb(active);
+    }
+}
+
+pub fn register_android_saf_hooks(
+    open_cb: fn(&str, &str) -> bool,
+    save_cb: fn(&str, &str, &str) -> bool,
+) {
+    let _ = SAF_OPEN_HOOK.set(open_cb);
+    let _ = SAF_SAVE_HOOK.set(save_cb);
+}
+
+pub fn trigger_android_saf_open(kind: &str, mime: &str) -> bool {
+    SAF_OPEN_HOOK.get().map(|cb| cb(kind, mime)).unwrap_or(false)
+}
+
+pub fn trigger_android_saf_save(src_path: &str, suggested_name: &str, mime: &str) -> bool {
+    SAF_SAVE_HOOK
+        .get()
+        .map(|cb| cb(src_path, suggested_name, mime))
+        .unwrap_or(false)
+}
+
+/// Updates cached Android system dark mode and Material You accent color from JNI.
+pub fn update_android_system_appearance(is_dark: bool, accent_hex: String) {
+    ANDROID_DARK_THEME.store(is_dark, Ordering::SeqCst);
+    let lock = ANDROID_ACCENT_HEX.get_or_init(|| Mutex::new("#2563eb".into()));
+    if let Ok(mut guard) = lock.lock() {
+        if accent_hex.starts_with('#') && accent_hex.len() == 7 {
+            *guard = accent_hex;
+        }
+    }
+    push_platform_event(PlatformEvent::SystemAppearanceChanged);
+}
+
 /// Updates the shared atomic flag read by Android Quick Settings Tile and Foreground Service via JNI.
 pub fn set_native_recording_active(active: bool) {
     RECORDING_ACTIVE.store(active, Ordering::SeqCst);
@@ -70,6 +138,10 @@ pub enum AndroidIntentAction {
     ShareInText(String),
     ShareInAudioPath(String),
     ProximityNear(bool),
+    BiometricUnlockApproved,
+    SafImportJex(String),
+    SafAttachFile(String),
+    SafExportResult(String),
     PermissionsUpdated(AndroidPermissionState),
     CompleteTask(String),
     SnoozeTask(String, u32),
@@ -83,22 +155,12 @@ pub fn parse_voicenote_uri(uri: &str) -> Option<AndroidIntentAction> {
         Some(AndroidIntentAction::ToggleRecording)
     } else if lower.starts_with("voicenote://record") {
         Some(AndroidIntentAction::StartRecording)
-    } else if let Some(id) = lower.strip_prefix("voicenote://complete/") {
+    } else if lower.starts_with("voicenote://complete/") {
         let orig = normalized["voicenote://complete/".len()..].trim_end_matches('/');
-        if orig.is_empty() {
-            let _ = id;
-            None
-        } else {
-            Some(AndroidIntentAction::CompleteTask(orig.to_string()))
-        }
-    } else if let Some(id) = lower.strip_prefix("voicenote://snooze/") {
+        (!orig.is_empty()).then(|| AndroidIntentAction::CompleteTask(orig.to_string()))
+    } else if lower.starts_with("voicenote://snooze/") {
         let orig = normalized["voicenote://snooze/".len()..].trim_end_matches('/');
-        if orig.is_empty() {
-            let _ = id;
-            None
-        } else {
-            Some(AndroidIntentAction::SnoozeTask(orig.to_string(), 15))
-        }
+        (!orig.is_empty()).then(|| AndroidIntentAction::SnoozeTask(orig.to_string(), 15))
     } else {
         None
     }
@@ -116,6 +178,10 @@ pub fn dispatch_android_action(action: AndroidIntentAction) {
             PlatformEvent::IncomingAudioFile(PathBuf::from(p))
         }
         AndroidIntentAction::ProximityNear(near) => PlatformEvent::ProximityChanged(near),
+        AndroidIntentAction::BiometricUnlockApproved => PlatformEvent::BiometricUnlockApproved,
+        AndroidIntentAction::SafImportJex(p) => PlatformEvent::IncomingJexFile(PathBuf::from(p)),
+        AndroidIntentAction::SafAttachFile(p) => PlatformEvent::AttachDroppedFile(PathBuf::from(p)),
+        AndroidIntentAction::SafExportResult(m) => PlatformEvent::AndroidSafExportResult(m),
         AndroidIntentAction::PermissionsUpdated(st) => {
             PlatformEvent::AndroidPermissionsUpdated(st)
         }
@@ -172,11 +238,12 @@ impl PlatformAdapter for AndroidPlatform {
     }
 
     fn os_prefers_dark(&self) -> bool {
-        true
+        ANDROID_DARK_THEME.load(Ordering::SeqCst)
     }
 
     fn os_accent_hex(&self) -> String {
-        "#2563eb".into()
+        let lock = ANDROID_ACCENT_HEX.get_or_init(|| Mutex::new("#2563eb".into()));
+        lock.lock().map(|g| g.clone()).unwrap_or_else(|_| "#2563eb".into())
     }
 
     fn display_data_path(&self) -> String {

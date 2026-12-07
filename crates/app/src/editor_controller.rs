@@ -2,14 +2,19 @@ use crate::state::AppState;
 use chrono::Utc;
 use std::time::Instant;
 use voicenote_core::{
-    apply_markdown_action, generate_joplin_id, replace_all_in_note,
-    toggle_markdown_checkbox_at_line, MarkdownAction, NoteRevision, NoteVariant, Notebook,
+    apply_auto_list_continuation, apply_markdown_action_at, estimate_edit_cursor,
+    generate_joplin_id, replace_all_in_note, toggle_markdown_checkbox_at_line, MarkdownAction,
+    NoteRevision, NoteVariant, Notebook,
 };
 
 pub fn select_note(s: &mut AppState, note_id: &str) {
     if let Some(prev) = s.selected_note_id.clone() {
-        if prev != note_id {
-            s.cursor_memory.save(&prev, 0, 0.0);
+        if prev != note_id && s.cursor_memory.get(&prev).is_none() {
+            let end_pos = s
+                .selected_note()
+                .map(|n| n.body_smart.len())
+                .unwrap_or(0);
+            s.cursor_memory.save(&prev, end_pos, 0.0);
         }
     }
     s.selected_note_id = Some(note_id.to_string());
@@ -149,11 +154,26 @@ pub fn update_selected_title(s: &mut AppState, new_title: String) {
 
 pub fn update_selected_body(s: &mut AppState, new_body: String, record_undo: bool) {
     if let Some(mut note) = s.selected_note() {
-        let prev_len = match s.note_variant {
-            NoteVariant::Smart => note.body_smart.chars().count(),
-            NoteVariant::Verbatim => note.body_verbatim.chars().count(),
+        let prev_body = match s.note_variant {
+            NoteVariant::Smart => note.body_smart.clone(),
+            NoteVariant::Verbatim => note.body_verbatim.clone(),
         };
-        let new_len = new_body.chars().count();
+        let (final_body, cursor_pos) = if record_undo {
+            if let Some((auto_body, auto_cursor)) =
+                apply_auto_list_continuation(&prev_body, &new_body)
+            {
+                (auto_body, auto_cursor)
+            } else {
+                let est = estimate_edit_cursor(&prev_body, &new_body);
+                (new_body, est)
+            }
+        } else {
+            let est = estimate_edit_cursor(&prev_body, &new_body);
+            (new_body, est)
+        };
+
+        let prev_len = prev_body.chars().count();
+        let new_len = final_body.chars().count();
         let should_push = record_undo
             && (s
                 .last_undo_snapshot_at
@@ -169,7 +189,8 @@ pub fn update_selected_body(s: &mut AppState, new_body: String, record_undo: boo
             s.undo_history.push_snapshot(&note.id, current.clone());
             s.last_undo_snapshot_at = Some(Instant::now());
         }
-        *current = new_body;
+        *current = final_body;
+        s.cursor_memory.save(&note.id, cursor_pos, 0.0);
         note.touch();
         let _ = s.store.upsert_note(note);
         s.mark_note_mutated();
@@ -193,9 +214,15 @@ pub fn apply_md(s: &mut AppState, action_key: &str) {
             NoteVariant::Smart => &note.body_smart,
             NoteVariant::Verbatim => &note.body_verbatim,
         };
-        let updated = apply_markdown_action(src, action);
+        let cursor = s
+            .cursor_memory
+            .get(&note.id)
+            .map(|(pos, _)| pos.min(src.len()))
+            .unwrap_or(src.len());
+        let (updated, new_cursor) = apply_markdown_action_at(src, cursor, action);
         s.last_undo_snapshot_at = None;
         update_selected_body(s, updated, true);
+        s.cursor_memory.save(&note.id, new_cursor, 0.0);
     }
 }
 

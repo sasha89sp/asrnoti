@@ -134,7 +134,7 @@ export component MainWindow inherits Window {
     callback open-revisions(); callback restore-revision(string);
     callback open-cmd-palette(); callback cmd-palette-query-changed(string); callback cmd-palette-execute(string, string);
     callback append-voice(); callback copy-internal-link(); callback copy-note-body();
-    callback toggle-audio-play(); callback seek-audio(float); callback attach-file(); callback copy-quick-result();
+    callback toggle-audio-play(); callback seek-audio(float); callback attach-file(); callback open-resource(string); callback share-note(); callback copy-quick-result();
     callback open-internal-link(string); callback trash-summary-sources();
     callback set-language(string); callback set-voice-tasks-split(bool); callback set-notifications-enabled(bool);
     callback cycle-microphone(); callback toggle-mic-test();
@@ -146,7 +146,7 @@ export component MainWindow inherits Window {
     callback unlock-vault-password(string); callback unlock-vault-recovery(string); callback unlock-vault-keystore();
     callback set-unlock-mode(string);
     callback create-backup(); callback restore-backup(string);
-    callback set-joplin-strategy(string); callback export-jex(); callback import-jex(); callback export-plain-md();
+    callback set-joplin-strategy(string); callback export-jex(); callback import-jex(); callback export-joplin-raw(); callback import-joplin-raw(); callback export-plain-md();
     callback refresh-diagnostics(); callback copy-diagnostic-report(); callback clear-crash-log();
     callback set-theme-mode(string); callback set-accent-choice(bool, string);
     callback set-editor-font-size(float); callback set-mobile-statusbar-pos(string);
@@ -303,6 +303,7 @@ export component MainWindow inherits Window {
                             export-single-note-md => { root.export-single-note-md(); } open-conflicts-scope => { root.select-scope("conflicts"); }
                             toggle-audio-play => { root.toggle-audio-play(); } seek-audio(f) => { root.seek-audio(f); }
                             retranscribe-selected => { root.retranscribe-selected(); } attach-file => { root.attach-file(); }
+                            open-resource(id) => { root.open-resource(id); } share-note => { root.share-note(); }
                             open-internal-link(id) => { root.open-internal-link(id); } trash-summary-sources => { root.trash-summary-sources(); }
                             toggle-todo-line(idx) => { root.toggle-todo-line(idx); } add-note-tag(t) => { root.add-note-tag(t); }
                             remove-note-tag(t) => { root.remove-note-tag(t); } move-selected-note(fid) => { root.move-selected-note(fid); }
@@ -368,6 +369,7 @@ export component MainWindow inherits Window {
                             request-restore-backup(f) => { root.pending-restore-backup = f; root.confirm-restore-open = true; }
                             set-joplin-strategy(s) => { root.joplin-import-strategy = s; root.set-joplin-strategy(s); }
                             export-jex => { root.export-jex(); } import-jex => { root.import-jex(); }
+                            export-joplin-raw => { root.export-joplin-raw(); } import-joplin-raw => { root.import-joplin-raw(); }
                             export-plain-md => { root.export-plain-md(); } refresh-diagnostics => { root.refresh-diagnostics(); }
                             copy-diagnostic-report => { root.copy-diagnostic-report(); } clear-crash-log => { root.clear-crash-log(); }
                             save-settings => { root.save-settings(); }

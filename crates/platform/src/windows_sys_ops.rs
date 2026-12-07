@@ -361,61 +361,6 @@ fn sync_shortcut_autostart(enabled: bool, minimized: bool) -> Result<(), String>
     }
 }
 
-/// Attenuates Windows system audio output during voice recording and restores the original level.
-pub struct WindowsAutoDucker {
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-    saved_volume: Option<u32>,
-}
-
-impl WindowsAutoDucker {
-    pub fn new() -> Self {
-        Self { saved_volume: None }
-    }
-
-    pub fn duck(&mut self) {
-        #[cfg(target_os = "windows")]
-        {
-            use windows_sys::Win32::Media::Audio::{waveOutGetVolume, waveOutSetVolume};
-            if self.saved_volume.is_some() {
-                return;
-            }
-            let mut vol: u32 = 0;
-            let rc = unsafe { waveOutGetVolume(std::ptr::null_mut(), &mut vol) };
-            if rc == 0 {
-                self.saved_volume = Some(vol);
-                let left = ((vol & 0xffff) / 5).min(0xffff);
-                let right = (((vol >> 16) & 0xffff) / 5).min(0xffff);
-                let ducked = left | (right << 16);
-                unsafe {
-                    let _ = waveOutSetVolume(std::ptr::null_mut(), ducked);
-                }
-            }
-        }
-    }
-
-    pub fn restore(&mut self) {
-        #[cfg(target_os = "windows")]
-        if let Some(orig) = self.saved_volume.take() {
-            use windows_sys::Win32::Media::Audio::waveOutSetVolume;
-            unsafe {
-                let _ = waveOutSetVolume(std::ptr::null_mut(), orig);
-            }
-        }
-    }
-}
-
-impl Default for WindowsAutoDucker {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Drop for WindowsAutoDucker {
-    fn drop(&mut self) {
-        self.restore();
-    }
-}
-
 #[cfg(target_os = "windows")]
 pub(crate) fn to_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()

@@ -1,6 +1,6 @@
 use crate::boot_guard::{evaluate_boot_version, finalize_upgrade_backup};
 use chrono::{Local, Utc};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::{Duration, Instant};
 use voicenote_core::{
     generate_joplin_id, AppConfig, AutostartMethod, CursorMemory, EditorViewMode, Note,
@@ -48,6 +48,8 @@ pub struct AppState {
     pub model_download_progress: HashMap<String, (u8, String)>,
     pub runtime_download_progress: HashMap<String, u8>,
     pub model_download_error: String,
+    pub stt_retry_in_flight: HashSet<String>,
+    pub stt_last_retry_at: HashMap<String, Instant>,
     pub reminded_task_ids: HashMap<String, i64>,
     pub window_hidden: bool,
     pub append_recording: bool,
@@ -147,6 +149,7 @@ impl AppState {
         if vault_manager.is_initialized()
             && config.webdav.unlock_mode == UnlockMode::OsKeystore
             && !vault_master_hex.is_empty()
+            && !(platform.is_mobile() && config.android.biometric_keystore)
         {
             if vault_manager.unlock_with_raw_key_hex(&vault_master_hex).is_ok() {
                 event_log.push("[vault] Разблокировано через Keystore/DPAPI ОС".into());
@@ -238,6 +241,8 @@ impl AppState {
             model_download_progress: HashMap::new(),
             runtime_download_progress: HashMap::new(),
             model_download_error: String::new(),
+            stt_retry_in_flight: HashSet::new(),
+            stt_last_retry_at: HashMap::new(),
             reminded_task_ids: HashMap::new(),
             window_hidden: false,
             append_recording: false,

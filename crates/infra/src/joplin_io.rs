@@ -172,7 +172,7 @@ pub fn import_jex_archive(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn apply_parsed_joplin_bundle(
+pub(crate) fn apply_parsed_joplin_bundle(
     store: &mut dyn NoteStore,
     blobs_dir: &Path,
     strategy: JoplinImportStrategy,
@@ -334,7 +334,7 @@ fn validate_tar_rel_path(raw: &str) -> Result<(), JoplinIoError> {
     Ok(())
 }
 
-fn load_resource_bytes(
+pub(crate) fn load_resource_bytes(
     blobs_dir: &Path,
     res: &Resource,
     vault: Option<&CryptoVault>,

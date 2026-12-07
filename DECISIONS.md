@@ -64,6 +64,10 @@
 - **Решение**: реализовать разметку внутристрочных стилей Markdown (`markdown_preview.rs` → `PreviewSpanItem[]`) с нативными линиями `1px` для underline/strikethrough, вынести ПКМ-меню и подсказки в глобальные верхние слои `ContextMenuOverlay` и `TooltipOverlay` на базе стандартных `TouchArea`, добавить планировщик уведомлений задач (`todo_scheduler.rs`, Win32/Toast уведомления и Android `AlarmManager` + `BootCompletedReceiver`) и 1-клик загрузчик бинарников `whisper-cli`/`sherpa-onnx-offline` (`local_stt_install.rs`) без добавления новых внешних Cargo-крейтов.
 - **Почему**: Slint 1.9 не предоставляет встроенных `ContextMenuArea` и атрибута `text-decoration` для `Text`; предложенный подход сохраняет 100% нативность Rust + Slint без WebView, а встроенный установщик бинарников снимает ручную настройку локального STT на Windows при использовании существующего `reqwest` + `archive_unpack`.
 
+## ADR-017: WASAPI Auto-Ducking (`Win32_System_Com`), системный STT ОС, Android BiometricPrompt и Joplin RAW
+- **Решение**: добавить фичу `"Win32_System_Com"` к уже используемому `windows-sys = "0.59"` для Core Audio WASAPI-приглушения (`windows_ducking.rs` на выделенном COM MTA-потоке) и диалога выбора папки (`SHBrowseForFolderW` + `CoTaskMemFree`); реализовать системный STT без сторонних C-библиотек (`os_stt.rs` через Windows `System.Speech` и `AndroidOsStt.kt` на API 33+ `EXTRA_AUDIO_SOURCE`); использовать системный `android.hardware.biometrics.BiometricPrompt` (`AndroidBiometricHelper.kt`) напрямую совместимый с `NativeActivity` без добавления AndroidX Fragment/Biometric-зависимостей; вынести импорт/экспорт каталогов Joplin RAW в `joplin_raw.rs`.
+- **Почему**: ноль новых внешних Cargo- или Gradle-зависимостей, полная совместимость с `NativeActivity` и `winit` STA-потоком, реальное системное приглушение чужих приложений в Windows 10/11 и полноценный обмен с Joplin RAW/Android SAF.
+
 ## Журнал внешних Rust-зависимостей (Шаги 1–7)
 - `slint` / `slint-build` (`1.9`) — декларативный нативный UI для Windows и Android.
 - `serde` / `serde_json` (`1`) — сериализация моделей Joplin, конфигурации `AppConfig` и метаданных синхронизации.
@@ -78,6 +82,6 @@
 - `bzip2-rs` (`0.1`) — чистый Rust-декомпрессор `.tar.bz2` архивов моделей Sherpa-ONNX.
 - `zip` (`2.2`, `default-features = false`, `deflate`) — чистый Rust-распаковщик `.zip` архивов моделей Vosk с проверкой путей `enclosed_name()`.
 - `cpal` (`0.15`, только `target_os = "windows"`) — нативный захват звука с микрофона через Windows WASAPI и перечисление устройств.
-- `windows-sys` (`0.59`, только `target_os = "windows"`) — нативные Win32 API (трей, глобальные хоткеи, DPAPI, автовставка, Single Instance, автозапуск, RAM).
+- `windows-sys` (`0.59`, только `target_os = "windows"`, включая `Win32_System_Com`) — нативные Win32 API (трей, глобальные хоткеи + Push-to-Talk, Drag & Drop `WM_DROPFILES`, WASAPI Auto-Ducking, DPAPI, автовставка, Single Instance, автозапуск, диалоги файлов/папок, RAM).
 - `jni` (`0.21`, только `target_os = "android"`) — безопасный JNI-мост между Kotlin-сервисами Android и `libvoicenote_app.so`.
 - `winresource` (`0.1`, build-dependency только `target_os = "windows"`) — вшивание multi-DPI иконки `voicenote.ico` и метаданных в `voicenote.exe` (панель задач, заголовок окна, системный трей).

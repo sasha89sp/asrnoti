@@ -122,32 +122,202 @@ pub fn auto_continue_list(current_line: &str) -> Option<String> {
     None
 }
 
-/// Appends or wraps a Markdown snippet in the note body.
+/// Appends or wraps a Markdown snippet in the note body (at end of text).
 pub fn apply_markdown_action(body: &str, action: MarkdownAction) -> String {
-    let snippet = match action {
-        MarkdownAction::Bold => "**жирный текст**",
-        MarkdownAction::Italic => "*курсив*",
-        MarkdownAction::Underline => "<u>подчёркнуто</u>",
-        MarkdownAction::Strikethrough => "~~зачёркнуто~~",
-        MarkdownAction::Heading2 => "\n## Заголовок\n",
-        MarkdownAction::Quote => "\n> Цитата\n",
-        MarkdownAction::HorizontalRule => "\n---\n",
-        MarkdownAction::TodoCheckbox => "\n- [ ] Новая задача",
-    };
-    if body.is_empty() {
-        snippet.trim_start_matches('\n').to_string()
-    } else if matches!(
-        action,
-        MarkdownAction::Bold
-            | MarkdownAction::Italic
-            | MarkdownAction::Underline
-            | MarkdownAction::Strikethrough
-    ) && !body.ends_with(['\n', ' '])
-    {
-        format!("{body} {snippet}")
-    } else {
-        format!("{body}{snippet}")
+    apply_markdown_action_at(body, body.len(), action).0
+}
+
+fn clamp_char_boundary(s: &str, idx: usize) -> usize {
+    let mut pos = idx.min(s.len());
+    while pos > 0 && !s.is_char_boundary(pos) {
+        pos -= 1;
     }
+    pos
+}
+
+/// Estimates the byte offset right after the edited region by diffing common prefix and suffix.
+pub fn estimate_edit_cursor(prev: &str, next: &str) -> usize {
+    let prev_chars: Vec<(usize, char)> = prev.char_indices().collect();
+    let next_chars: Vec<(usize, char)> = next.char_indices().collect();
+
+    let mut prefix = 0usize;
+    while prefix < prev_chars.len()
+        && prefix < next_chars.len()
+        && prev_chars[prefix].1 == next_chars[prefix].1
+    {
+        prefix += 1;
+    }
+
+    let mut suffix = 0usize;
+    while suffix + prefix < prev_chars.len()
+        && suffix + prefix < next_chars.len()
+        && prev_chars[prev_chars.len() - 1 - suffix].1
+            == next_chars[next_chars.len() - 1 - suffix].1
+    {
+        suffix += 1;
+    }
+
+    let end_char_idx = next_chars.len().saturating_sub(suffix);
+    if end_char_idx >= next_chars.len() {
+        next.len()
+    } else {
+        next_chars[end_char_idx].0
+    }
+}
+
+fn is_empty_list_marker_line(line: &str) -> bool {
+    let rest = line.trim_start();
+    if matches!(rest, "- [ ]" | "- [ ] " | "- [x]" | "- [x] " | "- [X]" | "- [X] " | "-" | "- " | "*" | "* ") {
+        return true;
+    }
+    let digits_len = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+    if digits_len > 0 {
+        let tail = &rest[digits_len..];
+        if tail == "." || tail == ". " {
+            return true;
+        }
+    }
+    false
+}
+
+/// Detects a single Enter (`\n`) insertion between `prev` and `next` and either auto-continues
+/// the active bullet/checkbox/numbered list or exits an empty list item cleanly.
+pub fn apply_auto_list_continuation(prev: &str, next: &str) -> Option<(String, usize)> {
+    if next.len() != prev.len() + 1 {
+        return None;
+    }
+    let mut diff_byte = 0usize;
+    for (a, b) in prev.chars().zip(next.chars()) {
+        if a != b {
+            break;
+        }
+        diff_byte += a.len_utf8();
+    }
+    let inserted_pos = clamp_char_boundary(next, diff_byte);
+    if !next[inserted_pos..].starts_with('\n') {
+        return None;
+    }
+    if &prev[..inserted_pos] != &next[..inserted_pos]
+        || &prev[inserted_pos..] != &next[inserted_pos + 1..]
+    {
+        return None;
+    }
+
+    let before = &next[..inserted_pos];
+    let after = &next[inserted_pos + 1..];
+    let line_start = before.rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let current_line = &before[line_start..];
+
+    if let Some(prefix) = auto_continue_list(current_line) {
+        let mut out = String::with_capacity(next.len() + prefix.len());
+        out.push_str(before);
+        out.push('\n');
+        out.push_str(&prefix);
+        out.push_str(after);
+        let new_cursor = inserted_pos + 1 + prefix.len();
+        return Some((out, new_cursor));
+    }
+
+    if is_empty_list_marker_line(current_line) {
+        let mut out = String::with_capacity(next.len());
+        out.push_str(&before[..line_start]);
+        out.push_str(after);
+        return Some((out, line_start));
+    }
+
+    None
+}
+
+fn is_word_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || c == '-'
+}
+
+/// Applies a Markdown toolbar action around `cursor_byte` (wrapping the word under cursor for inline
+/// styles when present, or inserting at the cursor / line boundary). Returns `(new_body, new_cursor_byte)`.
+pub fn apply_markdown_action_at(
+    body: &str,
+    cursor_byte: usize,
+    action: MarkdownAction,
+) -> (String, usize) {
+    let pos = clamp_char_boundary(body, cursor_byte);
+    let inline_wrap = match action {
+        MarkdownAction::Bold => Some(("**", "**", "жирный текст")),
+        MarkdownAction::Italic => Some(("*", "*", "курсив")),
+        MarkdownAction::Underline => Some(("<u>", "</u>", "подчёркнуто")),
+        MarkdownAction::Strikethrough => Some(("~~", "~~", "зачёркнуто")),
+        _ => None,
+    };
+
+    if let Some((open, close, placeholder)) = inline_wrap {
+        // Check if cursor sits inside or right at the end of a word.
+        let mut word_start = pos;
+        for (idx, ch) in body[..pos].char_indices().rev() {
+            if is_word_char(ch) {
+                word_start = idx;
+            } else {
+                break;
+            }
+        }
+        let mut word_end = pos;
+        for (rel, ch) in body[pos..].char_indices() {
+            if is_word_char(ch) {
+                word_end = pos + rel + ch.len_utf8();
+            } else {
+                break;
+            }
+        }
+        if word_end > word_start {
+            let word = &body[word_start..word_end];
+            let mut out = String::with_capacity(body.len() + open.len() + close.len());
+            out.push_str(&body[..word_start]);
+            out.push_str(open);
+            out.push_str(word);
+            out.push_str(close);
+            out.push_str(&body[word_end..]);
+            let new_cursor = word_start + open.len() + word.len() + close.len();
+            return (out, new_cursor);
+        }
+
+        let need_space = pos > 0 && !body[..pos].ends_with(['\n', ' ', '\t']);
+        let snippet = format!("{open}{placeholder}{close}");
+        let mut out = String::with_capacity(body.len() + snippet.len() + 1);
+        out.push_str(&body[..pos]);
+        if need_space {
+            out.push(' ');
+        }
+        out.push_str(&snippet);
+        out.push_str(&body[pos..]);
+        let new_cursor = pos + usize::from(need_space) + snippet.len();
+        return (out, new_cursor);
+    }
+
+    let block_snippet = match action {
+        MarkdownAction::Heading2 => "## Заголовок",
+        MarkdownAction::Quote => "> Цитата",
+        MarkdownAction::HorizontalRule => "---",
+        MarkdownAction::TodoCheckbox => "- [ ] Новая задача",
+        _ => unreachable!(),
+    };
+    let before = &body[..pos];
+    let after = &body[pos..];
+    let lead_nl = if before.is_empty() || before.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    let trail_nl = if after.is_empty() || after.starts_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    let mut out = String::with_capacity(body.len() + block_snippet.len() + 2);
+    out.push_str(before);
+    out.push_str(lead_nl);
+    out.push_str(block_snippet);
+    let new_cursor = out.len();
+    out.push_str(trail_nl);
+    out.push_str(after);
+    (out, new_cursor)
 }
 
 /// Performs case-sensitive find-and-replace within a note body and returns `(new_body, replacements)`.
@@ -223,6 +393,10 @@ impl CursorMemory {
     pub fn restore(&self, note_id: &str) -> (usize, f32) {
         self.positions.get(note_id).copied().unwrap_or((0, 0.0))
     }
+
+    pub fn get(&self, note_id: &str) -> Option<(usize, f32)> {
+        self.positions.get(note_id).copied()
+    }
 }
 
 #[cfg(test)]
@@ -237,6 +411,18 @@ mod tests {
         );
         assert_eq!(auto_continue_list("2. Шаг два"), Some("3. ".to_string()));
         assert_eq!(auto_continue_list("- [ ] "), None);
+        let cont = apply_auto_list_continuation("- [ ] Пункт", "- [ ] Пункт\n");
+        assert_eq!(cont.as_ref().map(|(s, _)| s.as_str()), Some("- [ ] Пункт\n- [ ] "));
+        let exited = apply_auto_list_continuation("- [ ] ", "- [ ] \n");
+        assert_eq!(exited.as_ref().map(|(s, _)| s.as_str()), Some(""));
+    }
+
+    #[test]
+    fn wraps_word_at_cursor_for_inline_action() {
+        let text = "Привет мир сегодня";
+        let pos = "Привет ми".len();
+        let (out, _) = apply_markdown_action_at(text, pos, MarkdownAction::Bold);
+        assert_eq!(out, "Привет **мир** сегодня");
     }
 
     #[test]

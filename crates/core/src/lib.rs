@@ -22,7 +22,8 @@ pub use events::{
     NoteVariant, ScopeFilter, SettingsTab, SortOrder,
 };
 pub use markdown::{
-    apply_markdown_action, auto_continue_list, compute_stats, extract_internal_links, extract_toc,
+    apply_auto_list_continuation, apply_markdown_action, apply_markdown_action_at,
+    auto_continue_list, compute_stats, estimate_edit_cursor, extract_internal_links, extract_toc,
     replace_all_in_note, CursorMemory, MarkdownAction, TextStats, TocHeading, UndoRedoHistory,
 };
 pub use markdown_preview::{

@@ -123,6 +123,7 @@ pub fn spawn_audio_transcription(
             let Ok(mut s) = state.lock() else {
                 return;
             };
+            s.stt_retry_in_flight.remove(&target_note_id);
             let existing = s
                 .store
                 .list_notes()

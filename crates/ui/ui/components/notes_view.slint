@@ -122,6 +122,8 @@ export component NotesWorkspace inherits Rectangle {
     callback seek-audio(float);
     callback retranscribe-selected();
     callback attach-file();
+    callback open-resource(string);
+    callback share-note();
     callback open-internal-link(string);
     callback trash-summary-sources();
     callback toggle-todo-line(int);
@@ -416,6 +418,8 @@ export component NotesWorkspace inherits Rectangle {
                 seek-audio(f) => { root.seek-audio(f); }
                 retranscribe-selected => { root.retranscribe-selected(); }
                 attach-file => { root.attach-file(); }
+                open-resource(id) => { root.open-resource(id); }
+                share-note => { root.share-note(); }
                 open-internal-link(id) => { root.open-internal-link(id); }
                 trash-summary-sources => { root.trash-summary-sources(); }
                 toggle-todo-line(idx) => { root.toggle-todo-line(idx); }

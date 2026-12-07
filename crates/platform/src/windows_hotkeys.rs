@@ -2,11 +2,13 @@ use crate::HotkeyStatus;
 #[cfg(target_os = "windows")]
 use crate::{push_platform_event, PlatformEvent};
 #[cfg(target_os = "windows")]
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use voicenote_core::HotkeyConfig;
 
 #[cfg(target_os = "windows")]
 static HOTKEY_THREAD_ID: AtomicU32 = AtomicU32::new(0);
+#[cfg(target_os = "windows")]
+static PTT_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 /// Parses a human-readable Windows hotkey string (e.g. `"Ctrl + Alt + Space"`, `"Ctrl+Shift+R"`, `"Alt+F9"`)
 /// into `(modifiers_mask, virtual_key_code)`.
@@ -57,7 +59,9 @@ pub fn start_windows_hotkeys(cfg: &HotkeyConfig) -> HotkeyStatus {
     {
         use std::sync::mpsc;
         use windows_sys::Win32::System::Threading::GetCurrentThreadId;
-        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey};
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+            GetAsyncKeyState, RegisterHotKey, UnregisterHotKey,
+        };
         use windows_sys::Win32::UI::WindowsAndMessaging::{
             GetMessageW, PostThreadMessageW, MSG, WM_HOTKEY, WM_QUIT,
         };
@@ -78,6 +82,7 @@ pub fn start_windows_hotkeys(cfg: &HotkeyConfig) -> HotkeyStatus {
         let primary = parse_hotkey_chord(&cfg.primary).unwrap_or((0x4003, 0x20));
         let secondary = parse_hotkey_chord(&cfg.secondary_history).unwrap_or((0x4003, 0x48));
         let paste = parse_hotkey_chord(&cfg.paste_last).unwrap_or((0x4003, 0x56));
+        let push_to_talk = cfg.primary_push_to_talk;
         let labels = (
             cfg.primary.clone(),
             cfg.secondary_history.clone(),
@@ -137,7 +142,24 @@ pub fn start_windows_hotkeys(cfg: &HotkeyConfig) -> HotkeyStatus {
                 while unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) } > 0 {
                     if msg.message == WM_HOTKEY {
                         match msg.wParam as i32 {
-                            HK_TOGGLE_REC => push_platform_event(PlatformEvent::ToggleRecording),
+                            HK_TOGGLE_REC => {
+                                if push_to_talk {
+                                    if !PTT_ACTIVE.swap(true, Ordering::SeqCst) {
+                                        push_platform_event(PlatformEvent::StartRecording);
+                                        let vk = primary.1 as i32;
+                                        std::thread::spawn(move || {
+                                            std::thread::sleep(std::time::Duration::from_millis(120));
+                                            while unsafe { GetAsyncKeyState(vk) } < 0 {
+                                                std::thread::sleep(std::time::Duration::from_millis(30));
+                                            }
+                                            PTT_ACTIVE.store(false, Ordering::SeqCst);
+                                            push_platform_event(PlatformEvent::StopRecording);
+                                        });
+                                    }
+                                } else {
+                                    push_platform_event(PlatformEvent::ToggleRecording);
+                                }
+                            }
                             HK_FOCUS_HISTORY => {
                                 push_platform_event(PlatformEvent::FocusMainWindow)
                             }

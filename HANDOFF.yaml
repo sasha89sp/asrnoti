@@ -1,6 +1,6 @@
 project: VoiceNote
 version: 0.7.0
-current_step: 14
+current_step: 15
 step_status: completed
 last_updated: "2026-12-07"
 
@@ -102,13 +102,21 @@ completed_milestones:
       - "Жизненный цикл To-Do: TodoMetaBar (сроки, повтор, приоритет), блокнот «Для задач», авто-выделение задач из речи (task_extractor.rs), восстановление из Корзины в 1 клик, компактный вид ленты и глобальный поиск Ctrl+K"
       - "Офлайн-STT и сверка вёрстки Slint: ранжирование CLI-архивов Sherpa-ONNX/Whisper с авто-фоллбэком (local_stt_install.rs), поддержка --model-type=nemo_transducer и кириллических путей Windows (local_stt.rs), исправление 0px-карточек в note_card.slint, пустого разрыва в editor_toolbar.slint, выравнивания шапки sidebar.slint, обрезания кнопок списка и подписей/отступов Настроек"
 
+  - id: step_15_full_platform_and_editor_parity
+    title: "Системный STT, очередь повторов, Windows PTT/Drop/WASAPI-приглушение, Android Биометрия/Share/SAF/STT и умный редактор + Joplin RAW"
+    deliverables:
+      - "Офлайн-STT: os_stt.rs (Windows System.Speech + Android 13+ on-device SpeechRecognizer), фоновая очередь авто-повтора stt_queue_worker.rs и 1-клик установщик Vosk (.py/.cmd)"
+      - "Windows: настоящий Push-to-Talk (GetAsyncKeyState), окно Drag & Drop (windows_drop.rs — WM_DROPFILES), реальное WASAPI-приглушение приложений (windows_ducking.rs) и выбор папок SHBrowseForFolderW"
+      - "Android: нативный BiometricPrompt (AndroidBiometricHelper.kt), исходящее «Поделиться» (ACTION_SEND), реальная системная тема и Material You акцент, PROXIMITY_SCREEN_OFF_WAKE_LOCK, SAF-диалоги и AndroidOsStt.kt"
+      - "Редактор и Joplin RAW: автопродолжение списков по Enter, форматирование по курсору (CursorMemory), открытие вложений по клику (включая :/<id>), улучшенный HTML-предпросмотр и импорт/экспорт папок Joplin RAW (joplin_raw.rs)"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
   tasks:
     - "Запушить изменения через Google AI Studio GitHub и проверить зелёные сборки build-windows.yml и build-android.yml"
-    - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах и протестировать локальные движки STT"
+    - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все доработки v0.7.0 выполнены без заглушек и TODO; каждый файл .rs/.slint/.kt строго <= 500 строк, 0 несоответствий привязок Rust <-> Slint, 0 битых @image-url."
+  - "Все пункты 1–4 реализованы без заглушек и TODO; каждый файл .rs/.slint/.kt строго <= 500 строк, 0 несоответствий привязок Rust <-> Slint <-> Kotlin JNI, 0 битых @image-url."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

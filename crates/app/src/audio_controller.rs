@@ -56,34 +56,26 @@ pub fn start_recording_session(
     append: bool,
 ) {
     let fg_hwnd = voicenote_platform::capture_foreground_window();
-    let (blobs_dir, folder_id, mic_name, auto_duck, haptics, notify_hidden) = match ctx.state.lock() {
+    let (blobs_dir, folder_id, mic_name, auto_duck, haptics, pocket_guard, notify_hidden) = match ctx.state.lock() {
         Ok(s) => (
             s.platform.paths().blobs_dir.clone(),
-            if s.config.gemini.active_preset == "tasks" {
-                s.default_tasks_folder_id()
-            } else {
-                s.default_folder_id()
-            },
+            if s.config.gemini.active_preset == "tasks" { s.default_tasks_folder_id() } else { s.default_folder_id() },
             s.config.windows.selected_microphone.clone(),
             s.config.windows.auto_ducking,
             s.config.android.haptics_enabled,
+            s.config.android.proximity_pocket_guard,
             s.window_hidden && s.config.notifications_enabled && !s.config.audio.walk_mode,
         ),
         Err(_) => return,
     };
     if let Err(err) = ctx.capture.borrow_mut().start(&mic_name) {
-        if let Ok(mut s) = ctx.state.lock() {
-            s.set_toast(format!("Микрофон недоступен: {err}"), None);
-        }
+        if let Ok(mut s) = ctx.state.lock() { s.set_toast(format!("Микрофон недоступен: {err}"), None); }
         refresh(ctx.state, ctx.weak);
         return;
     }
-    if auto_duck {
-        ctx.ducker.borrow_mut().duck();
-    }
-    if haptics {
-        voicenote_platform::android::trigger_android_haptic(false);
-    }
+    if auto_duck { ctx.ducker.borrow_mut().duck(); }
+    if haptics { voicenote_platform::android::trigger_android_haptic(false); }
+    if pocket_guard { voicenote_platform::android::set_android_pocket_guard(true); }
     voicenote_platform::android::set_native_recording_active(true);
     let sr = ctx.capture.borrow().sample_rate();
     if let Ok(stream_rec) = StreamingRecorder::start(&blobs_dir, folder_id, sr) {
@@ -118,6 +110,7 @@ pub fn start_recording_session(
 pub fn finish_active_recording(ctx: &RecordingStopContext<'_>, reason: RecordingStopReason) {
     let pcm = ctx.capture.borrow_mut().stop();
     ctx.ducker.borrow_mut().restore();
+    voicenote_platform::android::set_android_pocket_guard(false);
     voicenote_platform::android::set_native_recording_active(false);
     let maybe_rec = ctx.recorder.borrow_mut().take();
 

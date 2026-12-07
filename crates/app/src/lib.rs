@@ -15,6 +15,7 @@ pub mod presenter_editor;
 pub mod presenter_lists;
 pub mod settings_controller;
 pub mod state;
+pub mod stt_queue_worker;
 pub mod sync_workers;
 pub mod todo_controller;
 pub mod todo_scheduler;
@@ -28,7 +29,8 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use voicenote_infra::{AudioCaptureController, StreamingRecorder};
 use voicenote_platform::{
-    create_platform_adapter, focus_existing_voicenote_window, start_windows_tray,
+    create_platform_adapter, focus_existing_voicenote_window, install_windows_drop_target,
+    start_windows_tray,
 };
 use voicenote_ui::MainWindow;
 
@@ -100,6 +102,7 @@ pub fn run_app(
                 appearance_controller::restore_window_geometry(&window, &s.config);
             }
             focus_existing_voicenote_window();
+            install_windows_drop_target();
         }
         slint::run_event_loop_until_quit()
     } else {

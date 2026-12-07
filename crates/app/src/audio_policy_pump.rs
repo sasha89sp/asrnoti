@@ -208,4 +208,7 @@ pub fn pump_policies_and_triggers(
             spawn_vnbak_webdav_upload(dir, fname, cfg, pass, proxy, state.clone(), weak.clone());
         }
     }
+
+    // 5. Background auto-retry for queued / offline-draft voice notes
+    crate::stt_queue_worker::pump_stt_retry_queue(tick, state, weak);
 }

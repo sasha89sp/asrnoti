@@ -1,9 +1,13 @@
 use crate::controller::refresh;
+use crate::note_actions::{open_resource_by_id, share_selected_note};
 use crate::state::AppState;
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 use voicenote_core::JoplinImportStrategy;
-use voicenote_infra::{export_jex_archive, export_plain_markdown_dir, import_jex_archive};
+use voicenote_infra::{
+    export_jex_archive, export_joplin_raw_dir, export_plain_markdown_dir, import_jex_archive,
+    import_joplin_raw_dir,
+};
 use voicenote_ui::MainWindow;
 
 pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
@@ -24,13 +28,17 @@ pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_export_jex(move || {
-        let chosen = voicenote_platform::pick_save_file(
-            "Экспорт базы в формат Joplin (.jex)",
-            "voicenote_export.jex",
-            "Joplin Archive (*.jex)",
-            "*.jex",
-            "jex",
-        );
+        let chosen = if cfg!(target_os = "android") {
+            None
+        } else {
+            voicenote_platform::pick_save_file(
+                "Экспорт базы в формат Joplin (.jex)",
+                "voicenote_export.jex",
+                "Joplin Archive (*.jex)",
+                "*.jex",
+                "jex",
+            )
+        };
         if let Ok(mut s) = st.lock() {
             let paths = s.platform.paths().clone();
             let dest = match chosen {
@@ -54,7 +62,20 @@ pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                     );
                     s.joplin_report_text = msg.clone();
                     s.push_log(msg);
-                    s.set_toast("Экспорт Joplin (.jex) завершён", None);
+                    if cfg!(target_os = "android") {
+                        let src_str = dest.to_string_lossy().to_string();
+                        if voicenote_platform::android::trigger_android_saf_save(
+                            &src_str,
+                            "voicenote_export.jex",
+                            "application/octet-stream",
+                        ) {
+                            s.set_toast("Выберите папку Android для сохранения .jex", None);
+                        } else {
+                            s.set_toast("Экспорт Joplin (.jex) завершён", None);
+                        }
+                    } else {
+                        s.set_toast("Экспорт Joplin (.jex) завершён", None);
+                    }
                 }
                 Err(err) => s.set_toast(format!("Ошибка экспорта .jex: {err}"), None),
             }
@@ -65,6 +86,16 @@ pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_import_jex(move || {
+        if cfg!(target_os = "android") {
+            let ok = voicenote_platform::android::trigger_android_saf_open("jex", "*/*");
+            if !ok {
+                if let Ok(mut s) = st.lock() {
+                    s.set_toast("Не удалось открыть Android SAF для импорта .jex", None);
+                }
+                refresh(&st, &weak);
+            }
+            return;
+        }
         let chosen = voicenote_platform::pick_open_file(
             "Импорт архива Joplin (.jex)",
             "Joplin Archive (*.jex)",
@@ -108,6 +139,81 @@ pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
 
     let st = state.clone();
     let weak = ui.as_weak();
+    ui.on_export_joplin_raw(move || {
+        let chosen = voicenote_platform::pick_folder("Выберите папку для экспорта Joplin RAW");
+        if let Ok(mut s) = st.lock() {
+            let paths = s.platform.paths().clone();
+            let dest = match chosen {
+                Some(p) => p,
+                None if cfg!(target_os = "windows") => return,
+                None => paths.backups_dir.join("joplin_raw_export"),
+            };
+            match export_joplin_raw_dir(
+                s.store.as_ref(),
+                &paths.blobs_dir,
+                &dest,
+                s.vault_manager.vault(),
+            ) {
+                Ok(rep) => {
+                    let msg = format!(
+                        "Экспорт Joplin RAW готов: заметок {}, блокнотов {}, вложений {} → {}",
+                        rep.inserted,
+                        rep.folders_created,
+                        rep.resources_imported,
+                        dest.display()
+                    );
+                    s.joplin_report_text = msg.clone();
+                    s.push_log(msg);
+                    s.set_toast("Экспорт Joplin RAW завершён", None);
+                }
+                Err(err) => s.set_toast(format!("Ошибка экспорта RAW: {err}"), None),
+            }
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_import_joplin_raw(move || {
+        let chosen = voicenote_platform::pick_folder("Выберите папку Joplin RAW для импорта");
+        if let Ok(mut s) = st.lock() {
+            let paths = s.platform.paths().clone();
+            let src = match chosen {
+                Some(p) => p,
+                None if cfg!(target_os = "windows") => return,
+                None => paths.backups_dir.join("joplin_raw_export"),
+            };
+            let strategy = s.config.joplin_import_strategy;
+            let vault = s.vault_manager.vault_arc();
+            match import_joplin_raw_dir(
+                s.store.as_mut(),
+                &paths.blobs_dir,
+                &src,
+                strategy,
+                vault.as_deref(),
+            ) {
+                Ok(rep) => {
+                    let msg = format!(
+                        "Импорт RAW: добавлено {}, обновлено {}, пропущено {}, папок {}, вложений {}",
+                        rep.inserted, rep.updated, rep.skipped, rep.folders_created, rep.resources_imported
+                    );
+                    s.joplin_report_text = msg.clone();
+                    s.mark_note_mutated();
+                    s.push_log(msg);
+                    s.set_toast("Импорт Joplin RAW выполнен", None);
+                }
+                Err(err) => {
+                    let msg = format!("Импорт RAW ({}): {err}", src.display());
+                    s.joplin_report_text = msg.clone();
+                    s.set_toast(msg, None);
+                }
+            }
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
     ui.on_export_plain_md(move || {
         if let Ok(mut s) = st.lock() {
             let dest = s.platform.paths().backups_dir.join("markdown_export");
@@ -135,9 +241,29 @@ pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             if s.store.list_notes().iter().any(|n| n.id == tid) {
                 s.selected_note_id = Some(tid);
                 s.set_toast("Переход по внутренней ссылке :/<id>", None);
-            } else {
-                s.set_toast("Связанный объект не найден среди заметок", None);
+            } else if !open_resource_by_id(&mut s, &tid) {
+                s.set_toast("Связанный объект не найден среди заметок и вложений", None);
             }
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_open_resource(move |res_id| {
+        if let Ok(mut s) = st.lock() {
+            if !open_resource_by_id(&mut s, res_id.as_str()) {
+                s.set_toast("Вложение не найдено", None);
+            }
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_share_note(move || {
+        if let Ok(mut s) = st.lock() {
+            share_selected_note(&mut s);
         }
         refresh(&st, &weak);
     });

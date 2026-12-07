@@ -249,7 +249,7 @@ export component SettingsSttPane inherits VerticalLayout {
                         }
                     }
                 }
-                if m.id != "os-system-stt" && !m.is_downloading : HorizontalLayout {
+                if !m.is_downloading : HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
                     StatusBadge {
@@ -264,7 +264,7 @@ export component SettingsSttPane inherits VerticalLayout {
                         vertical-alignment: center;
                         overflow: elide;
                     }
-                    if !m.runner_ok && !Theme.is-mobile && m.id != "vosk-model-small-ru" : FluentButton {
+                    if !m.runner_ok && !Theme.is-mobile && m.id != "os-system-stt" : FluentButton {
                         label: m.runtime_downloading ? (I18n.mdl-loading + "\{m.runtime_progress}%") : I18n.btn-dl-engine;
                         has-icon: !m.runtime_downloading;
                         icon: @image-url("../icons/download.svg");

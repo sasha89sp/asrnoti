@@ -1,10 +1,11 @@
 package app.voicenote
 
 import android.content.Context
+import java.lang.ref.WeakReference
 
 /**
  * JNI bridge connecting Kotlin Android components (MainActivity, ForegroundService,
- * QuickRecordTileService, AppWidget, Keystore, AudioRecord/AudioTrack) to the Rust `voicenote_app` cdylib.
+ * QuickRecordTileService, AppWidget, Keystore, Biometrics, SAF, OS STT, Audio) to `voicenote_app`.
  */
 object NativeBridge {
 
@@ -13,6 +14,9 @@ object NativeBridge {
 
     @Volatile
     private var appContext: Context? = null
+
+    @Volatile
+    private var activityRef: WeakReference<MainActivity>? = null
 
     private fun ensureLoaded(): Boolean {
         if (loaded) return true
@@ -31,8 +35,17 @@ object NativeBridge {
             try {
                 nativeInitHost()
             } catch (_: UnsatisfiedLinkError) {
-                // Native host init skipped if symbol unavailable.
             }
+        }
+    }
+
+    fun attachActivity(activity: MainActivity) {
+        activityRef = WeakReference(activity)
+    }
+
+    fun detachActivity(activity: MainActivity) {
+        if (activityRef?.get() === activity) {
+            activityRef = null
         }
     }
 
@@ -41,7 +54,6 @@ object NativeBridge {
             try {
                 nativePushAction(action, payload)
             } catch (_: UnsatisfiedLinkError) {
-                // Native entrypoint not yet attached.
             }
         }
     }
@@ -51,7 +63,15 @@ object NativeBridge {
             try {
                 nativeUpdatePermissions(mic, notifications, batteryUnrestricted)
             } catch (_: UnsatisfiedLinkError) {
-                // Native entrypoint not yet attached.
+            }
+        }
+    }
+
+    fun updateSystemAppearance(isDark: Boolean, accentHex: String) {
+        if (ensureLoaded()) {
+            try {
+                nativeUpdateSystemAppearance(isDark, accentHex)
+            } catch (_: UnsatisfiedLinkError) {
             }
         }
     }
@@ -70,7 +90,6 @@ object NativeBridge {
         try {
             nativeFeedAudioPcm(samples)
         } catch (_: UnsatisfiedLinkError) {
-            // Native entrypoint not yet attached.
         }
     }
 
@@ -97,6 +116,51 @@ object NativeBridge {
         } catch (_: Exception) {
             ""
         }
+    }
+
+    @JvmStatic
+    fun promptAndroidBiometric(title: String, subtitle: String): Boolean {
+        val act = activityRef?.get() ?: return false
+        AndroidBiometricHelper.authenticate(
+            activity = act,
+            title = title,
+            subtitle = subtitle,
+            onSuccess = { pushAction("biometric_unlock", "") },
+            onFailure = { err -> pushAction("saf_export_done", "Биометрия: $err") }
+        )
+        return true
+    }
+
+    @JvmStatic
+    fun shareAndroidText(title: String, text: String): Boolean {
+        val act = activityRef?.get() ?: return false
+        act.shareTextOut(title, text)
+        return true
+    }
+
+    @JvmStatic
+    fun setAndroidPocketGuard(active: Boolean) {
+        activityRef?.get()?.setPocketGuardActive(active)
+    }
+
+    @JvmStatic
+    fun launchAndroidSafOpen(kind: String, mime: String): Boolean {
+        val act = activityRef?.get() ?: return false
+        act.launchSafOpen(kind, mime)
+        return true
+    }
+
+    @JvmStatic
+    fun launchAndroidSafSave(srcPath: String, suggestedName: String, mime: String): Boolean {
+        val act = activityRef?.get() ?: return false
+        act.launchSafSave(srcPath, suggestedName, mime)
+        return true
+    }
+
+    @JvmStatic
+    fun runAndroidOsStt(wavBytes: ByteArray, langHint: String): String {
+        val ctx = appContext ?: return "ERR:Android context не инициализирован"
+        return AndroidOsStt.transcribeWav(ctx, wavBytes, langHint)
     }
 
     @JvmStatic
@@ -171,6 +235,9 @@ object NativeBridge {
         notifications: Boolean,
         batteryUnrestricted: Boolean
     )
+
+    @JvmStatic
+    private external fun nativeUpdateSystemAppearance(isDark: Boolean, accentHex: String)
 
     @JvmStatic
     private external fun nativeIsRecording(): Boolean

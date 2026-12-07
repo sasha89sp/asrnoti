@@ -74,6 +74,8 @@ export component NoteEditorPane inherits Rectangle {
     callback seek-audio(float);
     callback retranscribe-selected();
     callback attach-file();
+    callback open-resource(string);
+    callback share-note();
     callback open-internal-link(string);
     callback trash-summary-sources();
     callback toggle-todo-line(int);
@@ -303,7 +305,13 @@ export component NoteEditorPane inherits Rectangle {
         if root.resources.length > 0 : HorizontalLayout {
             alignment: start; spacing: 5px;
             Text { text: I18n.lbl-attachments; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
-            for res in root.resources : StatusBadge { text: res.filename + " (" + res.size_label + ")"; has-icon: true; icon: @image-url("../icons/attach.svg"); tone: 0; }
+            for res in root.resources : FluentButton {
+                label: res.filename + " (" + res.size_label + ")";
+                has-icon: true;
+                icon: @image-url("../icons/attach.svg");
+                compact: true;
+                clicked => { root.open-resource(res.id); }
+            }
         }
 
         HorizontalLayout {
@@ -311,6 +319,7 @@ export component NoteEditorPane inherits Rectangle {
             spacing: 5px;
             FluentButton { label: I18n.btn-append-voice; has-icon: true; icon: @image-url("../icons/mic.svg"); accent: true; compact: true; clicked => { root.append-voice(); } }
             FluentButton { label: I18n.btn-copy; has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; clicked => { root.copy-note-body(); } }
+            FluentButton { label: I18n.btn-share; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; clicked => { root.share-note(); } }
             if !root.narrow-editor : FluentButton { label: I18n.btn-duplicate; compact: true; clicked => { root.duplicate-note(); } }
             if !root.narrow-editor : FluentButton { label: I18n.btn-export-md; has-icon: true; icon: @image-url("../icons/download.svg"); compact: true; clicked => { root.export-single-note-md(); } }
             FluentButton {

@@ -447,6 +447,16 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_attach_file(move || {
+        if cfg!(target_os = "android") {
+            let ok = voicenote_platform::android::trigger_android_saf_open("attach", "*/*");
+            if !ok {
+                if let Ok(mut s) = st.lock() {
+                    s.set_toast("Не удалось открыть проводник Android (SAF)", None);
+                }
+                refresh(&st, &weak);
+            }
+            return;
+        }
         let picked = voicenote_platform::pick_open_file(
             "Прикрепить файл к заметке",
             "Все файлы (*.*)",

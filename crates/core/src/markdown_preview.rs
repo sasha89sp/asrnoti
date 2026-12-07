@@ -32,9 +32,109 @@ pub struct PreviewBlock {
     pub target_id: String,
 }
 
+fn strip_tag_blocks(input: &str, tag: &str) -> String {
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let mut out = String::with_capacity(input.len());
+    let lower = input.to_ascii_lowercase();
+    let mut pos = 0usize;
+    while pos < input.len() {
+        if let Some(rel_start) = lower[pos..].find(&open) {
+            let start = pos + rel_start;
+            out.push_str(&input[pos..start]);
+            if let Some(rel_end) = lower[start..].find(&close) {
+                pos = start + rel_end + close.len();
+            } else {
+                break;
+            }
+        } else {
+            out.push_str(&input[pos..]);
+            break;
+        }
+    }
+    out
+}
+
+fn convert_html_internal_anchors(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let lower = input.to_ascii_lowercase();
+    let mut pos = 0usize;
+    while pos < input.len() {
+        let Some(rel_a) = lower[pos..].find("<a ") else {
+            out.push_str(&input[pos..]);
+            break;
+        };
+        let a_start = pos + rel_a;
+        out.push_str(&input[pos..a_start]);
+        let Some(rel_gt) = input[a_start..].find('>') else {
+            out.push_str(&input[a_start..]);
+            break;
+        };
+        let tag_end = a_start + rel_gt + 1;
+        let open_tag = &input[a_start..tag_end];
+        let Some(rel_close) = lower[tag_end..].find("</a>") else {
+            out.push_str(&input[a_start..]);
+            break;
+        };
+        let inner = &input[tag_end..tag_end + rel_close];
+        let after = tag_end + rel_close + 4;
+        if let Some(href_pos) = open_tag.to_ascii_lowercase().find("href=") {
+            let val_rest = open_tag[href_pos + 5..].trim_start();
+            let quote = val_rest.chars().next();
+            let href = if matches!(quote, Some('"') | Some('\'')) {
+                let q = quote.unwrap();
+                val_rest[1..].split(q).next().unwrap_or("")
+            } else {
+                val_rest.split_whitespace().next().unwrap_or("")
+            };
+            if let Some(target_id) = href.strip_prefix(":/") {
+                let clean_label = inner.trim();
+                let label = if clean_label.is_empty() { target_id } else { clean_label };
+                out.push_str(&format!("\n[{label}](:/{target_id})\n"));
+                pos = after;
+                continue;
+            }
+        }
+        out.push_str(inner);
+        pos = after;
+    }
+    out
+}
+
+fn convert_html_checkboxes(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let lower = input.to_ascii_lowercase();
+    let mut pos = 0usize;
+    while pos < input.len() {
+        let Some(rel) = lower[pos..].find("<input") else {
+            out.push_str(&input[pos..]);
+            break;
+        };
+        let start = pos + rel;
+        out.push_str(&input[pos..start]);
+        let Some(rel_gt) = input[start..].find('>') else {
+            out.push_str(&input[start..]);
+            break;
+        };
+        let end = start + rel_gt + 1;
+        let tag_low = &lower[start..end];
+        if tag_low.contains("checkbox") {
+            if tag_low.contains("checked") {
+                out.push_str("\n- [x] ");
+            } else {
+                out.push_str("\n- [ ] ");
+            }
+        }
+        pos = end;
+    }
+    out
+}
+
 /// Converts HTML fragments imported from Joplin into clean Markdown-like lines for safe native preview.
 pub fn html_to_clean_lines(html: &str) -> String {
-    let mut s = html
+    let cleaned = strip_tag_blocks(&strip_tag_blocks(html, "script"), "style");
+    let cleaned = convert_html_checkboxes(&convert_html_internal_anchors(&cleaned));
+    let mut s = cleaned
         .replace("\r\n", "\n")
         .replace("<br>", "\n")
         .replace("<br/>", "\n")
@@ -48,11 +148,22 @@ pub fn html_to_clean_lines(html: &str) -> String {
         .replace("</h2>", "\n")
         .replace("<h3>", "\n### ")
         .replace("</h3>", "\n")
-        .replace("<li>", "- ")
+        .replace("<h4>", "\n### ")
+        .replace("</h4>", "\n")
+        .replace("<h5>", "\n### ")
+        .replace("</h5>", "\n")
+        .replace("<h6>", "\n### ")
+        .replace("</h6>", "\n")
+        .replace("<li>", "\n- ")
         .replace("<blockquote>", "\n> ")
         .replace("</blockquote>", "\n")
         .replace("<hr>", "\n---\n")
         .replace("<hr/>", "\n---\n")
+        .replace("<hr />", "\n---\n")
+        .replace("<code>", "`")
+        .replace("</code>", "`")
+        .replace("<pre>", "\n")
+        .replace("</pre>", "\n")
         .replace("<strong>", "**")
         .replace("</strong>", "**")
         .replace("<b>", "**")
@@ -85,7 +196,9 @@ pub fn html_to_clean_lines(html: &str) -> String {
         .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
-        .replace("&quot;", "\"");
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'");
     s
 }
 

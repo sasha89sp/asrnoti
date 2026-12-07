@@ -48,9 +48,10 @@ impl OfflineModelManager {
         let mut catalog = default_offline_models_catalog();
         for item in &mut catalog {
             if item.engine == SttEngineKind::OsSystem {
-                item.installed = true;
-                item.runner_installed = cfg!(target_os = "windows") || cfg!(target_os = "android");
-                item.download_progress_pct = 100;
+                let avail = crate::os_stt::has_os_system_stt();
+                item.installed = avail;
+                item.runner_installed = avail;
+                item.download_progress_pct = if avail { 100 } else { 0 };
                 continue;
             }
             if let Ok(path) = resolve_confined_path(&self.models_dir, Path::new(&item.id)) {

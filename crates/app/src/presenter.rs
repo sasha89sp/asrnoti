@@ -247,10 +247,16 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
                 format!("~{} {}", m.size_mb, if en { "MB" } else { "МБ" })
             };
             let runner_hint = if m.expected_binary.is_empty() {
-                if en {
-                    "System speech bridge (external)".to_string()
+                if cfg!(target_os = "android") {
+                    if en {
+                        "Android SpeechRecognizer (on-device)".to_string()
+                    } else {
+                        "Android SpeechRecognizer (встроен в ОС)".to_string()
+                    }
+                } else if en {
+                    "Windows Speech Recognition (System.Speech)".to_string()
                 } else {
-                    "Системный мост речи (внешний)".to_string()
+                    "Windows Speech Recognition (System.Speech)".to_string()
                 }
             } else if m.runner_installed {
                 if en {
@@ -260,9 +266,9 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
                 }
             } else if m.id == "vosk-model-small-ru" {
                 if en {
-                    "Requires Python: pip install vosk (or use GigaAM / Whisper)".to_string()
+                    "Click «Download engine» to install via Python (pip install vosk)".to_string()
                 } else {
-                    "Нужен Python: pip install vosk (или используйте GigaAM / Whisper)".to_string()
+                    "Нажмите «Скачать движок» для установки через Python (pip install vosk)".to_string()
                 }
             } else if en {
                 format!("Needs {} in UserData/models/bin/", m.expected_binary)

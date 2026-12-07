@@ -36,7 +36,8 @@ pub fn has_runtime_binary_for_engine(
             &["sherpa-onnx-offline"]
         }
         SttEngineKind::Vosk => &["vosk-transcriber"],
-        SttEngineKind::GeminiApi | SttEngineKind::OsSystem => return false,
+        SttEngineKind::OsSystem => return crate::os_stt::has_os_system_stt(),
+        SttEngineKind::GeminiApi => return false,
     };
     find_runtime_binary(model_dir, models_dir, bases).is_some()
 }
@@ -74,41 +75,21 @@ pub fn run_local_offline_stt(
     request: &SttRequest,
     codeword: Option<&str>,
 ) -> Result<Option<LocalTranscript>, SttError> {
-    if !models_dir.exists() {
-        return Ok(None);
-    }
-
-    let candidates = [
-        (
-            "sherpa-gigaam-v2-ru",
-            SttEngineKind::SherpaOnnxGigaAm,
-            &["sherpa-onnx-offline"][..],
-            "Sherpa-ONNX GigaAM",
-        ),
-        (
-            "sherpa-parakeet-zipformer",
-            SttEngineKind::SherpaOnnxParakeet,
-            &["sherpa-onnx-offline"][..],
-            "Sherpa-ONNX Parakeet",
-        ),
-        (
-            "whisper-large-v3-turbo-q5",
-            SttEngineKind::WhisperLargeV3Turbo,
-            &["whisper-cli", "main"][..],
-            "whisper.cpp",
-        ),
-        (
-            "vosk-model-small-ru",
-            SttEngineKind::Vosk,
-            &["vosk-transcriber"][..],
-            "Vosk",
-        ),
-    ];
-
     let mut installed_any = false;
     let mut diagnostics: Vec<String> = Vec::new();
+    let models_exist = models_dir.exists();
+
+    let candidates = [
+        ("sherpa-gigaam-v2-ru", SttEngineKind::SherpaOnnxGigaAm, &["sherpa-onnx-offline"][..], "Sherpa-ONNX GigaAM"),
+        ("sherpa-parakeet-zipformer", SttEngineKind::SherpaOnnxParakeet, &["sherpa-onnx-offline"][..], "Sherpa-ONNX Parakeet"),
+        ("whisper-large-v3-turbo-q5", SttEngineKind::WhisperLargeV3Turbo, &["whisper-cli", "main"][..], "whisper.cpp"),
+        ("vosk-model-small-ru", SttEngineKind::Vosk, &["vosk-transcriber"][..], "Vosk"),
+    ];
 
     for (model_id, kind, bin_bases, label) in candidates {
+        if !models_exist {
+            break;
+        }
         let model_dir = models_dir.join(model_id);
         if !has_installed_weights(&model_dir, kind) {
             continue;
@@ -169,7 +150,27 @@ pub fn run_local_offline_stt(
         }
     }
 
-    if installed_any {
+    if crate::os_stt::has_os_system_stt() {
+        match crate::os_stt::run_os_system_stt(&request.audio_bytes, "ru") {
+            Ok(raw_text) => {
+                let clean = match codeword {
+                    Some(cw) => strip_codeword_suffix(&raw_text, cw).0,
+                    None => raw_text,
+                };
+                return Ok(Some(LocalTranscript {
+                    text: clean,
+                    engine_name: if cfg!(target_os = "android") {
+                        "Android Speech".to_string()
+                    } else {
+                        "Windows SAPI".to_string()
+                    },
+                }));
+            }
+            Err(os_err) => diagnostics.push(os_err),
+        }
+    }
+
+    if installed_any || !diagnostics.is_empty() {
         return Err(SttError::EngineFailure(diagnostics.join("; ")));
     }
     Ok(None)
@@ -328,13 +329,26 @@ fn parse_sherpa_output(stdout: &str, stderr: &str) -> String {
 }
 
 fn new_silent_cmd(program: &Path) -> Command {
-    #[allow(unused_mut)]
-    let mut cmd = Command::new(program);
     #[cfg(target_os = "windows")]
-    {
+    let cmd = {
+        let is_batch = program
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
+            .unwrap_or(false);
+        let mut c = if is_batch {
+            let mut sh = Command::new("cmd.exe");
+            sh.arg("/C").arg(program);
+            sh
+        } else {
+            Command::new(program)
+        };
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
+        c.creation_flags(CREATE_NO_WINDOW);
+        c
+    };
+    #[cfg(not(target_os = "windows"))]
+    let cmd = Command::new(program);
     cmd
 }
 
@@ -348,23 +362,26 @@ fn format_cmd_failure(stderr: &[u8], code: Option<i32>) -> String {
 }
 
 fn find_runtime_binary(model_dir: &Path, models_dir: &Path, bases: &[&str]) -> Option<PathBuf> {
+    let exts: &[&str] = if cfg!(target_os = "windows") {
+        &[".exe", ".cmd"]
+    } else {
+        &[""]
+    };
     for base in bases {
-        let exe_name = if cfg!(target_os = "windows") {
-            format!("{base}.exe")
-        } else {
-            (*base).to_string()
-        };
-        for candidate in [
-            model_dir.join(&exe_name),
-            models_dir.join("bin").join(&exe_name),
-            models_dir.join(&exe_name),
-        ] {
-            if candidate.is_file() {
-                return Some(candidate);
+        for ext in exts {
+            let exe_name = format!("{base}{ext}");
+            for candidate in [
+                model_dir.join(&exe_name),
+                models_dir.join("bin").join(&exe_name),
+                models_dir.join(&exe_name),
+            ] {
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
             }
-        }
-        if let Some(in_path) = find_on_path(&exe_name) {
-            return Some(in_path);
+            if let Some(in_path) = find_on_path(&exe_name) {
+                return Some(in_path);
+            }
         }
     }
     None
