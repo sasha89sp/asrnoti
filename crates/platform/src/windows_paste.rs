@@ -213,6 +213,18 @@ fn focus_hwnd(hwnd_raw: isize) {
     }
 }
 
+/// Reads UTF-8 text from the native system clipboard (Windows `CF_UNICODETEXT`).
+pub fn read_text_from_clipboard() -> Option<String> {
+    #[cfg(target_os = "windows")]
+    {
+        read_clipboard_text_windows()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn read_clipboard_text_windows() -> Option<String> {
     use std::ptr::null_mut;

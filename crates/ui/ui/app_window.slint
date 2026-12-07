@@ -129,6 +129,7 @@ export component MainWindow inherits Window {
     callback toggle-trash(); callback duplicate-note();
     callback set-view-mode(string); callback set-note-variant(string);
     callback undo-edit(); callback redo-edit(); callback apply-md(string); callback run-find-replace();
+    callback begin-md-selection-capture() -> bool; callback prepare-md-selection-paste(string) -> bool; callback finish-md-selection-paste();
     callback toggle-todo-line(int); callback add-note-tag(string); callback remove-note-tag(string);
     callback move-selected-note(string); callback export-single-note-md(); callback retranscribe-selected();
     callback open-revisions(); callback restore-revision(string);
@@ -298,6 +299,9 @@ export component MainWindow inherits Window {
                             set-font-size(sz) => { Theme.editor-font-size = sz; root.set-editor-font-size(sz / 1px); }
                             undo-edit => { root.undo-edit(); } redo-edit => { root.redo-edit(); }
                             apply-md(a) => { root.apply-md(a); } run-find-replace => { root.run-find-replace(); }
+                            begin-md-selection-capture => { root.begin-md-selection-capture() }
+                            prepare-md-selection-paste(a) => { root.prepare-md-selection-paste(a) }
+                            finish-md-selection-paste => { root.finish-md-selection-paste(); }
                             open-revisions => { root.open-revisions(); } append-voice => { root.append-voice(); }
                             copy-internal-link => { root.copy-internal-link(); } copy-note-body => { root.copy-note-body(); }
                             export-single-note-md => { root.export-single-note-md(); } open-conflicts-scope => { root.select-scope("conflicts"); }

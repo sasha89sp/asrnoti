@@ -24,7 +24,8 @@ pub use events::{
 pub use markdown::{
     apply_auto_list_continuation, apply_markdown_action, apply_markdown_action_at,
     auto_continue_list, compute_stats, estimate_edit_cursor, extract_internal_links, extract_toc,
-    replace_all_in_note, CursorMemory, MarkdownAction, TextStats, TocHeading, UndoRedoHistory,
+    format_markdown_selection, replace_all_in_note, CursorMemory, MarkdownAction, TextStats,
+    TocHeading, UndoRedoHistory,
 };
 pub use markdown_preview::{
     parse_inline_spans, parse_preview_blocks, toggle_markdown_checkbox_at_line, PreviewBlock,

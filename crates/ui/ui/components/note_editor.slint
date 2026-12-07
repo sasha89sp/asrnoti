@@ -63,6 +63,9 @@ export component NoteEditorPane inherits Rectangle {
     callback undo-edit();
     callback redo-edit();
     callback apply-md(string);
+    callback begin-md-selection-capture() -> bool;
+    callback prepare-md-selection-paste(string) -> bool;
+    callback finish-md-selection-paste();
     callback run-find-replace();
     callback open-revisions();
     callback append-voice();
@@ -243,51 +246,78 @@ export component NoteEditorPane inherits Rectangle {
             selected-is-todo <=> root.selected-is-todo;
             undo-edit => { root.undo-edit(); }
             redo-edit => { root.redo-edit(); }
-            apply-md(a) => { root.apply-md(a); }
+            apply-md(a) => {
+                if root.editor-view-mode != "preview" && root.begin-md-selection-capture() {
+                    editor-input.copy();
+                    if root.prepare-md-selection-paste(a) {
+                        editor-input.paste();
+                        root.body-edited(editor-input.text);
+                    }
+                    root.finish-md-selection-paste();
+                } else {
+                    root.apply-md(a);
+                }
+            }
             copy-internal-link => { root.copy-internal-link(); }
             attach-file => { root.attach-file(); }
             set-font-size(s) => { root.set-font-size(s); }
             toggle-is-todo(v) => { root.toggle-is-todo(v); }
         }
 
-        HorizontalLayout {
+        editor-stage := Rectangle {
             vertical-stretch: 1;
-            spacing: 8px;
-            if root.editor-view-mode != "preview" : VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 5px;
+            background: Colors.transparent;
+            clip: true;
 
-                HorizontalLayout {
-                    alignment: space-between;
-                    spacing: 4px;
+            editor-box := Rectangle {
+                visible: root.editor-view-mode != "preview";
+                x: 0px;
+                y: 0px;
+                width: root.editor-view-mode == "split" ? (parent.width - 8px) / 2 : parent.width;
+                height: parent.height;
+                background: Colors.transparent;
+
+                VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    spacing: 5px;
+
                     HorizontalLayout {
-                        horizontal-stretch: 0;
+                        alignment: space-between;
                         spacing: 4px;
-                        FluentButton { label: I18n.clip-cut; compact: true; clicked => { editor-input.cut(); root.body-edited(editor-input.text); } }
-                        FluentButton { label: I18n.clip-copy; compact: true; clicked => { editor-input.copy(); } }
-                        FluentButton { label: I18n.clip-paste; compact: true; clicked => { editor-input.paste(); root.body-edited(editor-input.text); } }
-                        FluentButton { label: I18n.clip-all; compact: true; clicked => { editor-input.select-all(); } }
+                        HorizontalLayout {
+                            horizontal-stretch: 0;
+                            spacing: 4px;
+                            FluentButton { label: I18n.clip-cut; compact: true; clicked => { editor-input.cut(); root.body-edited(editor-input.text); } }
+                            FluentButton { label: I18n.clip-copy; compact: true; clicked => { editor-input.copy(); } }
+                            FluentButton { label: I18n.clip-paste; compact: true; clicked => { editor-input.paste(); root.body-edited(editor-input.text); } }
+                            FluentButton { label: I18n.clip-all; compact: true; clicked => { editor-input.select-all(); } }
+                        }
+                        if root.editor-view-mode == "edit" : FluentButton {
+                            label: I18n.btn-done;
+                            has-icon: true;
+                            icon: @image-url("../icons/check.svg");
+                            active: true;
+                            compact: true;
+                            clicked => { root.set-view-mode("preview"); }
+                        }
                     }
-                    if root.editor-view-mode == "edit" : FluentButton {
-                        label: I18n.btn-done;
-                        has-icon: true;
-                        icon: @image-url("../icons/check.svg");
-                        accent: true;
-                        compact: true;
-                        clicked => { root.set-view-mode("preview"); }
-                    }
-                }
 
-                editor-input := TextEdit {
-                    vertical-stretch: 1;
-                    text <=> root.selected-body;
-                    font-size: Theme.editor-font-size;
-                    wrap: word-wrap;
-                    edited(val) => { root.body-edited(val); }
+                    editor-input := TextEdit {
+                        vertical-stretch: 1;
+                        text <=> root.selected-body;
+                        font-size: Theme.editor-font-size;
+                        wrap: word-wrap;
+                        edited(val) => { root.body-edited(val); }
+                    }
                 }
             }
+
             if root.editor-view-mode != "edit" : NotePreviewPane {
-                horizontal-stretch: 1;
+                x: root.editor-view-mode == "split" ? (parent.width + 8px) / 2 : 0px;
+                y: 0px;
+                width: root.editor-view-mode == "split" ? (parent.width - 8px) / 2 : parent.width;
+                height: parent.height;
                 blocks: root.preview-blocks;
                 fallback-body: root.selected-body;
                 toggle-todo-line(idx) => { root.toggle-todo-line(idx); }

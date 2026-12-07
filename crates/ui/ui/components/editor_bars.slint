@@ -35,7 +35,8 @@ export component EditorMetaBar inherits VerticalLayout {
             horizontal-stretch: 0;
             spacing: 4px;
             LineEdit {
-                width: 88px;
+                width: 104px;
+                height: 26px;
                 text <=> root.new-tag-input;
                 placeholder-text: I18n.ph-add-tag;
                 accepted => {
@@ -149,7 +150,7 @@ export component EditorAudioPlayerBar inherits Rectangle {
                     Rectangle {
                         x: 0px;
                         y: 0px;
-                        width: parent.width * max(0.03, min(1.0, root.audio-play-progress));
+                        width: root.audio-play-progress > 0.001 ? parent.width * max(0.02, min(1.0, root.audio-play-progress)) : 0px;
                         height: parent.height;
                         border-radius: 4px;
                         background: Theme.accent;

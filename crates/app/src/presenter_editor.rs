@@ -141,8 +141,12 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
         .collect();
     ui.set_internal_links(ModelRc::from(Rc::new(VecModel::from(links))));
 
-    ui.set_selected_title(note.title.clone().into());
-    ui.set_selected_body(body.clone().into());
+    if ui.get_selected_title().as_str() != note.title.as_str() {
+        ui.set_selected_title(note.title.clone().into());
+    }
+    if ui.get_selected_body().as_str() != body.as_str() {
+        ui.set_selected_body(body.clone().into());
+    }
     ui.set_selected_starred(note.is_starred);
     ui.set_selected_is_todo(note.is_todo);
     ui.set_selected_todo_completed(note.todo_completed.is_some());

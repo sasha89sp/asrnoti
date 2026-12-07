@@ -320,6 +320,67 @@ pub fn apply_markdown_action_at(
     (out, new_cursor)
 }
 
+/// Formats an explicitly selected text range (or returns an insertion snippet when nothing is selected).
+/// Preserves outer whitespace and toggles off markers when the selection is already wrapped.
+pub fn format_markdown_selection(selected: Option<&str>, action: MarkdownAction) -> String {
+    let raw = selected.unwrap_or("");
+    let has_sel = !raw.is_empty();
+    let inline = match action {
+        MarkdownAction::Bold => Some(("**", "**", "жирный текст")),
+        MarkdownAction::Italic => Some(("*", "*", "курсив")),
+        MarkdownAction::Underline => Some(("<u>", "</u>", "подчёркнуто")),
+        MarkdownAction::Strikethrough => Some(("~~", "~~", "зачёркнуто")),
+        _ => None,
+    };
+    if let Some((open, close, ph)) = inline {
+        if !has_sel {
+            return format!("{open}{ph}{close}");
+        }
+        let lead_len = raw.len() - raw.trim_start().len();
+        let trail_start = raw.trim_end().len().max(lead_len);
+        let (lead, core, trail) = (&raw[..lead_len], &raw[lead_len..trail_start], &raw[trail_start..]);
+        if core.is_empty() {
+            return format!("{lead}{open}{ph}{close}{trail}");
+        }
+        let already = core.len() > open.len() + close.len()
+            && core.starts_with(open)
+            && core.ends_with(close)
+            && !(action == MarkdownAction::Italic && core.starts_with("**") && core.ends_with("**") && !core.starts_with("***"));
+        return if already {
+            format!("{lead}{}{trail}", &core[open.len()..core.len() - close.len()])
+        } else {
+            format!("{lead}{open}{core}{close}{trail}")
+        };
+    }
+    match action {
+        MarkdownAction::HorizontalRule => {
+            if has_sel { format!("{raw}\n---\n") } else { "\n---\n".into() }
+        }
+        MarkdownAction::Heading2 => toggle_lines_prefix(raw, "## ", "## Заголовок"),
+        MarkdownAction::Quote => toggle_lines_prefix(raw, "> ", "> Цитата"),
+        MarkdownAction::TodoCheckbox => toggle_lines_prefix(raw, "- [ ] ", "- [ ] "),
+        _ => unreachable!(),
+    }
+}
+
+fn toggle_lines_prefix(raw: &str, prefix: &str, empty_fallback: &str) -> String {
+    if raw.trim().is_empty() {
+        return empty_fallback.into();
+    }
+    raw.split('\n')
+        .map(|line| {
+            if line.trim().is_empty() {
+                line.to_string()
+            } else if let Some(rest) = line.strip_prefix(prefix) {
+                rest.to_string()
+            } else {
+                format!("{prefix}{line}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Performs case-sensitive find-and-replace within a note body and returns `(new_body, replacements)`.
 pub fn replace_all_in_note(body: &str, find: &str, replace_with: &str) -> (String, usize) {
     if find.is_empty() {

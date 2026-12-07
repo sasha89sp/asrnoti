@@ -191,11 +191,29 @@ impl Note {
         };
         source
             .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
+            .map(|raw| {
+                let mut t = raw.trim();
+                for p in ["### ", "## ", "# ", "- [ ] ", "- [x] ", "- [X] ", "> ", "- ", "* "] {
+                    if let Some(rest) = t.strip_prefix(p) {
+                        t = rest.trim_start();
+                        break;
+                    }
+                }
+                t.replace("<u>", "")
+                    .replace("</u>", "")
+                    .replace("<b>", "")
+                    .replace("</b>", "")
+                    .replace("**", "")
+                    .replace("~~", "")
+                    .replace('*', "")
+                    .replace('`', "")
+                    .trim()
+                    .to_string()
+            })
+            .filter(|l| !l.is_empty() && l != "---")
             .take(2)
             .collect::<Vec<_>>()
-            .join(" ")
+            .join(" · ")
     }
 
     pub fn internal_link(&self) -> String {

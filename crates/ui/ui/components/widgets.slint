@@ -31,6 +31,8 @@ export component FluentButton inherits Rectangle {
     in property <bool> active: false;
     in property <bool> danger: false;
     in property <bool> compact: false;
+    in property <bool> label-bold: false;
+    in property <bool> label-italic: false;
     callback clicked();
 
     horizontal-stretch: 0;
@@ -64,7 +66,8 @@ export component FluentButton inherits Rectangle {
         if root.label != "" : Text {
             text: root.label;
             font-size: compact ? 11px : 12px;
-            font-weight: (root.accent || root.active) ? 600 : 500;
+            font-weight: root.label-bold ? 800 : ((root.accent || root.active) ? 600 : 500);
+            font-italic: root.label-italic;
             color: root.danger ? Theme.danger
                 : (root.accent ? #ffffff
                 : (root.active ? Theme.accent : Theme.text));

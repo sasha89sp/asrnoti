@@ -111,6 +111,9 @@ export component NotesWorkspace inherits Rectangle {
     callback undo-edit();
     callback redo-edit();
     callback apply-md(string);
+    callback begin-md-selection-capture() -> bool;
+    callback prepare-md-selection-paste(string) -> bool;
+    callback finish-md-selection-paste();
     callback run-find-replace();
     callback open-revisions();
     callback append-voice();
@@ -407,6 +410,9 @@ export component NotesWorkspace inherits Rectangle {
                 undo-edit => { root.undo-edit(); }
                 redo-edit => { root.redo-edit(); }
                 apply-md(a) => { root.apply-md(a); }
+                begin-md-selection-capture => { root.begin-md-selection-capture() }
+                prepare-md-selection-paste(a) => { root.prepare-md-selection-paste(a) }
+                finish-md-selection-paste => { root.finish-md-selection-paste(); }
                 run-find-replace => { root.run-find-replace(); }
                 open-revisions => { root.open-revisions(); }
                 append-voice => { root.append-voice(); }

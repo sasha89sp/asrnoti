@@ -1,9 +1,10 @@
 use crate::appearance_controller::bind_appearance_and_autostart;
 use crate::audio_controller::bind_audio_and_ai_callbacks;
 use crate::editor_controller::{
-    add_tag_to_selected, apply_md, duplicate_note_by_id, find_and_replace, move_note_by_id,
-    move_selected_note_to_folder, redo, remove_tag_from_selected, select_note,
-    toggle_selected_checkbox_line, undo, update_selected_body, update_selected_title,
+    add_tag_to_selected, apply_md, bind_md_selection_callbacks, duplicate_note_by_id,
+    find_and_replace, move_note_by_id, move_selected_note_to_folder, redo,
+    remove_tag_from_selected, select_note, toggle_selected_checkbox_line, undo,
+    update_selected_body, update_selected_title,
 };
 use crate::joplin_controller::bind_joplin_callbacks;
 use crate::modal_controller::bind_modal_and_toast_callbacks;
@@ -342,6 +343,8 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         }
         refresh(&st, &weak);
     });
+
+    bind_md_selection_callbacks(ui, state);
 
     let st = state.clone();
     let weak = ui.as_weak();

@@ -1,11 +1,15 @@
 use crate::state::AppState;
 use chrono::Utc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use voicenote_core::{
     apply_auto_list_continuation, apply_markdown_action_at, estimate_edit_cursor,
-    generate_joplin_id, replace_all_in_note, toggle_markdown_checkbox_at_line, MarkdownAction,
-    NoteRevision, NoteVariant, Notebook,
+    format_markdown_selection, generate_joplin_id, replace_all_in_note,
+    toggle_markdown_checkbox_at_line, MarkdownAction, NoteRevision, NoteVariant, Notebook,
 };
+use voicenote_ui::MainWindow;
+
+const MD_SEL_SENTINEL: &str = "\u{200B}__VN_MD_NO_SELECTION__\u{200B}";
 
 pub fn select_note(s: &mut AppState, note_id: &str) {
     if let Some(prev) = s.selected_note_id.clone() {
@@ -197,17 +201,67 @@ pub fn update_selected_body(s: &mut AppState, new_body: String, record_undo: boo
     }
 }
 
+fn parse_md_action(action_key: &str) -> Option<MarkdownAction> {
+    match action_key {
+        "bold" => Some(MarkdownAction::Bold),
+        "italic" => Some(MarkdownAction::Italic),
+        "underline" => Some(MarkdownAction::Underline),
+        "strike" => Some(MarkdownAction::Strikethrough),
+        "h2" => Some(MarkdownAction::Heading2),
+        "quote" => Some(MarkdownAction::Quote),
+        "hr" => Some(MarkdownAction::HorizontalRule),
+        "todo" => Some(MarkdownAction::TodoCheckbox),
+        _ => None,
+    }
+}
+
+pub fn bind_md_selection_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
+    let st = state.clone();
+    ui.on_begin_md_selection_capture(move || {
+        if !cfg!(target_os = "windows") {
+            return false;
+        }
+        let prev = voicenote_platform::read_text_from_clipboard();
+        if voicenote_platform::copy_text_to_clipboard(MD_SEL_SENTINEL).is_err() {
+            return false;
+        }
+        if let Ok(mut s) = st.lock() {
+            s.saved_clipboard_before_md = prev;
+        }
+        true
+    });
+
+    let st = state.clone();
+    ui.on_prepare_md_selection_paste(move |action_key| {
+        let Some(action) = parse_md_action(action_key.as_str()) else {
+            return false;
+        };
+        let clip = voicenote_platform::read_text_from_clipboard().unwrap_or_default();
+        let selected = if clip.is_empty() || clip == MD_SEL_SENTINEL {
+            None
+        } else {
+            Some(clip.as_str())
+        };
+        let formatted = format_markdown_selection(selected, action);
+        if let Ok(mut s) = st.lock() {
+            s.last_undo_snapshot_at = None;
+        }
+        voicenote_platform::copy_text_to_clipboard(&formatted).is_ok()
+    });
+
+    let st = state.clone();
+    ui.on_finish_md_selection_paste(move || {
+        if let Ok(mut s) = st.lock() {
+            if let Some(prev) = s.saved_clipboard_before_md.take() {
+                let _ = voicenote_platform::copy_text_to_clipboard(&prev);
+            }
+        }
+    });
+}
+
 pub fn apply_md(s: &mut AppState, action_key: &str) {
-    let action = match action_key {
-        "bold" => MarkdownAction::Bold,
-        "italic" => MarkdownAction::Italic,
-        "underline" => MarkdownAction::Underline,
-        "strike" => MarkdownAction::Strikethrough,
-        "h2" => MarkdownAction::Heading2,
-        "quote" => MarkdownAction::Quote,
-        "hr" => MarkdownAction::HorizontalRule,
-        "todo" => MarkdownAction::TodoCheckbox,
-        _ => return,
+    let Some(action) = parse_md_action(action_key) else {
+        return;
     };
     if let Some(note) = s.selected_note() {
         let src = match s.note_variant {

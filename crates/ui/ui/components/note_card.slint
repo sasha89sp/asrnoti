@@ -43,7 +43,7 @@ export component NoteCardRow inherits VerticalLayout {
 
     card := Rectangle {
         vertical-stretch: 0;
-        height: max(root.compact-list ? 38px : 72px, card-body.preferred-height);
+        height: max(root.compact-list ? 38px : 62px, card-body.preferred-height);
         border-radius: Theme.radius-sm;
         border-width: 1px;
         border-color: note.is_selected ? Theme.accent : Theme.border;
@@ -125,7 +125,7 @@ export component NoteCardRow inherits VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 5px;
                         alignment: start;
-                        CheckBox { checked: note.is_checked; toggled => { root.toggle-checked(note.id); } }
+                        CheckBox { height: 20px; checked: note.is_checked; toggled => { root.toggle-checked(note.id); } }
                         Text {
                             horizontal-stretch: 1;
                             text: root.compact-card ? note.time_label : (note.day_label + " · " + note.time_label);
@@ -184,7 +184,7 @@ export component NoteCardRow inherits VerticalLayout {
                     }
                 }
 
-                Text { text: note.preview; font-size: 11px; color: Theme.text-muted; overflow: elide; }
+                if note.preview != "" : Text { text: note.preview; font-size: 11px; color: Theme.text-muted; overflow: elide; }
 
                 if note.match_snippet != "" : Rectangle {
                     border-radius: 4px;

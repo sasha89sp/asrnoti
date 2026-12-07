@@ -112,6 +112,7 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
             let show_day_header = day_label != prev_day_label;
             prev_day_label = day_label.clone();
 
+            let webdav_configured = !state.config.webdav.endpoint_url.trim().is_empty();
             let (status_badge, status_is_queue) = match n.stt_status {
                 SttStatus::Queued | SttStatus::Processing => {
                     (if en { "STT Queue" } else { "Очередь STT" }.into(), true)
@@ -120,7 +121,7 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
                     (if en { "Offline" } else { "Офлайн" }.into(), true)
                 }
                 SttStatus::Ready => match n.sync_state {
-                    SyncState::PendingUpload => {
+                    SyncState::PendingUpload if webdav_configured => {
                         (if en { "Pending" } else { "Не синхр." }.into(), false)
                     }
                     _ => (String::new(), false),
