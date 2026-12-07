@@ -2,6 +2,7 @@ use crate::controller::refresh;
 use crate::state::AppState;
 use crate::todo_scheduler::{complete_task_by_id, format_due_badge, sync_note_alarm_to_os};
 use chrono::{Days, Local, NaiveTime, TimeZone, Utc};
+use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 use voicenote_core::Language;
 use voicenote_infra::save_json_atomic;
