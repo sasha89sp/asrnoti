@@ -1,5 +1,6 @@
 use crate::state::AppState;
-use chrono::{Local, TimeZone};
+use crate::todo_scheduler::format_due_badge;
+use chrono::{Local, TimeZone, Utc};
 use slint::{ModelRc, VecModel};
 use std::rc::Rc;
 use voicenote_core::{
@@ -7,8 +8,8 @@ use voicenote_core::{
     MarkupLanguage, NoteVariant, PreviewBlockKind,
 };
 use voicenote_ui::{
-    InternalLinkItem, MainWindow, NoteTagChipItem, PreviewBlockItem, ResourceItem, RevisionItem,
-    TocItem,
+    InternalLinkItem, MainWindow, NoteTagChipItem, PreviewBlockItem, PreviewSpanItem,
+    ResourceItem, RevisionItem, TocItem,
 };
 
 pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
@@ -28,6 +29,11 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
         ui.set_resources(ModelRc::from(Rc::new(VecModel::<ResourceItem>::default())));
         ui.set_internal_links(ModelRc::from(Rc::new(VecModel::<InternalLinkItem>::default())));
         ui.set_selected_has_audio(false);
+        ui.set_selected_todo_completed(false);
+        ui.set_selected_due_label("".into());
+        ui.set_selected_due_overdue(false);
+        ui.set_selected_repeat("".into());
+        ui.set_selected_priority(0);
         ui.set_autosave_label(if en { "Saved" } else { "Сохранено" }.into());
         return;
     };
@@ -55,12 +61,26 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
 
     let blocks: Vec<PreviewBlockItem> = parse_preview_blocks(body, is_html)
         .into_iter()
-        .map(|b| PreviewBlockItem {
-            kind: preview_kind_key(b.kind).into(),
-            text: b.text.into(),
-            checked: b.checked,
-            line_index: b.line_index as i32,
-            target_id: b.target_id.into(),
+        .map(|b| {
+            let span_items: Vec<PreviewSpanItem> = b
+                .spans
+                .into_iter()
+                .map(|sp| PreviewSpanItem {
+                    text: sp.text.into(),
+                    bold: sp.bold,
+                    italic: sp.italic,
+                    underline: sp.underline,
+                    strike: sp.strike,
+                })
+                .collect();
+            PreviewBlockItem {
+                kind: preview_kind_key(b.kind).into(),
+                text: b.text.into(),
+                spans: ModelRc::from(Rc::new(VecModel::from(span_items))),
+                checked: b.checked,
+                line_index: b.line_index as i32,
+                target_id: b.target_id.into(),
+            }
         })
         .collect();
     ui.set_preview_blocks(ModelRc::from(Rc::new(VecModel::from(blocks))));
@@ -125,6 +145,13 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
     ui.set_selected_body(body.clone().into());
     ui.set_selected_starred(note.is_starred);
     ui.set_selected_is_todo(note.is_todo);
+    ui.set_selected_todo_completed(note.todo_completed.is_some());
+    let (due_lbl, due_overdue) =
+        format_due_badge(note.todo_due, Utc::now().timestamp_millis(), en);
+    ui.set_selected_due_label(due_lbl.into());
+    ui.set_selected_due_overdue(due_overdue);
+    ui.set_selected_repeat(note.todo_repeat.clone().unwrap_or_default().into());
+    ui.set_selected_priority(i32::from(note.todo_priority));
     ui.set_selected_is_trashed(note.is_trashed);
     ui.set_selected_is_html(is_html);
     ui.set_selected_is_conflict(note.is_conflict);

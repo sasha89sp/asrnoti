@@ -11,6 +11,11 @@ export component SettingsGeneralPane inherits VerticalLayout {
     in property <string> selected-mic-name: "System Default Microphone";
     in property <bool> mic-testing: false;
     in property <float> mic-test-level: 0.0;
+    in property <int> mic-test-pct: 0;
+    in property <string> mic-test-status-text: "Нажмите «Проверка уровня»";
+
+    in-out property <bool> voice-tasks-split: true;
+    in-out property <bool> notifications-enabled: true;
 
     in-out property <string> hotkey-primary: "Ctrl + Alt + Space";
     in-out property <string> hotkey-secondary: "Ctrl + Alt + H";
@@ -41,6 +46,8 @@ export component SettingsGeneralPane inherits VerticalLayout {
     callback set-autostart-method(string);
     callback set-font-size(length);
     callback set-language(string);
+    callback set-voice-tasks-split(bool);
+    callback set-notifications-enabled(bool);
     callback cycle-microphone();
     callback toggle-mic-test();
     callback apply-hotkeys();
@@ -66,7 +73,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
             Text { text: I18n.gen-appearance; font-size: 13px; font-weight: 600; color: Theme.text; }
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.gen-theme; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.gen-theme; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 4px;
@@ -77,7 +84,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
             }
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.gen-accent; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.gen-accent; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 6px;
@@ -91,7 +98,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
             }
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.gen-font-size; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.gen-font-size; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 4px;
@@ -102,13 +109,23 @@ export component SettingsGeneralPane inherits VerticalLayout {
             }
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.gen-lang; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.gen-lang; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 4px;
                     FluentButton { label: "Русский (RU)"; compact: true; active: root.ui-language == "ru"; clicked => { root.ui-language = "ru"; root.set-language("ru"); } }
                     FluentButton { label: "English (EN)"; compact: true; active: root.ui-language == "en"; clicked => { root.ui-language = "en"; root.set-language("en"); } }
                 }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-voice-tasks-split; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                Switch { horizontal-stretch: 0; checked <=> root.voice-tasks-split; toggled => { root.set-voice-tasks-split(root.voice-tasks-split); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-notifications; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                Switch { horizontal-stretch: 0; checked <=> root.notifications-enabled; toggled => { root.set-notifications-enabled(root.notifications-enabled); } }
             }
         }
     }
@@ -148,7 +165,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 spacing: 8px;
                 HorizontalLayout {
                     spacing: 8px;
-                    Text { horizontal-stretch: 1; text: I18n.gen-hotkeys-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                    Text { horizontal-stretch: 1; text: I18n.gen-hotkeys-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; wrap: word-wrap; }
                     HorizontalLayout {
                         horizontal-stretch: 0;
                         spacing: 4px;
@@ -157,15 +174,20 @@ export component SettingsGeneralPane inherits VerticalLayout {
                     }
                 }
                 HorizontalLayout {
-                    spacing: 6px;
-                    LineEdit { horizontal-stretch: 1; text <=> root.hotkey-primary; placeholder-text: I18n.ph-hk-primary; }
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.hk-lbl-primary; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    LineEdit { width: 175px; horizontal-stretch: 0; text <=> root.hotkey-primary; placeholder-text: I18n.ph-hk-primary; }
                     FluentButton {
                         label: (root.hotkey-capturing && root.hotkey-capture-target == "primary") ? I18n.btn-capturing : I18n.btn-capture;
                         active: root.hotkey-capturing && root.hotkey-capture-target == "primary";
                         compact: true;
                         clicked => { root.hotkey-capture-target = "primary"; root.hotkey-capturing = true; hk-scope.focus(); }
                     }
-                    LineEdit { horizontal-stretch: 1; text <=> root.hotkey-secondary; placeholder-text: I18n.ph-hk-secondary; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.hk-lbl-secondary; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    LineEdit { width: 175px; horizontal-stretch: 0; text <=> root.hotkey-secondary; placeholder-text: I18n.ph-hk-secondary; }
                     FluentButton {
                         label: (root.hotkey-capturing && root.hotkey-capture-target == "secondary") ? I18n.btn-capturing : I18n.btn-capture;
                         active: root.hotkey-capturing && root.hotkey-capture-target == "secondary";
@@ -174,15 +196,20 @@ export component SettingsGeneralPane inherits VerticalLayout {
                     }
                 }
                 HorizontalLayout {
-                    spacing: 6px;
-                    LineEdit { horizontal-stretch: 1; text <=> root.hotkey-paste-last; placeholder-text: I18n.ph-hk-paste; }
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.hk-lbl-paste; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    LineEdit { width: 175px; horizontal-stretch: 0; text <=> root.hotkey-paste-last; placeholder-text: I18n.ph-hk-paste; }
                     FluentButton {
                         label: (root.hotkey-capturing && root.hotkey-capture-target == "paste") ? I18n.btn-capturing : I18n.btn-capture;
                         active: root.hotkey-capturing && root.hotkey-capture-target == "paste";
                         compact: true;
                         clicked => { root.hotkey-capture-target = "paste"; root.hotkey-capturing = true; hk-scope.focus(); }
                     }
-                    LineEdit { horizontal-stretch: 1; text <=> root.hotkey-cancel; placeholder-text: I18n.ph-hk-cancel; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.hk-lbl-cancel; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    LineEdit { width: 175px; horizontal-stretch: 0; text <=> root.hotkey-cancel; placeholder-text: I18n.ph-hk-cancel; }
                     FluentButton {
                         label: (root.hotkey-capturing && root.hotkey-capture-target == "cancel") ? I18n.btn-capturing : I18n.btn-capture;
                         active: root.hotkey-capturing && root.hotkey-capture-target == "cancel";
@@ -192,12 +219,12 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 }
                 HorizontalLayout {
                     spacing: 8px;
-                    Text { horizontal-stretch: 1; text: I18n.gen-hk-ptt; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                    Text { horizontal-stretch: 1; text: I18n.gen-hk-ptt; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                     Switch { horizontal-stretch: 0; checked <=> root.hotkey-push-to-talk; }
                 }
                 HorizontalLayout {
                     spacing: 8px;
-                    Text { horizontal-stretch: 1; text: I18n.gen-hk-hint; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                    Text { horizontal-stretch: 1; text: I18n.gen-hk-hint; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; wrap: word-wrap; }
                     StatusBadge { text: root.hotkey-status-text; tone: root.hotkey-ok ? 2 : 3; }
                 }
             }
@@ -212,7 +239,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
         VerticalLayout {
             padding: 12px;
             spacing: 8px;
-            Text { text: Theme.has-windows-ops ? I18n.gen-win-title : I18n.gen-unix-title; font-size: 13px; font-weight: 600; color: Theme.text; }
+            Text { text: Theme.has-windows-ops ? I18n.gen-win-title : I18n.gen-unix-title; font-size: 13px; font-weight: 600; color: Theme.text; wrap: word-wrap; }
             if !Theme.has-windows-ops : Text { text: I18n.gen-unix-degrade; font-size: 11.5px; color: Theme.text-dim; wrap: word-wrap; }
             HorizontalLayout {
                 spacing: 8px;
@@ -221,8 +248,9 @@ export component SettingsGeneralPane inherits VerticalLayout {
             }
             HorizontalLayout {
                 spacing: 8px;
-                alignment: center;
+                alignment: start;
                 FluentButton {
+                    horizontal-stretch: 0;
                     label: root.mic-testing ? I18n.gen-mic-stop : I18n.gen-mic-test;
                     has-icon: true;
                     icon: root.mic-testing ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
@@ -231,42 +259,50 @@ export component SettingsGeneralPane inherits VerticalLayout {
                     clicked => { root.toggle-mic-test(); }
                 }
                 Rectangle {
-                    horizontal-stretch: 1; height: 8px; border-radius: 4px; background: Theme.border;
+                    horizontal-stretch: 1; height: 28px; background: Colors.transparent;
                     Rectangle {
-                        x: 0px; y: 0px; width: parent.width * max(0.04, min(1.0, root.mic-test-level)); height: parent.height;
-                        border-radius: 4px; background: root.mic-testing ? Theme.accent : Theme.text-dim;
-                        animate width { duration: 70ms; easing: ease-out; }
+                        x: 0px; y: (parent.height - 8px) / 2; width: parent.width; height: 8px; border-radius: 4px; background: Theme.border;
+                        Rectangle {
+                            x: 0px; y: 0px; width: parent.width * max(0.03, min(1.0, root.mic-test-level)); height: parent.height;
+                            border-radius: 4px; background: root.mic-testing ? (root.mic-test-pct >= 8 ? Theme.success : Theme.accent) : Theme.text-dim;
+                            animate width { duration: 70ms; easing: ease-out; }
+                        }
                     }
+                }
+                StatusBadge {
+                    horizontal-stretch: 0;
+                    text: "\{root.mic-test-pct}% · " + root.mic-test-status-text;
+                    tone: root.mic-testing ? (root.mic-test-pct >= 8 ? 2 : 1) : 0;
                 }
             }
             if Theme.has-windows-ops : HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.gen-paste; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.gen-paste; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 Switch { horizontal-stretch: 0; checked <=> root.win-paste-active; }
             }
             if Theme.has-windows-ops : HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.gen-protect-clip; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.gen-protect-clip; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 Switch { horizontal-stretch: 0; checked <=> root.win-protect-clipboard; }
             }
             if Theme.has-windows-ops : HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.gen-duck; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.gen-duck; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 Switch { horizontal-stretch: 0; checked <=> root.win-auto-ducking; }
             }
             if Theme.has-tray : HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.gen-tray; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.gen-tray; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 Switch { horizontal-stretch: 0; checked <=> root.win-minimize-tray; }
             }
             if Theme.has-autostart : HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.gen-autostart; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.gen-autostart; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 Switch { horizontal-stretch: 0; checked <=> root.win-autostart; }
             }
             if Theme.has-autostart : HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.gen-autostart-method; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.gen-autostart-method; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 4px;

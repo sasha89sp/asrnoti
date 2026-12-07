@@ -1,8 +1,8 @@
 project: VoiceNote
-version: 0.6.0
-current_step: 12
+version: 0.7.0
+current_step: 14
 step_status: completed
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 
 completed_milestones:
   - id: step_1_foundation
@@ -85,14 +85,29 @@ completed_milestones:
       - "Этап 2: audio_policy_pump.rs (таймер, тишина, кодовая фраза, Walk Mode), seek-audio скраббинг, перетранскрибация, дневные сводки по дате, экспорт заметки в .md и разделение editor/joplin/modal контроллеров"
       - "Этап 3: нативный предпросмотр note_preview.slint (кликабельные чекбоксы и :/<id> ссылки), карточки note_card.slint (⋮ меню, ✨ сводка дня, FTS5 сниппет), мета-панель и плеер editor_bars.slint, живой захват хоткеев и горячие клавиши Ctrl+K/Ctrl+F/Esc"
 
+  - id: step_13_resizing_and_offline_stt_unpack
+    title: "Адаптивность без обрезания, режимы бокового меню, разделители панелей и авто-распаковка офлайн-STT"
+    deliverables:
+      - "archive_unpack.rs (bzip2-rs + zip): авто-распаковка .tar.bz2/.zip/.tar и починка сжатых model.bin с защитой от Zip-Slip"
+      - "local_stt.rs / stt_manager.rs / workers.rs: корректные флаги sherpa-onnx-offline (--nemo-ctc-model / Transducer), whisper-cli и vosk-transcriber, индикатор бинарника в UserData/models/bin/ и честный вывод ошибок"
+      - "Сайдбар в 3 режимах (Полная / Только значки 58px / Скрыта) с авто-свёртыванием < 980px и кнопкой возврата"
+      - "Перетаскиваемые разделители PanelSplitter (col-resize) между левым/центральным/правым блоками с сохранением в config.json и адаптивной перестройкой панелей до 640px"
+
+  - id: step_14_ux_todos_tooltips_runtime_installer
+    title: "Android иконка/старт/напоминания, форматирование B/I/U/S, глобальные подсказки, ПКМ-меню, тест микрофона и скачивание движков .exe (v0.7.0)"
+    deliverables:
+      - "Android: адаптивная иконка ic_launcher, стабильный запуск MainActivity, планировщик будильников AlarmManager + BootCompletedReceiver и локальные уведомления To-Do"
+      - "Редактор и UX: исправленное форматирование B/I/U/S, многосегментный предпросмотр markdown_preview.rs (клик-в-редактирование и «Готово»), панель буфера обмена, ContextMenuOverlay по ПКМ и TooltipOverlay при наведении"
+      - "Настройки и офлайн-STT: понятные карточки хоткеев + Push-to-Talk, рабочий тест микрофона (% и сигнал), переключатели задач/уведомлений и 1-клик загрузка whisper-cli / sherpa-onnx-offline (local_stt_install.rs)"
+      - "Жизненный цикл To-Do: TodoMetaBar (сроки, повтор, приоритет), блокнот «Для задач», авто-выделение задач из речи (task_extractor.rs), восстановление из Корзины в 1 клик, компактный вид ленты и глобальный поиск Ctrl+K"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
   tasks:
     - "Запушить изменения через Google AI Studio GitHub и проверить зелёные сборки build-windows.yml и build-android.yml"
-    - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
+    - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах и протестировать локальные движки STT"
 
 verification_notes:
-  - "Все 3 этапа (v0.6.0) реализованы без заглушек и TODO; исправлены ошибки компиляции Rust (E0433/E0502), предупреждения Slint 1.9, вложенный комментарий `audio/*` в `MainActivity.kt` и SxS-манифест Windows `crates/app/assets/voicenote.manifest` (`urn:schemas-microsoft-com:asm.v1` / `asm.v3`)."
-  - "Все 90 исходных файлов Rust/Slint/Kotlin строго <= 500 строк, 0 несоответствий привязок Rust <-> Slint, 0 битых @image-url."
-  - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; сборка Windows .exe и Android .apk выполняется в GitHub Actions после коммита."
+  - "Все доработки v0.7.0 выполнены без заглушек и TODO; каждый файл .rs/.slint/.kt строго <= 500 строк, 0 несоответствий привязок Rust <-> Slint, 0 битых @image-url."
+  - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

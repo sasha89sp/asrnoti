@@ -33,7 +33,25 @@ pub struct OfflineModelInfo {
     pub installed_bytes: u64,
     pub download_url: String,
     pub installed: bool,
+    pub runner_installed: bool,
+    pub expected_binary: String,
     pub download_progress_pct: u8,
+}
+
+pub fn expected_binary_for_engine(engine: SttEngineKind) -> &'static str {
+    let is_win = cfg!(target_os = "windows");
+    match engine {
+        SttEngineKind::SherpaOnnxGigaAm | SttEngineKind::SherpaOnnxParakeet => {
+            if is_win { "sherpa-onnx-offline.exe" } else { "sherpa-onnx-offline" }
+        }
+        SttEngineKind::WhisperLargeV3Turbo => {
+            if is_win { "whisper-cli.exe" } else { "whisper-cli" }
+        }
+        SttEngineKind::Vosk => {
+            if is_win { "vosk-transcriber.exe" } else { "vosk-transcriber" }
+        }
+        SttEngineKind::GeminiApi | SttEngineKind::OsSystem => "",
+    }
 }
 
 pub fn default_offline_models_catalog() -> Vec<OfflineModelInfo> {
@@ -47,6 +65,8 @@ pub fn default_offline_models_catalog() -> Vec<OfflineModelInfo> {
             installed_bytes: 0,
             download_url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-ctc-giga-am-v2-russian-2025-04-19.tar.bz2".into(),
             installed: false,
+            runner_installed: false,
+            expected_binary: expected_binary_for_engine(SttEngineKind::SherpaOnnxGigaAm).into(),
             download_progress_pct: 0,
         },
         OfflineModelInfo {
@@ -58,6 +78,8 @@ pub fn default_offline_models_catalog() -> Vec<OfflineModelInfo> {
             installed_bytes: 0,
             download_url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2".into(),
             installed: false,
+            runner_installed: false,
+            expected_binary: expected_binary_for_engine(SttEngineKind::SherpaOnnxParakeet).into(),
             download_progress_pct: 0,
         },
         OfflineModelInfo {
@@ -69,6 +91,8 @@ pub fn default_offline_models_catalog() -> Vec<OfflineModelInfo> {
             installed_bytes: 0,
             download_url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin".into(),
             installed: false,
+            runner_installed: false,
+            expected_binary: expected_binary_for_engine(SttEngineKind::WhisperLargeV3Turbo).into(),
             download_progress_pct: 0,
         },
         OfflineModelInfo {
@@ -80,6 +104,8 @@ pub fn default_offline_models_catalog() -> Vec<OfflineModelInfo> {
             installed_bytes: 0,
             download_url: "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip".into(),
             installed: false,
+            runner_installed: false,
+            expected_binary: expected_binary_for_engine(SttEngineKind::Vosk).into(),
             download_progress_pct: 0,
         },
         OfflineModelInfo {
@@ -91,6 +117,8 @@ pub fn default_offline_models_catalog() -> Vec<OfflineModelInfo> {
             installed_bytes: 0,
             download_url: String::new(),
             installed: true,
+            runner_installed: false,
+            expected_binary: String::new(),
             download_progress_pct: 100,
         },
     ]

@@ -18,6 +18,7 @@ pub struct TextStats {
 pub enum MarkdownAction {
     Bold,
     Italic,
+    Underline,
     Strikethrough,
     Heading2,
     Quote,
@@ -126,6 +127,7 @@ pub fn apply_markdown_action(body: &str, action: MarkdownAction) -> String {
     let snippet = match action {
         MarkdownAction::Bold => "**жирный текст**",
         MarkdownAction::Italic => "*курсив*",
+        MarkdownAction::Underline => "<u>подчёркнуто</u>",
         MarkdownAction::Strikethrough => "~~зачёркнуто~~",
         MarkdownAction::Heading2 => "\n## Заголовок\n",
         MarkdownAction::Quote => "\n> Цитата\n",
@@ -134,6 +136,15 @@ pub fn apply_markdown_action(body: &str, action: MarkdownAction) -> String {
     };
     if body.is_empty() {
         snippet.trim_start_matches('\n').to_string()
+    } else if matches!(
+        action,
+        MarkdownAction::Bold
+            | MarkdownAction::Italic
+            | MarkdownAction::Underline
+            | MarkdownAction::Strikethrough
+    ) && !body.ends_with(['\n', ' '])
+    {
+        format!("{body} {snippet}")
     } else {
         format!("{body}{snippet}")
     }
@@ -238,192 +249,4 @@ mod tests {
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].1, "b2c3d4e5f6a789012345678901234567");
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PreviewBlockKind {
-    H1,
-    H2,
-    H3,
-    Paragraph,
-    Quote,
-    BulletItem,
-    TodoItem,
-    HorizontalRule,
-    InternalLink,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PreviewBlock {
-    pub kind: PreviewBlockKind,
-    pub text: String,
-    pub checked: bool,
-    pub line_index: usize,
-    pub target_id: String,
-}
-
-/// Converts HTML fragments imported from Joplin into clean Markdown-like lines for safe native preview.
-pub fn html_to_clean_lines(html: &str) -> String {
-    let mut s = html
-        .replace("\r\n", "\n")
-        .replace("<br>", "\n")
-        .replace("<br/>", "\n")
-        .replace("<br />", "\n")
-        .replace("</p>", "\n")
-        .replace("</div>", "\n")
-        .replace("</li>", "\n")
-        .replace("<h1>", "\n# ")
-        .replace("</h1>", "\n")
-        .replace("<h2>", "\n## ")
-        .replace("</h2>", "\n")
-        .replace("<h3>", "\n### ")
-        .replace("</h3>", "\n")
-        .replace("<li>", "- ")
-        .replace("<blockquote>", "\n> ")
-        .replace("</blockquote>", "\n")
-        .replace("<hr>", "\n---\n")
-        .replace("<hr/>", "\n---\n");
-
-    let mut out = String::with_capacity(s.len());
-    let mut in_tag = false;
-    for ch in s.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => out.push(ch),
-            _ => {}
-        }
-    }
-    s = out
-        .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"");
-    s
-}
-
-/// Parses Markdown (or Joplin HTML) into structured native preview blocks for Slint.
-pub fn parse_preview_blocks(raw: &str, is_html: bool) -> Vec<PreviewBlock> {
-    let normalized = if is_html {
-        html_to_clean_lines(raw)
-    } else {
-        raw.to_string()
-    };
-    let mut blocks = Vec::new();
-    for (idx, line) in normalized.lines().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        if trimmed == "---" || trimmed == "***" || trimmed == "___" {
-            blocks.push(PreviewBlock {
-                kind: PreviewBlockKind::HorizontalRule,
-                text: String::new(),
-                checked: false,
-                line_index: idx,
-                target_id: String::new(),
-            });
-        } else if let Some(rest) = trimmed.strip_prefix("### ") {
-            blocks.push(PreviewBlock {
-                kind: PreviewBlockKind::H3,
-                text: rest.trim().to_string(),
-                checked: false,
-                line_index: idx,
-                target_id: String::new(),
-            });
-        } else if let Some(rest) = trimmed.strip_prefix("## ") {
-            blocks.push(PreviewBlock {
-                kind: PreviewBlockKind::H2,
-                text: rest.trim().to_string(),
-                checked: false,
-                line_index: idx,
-                target_id: String::new(),
-            });
-        } else if let Some(rest) = trimmed.strip_prefix("# ") {
-            blocks.push(PreviewBlock {
-                kind: PreviewBlockKind::H1,
-                text: rest.trim().to_string(),
-                checked: false,
-                line_index: idx,
-                target_id: String::new(),
-            });
-        } else if let Some(rest) = trimmed.strip_prefix("> ") {
-            blocks.push(PreviewBlock {
-                kind: PreviewBlockKind::Quote,
-                text: rest.trim().to_string(),
-                checked: false,
-                line_index: idx,
-                target_id: String::new(),
-            });
-        } else if let Some(rest) = trimmed.strip_prefix("- [ ] ") {
-            blocks.push(PreviewBlock {
-                kind: PreviewBlockKind::TodoItem,
-                text: rest.trim().to_string(),
-                checked: false,
-                line_index: idx,
-                target_id: String::new(),
-            });
-        } else if let Some(rest) = trimmed
-            .strip_prefix("- [x] ")
-            .or_else(|| trimmed.strip_prefix("- [X] "))
-        {
-            blocks.push(PreviewBlock {
-                kind: PreviewBlockKind::TodoItem,
-                text: rest.trim().to_string(),
-                checked: true,
-                line_index: idx,
-                target_id: String::new(),
-            });
-        } else if let Some(rest) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
-            blocks.push(PreviewBlock {
-                kind: PreviewBlockKind::BulletItem,
-                text: rest.trim().to_string(),
-                checked: false,
-                line_index: idx,
-                target_id: String::new(),
-            });
-        } else if let Some((label, target_id)) = extract_internal_links(trimmed).into_iter().next() {
-            blocks.push(PreviewBlock {
-                kind: PreviewBlockKind::InternalLink,
-                text: if label.is_empty() { target_id.clone() } else { label },
-                checked: false,
-                line_index: idx,
-                target_id,
-            });
-        } else {
-            blocks.push(PreviewBlock {
-                kind: PreviewBlockKind::Paragraph,
-                text: trimmed.replace("**", "").replace("~~", ""),
-                checked: false,
-                line_index: idx,
-                target_id: String::new(),
-            });
-        }
-    }
-    blocks
-}
-
-/// Toggles `- [ ] ` <-> `- [x] ` at the exact 0-based `line_index`.
-pub fn toggle_markdown_checkbox_at_line(body: &str, line_index: usize) -> Option<String> {
-    let mut lines: Vec<String> = body.lines().map(ToString::to_string).collect();
-    let line = lines.get_mut(line_index)?;
-    let indent_len = line.len() - line.trim_start().len();
-    let indent = &line[..indent_len];
-    let rest = &line[indent_len..];
-    if let Some(tail) = rest.strip_prefix("- [ ] ") {
-        *line = format!("{indent}- [x] {tail}");
-    } else if let Some(tail) = rest
-        .strip_prefix("- [x] ")
-        .or_else(|| rest.strip_prefix("- [X] "))
-    {
-        *line = format!("{indent}- [ ] {tail}");
-    } else {
-        return None;
-    }
-    let mut rebuilt = lines.join("\n");
-    if body.ends_with('\n') {
-        rebuilt.push('\n');
-    }
-    Some(rebuilt)
 }

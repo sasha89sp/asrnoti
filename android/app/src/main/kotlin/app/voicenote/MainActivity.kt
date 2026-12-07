@@ -24,14 +24,18 @@ class MainActivity : NativeActivity(), SensorEventListener {
     private var proximitySensor: Sensor? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        NativeBridge.initHost(this)
         super.onCreate(savedInstanceState)
-        PermissionOnboardingHelper.requestMissingRuntimePermissions(this)
-        PermissionOnboardingHelper.syncPermissionsToNative(this)
+        NativeBridge.initHost(this)
+        TaskReminderScheduler.ensureChannels(this)
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
-        handleIncomingIntent(intent)
+        intent?.let { handleIncomingIntent(it) }
+
+        window?.decorView?.post {
+            PermissionOnboardingHelper.requestMissingRuntimePermissions(this)
+            PermissionOnboardingHelper.syncPermissionsToNative(this)
+        }
     }
 
     override fun onResume() {
@@ -92,6 +96,21 @@ class MainActivity : NativeActivity(), SensorEventListener {
                 PermissionOnboardingHelper.triggerHapticPulse(this, doublePulse = false)
                 NativeBridge.pushAction("record")
                 startRecordingServiceAction(RecordingForegroundService.ACTION_START)
+                return
+            }
+            if (dataUri.startsWith("voicenote://complete/")) {
+                val noteId = dataUri.removePrefix("voicenote://complete/").trimEnd('/')
+                if (noteId.isNotEmpty()) {
+                    NativeBridge.pushAction("complete_task", noteId)
+                    TaskReminderScheduler.cancelAlarm(this, noteId)
+                }
+                return
+            }
+            if (dataUri.startsWith("voicenote://snooze/")) {
+                val noteId = dataUri.removePrefix("voicenote://snooze/").trimEnd('/')
+                if (noteId.isNotEmpty()) {
+                    NativeBridge.pushAction("snooze_task", noteId)
+                }
                 return
             }
         }

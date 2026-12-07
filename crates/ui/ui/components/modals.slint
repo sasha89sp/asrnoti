@@ -119,6 +119,7 @@ export component FolderManageModal inherits Rectangle {
     in property <bool> is-editing-existing: false;
     callback save-folder(string, string);
     callback set-default-voice();
+    callback set-default-tasks();
     callback delete-folder();
     callback close();
 
@@ -126,8 +127,8 @@ export component FolderManageModal inherits Rectangle {
     TouchArea { clicked => { root.close(); } }
 
     Rectangle {
-        width: Theme.is-mobile ? 330px : 420px;
-        height: root.is-editing-existing ? 290px : 245px;
+        width: Theme.is-mobile ? 330px : 430px;
+        height: root.is-editing-existing ? 298px : 245px;
         border-radius: Theme.radius-md;
         border-width: 1px;
         border-color: Theme.border-strong;
@@ -167,8 +168,9 @@ export component FolderManageModal inherits Rectangle {
             }
             if root.is-editing-existing : HorizontalLayout {
                 alignment: start;
-                spacing: 6px;
+                spacing: 5px;
                 FluentButton { label: I18n.fld-default; has-icon: true; icon: @image-url("../icons/mic.svg"); compact: true; clicked => { root.set-default-voice(); } }
+                FluentButton { label: I18n.fld-default-tasks; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.set-default-tasks(); } }
                 FluentButton { label: I18n.fld-delete; has-icon: true; icon: @image-url("../icons/trash.svg"); danger: true; compact: true; clicked => { root.delete-folder(); } }
             }
             HorizontalLayout {

@@ -1,9 +1,18 @@
+use crate::archive_unpack::{
+    detect_archive_kind_from_url, unpack_and_remove_archive, ArchiveKind,
+};
 use crate::atomic_fs::{resolve_confined_path, write_atomic};
 use crate::gemini_client::GeminiClient;
+use crate::local_stt::{
+    has_installed_weights, has_runtime_binary_for_engine, run_local_offline_stt,
+};
+use crate::local_stt_install::install_windows_runtime_binary;
 use crate::stt::{
     default_offline_models_catalog, validate_proxy_url, OfflineModelInfo, SttEngineKind, SttError,
     SttRequest, SttResult,
 };
+use crate::task_extractor::{format_tasks_markdown, parse_extracted_tasks, ExtractedTask};
+use chrono::Local;
 use reqwest::blocking::Client;
 use reqwest::Proxy;
 use std::fs::{self, File};
@@ -29,32 +38,57 @@ impl OfflineModelManager {
         Self { models_dir }
     }
 
-    /// Scans `UserData/models/` and returns the catalog annotated with real file-backed state.
+    pub fn models_dir(&self) -> &Path {
+        &self.models_dir
+    }
+
+    /// Scans `UserData/models/` and returns the catalog annotated with real file-backed state
+    /// for both downloaded weights and runner executables (`UserData/models/bin/`).
     pub fn list_models(&self) -> Vec<OfflineModelInfo> {
         let mut catalog = default_offline_models_catalog();
         for item in &mut catalog {
             if item.engine == SttEngineKind::OsSystem {
                 item.installed = true;
+                item.runner_installed = cfg!(target_os = "windows") || cfg!(target_os = "android");
                 item.download_progress_pct = 100;
                 continue;
             }
             if let Ok(path) = resolve_confined_path(&self.models_dir, Path::new(&item.id)) {
-                let bytes = find_weight_file(&path)
-                    .and_then(|p| fs::metadata(p).ok())
-                    .filter(|m| m.is_file())
-                    .map(|m| m.len())
-                    .unwrap_or(0);
-                // Require at least 1 KiB of real payload so empty/failed folders never look installed.
-                item.installed = bytes >= 1024;
+                let has_weights = has_installed_weights(&path, item.engine);
+                let bytes = if has_weights {
+                    dir_payload_bytes(&path, 4)
+                } else {
+                    0
+                };
+                item.installed = has_weights && bytes >= 1024;
                 item.installed_bytes = if item.installed { bytes } else { 0 };
+                item.runner_installed =
+                    has_runtime_binary_for_engine(&path, &self.models_dir, item.engine);
                 item.download_progress_pct = if item.installed { 100 } else { 0 };
             }
         }
         catalog
     }
 
-    /// Streams an offline model archive from `download_url` into `UserData/models/<model_id>/`
-    /// with live byte/percentage progress, atomic rename, and automatic cleanup on error.
+    /// Installs the sidecar `.exe` runtime for the given model ID into `UserData/models/bin/`.
+    pub fn download_runtime_for_model<F>(
+        &self,
+        model_id: &str,
+        proxy_url: &str,
+        on_progress: F,
+    ) -> Result<PathBuf, SttError>
+    where
+        F: FnMut(u8),
+    {
+        let item = default_offline_models_catalog()
+            .into_iter()
+            .find(|m| m.id == model_id)
+            .ok_or_else(|| SttError::ModelNotInstalled(model_id.to_string()))?;
+        install_windows_runtime_binary(&self.models_dir, item.engine, proxy_url, on_progress)
+    }
+
+    /// Streams an offline model package from `download_url` into `UserData/models/<model_id>/`,
+    /// unpacks `.tar` / `.tar.bz2` / `.zip` archives cleanly, and removes temporary archives.
     pub fn download_model_archive<F>(
         &self,
         model_id: &str,
@@ -72,7 +106,7 @@ impl OfflineModelManager {
         validate_proxy_url(proxy_url)?;
 
         let mut builder = Client::builder()
-            .user_agent("VoiceNote/0.5 (Windows; Rust)")
+            .user_agent("VoiceNote/0.7 (Windows; Rust)")
             .connect_timeout(Duration::from_secs(20))
             .timeout(Duration::from_secs(900));
         if !proxy_url.trim().is_empty() {
@@ -103,8 +137,15 @@ impl OfflineModelManager {
             .map_err(|e| SttError::EngineFailure(e.to_string()))?;
         fs::create_dir_all(&target_dir).map_err(|e| SttError::EngineFailure(e.to_string()))?;
 
-        let part_path = target_dir.join("model.bin.part");
-        let final_path = target_dir.join("model.bin");
+        let kind = detect_archive_kind_from_url(download_url);
+        let archive_name = match kind {
+            ArchiveKind::TarBz2 => "archive.tar.bz2",
+            ArchiveKind::Tar => "archive.tar",
+            ArchiveKind::Zip => "archive.zip",
+            ArchiveKind::RawBinary => "model.bin",
+        };
+        let part_path = target_dir.join(format!("{archive_name}.part"));
+        let final_path = target_dir.join(archive_name);
 
         let cleanup_partial = |dir: &Path, part: &Path, final_p: &Path| {
             let _ = fs::remove_file(part);
@@ -148,7 +189,7 @@ impl OfflineModelManager {
             }
             downloaded = downloaded.saturating_add(read as u64);
             let pct = if effective_total > 0 {
-                ((downloaded.saturating_mul(100)) / effective_total).clamp(1, 99) as u8
+                ((downloaded.saturating_mul(95)) / effective_total).clamp(1, 95) as u8
             } else {
                 50
             };
@@ -179,22 +220,30 @@ impl OfflineModelManager {
             return Err(SttError::EngineFailure(e.to_string()));
         }
 
-        if download_url.to_ascii_lowercase().ends_with(".tar") {
-            let _ = unpack_tar_safely(&final_path, &target_dir);
+        if kind != ArchiveKind::RawBinary {
+            on_progress(DownloadProgress {
+                pct: 97,
+                downloaded_bytes: downloaded,
+                total_bytes: downloaded,
+            });
+            if let Err(err) = unpack_and_remove_archive(&final_path, &target_dir, kind) {
+                let _ = fs::remove_dir_all(&target_dir);
+                return Err(err);
+            }
         }
 
-        let manifest = format!("model_id={model_id}\nsize_bytes={downloaded}\n");
+        let disk_bytes = dir_payload_bytes(&target_dir, 4).max(downloaded);
+        let manifest = format!("model_id={model_id}\nsize_bytes={disk_bytes}\n");
         write_atomic(&target_dir.join("manifest.txt"), manifest.as_bytes())
             .map_err(|e| SttError::EngineFailure(e.to_string()))?;
         on_progress(DownloadProgress {
             pct: 100,
-            downloaded_bytes: downloaded,
-            total_bytes: downloaded,
+            downloaded_bytes: disk_bytes,
+            total_bytes: disk_bytes,
         });
-        Ok((final_path, downloaded))
+        Ok((target_dir, disk_bytes))
     }
 
-    /// Removes an installed offline model directory safely inside `models_dir`.
     pub fn delete_model(&self, model_id: &str) -> Result<(), SttError> {
         let target_dir = resolve_confined_path(&self.models_dir, Path::new(model_id))
             .map_err(|e| SttError::EngineFailure(e.to_string()))?;
@@ -206,51 +255,27 @@ impl OfflineModelManager {
     }
 }
 
-pub fn find_weight_file(model_dir: &Path) -> Option<PathBuf> {
-    let direct = model_dir.join("model.bin");
-    if direct.is_file() {
-        return Some(direct);
+fn dir_payload_bytes(dir: &Path, depth: usize) -> u64 {
+    if depth == 0 {
+        return 0;
     }
-    let Ok(entries) = fs::read_dir(model_dir) else {
-        return None;
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
     };
+    let mut sum = 0u64;
     for entry in entries.flatten() {
         let p = entry.path();
-        if p.is_file() {
-            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-            if matches!(ext.as_str(), "bin" | "onnx" | "gguf" | "tflite") {
-                return Some(p);
-            }
-        }
-    }
-    None
-}
-
-fn unpack_tar_safely(tar_path: &Path, target_dir: &Path) -> Result<(), SttError> {
-    let file = File::open(tar_path).map_err(|e| SttError::EngineFailure(e.to_string()))?;
-    let mut archive = tar::Archive::new(file);
-    let entries = archive.entries().map_err(|e| SttError::EngineFailure(e.to_string()))?;
-    for entry_res in entries {
-        let mut entry = match entry_res {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
-        let Ok(rel) = entry.path() else {
+        let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if fname.starts_with("_stt_") || fname == "manifest.txt" || fname.ends_with(".part") {
             continue;
-        };
-        let rel_buf = rel.to_path_buf();
-        if let Ok(dest) = resolve_confined_path(target_dir, &rel_buf) {
-            if entry.header().entry_type().is_dir() {
-                let _ = fs::create_dir_all(&dest);
-            } else if entry.header().entry_type().is_file() {
-                if let Some(parent) = dest.parent() {
-                    let _ = fs::create_dir_all(parent);
-                }
-                let _ = entry.unpack(&dest);
-            }
+        }
+        if p.is_file() {
+            sum = sum.saturating_add(p.metadata().map(|m| m.len()).unwrap_or(0));
+        } else if p.is_dir() {
+            sum = sum.saturating_add(dir_payload_bytes(&p, depth - 1));
         }
     }
-    Ok(())
+    sum
 }
 
 #[derive(Debug, Clone)]
@@ -261,6 +286,7 @@ pub struct RoutedTranscript {
     pub engine_label: String,
     pub used_gemini: bool,
     pub gemini_error: Option<String>,
+    pub extracted_tasks: Vec<ExtractedTask>,
 }
 
 /// Routes transcription across Gemini API, installed local STT runtimes (`UserData/models/`),
@@ -280,11 +306,14 @@ pub fn route_transcription(
     if !api_key.trim().is_empty() && audio_policy.offline_mode != OfflineSttMode::LocalEngine {
         let client = GeminiClient::new(api_key, gemini_cfg.clone())?;
         match client.transcribe_with_policy(request, codeword) {
-            Ok(SttResult {
-                smart_text,
-                verbatim_text,
-                ..
-            }) => {
+            Ok((
+                SttResult {
+                    smart_text,
+                    verbatim_text,
+                    ..
+                },
+                extracted_tasks,
+            )) => {
                 let model_label = if gemini_cfg.stt_model.trim().is_empty() {
                     crate::gemini_client::DEFAULT_GEMINI_MODEL
                 } else {
@@ -297,6 +326,7 @@ pub fn route_transcription(
                     engine_label: format!("Gemini ({model_label})"),
                     used_gemini: true,
                     gemini_error: None,
+                    extracted_tasks,
                 });
             }
             Err(err) => {
@@ -309,25 +339,48 @@ pub fn route_transcription(
     }
 
     if audio_policy.offline_mode != OfflineSttMode::QueueOnly {
-        if let Ok(Some(local)) = crate::local_stt::run_local_offline_stt(models_dir, request, codeword) {
-            let status = if audio_policy.offline_mode == OfflineSttMode::LocalEngine {
-                SttStatus::Ready
-            } else {
-                SttStatus::OfflineDraft
-            };
-            return Ok(RoutedTranscript {
-                smart_text: local.text.clone(),
-                verbatim_text: local.text,
-                stt_status: status,
-                engine_label: format!("Офлайн ({})", local.engine_name),
-                used_gemini: false,
-                gemini_error: gemini_err.map(|e| e.to_string()),
-            });
+        match run_local_offline_stt(models_dir, request, codeword) {
+            Ok(Some(local)) => {
+                let status = if audio_policy.offline_mode == OfflineSttMode::LocalEngine {
+                    SttStatus::Ready
+                } else {
+                    SttStatus::OfflineDraft
+                };
+                let (smart_text, extracted_tasks) = if request.mode == "tasks" {
+                    let tasks = parse_extracted_tasks(&local.text, Local::now());
+                    let md = format_tasks_markdown(&tasks);
+                    (if md.is_empty() { local.text.clone() } else { md }, tasks)
+                } else {
+                    (local.text.clone(), Vec::new())
+                };
+                return Ok(RoutedTranscript {
+                    smart_text,
+                    verbatim_text: local.text,
+                    stt_status: status,
+                    engine_label: format!("Офлайн ({})", local.engine_name),
+                    used_gemini: false,
+                    gemini_error: gemini_err.map(|e| e.to_string()),
+                    extracted_tasks,
+                });
+            }
+            Ok(None) => {
+                if audio_policy.offline_mode == OfflineSttMode::LocalEngine {
+                    return Err(SttError::ModelNotInstalled(
+                        "Не скачана ни одна локальная модель STT. Загрузите модель и её движок (.exe) в «Настройки → Запись и STT»."
+                            .into(),
+                    ));
+                }
+            }
+            Err(local_err) => {
+                if audio_policy.offline_mode == OfflineSttMode::LocalEngine
+                    || api_key.trim().is_empty()
+                {
+                    return Err(local_err);
+                }
+            }
         }
     }
 
-    // If user configured a Gemini API key and Gemini failed with no local STT fallback,
-    // surface the real Gemini error instead of silently showing a generic offline placeholder.
     if let Some(err) = gemini_err {
         return Err(err);
     }
@@ -340,22 +393,19 @@ pub fn route_transcription(
             engine_label: "Офлайн-очередь".into(),
             used_gemini: false,
             gemini_error: None,
+            extracted_tasks: Vec::new(),
         }),
-        OfflineSttMode::LocalEngine => Ok(RoutedTranscript {
-            smart_text: "Аудио сохранено для локального движка STT (скачайте модель в Настройки → Запись и STT).".into(),
-            verbatim_text: String::new(),
-            stt_status: SttStatus::OfflineDraft,
-            engine_label: "Локальный STT".into(),
-            used_gemini: false,
-            gemini_error: None,
-        }),
+        OfflineSttMode::LocalEngine => Err(SttError::ModelNotInstalled(
+            "Локальный движок STT не настроен.".into(),
+        )),
         OfflineSttMode::Hybrid => Ok(RoutedTranscript {
-            smart_text: "Аудио сохранено, но API-ключ Gemini ещё не задан. Введите ключ в «Настройки → Запись и STT» и нажмите «Проверить API».".into(),
+            smart_text: "Аудио сохранено, но API-ключ Gemini и локальный движок STT не настроены. Проверьте «Настройки → Запись и STT».".into(),
             verbatim_text: String::new(),
             stt_status: SttStatus::OfflineDraft,
             engine_label: "Нет ключа Gemini".into(),
             used_gemini: false,
             gemini_error: None,
+            extracted_tasks: Vec::new(),
         }),
     }
 }

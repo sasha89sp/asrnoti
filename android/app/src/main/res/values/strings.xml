@@ -7,4 +7,9 @@
     <string name="action_stop">Стоп</string>
     <string name="action_cancel">Отмена</string>
     <string name="widget_label">VoiceNote: Быстрая запись</string>
+    <string name="notification_channel_tasks">Напоминания о задачах</string>
+    <string name="notification_channel_alerts">Уведомления VoiceNote</string>
+    <string name="notification_task_due_body">Наступило время выполнения задачи</string>
+    <string name="action_task_done">Выполнить</string>
+    <string name="action_task_snooze">Отложить 15м</string>
 </resources>

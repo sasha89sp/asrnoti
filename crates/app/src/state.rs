@@ -1,5 +1,5 @@
 use crate::boot_guard::{evaluate_boot_version, finalize_upgrade_backup};
-use chrono::Local;
+use chrono::{Local, Utc};
 use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 use voicenote_core::{
@@ -46,7 +46,10 @@ pub struct AppState {
     pub available_mics: Vec<String>,
     pub playback: AudioPlaybackController,
     pub model_download_progress: HashMap<String, (u8, String)>,
+    pub runtime_download_progress: HashMap<String, u8>,
     pub model_download_error: String,
+    pub reminded_task_ids: HashMap<String, i64>,
+    pub window_hidden: bool,
     pub append_recording: bool,
     pub recording_started_at: Option<Instant>,
     pub last_undo_snapshot_at: Option<Instant>,
@@ -233,7 +236,10 @@ impl AppState {
             available_mics: AudioCaptureController::list_input_devices(),
             playback: AudioPlaybackController::new(),
             model_download_progress: HashMap::new(),
+            runtime_download_progress: HashMap::new(),
             model_download_error: String::new(),
+            reminded_task_ids: HashMap::new(),
+            window_hidden: false,
             append_recording: false,
             recording_started_at: None,
             last_undo_snapshot_at: None,
@@ -367,11 +373,38 @@ impl AppState {
             .unwrap_or_default()
     }
 
+    pub fn default_tasks_folder_id(&self) -> String {
+        let folders = self.store.list_notebooks();
+        folders
+            .iter()
+            .find(|f| f.is_default_tasks)
+            .or_else(|| {
+                folders
+                    .iter()
+                    .find(|f| f.title.eq_ignore_ascii_case("Задачи") || f.title.eq_ignore_ascii_case("Tasks"))
+            })
+            .map(|f| f.id.clone())
+            .unwrap_or_else(|| self.default_folder_id())
+    }
+
+    pub fn urgent_todos_count(&self) -> usize {
+        let soon_ms = Utc::now().timestamp_millis() + 86_400_000;
+        self.store
+            .list_notes()
+            .into_iter()
+            .filter(|n| !n.is_trashed && n.is_todo && n.todo_completed.is_none())
+            .filter(|n| n.todo_priority >= 2 || n.todo_due.map(|d| d <= soon_ms).unwrap_or(false))
+            .count()
+    }
+
     pub fn create_note(&mut self, is_todo: bool, from_template: bool) {
-        let folder_id = self
-            .active_folder
-            .clone()
-            .unwrap_or_else(|| self.default_folder_id());
+        let folder_id = self.active_folder.clone().unwrap_or_else(|| {
+            if is_todo {
+                self.default_tasks_folder_id()
+            } else {
+                self.default_folder_id()
+            }
+        });
         let title = if from_template {
             format!("План на {}", Local::now().format("%Y-%m-%d"))
         } else if is_todo {

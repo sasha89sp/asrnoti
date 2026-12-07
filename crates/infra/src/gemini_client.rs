@@ -2,7 +2,9 @@ use crate::stt::{
     build_gemini_endpoint_url, validate_proxy_url, SttEngine, SttEngineKind, SttError, SttRequest,
     SttResult,
 };
+use crate::task_extractor::{format_tasks_markdown, parse_extracted_tasks, ExtractedTask};
 use base64::Engine;
+use chrono::Local;
 use reqwest::blocking::Client;
 use reqwest::Proxy;
 use serde_json::{json, Value};
@@ -69,7 +71,7 @@ impl GeminiClient {
         &self,
         request: &SttRequest,
         stop_codeword: Option<&str>,
-    ) -> Result<SttResult, SttError> {
+    ) -> Result<(SttResult, Vec<ExtractedTask>), SttError> {
         if self.api_key.is_empty() {
             return Err(SttError::EngineFailure(
                 "API-ключ Gemini не задан — запись остаётся в офлайн-очереди.".into(),
@@ -82,10 +84,12 @@ impl GeminiClient {
         };
         let audio_b64 = base64::engine::general_purpose::STANDARD.encode(&request.audio_bytes);
 
+        let now_local = Local::now();
         let instruction = build_transcription_prompt(
             &request.mode,
             &request.custom_dictionary,
             request.include_timestamps,
+            now_local,
         );
 
         let payload = json!({
@@ -108,11 +112,28 @@ impl GeminiClient {
             _ => raw_text.trim().to_string(),
         };
 
-        Ok(SttResult {
-            smart_text: cleaned.clone(),
-            verbatim_text: cleaned,
-            engine: SttEngineKind::GeminiApi,
-        })
+        if request.mode == "tasks" {
+            let tasks = parse_extracted_tasks(&cleaned, now_local);
+            let md = format_tasks_markdown(&tasks);
+            let display = if md.is_empty() { cleaned.clone() } else { md };
+            return Ok((
+                SttResult {
+                    smart_text: display.clone(),
+                    verbatim_text: display,
+                    engine: SttEngineKind::GeminiApi,
+                },
+                tasks,
+            ));
+        }
+
+        Ok((
+            SttResult {
+                smart_text: cleaned.clone(),
+                verbatim_text: cleaned,
+                engine: SttEngineKind::GeminiApi,
+            },
+            Vec::new(),
+        ))
     }
 
     /// Combines multiple notes into a structured AI Summary ("Итоги дня" / batch summary)
@@ -168,8 +189,6 @@ impl GeminiClient {
         Ok(format!("{}{}", summary_md.trim(), links_footer))
     }
 
-    /// Calls `generateContent` with `primary_model`; on HTTP 404, retries with the model
-    /// recommended in Google's error message (if any) or `DEFAULT_GEMINI_MODEL`.
     fn post_with_fallback(
         &self,
         primary_model: &str,
@@ -201,7 +220,6 @@ impl GeminiClient {
         url: &str,
         payload: &Value,
     ) -> Result<String, (Option<u16>, SttError)> {
-        // Send API key via header so it never leaks in URL logs or proxy query strings.
         let resp = self
             .http
             .post(url)
@@ -277,14 +295,32 @@ impl SttEngine for GeminiClient {
     }
 
     fn transcribe(&self, request: &SttRequest) -> Result<SttResult, SttError> {
-        self.transcribe_with_policy(request, None)
+        self.transcribe_with_policy(request, None).map(|(r, _)| r)
     }
 }
 
-fn build_transcription_prompt(mode: &str, dictionary: &str, timestamps: bool) -> String {
+fn build_transcription_prompt(
+    mode: &str,
+    dictionary: &str,
+    timestamps: bool,
+    now_local: chrono::DateTime<Local>,
+) -> String {
+    if mode == "tasks" {
+        let now_str = now_local.format("%Y-%m-%d %H:%M (%A)").to_string();
+        let dict_rule = if dictionary.trim().is_empty() {
+            String::new()
+        } else {
+            format!(" Словарь терминов: {}.", dictionary.trim())
+        };
+        return format!(
+            "Текущие дата и время пользователя: {now_str}. Извлеки все задачи, дела и напоминания из аудио в виде строгого JSON-массива без комментариев: \
+             [{{\"title\":\"Короткое название\",\"body\":\"- [ ] Подробности\",\"due_iso\":\"YYYY-MM-DDTHH:MM\" или null,\"repeat\":\"daily\"|\"weekly\"|\"monthly\"|null,\"priority\":0|1|2|3}}]. \
+             Преобразуй относительные сроки («сегодня вечером», «завтра в 10», «в пятницу») в точный `due_iso` относительно {now_str}. priority: 3=срочно, 2=важно, 1=обычно, 0=без приоритета.{dict_rule}"
+        );
+    }
+
     let style = match mode {
         "verbatim" => "Расшифруй речь максимально дословно, сохраняя формулировки говорящего.",
-        "tasks" => "Извлеки все дела, поручения и шаги в виде Markdown-списка чекбоксов `- [ ] ...`.",
         "lines" => "Оформи расшифровку короткими отдельными строками по одной мысли на строку.",
         _ => "Расшифруй речь в чистый, грамотный текст: убери слова-паразиты и оговорки, строго сохранив смысл и факты.",
     };

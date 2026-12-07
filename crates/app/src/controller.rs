@@ -9,13 +9,15 @@ use crate::joplin_controller::bind_joplin_callbacks;
 use crate::modal_controller::bind_modal_and_toast_callbacks;
 use crate::note_actions::{
     attach_file_to_selected, batch_add_tag_checked, batch_merge_checked, batch_move_checked,
-    batch_trash_checked, export_note_markdown, generate_summary_for_day, handle_note_quick_action,
-    retranscribe_selected_note, trash_summary_sources,
+    batch_trash_checked, export_note_markdown, handle_note_quick_action, trash_summary_sources,
 };
+use crate::note_ai_actions::{generate_summary_for_day, retranscribe_selected_note};
 use crate::platform_controller::bind_diagnostics_and_platform;
 use crate::presenter::project_to_ui;
 use crate::settings_controller::bind_settings_and_modals;
 use crate::state::{AppState, PendingUndo};
+use crate::todo_controller::bind_todo_callbacks;
+use crate::todo_scheduler::sync_note_alarm_to_os;
 use crate::vault_controller::bind_vault_and_sync_callbacks;
 use chrono::Utc;
 use slint::{ComponentHandle, Weak};
@@ -46,6 +48,7 @@ pub fn bind_callbacks(
     bind_appearance_and_autostart(ui, &state);
     bind_vault_and_sync_callbacks(ui, &state);
     bind_joplin_callbacks(ui, &state);
+    bind_todo_callbacks(ui, &state);
     bind_diagnostics_and_platform(ui, &state);
 }
 
@@ -253,6 +256,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             if let Some(mut note) = s.selected_note() {
                 note.is_todo = v;
                 note.touch();
+                sync_note_alarm_to_os(&note);
                 let _ = s.store.upsert_note(note);
                 s.mark_note_mutated();
             }
@@ -270,6 +274,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 note.trashed_at = note.is_trashed.then(|| Utc::now().timestamp_millis());
                 let trashed = note.is_trashed;
                 note.touch();
+                sync_note_alarm_to_os(&note);
                 let _ = s.store.upsert_note(note);
                 s.mark_note_mutated();
                 if trashed {

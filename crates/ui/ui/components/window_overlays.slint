@@ -8,6 +8,8 @@ import {
 } from "modals.slint";
 import { ChangePasswordModal, VaultLockOverlay, VaultSetupModal } from "vault_modals.slint";
 import { AndroidPermissionsModal } from "diagnostics_view.slint";
+import { ContextMenuOverlay } from "context_menu_overlay.slint";
+import { TooltipOverlay } from "tooltip_overlay.slint";
 
 export component WindowOverlaysHost inherits Rectangle {
     in property <bool> in-settings: false;
@@ -53,7 +55,14 @@ export component WindowOverlaysHost inherits Rectangle {
     callback restore-revision(string);
     callback save-folder-modal(string, string);
     callback set-active-folder-default();
+    callback set-active-folder-default-tasks();
     callback delete-active-folder();
+    callback ctx-select-note(string);
+    callback ctx-note-quick-action(string, string);
+    callback ctx-set-view-mode(string);
+    callback ctx-copy-note-body();
+    callback ctx-copy-internal-link();
+    callback ctx-open-revisions();
     callback batch-move-to-folder(string);
     callback batch-add-tag(string);
     callback initialize-vault(string);
@@ -87,6 +96,7 @@ export component WindowOverlaysHost inherits Rectangle {
         is-editing-existing: root.folder-modal-editing;
         save-folder(name, pid) => { root.folder-modal-open = false; root.save-folder-modal(name, pid); }
         set-default-voice => { root.folder-modal-open = false; root.set-active-folder-default(); }
+        set-default-tasks => { root.folder-modal-open = false; root.set-active-folder-default-tasks(); }
         delete-folder => { root.folder-modal-open = false; root.delete-active-folder(); }
         close => { root.folder-modal-open = false; }
     }
@@ -148,5 +158,20 @@ export component WindowOverlaysHost inherits Rectangle {
             if root.toast-undoable : FluentButton { label: I18n.btn-undo; accent: true; compact: true; clicked => { root.run-toast-undo(); } }
             FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; clicked => { root.dismiss-toast(); } }
         }
+    }
+
+    ContextMenuOverlay {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        select-note(id) => { root.ctx-select-note(id); }
+        note-quick-action(id, act) => { root.ctx-note-quick-action(id, act); }
+        set-view-mode(m) => { root.ctx-set-view-mode(m); }
+        copy-note-body => { root.ctx-copy-note-body(); }
+        copy-internal-link => { root.ctx-copy-internal-link(); }
+        append-voice => { root.append-voice(); }
+        open-revisions => { root.ctx-open-revisions(); }
+    }
+
+    TooltipOverlay {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
     }
 }

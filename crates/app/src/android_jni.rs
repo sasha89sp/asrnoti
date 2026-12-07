@@ -8,8 +8,8 @@ mod jni_exports {
         push_global_external_pcm, register_external_capture_hooks, register_external_playback_hooks,
     };
     use voicenote_platform::android::{
-        dispatch_android_action, is_native_recording_active, register_android_haptic_hook,
-        AndroidIntentAction,
+        dispatch_android_action, is_native_recording_active, register_android_alarm_hooks,
+        register_android_haptic_hook, register_android_notify_hook, AndroidIntentAction,
     };
     use voicenote_platform::{
         register_external_secret_hooks, AndroidPermissionState, ExternalSecretHooks,
@@ -136,6 +136,66 @@ mod jni_exports {
         });
     }
 
+    fn jni_show_notification(title: &str, body: &str, note_id: &str, is_todo: bool) {
+        let _ = with_bridge_class(|env, cls| {
+            let Ok(j_title) = env.new_string(title) else {
+                return;
+            };
+            let Ok(j_body) = env.new_string(body) else {
+                return;
+            };
+            let Ok(j_id) = env.new_string(note_id) else {
+                return;
+            };
+            let _ = env.call_static_method(
+                cls,
+                "showAndroidNotification",
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V",
+                &[
+                    JValue::Object(&j_title),
+                    JValue::Object(&j_body),
+                    JValue::Object(&j_id),
+                    JValue::Bool(u8::from(is_todo)),
+                ],
+            );
+        });
+    }
+
+    fn jni_schedule_alarm(note_id: &str, title: &str, due_ms: i64) {
+        let _ = with_bridge_class(|env, cls| {
+            let Ok(j_id) = env.new_string(note_id) else {
+                return;
+            };
+            let Ok(j_title) = env.new_string(title) else {
+                return;
+            };
+            let _ = env.call_static_method(
+                cls,
+                "scheduleAndroidTaskAlarm",
+                "(Ljava/lang/String;Ljava/lang/String;J)V",
+                &[
+                    JValue::Object(&j_id),
+                    JValue::Object(&j_title),
+                    JValue::Long(due_ms),
+                ],
+            );
+        });
+    }
+
+    fn jni_cancel_alarm(note_id: &str) {
+        let _ = with_bridge_class(|env, cls| {
+            let Ok(j_id) = env.new_string(note_id) else {
+                return;
+            };
+            let _ = env.call_static_method(
+                cls,
+                "cancelAndroidTaskAlarm",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(&j_id)],
+            );
+        });
+    }
+
     #[no_mangle]
     pub extern "system" fn Java_app_voicenote_NativeBridge_nativeInitHost(
         env: JNIEnv,
@@ -154,6 +214,8 @@ mod jni_exports {
         register_external_capture_hooks(jni_start_capture, jni_stop_capture);
         register_external_playback_hooks(jni_start_playback, jni_stop_playback);
         register_android_haptic_hook(jni_haptic);
+        register_android_notify_hook(jni_show_notification);
+        register_android_alarm_hooks(jni_schedule_alarm, jni_cancel_alarm);
     }
 
     #[no_mangle]
@@ -198,6 +260,8 @@ mod jni_exports {
             "share_text" => Some(AndroidIntentAction::ShareInText(payload_str)),
             "share_audio" => Some(AndroidIntentAction::ShareInAudioPath(payload_str)),
             "proximity" => Some(AndroidIntentAction::ProximityNear(payload_str == "near")),
+            "complete_task" => Some(AndroidIntentAction::CompleteTask(payload_str)),
+            "snooze_task" => Some(AndroidIntentAction::SnoozeTask(payload_str, 15)),
             _ => None,
         };
         if let Some(ev) = mapped {

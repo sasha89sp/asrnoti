@@ -13,6 +13,10 @@ export global I18n {
     out property <string> sb-full: en ? "Sidebar: Full" : "Панель: Полная";
     out property <string> sb-icons: en ? "Sidebar: Icons" : "Панель: Значки";
     out property <string> sb-hidden: en ? "Sidebar: Hidden" : "Панель: Скрыта";
+    out property <string> sb-collapse-icons: en ? "Icons" : "Значки";
+    out property <string> sb-hide: en ? "Hide" : "Скрыть";
+    out property <string> sb-show: en ? "Sidebar" : "Меню";
+    out property <string> sb-expand: en ? "Expand" : "Развернуть";
 
     // Sidebar & Mobile Nav
     out property <string> scope-all: en ? "All Notes" : "Все заметки";
@@ -163,12 +167,14 @@ export global I18n {
     out property <string> stt-local: en ? "Local" : "Локальный";
     out property <string> stt-hybrid: en ? "Hybrid" : "Гибрид";
     out property <string> mdl-loading: en ? "Loading " : "Загрузка ";
-    out property <string> mdl-ready: en ? "Ready" : "Готов";
+    out property <string> mdl-ready: en ? "Weights OK" : "Веса OK";
     out property <string> mdl-missing: en ? "Not downloaded" : "Не скачан";
+    out property <string> mdl-engine-ready: en ? "Engine OK" : "Движок OK";
+    out property <string> mdl-weights-only: en ? "No .exe" : "Нет .exe";
     out property <string> btn-download: en ? "Download" : "Скачать";
     out property <string> btn-delete: en ? "Delete" : "Удалить";
     out property <string> mdl-connecting: en ? "Connecting to server…" : "Подключение к серверу…";
-    out property <string> stt-offline-hint: en ? "Weights go to UserData/models/<id>/model.bin. Place whisper-cli / sherpa-onnx-offline / vosk-transcriber binaries manually in UserData/models/bin/." : "Веса сохраняются в UserData/models/<id>/model.bin. Исполняемые файлы whisper-cli / sherpa-onnx-offline / vosk-transcriber добавляются вручную в UserData/models/bin/.";
+    out property <string> stt-offline-hint: en ? "Archives (.tar.bz2 / .zip) unpack automatically into UserData/models/<id>/. Place whisper-cli / sherpa-onnx-offline / vosk-transcriber binaries manually in UserData/models/bin/." : "Архивы (.tar.bz2 / .zip) распаковываются автоматически в UserData/models/<id>/. Бинарники whisper-cli / sherpa-onnx-offline / vosk-transcriber добавляются вручную в UserData/models/bin/.";
     out property <string> jpl-title: en ? "Joplin Import & Export (.jex / RAW / HTML / :/<id>)" : "Импорт и экспорт Joplin (.jex / RAW / HTML / :/<id>)";
     out property <string> jpl-badge: en ? "1-to-1 Compatible" : "Совместимость 1-в-1";
     out property <string> jpl-strategy: en ? "Duplicate import strategy" : "Стратегия импорта дубликатов";
@@ -299,4 +305,65 @@ export global I18n {
     out property <string> chg-pw-title: en ? "Change E2EE Master Password" : "Смена мастер-пароля E2EE";
     out property <string> chg-pw-desc: en ? "Existing master encryption key stays intact; a new Recovery Key will be generated." : "Текущий ключ шифрования сохранится; будет сгенерирован новый Recovery Key.";
     out property <string> chg-pw-btn: en ? "Update Password" : "Обновить пароль";
+
+    // Stage 4 Tooltips, Clipboard, Context Menu, To-Do & Runtime Installer
+    out property <string> clip-cut: en ? "Cut" : "Вырезать";
+    out property <string> clip-copy: en ? "Copy" : "Копировать";
+    out property <string> clip-paste: en ? "Paste" : "Вставить";
+    out property <string> clip-all: en ? "Select All" : "Выделить всё";
+    out property <string> badge-global-search: en ? "Global Search" : "Глобальный поиск";
+    out property <string> btn-compact-list: en ? "Compact" : "Компактно";
+    out property <string> btn-dl-engine: en ? "Download Engine (.exe)" : "Скачать движок (.exe)";
+    out property <string> fld-default-tasks: en ? "Default Tasks" : "Для задач";
+    out property <string> gen-notifications: en ? "OS popup notifications for tasks & background dictation" : "Системные уведомления для задач и фоновой диктовки";
+    out property <string> gen-voice-tasks-split: en ? "Split multi-task voice dictation into separate cards" : "Разбивать голосовые задачи на отдельные карточки";
+    out property <string> hk-lbl-primary: en ? "Start / Stop Recording (or Hold)" : "Старт / Стоп записи (или удержание)";
+    out property <string> hk-lbl-secondary: en ? "Show Window & Search History" : "Показать окно и поиск истории";
+    out property <string> hk-lbl-paste: en ? "Paste Last Transcript Again" : "Повторить вставку последнего текста";
+    out property <string> hk-lbl-cancel: en ? "Cancel Active Recording" : "Отменить текущую запись";
+
+    out property <string> todo-status-done: en ? "Done" : "Выполнено";
+    out property <string> todo-status-active: en ? "Mark Done" : "Выполнить";
+    out property <string> todo-due-today: en ? "Today 18:00" : "Сегодня 18:00";
+    out property <string> todo-due-tomorrow: en ? "Tomorrow 09:00" : "Завтра 09:00";
+    out property <string> todo-due-1h: en ? "+1h" : "+1ч";
+    out property <string> todo-due-clear: en ? "No Due" : "Без срока";
+    out property <string> todo-rep-none: en ? "Once" : "Без повт.";
+    out property <string> todo-rep-daily: en ? "Daily" : "Ежедн.";
+    out property <string> todo-rep-weekly: en ? "Weekly" : "Еженед.";
+    out property <string> todo-rep-monthly: en ? "Monthly" : "Ежемес.";
+
+    out property <string> ctx-open: en ? "Open Note" : "Открыть заметку";
+    out property <string> ctx-edit: en ? "Edit Note" : "Редактировать";
+    out property <string> ctx-star-add: en ? "Add to Starred" : "В избранное";
+    out property <string> ctx-star-rem: en ? "Remove Star" : "Снять звезду";
+    out property <string> ctx-move: en ? "Move to Notebook…" : "Перенести в блокнот…";
+    out property <string> ctx-copy-link: en ? "Copy Joplin Link (:/id)" : "Копировать ссылку (:/id)";
+    out property <string> ctx-copy-all: en ? "Copy Full Note Text" : "Копировать весь текст";
+
+    out property <string> tt-bold: en ? "Bold (**text**)" : "Жирный (**текст**)";
+    out property <string> tt-italic: en ? "Italic (*text*)" : "Курсив (*текст*)";
+    out property <string> tt-underline: en ? "Underline (<u>text</u>)" : "Подчёркивание (<u>текст</u>)";
+    out property <string> tt-strike: en ? "Strikethrough (~~text~~)" : "Зачёркивание (~~текст~~)";
+    out property <string> tt-h2: en ? "Heading level 2 (##)" : "Заголовок 2-го уровня (##)";
+    out property <string> tt-quote: en ? "Blockquote (>)" : "Цитата (>)";
+    out property <string> tt-hr: en ? "Divider line (---)" : "Разделительная линия (---)";
+    out property <string> tt-todo-line: en ? "Insert checkbox item (- [ ])" : "Вставить чекбокс задачи (- [ ])";
+    out property <string> tt-copy-id: en ? "Copy internal Joplin link (:/id)" : "Копировать внутреннюю ссылку (:/id)";
+    out property <string> tt-attach: en ? "Attach file to note" : "Прикрепить файл к заметке";
+    out property <string> tt-undo: en ? "Undo edit" : "Отменить правку";
+    out property <string> tt-redo: en ? "Redo edit" : "Повторить правку";
+    out property <string> tt-mode-smart: en ? "Smart cleanup: fixes grammar, removes filler words, structures text" : "Умный режим: убирает слова-паразиты, правит пунктуацию и структурирует текст";
+    out property <string> tt-mode-verbatim: en ? "Verbatim: exact speech transcription without AI rewriting" : "Дословно: точная расшифровка речи без литературной правки";
+    out property <string> tt-mode-tasks: en ? "Tasks: extracts actionable To-Do cards with deadlines & priorities" : "Задачи: извлекает пункты дел с датами, повтором и приоритетом";
+    out property <string> tt-daily-sum: en ? "AI Summary of today's notes via Gemini" : "Сводка всех заметок за сегодня через Gemini AI";
+    out property <string> tt-day-sum: en ? "AI Summary of notes for this day" : "Сводка заметок за выбранный день";
+    out property <string> tt-walk: en ? "Walk Mode: pocket dictation with silent queueing & no popups" : "Режим «Прогулка»: запись в кармане без всплывающих окон и отвлечений";
+    out property <string> tt-retranscribe: en ? "Re-run transcription on attached voice audio" : "Повторно распознать сохранённую аудиозапись";
+    out property <string> tt-compact: en ? "Switch compact 1-line card view" : "Компактный режим списка карточек";
+    out property <string> tt-stt-queue: en ? "Save audio & wait for Gemini cloud connection" : "Очередь: сохраняет аудио до появления связи с Gemini";
+    out property <string> tt-stt-local: en ? "Transcribe 100% locally via downloaded offline STT engine" : "Локально: распознаёт только офлайн-движком на устройстве";
+    out property <string> tt-stt-hybrid: en ? "Use Gemini when online, auto-fallback to local STT offline" : "Гибрид: Gemini онлайн, при обрыве — автоматический локальный STT";
+    out property <string> tt-sidebar-cycle: en ? "Toggle icons-only / full sidebar" : "Переключить меню: значки / полное";
+    out property <string> tt-sidebar-hide: en ? "Hide sidebar completely" : "Скрыть левое меню";
 }

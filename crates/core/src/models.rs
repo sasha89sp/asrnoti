@@ -1,4 +1,4 @@
-use chrono::Utc;
+use chrono::{Datelike, Days, Local, Months, TimeZone, Utc};
 use rand::rngs::OsRng;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
@@ -64,6 +64,8 @@ pub struct Notebook {
     pub parent_id: Option<String>,
     pub title: String,
     pub is_default_voice: bool,
+    #[serde(default)]
+    pub is_default_tasks: bool,
     pub user_created_time: i64,
     pub user_updated_time: i64,
     pub rev: u64,
@@ -78,6 +80,7 @@ impl Notebook {
             parent_id,
             title: title.into(),
             is_default_voice,
+            is_default_tasks: false,
             user_created_time: now,
             user_updated_time: now,
             rev: 1,
@@ -117,6 +120,10 @@ pub struct Note {
     pub is_todo: bool,
     pub todo_completed: Option<i64>,
     pub todo_due: Option<i64>,
+    #[serde(default)]
+    pub todo_repeat: Option<String>,
+    #[serde(default)]
+    pub todo_priority: u8,
     pub is_starred: bool,
     pub is_trashed: bool,
     pub trashed_at: Option<i64>,
@@ -149,6 +156,8 @@ impl Note {
             is_todo,
             todo_completed: None,
             todo_due: None,
+            todo_repeat: None,
+            todo_priority: 0,
             is_starred: false,
             is_trashed: false,
             trashed_at: None,
@@ -194,6 +203,51 @@ impl Note {
     }
 }
 
+/// Computes the next due timestamp (local wall-clock preserved) for a repeating To-Do.
+pub fn next_repeat_due_ms(current_due_ms: Option<i64>, repeat: &str, now_ms: i64) -> Option<i64> {
+    let clean = repeat.trim().to_ascii_lowercase();
+    if !matches!(clean.as_str(), "daily" | "weekly" | "monthly") {
+        return None;
+    }
+    let anchor_ms = current_due_ms.unwrap_or(now_ms);
+    let mut dt = Local
+        .timestamp_millis_opt(anchor_ms)
+        .single()
+        .unwrap_or_else(Local::now);
+    let orig_day = dt.day();
+
+    for _ in 0..400 {
+        dt = match clean.as_str() {
+            "daily" => dt.checked_add_days(Days::new(1))?,
+            "weekly" => dt.checked_add_days(Days::new(7))?,
+            "monthly" => {
+                let next_naive = dt.date_naive().checked_add_months(Months::new(1))?;
+                let clamped_day = orig_day.min(days_in_month(next_naive.year(), next_naive.month()));
+                let target_date = next_naive.with_day(clamped_day).unwrap_or(next_naive);
+                let target_naive = target_date.and_time(dt.time());
+                Local
+                    .from_local_datetime(&target_naive)
+                    .earliest()
+                    .unwrap_or(dt)
+            }
+            _ => return None,
+        };
+        if dt.timestamp_millis() > now_ms {
+            break;
+        }
+    }
+    Some(dt.timestamp_millis())
+}
+
+fn days_in_month(year: i32, month: u32) -> u32 {
+    let next_m = if month == 12 { 1 } else { month + 1 };
+    let next_y = if month == 12 { year + 1 } else { year };
+    chrono::NaiveDate::from_ymd_opt(next_y, next_m, 1)
+        .and_then(|d| d.pred_opt())
+        .map(|d| d.day())
+        .unwrap_or(28)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SttJob {
     pub id: String,
@@ -214,5 +268,15 @@ mod tests {
         assert!(is_valid_joplin_id(&id));
         assert!(!is_valid_joplin_id("short"));
         assert!(!is_valid_joplin_id("ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ"));
+    }
+
+    #[test]
+    fn advances_repeating_due_dates() {
+        let base = 1_700_000_000_000i64;
+        let daily = next_repeat_due_ms(Some(base), "daily", base).unwrap();
+        assert!(daily > base);
+        let weekly = next_repeat_due_ms(Some(base), "weekly", base).unwrap();
+        assert!(weekly > daily);
+        assert!(next_repeat_due_ms(Some(base), "none", base).is_none());
     }
 }

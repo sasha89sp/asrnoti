@@ -1,0 +1,42 @@
+import { Theme } from "../theme.slint";
+
+export global TooltipState {
+    in-out property <bool> visible: false;
+    in-out property <string> text: "";
+    in-out property <length> anchor-x: 0px;
+    in-out property <length> anchor-y: 0px;
+}
+
+export component TooltipOverlay inherits Rectangle {
+    background: Colors.transparent;
+
+    if TooltipState.visible && TooltipState.text != "" : Rectangle {
+        property <length> box-w: min(310px, tip-txt.preferred-width + 18px);
+        property <length> box-h: tip-txt.preferred-height + 12px;
+
+        width: box-w;
+        height: box-h;
+        x: max(8px, min(parent.width - box-w - 8px, TooltipState.anchor-x));
+        y: (TooltipState.anchor-y + box-h + 8px > parent.height)
+            ? max(8px, TooltipState.anchor-y - box-h - 34px)
+            : max(8px, TooltipState.anchor-y);
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+        drop-shadow-blur: 10px;
+        drop-shadow-color: #00000055;
+        drop-shadow-offset-y: 3px;
+
+        tip-txt := Text {
+            x: 9px;
+            y: 6px;
+            width: parent.width - 18px;
+            text: TooltipState.text;
+            font-size: 11px;
+            font-weight: 500;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+    }
+}

@@ -5,10 +5,11 @@ import {
     ConflictItem, InternalLinkItem, NoteCardItem, NoteTagChipItem, PreviewBlockItem,
     ResourceItem, TocItem,
 } from "../types.slint";
-import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { FluentButton, PanelSplitter, StatusBadge, UiIcon } from "widgets.slint";
 import { ConflictResolutionPane } from "conflict_view.slint";
 import { NoteCardRow } from "note_card.slint";
 import { NoteEditorPane } from "note_editor.slint";
+import { QuickCaptureBar } from "quick_capture_bar.slint";
 
 export component NotesWorkspace inherits Rectangle {
     in property <bool> is-recording: false;
@@ -20,12 +21,20 @@ export component NotesWorkspace inherits Rectangle {
     in property <string> active-scope: "all";
     in property <string> active-scope-label: "Все заметки";
     in property <string> active-tag-label: "";
+    in property <bool> global-search-active: false;
+    in-out property <bool> compact-list-mode: false;
     in property <string> sort-mode: "updated";
     in property <[NoteCardItem]> notes;
     in property <[ConflictItem]> conflicts;
     in property <int> checked-count: 0;
     in property <int> interrupted-sessions-count: 0;
     in property <bool> mobile-showing-editor: false;
+    in property <bool> sidebar-is-hidden: false;
+    in property <bool> narrow-desktop: false;
+    in property <bool> narrow-list: false;
+    in property <bool> narrow-editor: false;
+    in property <length> workspace-width: 960px;
+    in property <length> list-pane-width: 360px;
 
     in-out property <string> selected-title: "";
     in-out property <string> selected-body: "";
@@ -35,6 +44,11 @@ export component NotesWorkspace inherits Rectangle {
     in property <[PreviewBlockItem]> preview-blocks;
     in property <bool> selected-starred: false;
     in-out property <bool> selected-is-todo: false;
+    in property <bool> selected-todo-completed: false;
+    in property <string> selected-due-label: "";
+    in property <bool> selected-due-overdue: false;
+    in property <string> selected-repeat: "";
+    in property <int> selected-priority: 0;
     in property <bool> selected-is-trashed: false;
     in property <bool> selected-is-html: false;
     in property <bool> selected-is-conflict: false;
@@ -55,6 +69,9 @@ export component NotesWorkspace inherits Rectangle {
     in-out property <string> find-query: "";
     in-out property <string> replace-query: "";
 
+    callback show-sidebar();
+    callback split-drag-to(length);
+    callback split-drag-finished();
     callback toggle-record();
     callback set-quick-mode(string);
     callback toggle-walk-mode(bool);
@@ -63,6 +80,7 @@ export component NotesWorkspace inherits Rectangle {
     callback search-changed(string);
     callback clear-tag-filter();
     callback cycle-sort();
+    callback toggle-compact-list(bool);
     callback trigger-sync();
     callback generate-daily-summary();
     callback generate-day-summary(string);
@@ -81,6 +99,10 @@ export component NotesWorkspace inherits Rectangle {
     callback body-edited(string);
     callback toggle-star();
     callback toggle-is-todo(bool);
+    callback toggle-selected-todo-completed();
+    callback set-todo-due-preset(string);
+    callback set-todo-repeat(string);
+    callback set-todo-priority(int);
     callback toggle-trash();
     callback duplicate-note();
     callback set-view-mode(string);
@@ -107,9 +129,8 @@ export component NotesWorkspace inherits Rectangle {
     callback remove-note-tag(string);
     callback move-selected-note(string);
 
-    in property <bool> narrow-desktop: false;
-
     background: Colors.transparent;
+    clip: true;
 
     VerticalLayout {
         spacing: 10px;
@@ -146,91 +167,20 @@ export component NotesWorkspace inherits Rectangle {
             }
         }
 
-        Rectangle {
-            background: Theme.bg-card;
-            border-radius: Theme.radius-md;
-            border-width: 1px;
-            border-color: Theme.border;
-
-            VerticalLayout {
-                padding: 10px;
-                spacing: 7px;
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: space-between;
-
-                    HorizontalLayout {
-                        horizontal-stretch: 0;
-                        spacing: 6px;
-                        FluentButton {
-                            label: root.is-recording ? (I18n.rec-stop + root.rec-timer) : (I18n.rec-start + root.rec-timer);
-                            has-icon: true;
-                            icon: root.is-recording ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
-                            accent: !root.is-recording;
-                            danger: root.is-recording;
-                            clicked => { root.toggle-record(); }
-                        }
-                        Rectangle {
-                            horizontal-stretch: 0;
-                            vertical-stretch: 0;
-                            width: 38px;
-                            height: 28px;
-                            background: Colors.transparent;
-                            for lvl[idx] in [0.45, 0.85, 0.65, 1.0, 0.72, 0.90, 0.50] : Rectangle {
-                                x: idx * 5px + 2px;
-                                width: 3px;
-                                height: root.is-recording ? max(4px, 22px * root.audio-level * lvl) : 4px;
-                                y: (parent.height - self.height) / 2;
-                                border-radius: 2px;
-                                background: root.is-recording ? Theme.accent : Theme.border-strong;
-                                animate height { duration: 75ms; easing: ease-out; }
-                            }
-                        }
-                        if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.mode-smart; compact: true; active: root.quick-mode == "smart"; clicked => { root.set-quick-mode("smart"); } }
-                        if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.mode-verbatim; compact: true; active: root.quick-mode == "verbatim"; clicked => { root.set-quick-mode("verbatim"); } }
-                        if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.mode-tasks; compact: true; active: root.quick-mode == "tasks"; clicked => { root.set-quick-mode("tasks"); } }
-                    }
-
-                    HorizontalLayout {
-                        horizontal-stretch: 0;
-                        spacing: 6px;
-                        FluentButton { label: I18n.btn-new; has-icon: true; icon: @image-url("../icons/plus.svg"); accent: true; compact: true; clicked => { root.create-note(false); } }
-                        if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.create-note(true); } }
-                        if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.btn-template; compact: true; clicked => { root.create-from-template(); } }
-                        if !Theme.is-mobile && !root.narrow-desktop : HorizontalLayout {
-                            horizontal-stretch: 0;
-                            spacing: 4px;
-                            Text { text: I18n.lbl-walk; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; }
-                            Switch { checked <=> root.walk-mode; toggled => { root.toggle-walk-mode(root.walk-mode); } }
-                        }
-                    }
-                }
-
-                if root.narrow-desktop : HorizontalLayout {
-                    spacing: 6px;
-                    alignment: space-between;
-                    HorizontalLayout {
-                        horizontal-stretch: 0;
-                        spacing: 4px;
-                        FluentButton { label: I18n.mode-smart; compact: true; active: root.quick-mode == "smart"; clicked => { root.set-quick-mode("smart"); } }
-                        FluentButton { label: I18n.mode-verbatim; compact: true; active: root.quick-mode == "verbatim"; clicked => { root.set-quick-mode("verbatim"); } }
-                        FluentButton { label: I18n.mode-tasks; compact: true; active: root.quick-mode == "tasks"; clicked => { root.set-quick-mode("tasks"); } }
-                    }
-                    HorizontalLayout {
-                        horizontal-stretch: 0;
-                        spacing: 4px;
-                        FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.create-note(true); } }
-                        FluentButton { label: I18n.btn-template; compact: true; clicked => { root.create-from-template(); } }
-                        HorizontalLayout {
-                            horizontal-stretch: 0;
-                            spacing: 3px;
-                            Text { text: I18n.lbl-walk; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; }
-                            Switch { checked <=> root.walk-mode; toggled => { root.toggle-walk-mode(root.walk-mode); } }
-                        }
-                    }
-                }
-            }
+        QuickCaptureBar {
+            is-recording: root.is-recording;
+            rec-timer: root.rec-timer;
+            audio-level: root.audio-level;
+            quick-mode: root.quick-mode;
+            walk-mode <=> root.walk-mode;
+            sidebar-is-hidden: root.sidebar-is-hidden;
+            narrow-desktop: root.narrow-desktop;
+            show-sidebar => { root.show-sidebar(); }
+            toggle-record => { root.toggle-record(); }
+            set-quick-mode(m) => { root.set-quick-mode(m); }
+            toggle-walk-mode(v) => { root.toggle-walk-mode(v); }
+            create-note(todo) => { root.create-note(todo); }
+            create-from-template => { root.create-from-template(); }
         }
 
         if root.active-scope == "conflicts" && root.conflicts.length > 0 : ConflictResolutionPane {
@@ -241,14 +191,16 @@ export component NotesWorkspace inherits Rectangle {
 
         if !(root.active-scope == "conflicts" && root.conflicts.length > 0) : HorizontalLayout {
             vertical-stretch: 1;
-            spacing: 10px;
+            spacing: 0px;
 
             if (!Theme.is-mobile || !root.mobile-showing-editor) : Rectangle {
-                horizontal-stretch: Theme.is-mobile ? 1 : 0.85;
+                width: Theme.is-mobile ? root.workspace-width : root.list-pane-width;
+                horizontal-stretch: 0;
                 background: Theme.bg-card;
                 border-radius: Theme.radius-md;
                 border-width: 1px;
                 border-color: Theme.border;
+                clip: true;
 
                 VerticalLayout {
                     padding: 10px;
@@ -265,13 +217,13 @@ export component NotesWorkspace inherits Rectangle {
                         FluentButton { has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; clicked => { root.trigger-sync(); } }
                     }
 
-                    HorizontalLayout {
+                    if !root.narrow-list : HorizontalLayout {
                         spacing: 6px;
                         alignment: space-between;
                         HorizontalLayout {
                             horizontal-stretch: 0;
                             spacing: 5px;
-                            StatusBadge { text: root.active-scope-label; tone: 1; }
+                            StatusBadge { text: root.global-search-active ? I18n.badge-global-search : root.active-scope-label; tone: 1; }
                             if root.active-tag-label != "" : FluentButton {
                                 label: "#" + root.active-tag-label;
                                 has-icon: true;
@@ -282,12 +234,62 @@ export component NotesWorkspace inherits Rectangle {
                         }
                         HorizontalLayout {
                             horizontal-stretch: 0;
-                            spacing: 5px;
-                            FluentButton { label: I18n.btn-daily-summary; has-icon: true; icon: @image-url("../icons/sparkles.svg"); compact: true; active: true; clicked => { root.generate-daily-summary(); } }
+                            spacing: 4px;
+                            FluentButton { label: I18n.btn-daily-summary; has-icon: true; icon: @image-url("../icons/sparkles.svg"); compact: true; active: true; tooltip: I18n.tt-daily-sum; clicked => { root.generate-daily-summary(); } }
                             FluentButton {
                                 label: root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha);
                                 compact: true;
                                 clicked => { root.cycle-sort(); }
+                            }
+                            FluentButton {
+                                label: I18n.btn-compact-list;
+                                compact: true;
+                                active: root.compact-list-mode;
+                                tooltip: I18n.tt-compact;
+                                clicked => {
+                                    root.compact-list-mode = !root.compact-list-mode;
+                                    root.toggle-compact-list(root.compact-list-mode);
+                                }
+                            }
+                        }
+                    }
+
+                    if root.narrow-list : VerticalLayout {
+                        spacing: 5px;
+                        HorizontalLayout {
+                            spacing: 5px;
+                            alignment: start;
+                            StatusBadge { text: root.global-search-active ? I18n.badge-global-search : root.active-scope-label; tone: 1; }
+                            if root.active-tag-label != "" : FluentButton {
+                                label: "#" + root.active-tag-label;
+                                has-icon: true;
+                                icon: @image-url("../icons/close.svg");
+                                compact: true;
+                                clicked => { root.clear-tag-filter(); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            alignment: space-between;
+                            FluentButton { label: I18n.btn-daily-summary; has-icon: true; icon: @image-url("../icons/sparkles.svg"); compact: true; active: true; tooltip: I18n.tt-daily-sum; clicked => { root.generate-daily-summary(); } }
+                            HorizontalLayout {
+                                horizontal-stretch: 0;
+                                spacing: 4px;
+                                FluentButton {
+                                    label: root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha);
+                                    compact: true;
+                                    clicked => { root.cycle-sort(); }
+                                }
+                                FluentButton {
+                                    label: I18n.btn-compact-list;
+                                    compact: true;
+                                    active: root.compact-list-mode;
+                                    tooltip: I18n.tt-compact;
+                                    clicked => {
+                                        root.compact-list-mode = !root.compact-list-mode;
+                                        root.toggle-compact-list(root.compact-list-mode);
+                                    }
+                                }
                             }
                         }
                     }
@@ -331,6 +333,8 @@ export component NotesWorkspace inherits Rectangle {
                             spacing: 6px;
                             for note in root.notes : NoteCardRow {
                                 note: note;
+                                compact-card: root.narrow-list;
+                                compact-list: root.compact-list-mode;
                                 select-note(id) => { root.select-note(id); }
                                 toggle-checked(id) => { root.toggle-note-checked(id); }
                                 quick-action(id, act) => { root.note-quick-action(id, act); }
@@ -341,8 +345,15 @@ export component NotesWorkspace inherits Rectangle {
                 }
             }
 
+            if !Theme.is-mobile : PanelSplitter {
+                drag-to(nx) => { root.split-drag-to(nx); }
+                drag-finished => { root.split-drag-finished(); }
+            }
+
             if (!Theme.is-mobile || root.mobile-showing-editor) : NoteEditorPane {
-                horizontal-stretch: 1.15;
+                horizontal-stretch: 1;
+                min-width: Theme.is-mobile ? 280px : 240px;
+                narrow-editor: root.narrow-editor;
                 selected-title <=> root.selected-title;
                 selected-body <=> root.selected-body;
                 selected-folder-name: root.selected-folder-name;
@@ -351,6 +362,11 @@ export component NotesWorkspace inherits Rectangle {
                 preview-blocks: root.preview-blocks;
                 selected-starred: root.selected-starred;
                 selected-is-todo <=> root.selected-is-todo;
+                selected-todo-completed: root.selected-todo-completed;
+                selected-due-label: root.selected-due-label;
+                selected-due-overdue: root.selected-due-overdue;
+                selected-repeat: root.selected-repeat;
+                selected-priority: root.selected-priority;
                 selected-is-trashed: root.selected-is-trashed;
                 selected-is-html: root.selected-is-html;
                 selected-is-conflict: root.selected-is-conflict;
@@ -376,6 +392,10 @@ export component NotesWorkspace inherits Rectangle {
                 body-edited(v) => { root.body-edited(v); }
                 toggle-star => { root.toggle-star(); }
                 toggle-is-todo(v) => { root.toggle-is-todo(v); }
+                toggle-selected-todo-completed => { root.toggle-selected-todo-completed(); }
+                set-todo-due-preset(p) => { root.set-todo-due-preset(p); }
+                set-todo-repeat(r) => { root.set-todo-repeat(r); }
+                set-todo-priority(pr) => { root.set-todo-priority(pr); }
                 toggle-trash => { root.toggle-trash(); }
                 duplicate-note => { root.duplicate-note(); }
                 set-view-mode(m) => { root.set-view-mode(m); }

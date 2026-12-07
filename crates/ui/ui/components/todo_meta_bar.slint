@@ -1,0 +1,98 @@
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
+
+export component TodoMetaBar inherits Rectangle {
+    in property <bool> narrow: false;
+    in property <bool> completed: false;
+    in property <string> due-label: "";
+    in property <bool> due-overdue: false;
+    in property <string> repeat-mode: "";
+    in property <int> priority: 0;
+
+    callback toggle-completed();
+    callback set-due-preset(string);
+    callback set-repeat(string);
+    callback set-priority(int);
+
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: root.due-overdue && !root.completed ? Theme.danger : Theme.border;
+    background: root.completed ? Theme.success-bg : Theme.bg-input;
+    clip: true;
+
+    VerticalLayout {
+        padding: 6px;
+        spacing: 5px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            spacing: 4px;
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 4px;
+                FluentButton {
+                    label: root.completed ? I18n.todo-status-done : I18n.todo-status-active;
+                    has-icon: true;
+                    icon: @image-url("../icons/check.svg");
+                    active: root.completed;
+                    compact: true;
+                    clicked => { root.toggle-completed(); }
+                }
+                if root.due-label != "" : StatusBadge {
+                    text: root.due-label;
+                    tone: root.completed ? 2 : (root.due-overdue ? 4 : 1);
+                }
+            }
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 3px;
+                FluentButton { label: "—"; compact: true; active: root.priority == 0; clicked => { root.set-priority(0); } }
+                FluentButton { label: "!"; compact: true; active: root.priority == 1; clicked => { root.set-priority(1); } }
+                FluentButton { label: "!!"; compact: true; active: root.priority == 2; clicked => { root.set-priority(2); } }
+                FluentButton { label: "!!!"; danger: root.priority == 3; active: root.priority == 3; compact: true; clicked => { root.set-priority(3); } }
+            }
+        }
+
+        if !root.narrow : HorizontalLayout {
+            alignment: space-between;
+            spacing: 4px;
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 3px;
+                FluentButton { label: I18n.todo-due-today; compact: true; clicked => { root.set-due-preset("today_evening"); } }
+                FluentButton { label: I18n.todo-due-tomorrow; compact: true; clicked => { root.set-due-preset("tomorrow_morning"); } }
+                FluentButton { label: I18n.todo-due-1h; compact: true; clicked => { root.set-due-preset("plus_1h"); } }
+                if root.due-label != "" : FluentButton { label: I18n.todo-due-clear; compact: true; clicked => { root.set-due-preset("clear"); } }
+            }
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 3px;
+                FluentButton { label: I18n.todo-rep-none; compact: true; active: root.repeat-mode == ""; clicked => { root.set-repeat("none"); } }
+                FluentButton { label: I18n.todo-rep-daily; compact: true; active: root.repeat-mode == "daily"; clicked => { root.set-repeat("daily"); } }
+                FluentButton { label: I18n.todo-rep-weekly; compact: true; active: root.repeat-mode == "weekly"; clicked => { root.set-repeat("weekly"); } }
+                FluentButton { label: I18n.todo-rep-monthly; compact: true; active: root.repeat-mode == "monthly"; clicked => { root.set-repeat("monthly"); } }
+            }
+        }
+
+        if root.narrow : VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 3px;
+                FluentButton { label: I18n.todo-due-today; compact: true; clicked => { root.set-due-preset("today_evening"); } }
+                FluentButton { label: I18n.todo-due-tomorrow; compact: true; clicked => { root.set-due-preset("tomorrow_morning"); } }
+                FluentButton { label: I18n.todo-due-1h; compact: true; clicked => { root.set-due-preset("plus_1h"); } }
+                if root.due-label != "" : FluentButton { label: I18n.todo-due-clear; compact: true; clicked => { root.set-due-preset("clear"); } }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 3px;
+                FluentButton { label: I18n.todo-rep-none; compact: true; active: root.repeat-mode == ""; clicked => { root.set-repeat("none"); } }
+                FluentButton { label: I18n.todo-rep-daily; compact: true; active: root.repeat-mode == "daily"; clicked => { root.set-repeat("daily"); } }
+                FluentButton { label: I18n.todo-rep-weekly; compact: true; active: root.repeat-mode == "weekly"; clicked => { root.set-repeat("weekly"); } }
+                FluentButton { label: I18n.todo-rep-monthly; compact: true; active: root.repeat-mode == "monthly"; clicked => { root.set-repeat("monthly"); } }
+            }
+        }
+    }
+}

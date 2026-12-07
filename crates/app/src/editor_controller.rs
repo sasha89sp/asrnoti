@@ -82,6 +82,16 @@ pub fn set_active_folder_default(s: &mut AppState) {
     }
 }
 
+pub fn set_active_folder_default_tasks(s: &mut AppState) {
+    if let Some(fid) = s.active_folder.clone() {
+        if s.store.set_default_tasks_notebook(&fid).is_ok() {
+            s.mark_note_mutated();
+            s.push_log("Обновлена папка по умолчанию для задач");
+            s.set_toast("Папка по умолчанию для задач обновлена", None);
+        }
+    }
+}
+
 pub fn delete_active_folder(s: &mut AppState) {
     if let Some(fid) = s.active_folder.clone() {
         match s.store.delete_notebook(&fid) {
@@ -170,6 +180,7 @@ pub fn apply_md(s: &mut AppState, action_key: &str) {
     let action = match action_key {
         "bold" => MarkdownAction::Bold,
         "italic" => MarkdownAction::Italic,
+        "underline" => MarkdownAction::Underline,
         "strike" => MarkdownAction::Strikethrough,
         "h2" => MarkdownAction::Heading2,
         "quote" => MarkdownAction::Quote,
@@ -265,7 +276,10 @@ pub fn move_note_by_id(s: &mut AppState, note_id: &str, folder_id: &str) {
     }
     if let Some(mut note) = s.store.list_notes().into_iter().find(|n| n.id == note_id) {
         note.folder_id = folder_id.to_string();
+        note.is_trashed = false;
+        note.trashed_at = None;
         note.touch();
+        crate::todo_scheduler::sync_note_alarm_to_os(&note);
         let _ = s.store.upsert_note(note);
         s.mark_note_mutated();
         let fname = s

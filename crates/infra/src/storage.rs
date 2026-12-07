@@ -50,6 +50,7 @@ pub trait NoteStore: Send + Sync {
     fn upsert_notebook(&mut self, notebook: Notebook) -> Result<(), StorageError>;
     fn rename_notebook(&mut self, notebook_id: &str, new_title: &str) -> Result<(), StorageError>;
     fn set_default_voice_notebook(&mut self, notebook_id: &str) -> Result<(), StorageError>;
+    fn set_default_tasks_notebook(&mut self, notebook_id: &str) -> Result<(), StorageError>;
     fn delete_notebook(&mut self, notebook_id: &str) -> Result<(), StorageError>;
     fn upsert_note(&mut self, note: Note) -> Result<(), StorageError>;
     fn delete_note_permanently(&mut self, note_id: &str) -> Result<(), StorageError>;
@@ -110,6 +111,8 @@ pub fn cleanup_orphan_blobs(blobs_dir: &Path, store: &dyn NoteStore) -> usize {
 pub fn starter_workspace_seed() -> (Vec<Notebook>, Vec<Note>, Vec<NoteRevision>) {
     let now = Utc::now().timestamp_millis();
     let inbox = Notebook::new("Входящие / Голосовые", None, true);
+    let mut tasks_nb = Notebook::new("Задачи", None, false);
+    tasks_nb.is_default_tasks = true;
     let projects = Notebook::new("Проекты", None, false);
     let rust_sub = Notebook::new("Rust + Slint", Some(projects.id.clone()), false);
     let personal = Notebook::new("Личное", None, false);
@@ -147,13 +150,14 @@ pub fn starter_workspace_seed() -> (Vec<Notebook>, Vec<Note>, Vec<NoteRevision>)
     walk_idea.user_updated_time = now - 1_200_000;
 
     let mut todo_note = Note::new_text(
-        projects.id.clone(),
+        tasks_nb.id.clone(),
         "Проверить CI сборку .exe и .apk",
         true,
     );
     todo_note.body_smart =
         "- [ ] Проверить артефакт Windows portable `.exe`\n- [ ] Проверить сборку Android `.apk` (`arm64-v8a`)"
             .into();
+    todo_note.todo_priority = 2;
     todo_note.sync_state = SyncState::Synced;
     todo_note.tags = vec!["релиз".into()];
     todo_note.user_created_time = now - 7_200_000;
@@ -177,7 +181,7 @@ pub fn starter_workspace_seed() -> (Vec<Notebook>, Vec<Note>, Vec<NoteRevision>)
     };
 
     (
-        vec![inbox, projects, rust_sub, personal, templates],
+        vec![inbox, tasks_nb, projects, rust_sub, personal, templates],
         vec![welcome, walk_idea, todo_note, tpl_note],
         vec![rev],
     )

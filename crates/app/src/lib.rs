@@ -8,6 +8,7 @@ pub mod editor_controller;
 pub mod joplin_controller;
 pub mod modal_controller;
 pub mod note_actions;
+pub mod note_ai_actions;
 pub mod platform_controller;
 pub mod presenter;
 pub mod presenter_editor;
@@ -15,6 +16,8 @@ pub mod presenter_lists;
 pub mod settings_controller;
 pub mod state;
 pub mod sync_workers;
+pub mod todo_controller;
+pub mod todo_scheduler;
 pub mod vault_controller;
 pub mod workers;
 
@@ -40,7 +43,8 @@ pub fn run_app(
     let app_state = Arc::new(Mutex::new(state::AppState::bootstrap(platform)));
 
     let window = MainWindow::new()?;
-    if let Ok(s) = app_state.lock() {
+    if let Ok(mut s) = app_state.lock() {
+        s.window_hidden = is_desktop && start_minimized;
         appearance_controller::apply_theme_and_accent_to_ui(&s, &window);
         if is_desktop {
             appearance_controller::restore_window_geometry(&window, &s.config);
@@ -61,7 +65,11 @@ pub fn run_app(
         window.window().on_close_requested(move || {
             let minimize = if let (Ok(mut s), Some(w)) = (st_close.lock(), weak_close.upgrade()) {
                 appearance_controller::capture_and_save_window_geometry(&w, &mut s);
-                s.config.windows.minimize_to_tray_on_close
+                let min_tray = s.config.windows.minimize_to_tray_on_close;
+                if min_tray {
+                    s.window_hidden = true;
+                }
+                min_tray
             } else {
                 false
             };
@@ -92,7 +100,25 @@ pub fn run_app(
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub fn android_main(app: slint::android::AndroidApp) {
-    let data_dir = app.internal_data_path();
-    slint::android::init(app).expect("Failed to initialize Slint Android backend");
-    let _ = run_app(data_dir, false);
+    let data_dir = app
+        .internal_data_path()
+        .or_else(|| app.external_data_path())
+        .map(|p| p.join("voicenote"));
+    let crash_log = data_dir
+        .as_ref()
+        .map(|d| d.join("crash.log"))
+        .unwrap_or_else(|| PathBuf::from("/data/user/0/app.voicenote/files/voicenote/crash.log"));
+    if let Err(err) = slint::android::init(app) {
+        let _ = voicenote_platform::append_crash_entry(
+            &crash_log,
+            &format!("Slint Android init failed: {err}"),
+        );
+        return;
+    }
+    if let Err(err) = run_app(data_dir, false) {
+        let _ = voicenote_platform::append_crash_entry(
+            &crash_log,
+            &format!("VoiceNote Android run_app failed: {err}"),
+        );
+    }
 }

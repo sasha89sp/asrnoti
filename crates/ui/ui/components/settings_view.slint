@@ -27,6 +27,10 @@ export component SettingsWorkspace inherits Rectangle {
     in property <string> selected-mic-name: "System Default Microphone";
     in property <bool> mic-testing: false;
     in property <float> mic-test-level: 0.0;
+    in property <int> mic-test-pct: 0;
+    in property <string> mic-test-status-text: "";
+    in-out property <bool> voice-tasks-split: true;
+    in-out property <bool> notifications-enabled: true;
     in property <[OfflineModelItem]> offline-models;
     in property <[BackupItem]> backups;
 
@@ -95,6 +99,8 @@ export component SettingsWorkspace inherits Rectangle {
     callback set-backup-interval-hours(int);
     callback set-font-size(length);
     callback set-language(string);
+    callback set-voice-tasks-split(bool);
+    callback set-notifications-enabled(bool);
     callback cycle-microphone();
     callback toggle-mic-test();
     callback apply-hotkeys();
@@ -108,6 +114,7 @@ export component SettingsWorkspace inherits Rectangle {
     callback gemini-key-edited(string);
     callback test-gemini-api();
     callback download-offline-model(string);
+    callback download-offline-runtime(string);
     callback delete-offline-model(string);
     callback set-webdav-preset(string);
     callback test-webdav();
@@ -173,6 +180,10 @@ export component SettingsWorkspace inherits Rectangle {
                     selected-mic-name: root.selected-mic-name;
                     mic-testing: root.mic-testing;
                     mic-test-level: root.mic-test-level;
+                    mic-test-pct: root.mic-test-pct;
+                    mic-test-status-text: root.mic-test-status-text;
+                    voice-tasks-split <=> root.voice-tasks-split;
+                    notifications-enabled <=> root.notifications-enabled;
                     hotkey-primary <=> root.hotkey-primary;
                     hotkey-secondary <=> root.hotkey-secondary;
                     hotkey-paste-last <=> root.hotkey-paste-last;
@@ -199,6 +210,8 @@ export component SettingsWorkspace inherits Rectangle {
                     set-autostart-method(m) => { root.set-autostart-method(m); }
                     set-font-size(sz) => { root.set-font-size(sz); }
                     set-language(l) => { root.set-language(l); }
+                    set-voice-tasks-split(v) => { root.set-voice-tasks-split(v); }
+                    set-notifications-enabled(v) => { root.set-notifications-enabled(v); }
                     cycle-microphone => { root.cycle-microphone(); }
                     toggle-mic-test => { root.toggle-mic-test(); }
                     apply-hotkeys => { root.apply-hotkeys(); }
@@ -235,6 +248,7 @@ export component SettingsWorkspace inherits Rectangle {
                     set-offline-mode(m) => { root.set-offline-mode(m); }
                     set-max-duration-mins(m) => { root.set-max-duration-mins(m); }
                     download-offline-model(id) => { root.download-offline-model(id); }
+                    download-offline-runtime(id) => { root.download-offline-runtime(id); }
                     delete-offline-model(id) => { root.delete-offline-model(id); }
                 }
 

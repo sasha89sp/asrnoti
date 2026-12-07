@@ -88,6 +88,14 @@ pub fn serialize_note_raw(note: &Note) -> String {
         note.todo_completed.unwrap_or(0)
     ));
     out.push_str(&format!("todo_due: {}\n", note.todo_due.unwrap_or(0)));
+    if let Some(rep) = &note.todo_repeat {
+        if !rep.trim().is_empty() {
+            out.push_str(&format!("voicenote_todo_repeat: {}\n", rep.trim()));
+        }
+    }
+    if note.todo_priority > 0 {
+        out.push_str(&format!("voicenote_todo_priority: {}\n", note.todo_priority));
+    }
     out.push_str(&format!(
         "markup_language: {}\n",
         note.markup_language as u8
@@ -95,7 +103,12 @@ pub fn serialize_note_raw(note: &Note) -> String {
     for (k, v) in &note.extra_meta {
         if !matches!(
             k.as_str(),
-            "id" | "parent_id" | "type_" | "is_todo" | "markup_language"
+            "id" | "parent_id"
+                | "type_"
+                | "is_todo"
+                | "markup_language"
+                | "voicenote_todo_repeat"
+                | "voicenote_todo_priority"
         ) {
             out.push_str(&format!("{k}: {v}\n"));
         }
@@ -144,7 +157,6 @@ pub fn parse_joplin_raw(content: &str) -> Option<JoplinItem> {
         return None;
     }
 
-    // Metadata block sits at the bottom of the file as contiguous `key: value` lines.
     let mut meta_start = lines.len();
     for i in (0..lines.len()).rev() {
         let line = lines[i];
@@ -214,6 +226,15 @@ pub fn parse_joplin_raw(content: &str) -> Option<JoplinItem> {
                 .get("todo_due")
                 .and_then(|v| v.parse::<i64>().ok())
                 .filter(|&v| v > 0);
+            let todo_repeat = meta
+                .get("voicenote_todo_repeat")
+                .filter(|s| !s.is_empty())
+                .cloned();
+            let todo_priority = meta
+                .get("voicenote_todo_priority")
+                .and_then(|v| v.parse::<u8>().ok())
+                .map(|p| p.min(3))
+                .unwrap_or(0);
             let mut extra_meta = BTreeMap::new();
             for (k, v) in meta {
                 if !matches!(
@@ -226,6 +247,8 @@ pub fn parse_joplin_raw(content: &str) -> Option<JoplinItem> {
                         | "is_todo"
                         | "todo_completed"
                         | "todo_due"
+                        | "voicenote_todo_repeat"
+                        | "voicenote_todo_priority"
                         | "markup_language"
                         | "type_"
                 ) {
@@ -246,6 +269,8 @@ pub fn parse_joplin_raw(content: &str) -> Option<JoplinItem> {
                 is_todo,
                 todo_completed,
                 todo_due,
+                todo_repeat,
+                todo_priority,
                 is_starred: false,
                 is_trashed: false,
                 trashed_at: None,
@@ -275,6 +300,7 @@ pub fn parse_joplin_raw(content: &str) -> Option<JoplinItem> {
                     title
                 },
                 is_default_voice: false,
+                is_default_tasks: false,
                 user_created_time: created_ms,
                 user_updated_time: updated_ms,
                 rev: 1,
@@ -326,6 +352,8 @@ mod tests {
     fn round_trips_joplin_note_and_preserves_html_and_ids() {
         let mut note = Note::new_text(generate_joplin_id(), "Веб-клиппинг", true);
         note.markup_language = MarkupLanguage::Html;
+        note.todo_repeat = Some("daily".into());
+        note.todo_priority = 3;
         note.body_smart = "<p>Контент <b>HTML</b> со ссылкой [другая](:/0123456789abcdef0123456789abcdef)</p>".into();
         note.extra_meta.insert("source_url".into(), "https://example.org".into());
 
@@ -337,6 +365,8 @@ mod tests {
         assert_eq!(restored.id, note.id);
         assert_eq!(restored.markup_language, MarkupLanguage::Html);
         assert!(restored.is_todo);
+        assert_eq!(restored.todo_repeat.as_deref(), Some("daily"));
+        assert_eq!(restored.todo_priority, 3);
         assert_eq!(
             restored.extra_meta.get("source_url").map(String::as_str),
             Some("https://example.org")

@@ -212,11 +212,13 @@ impl AudioCaptureController {
             cpal::SampleFormat::F32 => device.build_input_stream(
                 &supported.into(),
                 move |data: &[f32], _| {
+                    let ch = channels.max(1);
                     let mono: Vec<i16> = data
-                        .chunks(channels.max(1))
+                        .chunks(ch)
                         .map(|frame| {
-                            let s = frame[0].clamp(-1.0, 1.0);
-                            (s * f32::from(i16::MAX)) as i16
+                            let avg = (frame.iter().copied().sum::<f32>() / frame.len() as f32)
+                                .clamp(-1.0, 1.0);
+                            (avg * f32::from(i16::MAX)) as i16
                         })
                         .collect();
                     let rms = voicenote_core::detect_silence_rms(&mono);
@@ -231,9 +233,14 @@ impl AudioCaptureController {
             cpal::SampleFormat::I16 => device.build_input_stream(
                 &supported.into(),
                 move |data: &[i16], _| {
+                    let ch = channels.max(1);
                     let mono: Vec<i16> = data
-                        .chunks(channels.max(1))
-                        .map(|frame| frame[0])
+                        .chunks(ch)
+                        .map(|frame| {
+                            let sum: i32 = frame.iter().map(|&s| i32::from(s)).sum();
+                            (sum / frame.len() as i32).clamp(i32::from(i16::MIN), i32::from(i16::MAX))
+                                as i16
+                        })
                         .collect();
                     let rms = voicenote_core::detect_silence_rms(&mono);
                     rms_out.store((rms.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);

@@ -1,0 +1,151 @@
+use crate::config::{
+    AppConfig, AudioPolicyConfig, EditorFontSize, GeminiConfig, JoplinImportStrategy, Language,
+    ThemeMode,
+};
+use serde::{Deserialize, Serialize};
+
+fn default_true() -> bool {
+    true
+}
+
+/// Cross-device portable configuration subset synced via WebDAV using version counters (`config_rev`).
+/// Excludes machine-local paths, window geometry, autostart, selected microphone, and API secrets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PortableSyncConfig {
+    pub config_rev: u64,
+    pub config_updated_by: String,
+    pub theme: ThemeMode,
+    pub accent_hex: String,
+    pub use_os_accent: bool,
+    pub editor_font_size: EditorFontSize,
+    pub language: Language,
+    pub joplin_import_strategy: JoplinImportStrategy,
+    pub plain_md_export_enabled: bool,
+    pub trash_retention_days: u16,
+    #[serde(default)]
+    pub compact_list_mode: bool,
+    #[serde(default = "default_true")]
+    pub voice_tasks_as_separate_cards: bool,
+    #[serde(default = "default_true")]
+    pub notifications_enabled: bool,
+    pub gemini: GeminiConfig,
+    pub audio: AudioPolicyConfig,
+    pub webdav_interval_minutes: u16,
+    pub webdav_auto_sync_triggers: bool,
+    pub webdav_backup_retention_count: u16,
+    pub webdav_backup_auto_upload: bool,
+    pub webdav_backup_interval_hours: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfigMergeOutcome {
+    KeepLocal,
+    AcceptRemote(PortableSyncConfig),
+}
+
+impl AppConfig {
+    pub fn bump_config_rev(&mut self, device_id: &str) {
+        self.config_rev = self.config_rev.saturating_add(1);
+        self.config_updated_by = device_id.to_string();
+    }
+
+    pub fn to_portable_sync(&self) -> PortableSyncConfig {
+        PortableSyncConfig {
+            config_rev: self.config_rev,
+            config_updated_by: self.config_updated_by.clone(),
+            theme: self.theme,
+            accent_hex: self.accent_hex.clone(),
+            use_os_accent: self.use_os_accent,
+            editor_font_size: self.editor_font_size,
+            language: self.language,
+            joplin_import_strategy: self.joplin_import_strategy,
+            plain_md_export_enabled: self.plain_md_export_enabled,
+            trash_retention_days: self.trash_retention_days,
+            compact_list_mode: self.compact_list_mode,
+            voice_tasks_as_separate_cards: self.voice_tasks_as_separate_cards,
+            notifications_enabled: self.notifications_enabled,
+            gemini: self.gemini.clone(),
+            audio: self.audio.clone(),
+            webdav_interval_minutes: self.webdav.interval_minutes,
+            webdav_auto_sync_triggers: self.webdav.auto_sync_triggers,
+            webdav_backup_retention_count: self.webdav.backup_retention_count,
+            webdav_backup_auto_upload: self.webdav.backup_auto_upload,
+            webdav_backup_interval_hours: self.webdav.backup_interval_hours,
+        }
+    }
+
+    pub fn apply_portable_sync(&mut self, remote: &PortableSyncConfig) {
+        self.config_rev = remote.config_rev;
+        self.config_updated_by = remote.config_updated_by.clone();
+        self.theme = remote.theme;
+        self.accent_hex = remote.accent_hex.clone();
+        self.use_os_accent = remote.use_os_accent;
+        self.editor_font_size = remote.editor_font_size;
+        self.language = remote.language;
+        self.joplin_import_strategy = remote.joplin_import_strategy;
+        self.plain_md_export_enabled = remote.plain_md_export_enabled;
+        self.trash_retention_days = remote.trash_retention_days;
+        self.compact_list_mode = remote.compact_list_mode;
+        self.voice_tasks_as_separate_cards = remote.voice_tasks_as_separate_cards;
+        self.notifications_enabled = remote.notifications_enabled;
+        self.gemini = remote.gemini.clone();
+        self.audio = remote.audio.clone();
+        self.webdav.interval_minutes = remote.webdav_interval_minutes;
+        self.webdav.auto_sync_triggers = remote.webdav_auto_sync_triggers;
+        self.webdav.backup_retention_count = remote.webdav_backup_retention_count;
+        self.webdav.backup_auto_upload = remote.webdav_backup_auto_upload;
+        self.webdav.backup_interval_hours = remote.webdav_backup_interval_hours;
+    }
+}
+
+/// Deterministic settings merge based strictly on monotonic `config_rev` counters
+/// (with `config_updated_by` tie-breaker on equal counter) — immune to device clock drift.
+pub fn merge_portable_configs(
+    local: &PortableSyncConfig,
+    remote: &PortableSyncConfig,
+) -> ConfigMergeOutcome {
+    if remote.config_rev > local.config_rev {
+        return ConfigMergeOutcome::AcceptRemote(remote.clone());
+    }
+    if remote.config_rev < local.config_rev {
+        return ConfigMergeOutcome::KeepLocal;
+    }
+    if remote != local && remote.config_updated_by > local.config_updated_by {
+        ConfigMergeOutcome::AcceptRemote(remote.clone())
+    } else {
+        ConfigMergeOutcome::KeepLocal
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_uses_counters_and_preserves_local_machine_fields() {
+        let mut a = AppConfig::default();
+        a.windows.win_width = 900;
+        a.windows.sidebar_width = 310;
+        a.windows.notes_list_ratio_pct = 55;
+        a.windows.selected_microphone = "Local USB Mic".into();
+        a.bump_config_rev("dev_a");
+
+        let mut b = AppConfig::default();
+        b.language = Language::En;
+        b.theme = ThemeMode::Dark;
+        b.bump_config_rev("dev_b");
+        b.bump_config_rev("dev_b");
+
+        match merge_portable_configs(&a.to_portable_sync(), &b.to_portable_sync()) {
+            ConfigMergeOutcome::AcceptRemote(r) => a.apply_portable_sync(&r),
+            ConfigMergeOutcome::KeepLocal => panic!("expected remote rev 2 to win over rev 1"),
+        }
+        assert_eq!(a.config_rev, 2);
+        assert_eq!(a.language, Language::En);
+        assert_eq!(a.theme, ThemeMode::Dark);
+        assert_eq!(a.windows.win_width, 900);
+        assert_eq!(a.windows.sidebar_width, 310);
+        assert_eq!(a.windows.notes_list_ratio_pct, 55);
+        assert_eq!(a.windows.selected_microphone, "Local USB Mic");
+    }
+}

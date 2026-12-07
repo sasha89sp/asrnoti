@@ -1,6 +1,6 @@
 use crate::controller::refresh;
 use crate::state::AppState;
-use crate::workers::{spawn_gemini_test, spawn_model_download};
+use crate::workers::{spawn_gemini_test, spawn_model_download, spawn_runtime_binary_download};
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
@@ -32,6 +32,9 @@ pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
     state.config.audio.max_duration_minutes = ui.get_max_duration_mins().clamp(1, 240) as u16;
     state.config.audio.stop_by_codeword = ui.get_stop_by_codeword();
     state.config.audio.stream_chunks_to_disk = ui.get_stream_audio_chunks();
+    state.config.compact_list_mode = ui.get_compact_list_mode();
+    state.config.voice_tasks_as_separate_cards = ui.get_voice_tasks_split();
+    state.config.notifications_enabled = ui.get_notifications_enabled();
     state.config.audio.offline_mode = match ui.get_offline_stt_mode().as_str() {
         "queue" => OfflineSttMode::QueueOnly,
         "local" => OfflineSttMode::LocalEngine,
@@ -313,6 +316,34 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             }
         }
         refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_download_offline_runtime(move |id| {
+        let task = if let Ok(mut s) = st.lock() {
+            let id_str = id.to_string();
+            if s.runtime_download_progress.contains_key(&id_str) {
+                s.set_toast("Установка движка уже выполняется…", None);
+                None
+            } else {
+                s.model_download_error.clear();
+                s.runtime_download_progress.insert(id_str.clone(), 1);
+                s.push_log(format!("Запущена установка .exe движка для {id_str}"));
+                s.set_toast("Поиск и загрузка движка (.exe)…", None);
+                Some((
+                    id_str,
+                    s.config.gemini.proxy_url.clone(),
+                    s.platform.paths().models_dir.clone(),
+                ))
+            }
+        } else {
+            None
+        };
+        refresh(&st, &weak);
+        if let Some((mid, proxy, models_dir)) = task {
+            spawn_runtime_binary_download(mid, proxy, models_dir, st.clone(), weak.clone());
+        }
     });
 
     let st = state.clone();

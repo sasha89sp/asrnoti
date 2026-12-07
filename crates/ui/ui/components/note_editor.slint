@@ -1,4 +1,4 @@
-import { CheckBox, LineEdit, TextEdit } from "std-widgets.slint";
+import { LineEdit, TextEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import {
@@ -7,8 +7,11 @@ import {
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 import { NotePreviewPane } from "note_preview.slint";
 import { EditorAudioPlayerBar, EditorMetaBar } from "editor_bars.slint";
+import { EditorToolbar } from "editor_toolbar.slint";
+import { TodoMetaBar } from "todo_meta_bar.slint";
 
 export component NoteEditorPane inherits Rectangle {
+    in property <bool> narrow-editor: false;
     in-out property <string> selected-title: "";
     in-out property <string> selected-body: "";
     in property <string> selected-folder-name: "";
@@ -17,6 +20,11 @@ export component NoteEditorPane inherits Rectangle {
     in property <[PreviewBlockItem]> preview-blocks;
     in property <bool> selected-starred: false;
     in-out property <bool> selected-is-todo: false;
+    in property <bool> selected-todo-completed: false;
+    in property <string> selected-due-label: "";
+    in property <bool> selected-due-overdue: false;
+    in property <string> selected-repeat: "";
+    in property <int> selected-priority: 0;
     in property <bool> selected-is-trashed: false;
     in property <bool> selected-is-html: false;
     in property <bool> selected-is-conflict: false;
@@ -43,6 +51,10 @@ export component NoteEditorPane inherits Rectangle {
     callback body-edited(string);
     callback toggle-star();
     callback toggle-is-todo(bool);
+    callback toggle-selected-todo-completed();
+    callback set-todo-due-preset(string);
+    callback set-todo-repeat(string);
+    callback set-todo-priority(int);
     callback toggle-trash();
     callback duplicate-note();
     callback set-view-mode(string);
@@ -73,26 +85,22 @@ export component NoteEditorPane inherits Rectangle {
     border-radius: Theme.radius-md;
     border-width: 1px;
     border-color: Theme.border;
+    clip: true;
 
     VerticalLayout {
         padding: 10px;
         spacing: 7px;
 
-        // Title Row
         HorizontalLayout {
             spacing: 6px;
-            if Theme.is-mobile : FluentButton {
-                label: I18n.btn-back;
-                compact: true;
-                clicked => { root.close-mobile-editor(); }
-            }
+            if Theme.is-mobile : FluentButton { label: I18n.btn-back; compact: true; clicked => { root.close-mobile-editor(); } }
             LineEdit {
                 horizontal-stretch: 1;
                 text <=> root.selected-title;
                 placeholder-text: I18n.ph-note-title;
                 edited(val) => { root.title-edited(val); }
             }
-            if root.selected-is-html : StatusBadge { text: "HTML (Joplin)"; tone: 3; }
+            if root.selected-is-html : StatusBadge { text: "HTML"; tone: 3; }
             FluentButton {
                 has-icon: true;
                 icon: root.selected-starred ? @image-url("../icons/star_filled.svg") : @image-url("../icons/star.svg");
@@ -102,7 +110,6 @@ export component NoteEditorPane inherits Rectangle {
             }
         }
 
-        // Notebook Switch & Editable Tag Chips
         EditorMetaBar {
             selected-folder-name: root.selected-folder-name;
             selected-tags: root.selected-tags;
@@ -112,11 +119,22 @@ export component NoteEditorPane inherits Rectangle {
             remove-tag(t) => { root.remove-note-tag(t); }
         }
 
-        // View Mode, Variant, TOC, Find/Replace, Revisions
-        HorizontalLayout {
+        if root.selected-is-todo : TodoMetaBar {
+            narrow: root.narrow-editor;
+            completed: root.selected-todo-completed;
+            due-label: root.selected-due-label;
+            due-overdue: root.selected-due-overdue;
+            repeat-mode: root.selected-repeat;
+            priority: root.selected-priority;
+            toggle-completed => { root.toggle-selected-todo-completed(); }
+            set-due-preset(p) => { root.set-todo-due-preset(p); }
+            set-repeat(r) => { root.set-todo-repeat(r); }
+            set-priority(pr) => { root.set-todo-priority(pr); }
+        }
+
+        if !root.narrow-editor : HorizontalLayout {
             spacing: 6px;
             alignment: space-between;
-
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 4px;
@@ -124,65 +142,64 @@ export component NoteEditorPane inherits Rectangle {
                 FluentButton { label: I18n.ed-preview; compact: true; active: root.editor-view-mode == "preview"; clicked => { root.set-view-mode("preview"); } }
                 if !Theme.is-mobile : FluentButton { label: I18n.ed-split; compact: true; active: root.editor-view-mode == "split"; clicked => { root.set-view-mode("split"); } }
             }
-
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 4px;
-                FluentButton { label: I18n.mode-smart; compact: true; active: root.note-variant == "smart"; clicked => { root.set-note-variant("smart"); } }
-                FluentButton { label: I18n.mode-verbatim; compact: true; active: root.note-variant == "verbatim"; clicked => { root.set-note-variant("verbatim"); } }
+                FluentButton { label: I18n.mode-smart; compact: true; active: root.note-variant == "smart"; tooltip: I18n.tt-mode-smart; clicked => { root.set-note-variant("smart"); } }
+                FluentButton { label: I18n.mode-verbatim; compact: true; active: root.note-variant == "verbatim"; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-note-variant("verbatim"); } }
                 FluentButton { label: I18n.ed-toc; compact: true; active: root.toc-open; clicked => { root.toc-open = !root.toc-open; } }
                 FluentButton { label: I18n.ed-find; compact: true; active: root.find-bar-open; clicked => { root.find-bar-open = !root.find-bar-open; } }
                 FluentButton { label: I18n.ed-revisions; compact: true; clicked => { root.open-revisions(); } }
             }
         }
 
-        // Collapsible Table of Contents (clickable headings jump to Preview)
-        if root.toc-open && root.toc-items.length > 0 : Rectangle {
-            border-radius: Theme.radius-sm;
-            border-width: 1px;
-            border-color: Theme.border;
-            background: Theme.bg-input;
+        if root.narrow-editor : VerticalLayout {
+            spacing: 5px;
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: space-between;
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 3px;
+                    FluentButton { label: I18n.ed-edit; compact: true; active: root.editor-view-mode == "edit"; clicked => { root.set-view-mode("edit"); } }
+                    FluentButton { label: I18n.ed-preview; compact: true; active: root.editor-view-mode == "preview"; clicked => { root.set-view-mode("preview"); } }
+                    if !Theme.is-mobile : FluentButton { label: I18n.ed-split; compact: true; active: root.editor-view-mode == "split"; clicked => { root.set-view-mode("split"); } }
+                }
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 3px;
+                    FluentButton { label: I18n.mode-smart; compact: true; active: root.note-variant == "smart"; tooltip: I18n.tt-mode-smart; clicked => { root.set-note-variant("smart"); } }
+                    FluentButton { label: I18n.mode-verbatim; compact: true; active: root.note-variant == "verbatim"; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-note-variant("verbatim"); } }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 4px;
+                FluentButton { label: I18n.ed-toc; compact: true; active: root.toc-open; clicked => { root.toc-open = !root.toc-open; } }
+                FluentButton { label: I18n.ed-find; compact: true; active: root.find-bar-open; clicked => { root.find-bar-open = !root.find-bar-open; } }
+                FluentButton { label: I18n.ed-revisions; compact: true; clicked => { root.open-revisions(); } }
+            }
+        }
 
+        if root.toc-open && root.toc-items.length > 0 : Rectangle {
+            border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.border; background: Theme.bg-input;
             VerticalLayout {
-                padding: 8px;
-                spacing: 3px;
+                padding: 8px; spacing: 3px;
                 Text { text: I18n.ed-toc-title; font-size: 10.5px; font-weight: 700; color: Theme.text-dim; }
                 for h in root.toc-items : Rectangle {
-                    height: 20px;
-                    border-radius: 3px;
-                    background: hta.has-hover ? Theme.bg-hover : Colors.transparent;
-                    Text {
-                        x: 4px;
-                        width: parent.width - 8px;
-                        text: (h.level == 1 ? "• " : (h.level == 2 ? "  - " : "    · ")) + h.title;
-                        font-size: 11.5px;
-                        color: Theme.accent;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                    hta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            if root.editor-view-mode == "edit" { root.set-view-mode("preview"); }
-                        }
-                    }
+                    height: 20px; border-radius: 3px; background: hta.has-hover ? Theme.bg-hover : Colors.transparent;
+                    Text { x: 4px; width: parent.width - 8px; text: (h.level == 1 ? "• " : (h.level == 2 ? "  - " : "    · ")) + h.title; font-size: 11.5px; color: Theme.accent; vertical-alignment: center; overflow: elide; }
+                    hta := TouchArea { mouse-cursor: pointer; clicked => { if root.editor-view-mode == "edit" { root.set-view-mode("preview"); } } }
                 }
             }
         }
 
-        // Conflict Banner inside Editor
         if root.selected-is-conflict : Rectangle {
-            border-radius: Theme.radius-sm;
-            border-width: 1px;
-            border-color: Theme.danger;
-            background: Theme.danger-bg;
+            border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.danger; background: Theme.danger-bg;
             HorizontalLayout {
-                padding: 8px;
-                spacing: 8px;
+                padding: 8px; spacing: 8px;
                 HorizontalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 6px;
-                    alignment: start;
+                    horizontal-stretch: 1; spacing: 6px; alignment: start;
                     UiIcon { source: @image-url("../icons/warning.svg"); size: 14px; tint: Theme.danger; }
                     Text { horizontal-stretch: 1; text: I18n.ed-conflict-banner; font-size: 11.5px; color: Theme.danger; vertical-alignment: center; overflow: elide; }
                 }
@@ -190,83 +207,82 @@ export component NoteEditorPane inherits Rectangle {
             }
         }
 
-        // AI Summary Source Cleanup Banner
         if root.selected-has-summary-sources : Rectangle {
-            border-radius: Theme.radius-sm;
-            border-width: 1px;
-            border-color: Theme.accent;
-            background: Theme.accent-soft;
+            border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.accent; background: Theme.accent-soft;
             HorizontalLayout {
-                padding: 8px;
-                spacing: 8px;
+                padding: 8px; spacing: 8px;
                 HorizontalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 6px;
-                    alignment: start;
+                    horizontal-stretch: 1; spacing: 6px; alignment: start;
                     UiIcon { source: @image-url("../icons/sparkles.svg"); size: 14px; tint: Theme.accent; }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: I18n.ed-ai-summary-pre + " \{root.selected-summary-source-count} " + I18n.ed-ai-summary-post;
-                        font-size: 11.5px; color: Theme.text; vertical-alignment: center; overflow: elide;
-                    }
+                    Text { horizontal-stretch: 1; text: I18n.ed-ai-summary-pre + " \{root.selected-summary-source-count} " + I18n.ed-ai-summary-post; font-size: 11.5px; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 }
                 FluentButton { label: I18n.btn-trash-sources; has-icon: true; icon: @image-url("../icons/trash.svg"); compact: true; clicked => { root.trash-summary-sources(); } }
             }
         }
 
-        if root.find-bar-open : HorizontalLayout {
+        if root.find-bar-open && !root.narrow-editor : HorizontalLayout {
             spacing: 6px;
             LineEdit { horizontal-stretch: 1; text <=> root.find-query; placeholder-text: I18n.ph-find; }
             LineEdit { horizontal-stretch: 1; text <=> root.replace-query; placeholder-text: I18n.ph-replace; }
             FluentButton { label: I18n.btn-replace; accent: true; compact: true; clicked => { root.run-find-replace(); } }
         }
-
-        // Markdown Formatting Toolbar + Undo/Redo + Font Size S/M/L + To-Do
-        Rectangle {
-            background: Theme.bg-input;
-            border-radius: Theme.radius-sm;
-            border-width: 1px;
-            border-color: Theme.border;
+        if root.find-bar-open && root.narrow-editor : VerticalLayout {
+            spacing: 5px;
+            LineEdit { text <=> root.find-query; placeholder-text: I18n.ph-find; }
             HorizontalLayout {
-                padding: 4px;
-                spacing: 4px;
-                alignment: space-between;
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 3px;
-                    FluentButton { has-icon: true; icon: @image-url("../icons/undo.svg"); compact: true; clicked => { root.undo-edit(); } }
-                    FluentButton { has-icon: true; icon: @image-url("../icons/redo.svg"); compact: true; clicked => { root.redo-edit(); } }
-                    FluentButton { label: "B"; compact: true; clicked => { root.apply-md("bold"); } }
-                    FluentButton { label: "I"; compact: true; clicked => { root.apply-md("italic"); } }
-                    FluentButton { label: "S"; compact: true; clicked => { root.apply-md("strike"); } }
-                    FluentButton { label: "H2"; compact: true; clicked => { root.apply-md("h2"); } }
-                    FluentButton { label: ">"; compact: true; clicked => { root.apply-md("quote"); } }
-                    FluentButton { label: "---"; compact: true; clicked => { root.apply-md("hr"); } }
-                    FluentButton { label: "[ ]"; compact: true; clicked => { root.apply-md("todo"); } }
-                    FluentButton { label: ":/id"; compact: true; clicked => { root.copy-internal-link(); } }
-                    FluentButton { has-icon: true; icon: @image-url("../icons/attach.svg"); compact: true; clicked => { root.attach-file(); } }
-                }
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    FluentButton { label: "S"; compact: true; active: Theme.editor-font-size == 11px; clicked => { root.set-font-size(11px); } }
-                    FluentButton { label: "M"; compact: true; active: Theme.editor-font-size == 12.5px; clicked => { root.set-font-size(12.5px); } }
-                    FluentButton { label: "L"; compact: true; active: Theme.editor-font-size == 14.5px; clicked => { root.set-font-size(14.5px); } }
-                    CheckBox { text: "To-Do"; checked <=> root.selected-is-todo; toggled => { root.toggle-is-todo(root.selected-is-todo); } }
-                }
+                spacing: 5px;
+                LineEdit { horizontal-stretch: 1; text <=> root.replace-query; placeholder-text: I18n.ph-replace; }
+                FluentButton { label: I18n.btn-replace; accent: true; compact: true; clicked => { root.run-find-replace(); } }
             }
         }
 
-        // Editor / Block Preview / Split
+        EditorToolbar {
+            narrow-editor: root.narrow-editor;
+            selected-is-todo <=> root.selected-is-todo;
+            undo-edit => { root.undo-edit(); }
+            redo-edit => { root.redo-edit(); }
+            apply-md(a) => { root.apply-md(a); }
+            copy-internal-link => { root.copy-internal-link(); }
+            attach-file => { root.attach-file(); }
+            set-font-size(s) => { root.set-font-size(s); }
+            toggle-is-todo(v) => { root.toggle-is-todo(v); }
+        }
+
         HorizontalLayout {
             vertical-stretch: 1;
             spacing: 8px;
-            if root.editor-view-mode != "preview" : TextEdit {
+            if root.editor-view-mode != "preview" : VerticalLayout {
                 horizontal-stretch: 1;
-                text <=> root.selected-body;
-                font-size: Theme.editor-font-size;
-                wrap: word-wrap;
-                edited(val) => { root.body-edited(val); }
+                spacing: 5px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        horizontal-stretch: 0;
+                        spacing: 4px;
+                        FluentButton { label: I18n.clip-cut; compact: true; clicked => { editor-input.cut(); root.body-edited(editor-input.text); } }
+                        FluentButton { label: I18n.clip-copy; compact: true; clicked => { editor-input.copy(); } }
+                        FluentButton { label: I18n.clip-paste; compact: true; clicked => { editor-input.paste(); root.body-edited(editor-input.text); } }
+                        FluentButton { label: I18n.clip-all; compact: true; clicked => { editor-input.select-all(); } }
+                    }
+                    if root.editor-view-mode == "edit" : FluentButton {
+                        label: I18n.btn-done;
+                        has-icon: true;
+                        icon: @image-url("../icons/check.svg");
+                        accent: true;
+                        compact: true;
+                        clicked => { root.set-view-mode("preview"); }
+                    }
+                }
+
+                editor-input := TextEdit {
+                    vertical-stretch: 1;
+                    text <=> root.selected-body;
+                    font-size: Theme.editor-font-size;
+                    wrap: word-wrap;
+                    edited(val) => { root.body-edited(val); }
+                }
             }
             if root.editor-view-mode != "edit" : NotePreviewPane {
                 horizontal-stretch: 1;
@@ -274,50 +290,42 @@ export component NoteEditorPane inherits Rectangle {
                 fallback-body: root.selected-body;
                 toggle-todo-line(idx) => { root.toggle-todo-line(idx); }
                 open-internal-link(id) => { root.open-internal-link(id); }
+                request-edit => { root.set-view-mode("edit"); }
             }
         }
 
         if root.internal-links.length > 0 : HorizontalLayout {
-            alignment: start;
-            spacing: 5px;
+            alignment: start; spacing: 5px;
             Text { text: I18n.lbl-links; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
-            for lnk in root.internal-links : FluentButton {
-                label: lnk.label;
-                compact: true;
-                clicked => { root.open-internal-link(lnk.target_id); }
-            }
+            for lnk in root.internal-links : FluentButton { label: lnk.label; compact: true; clicked => { root.open-internal-link(lnk.target_id); } }
         }
 
         if root.resources.length > 0 : HorizontalLayout {
-            alignment: start;
-            spacing: 5px;
+            alignment: start; spacing: 5px;
             Text { text: I18n.lbl-attachments; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
-            for res in root.resources : StatusBadge {
-                text: res.filename + " (" + res.size_label + ")";
-                has-icon: true;
-                icon: @image-url("../icons/attach.svg");
-                tone: 0;
-            }
+            for res in root.resources : StatusBadge { text: res.filename + " (" + res.size_label + ")"; has-icon: true; icon: @image-url("../icons/attach.svg"); tone: 0; }
         }
 
         HorizontalLayout {
             alignment: start;
-            spacing: 6px;
+            spacing: 5px;
             FluentButton { label: I18n.btn-append-voice; has-icon: true; icon: @image-url("../icons/mic.svg"); accent: true; compact: true; clicked => { root.append-voice(); } }
             FluentButton { label: I18n.btn-copy; has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; clicked => { root.copy-note-body(); } }
-            FluentButton { label: I18n.btn-duplicate; compact: true; clicked => { root.duplicate-note(); } }
-            FluentButton { label: I18n.btn-export-md; has-icon: true; icon: @image-url("../icons/download.svg"); compact: true; clicked => { root.export-single-note-md(); } }
+            if !root.narrow-editor : FluentButton { label: I18n.btn-duplicate; compact: true; clicked => { root.duplicate-note(); } }
+            if !root.narrow-editor : FluentButton { label: I18n.btn-export-md; has-icon: true; icon: @image-url("../icons/download.svg"); compact: true; clicked => { root.export-single-note-md(); } }
             FluentButton {
                 label: root.selected-is-trashed ? I18n.btn-restore : I18n.btn-to-trash;
                 has-icon: true;
                 icon: root.selected-is-trashed ? @image-url("../icons/restore.svg") : @image-url("../icons/trash.svg");
                 danger: !root.selected-is-trashed;
+                active: root.selected-is-trashed;
                 compact: true;
                 clicked => { root.toggle-trash(); }
             }
         }
 
         if root.selected-has-audio : EditorAudioPlayerBar {
+            compact: root.narrow-editor;
             is-audio-playing: root.is-audio-playing;
             audio-play-progress: root.audio-play-progress;
             audio-duration-label: root.audio-duration-label;
@@ -327,10 +335,10 @@ export component NoteEditorPane inherits Rectangle {
         }
 
         HorizontalLayout {
-            alignment: space-between;
+            alignment: space-between; spacing: 6px;
             StatusBadge { text: root.autosave-label; tone: 2; }
-            Text { text: root.word-char-stats; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
-            Text { text: root.audio-duration-label; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+            Text { text: root.word-char-stats; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+            if !root.narrow-editor : Text { text: root.audio-duration-label; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
         }
     }
 }

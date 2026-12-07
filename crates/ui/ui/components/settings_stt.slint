@@ -31,6 +31,7 @@ export component SettingsSttPane inherits VerticalLayout {
     callback set-offline-mode(string);
     callback set-max-duration-mins(int);
     callback download-offline-model(string);
+    callback download-offline-runtime(string);
     callback delete-offline-model(string);
 
     spacing: 10px;
@@ -137,18 +138,18 @@ export component SettingsSttPane inherits VerticalLayout {
 
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.stt-preset-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.stt-preset-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 4px;
-                    FluentButton { label: I18n.mode-smart; compact: true; active: root.quick-mode == "smart"; clicked => { root.set-quick-mode("smart"); } }
-                    FluentButton { label: I18n.mode-verbatim; compact: true; active: root.quick-mode == "verbatim"; clicked => { root.set-quick-mode("verbatim"); } }
-                    FluentButton { label: I18n.mode-tasks; compact: true; active: root.quick-mode == "tasks"; clicked => { root.set-quick-mode("tasks"); } }
+                    FluentButton { label: I18n.mode-smart; compact: true; active: root.quick-mode == "smart"; tooltip: I18n.tt-mode-smart; clicked => { root.set-quick-mode("smart"); } }
+                    FluentButton { label: I18n.mode-verbatim; compact: true; active: root.quick-mode == "verbatim"; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-quick-mode("verbatim"); } }
+                    FluentButton { label: I18n.mode-tasks; compact: true; active: root.quick-mode == "tasks"; tooltip: I18n.tt-mode-tasks; clicked => { root.set-quick-mode("tasks"); } }
                 }
             }
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.stt-max-dur; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.stt-max-dur; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 4px;
@@ -159,27 +160,27 @@ export component SettingsSttPane inherits VerticalLayout {
             }
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.stt-auto-stop; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.stt-auto-stop; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 Switch { horizontal-stretch: 0; checked <=> root.auto-stop-silence; }
             }
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.stt-compress; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.stt-compress; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 Switch { horizontal-stretch: 0; checked <=> root.compress-audio; }
             }
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.stt-timestamps; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.stt-timestamps; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 Switch { horizontal-stretch: 0; checked <=> root.include-timestamps; }
             }
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.lbl-codeword; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.lbl-codeword; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 Switch { horizontal-stretch: 0; checked <=> root.stop-by-codeword; }
             }
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.lbl-stream-chunks; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.lbl-stream-chunks; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 Switch { horizontal-stretch: 0; checked <=> root.stream-audio-chunks; }
             }
         }
@@ -195,13 +196,13 @@ export component SettingsSttPane inherits VerticalLayout {
             spacing: 8px;
             HorizontalLayout {
                 spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.stt-offline-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                Text { horizontal-stretch: 1; text: I18n.stt-offline-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; wrap: word-wrap; }
                 HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 4px;
-                    FluentButton { label: I18n.stt-queue; compact: true; active: root.offline-stt-mode == "queue"; clicked => { root.set-offline-mode("queue"); } }
-                    FluentButton { label: I18n.stt-local; compact: true; active: root.offline-stt-mode == "local"; clicked => { root.set-offline-mode("local"); } }
-                    FluentButton { label: I18n.stt-hybrid; compact: true; active: root.offline-stt-mode == "hybrid"; clicked => { root.set-offline-mode("hybrid"); } }
+                    FluentButton { label: I18n.stt-queue; compact: true; active: root.offline-stt-mode == "queue"; tooltip: I18n.tt-stt-queue; clicked => { root.set-offline-mode("queue"); } }
+                    FluentButton { label: I18n.stt-local; compact: true; active: root.offline-stt-mode == "local"; tooltip: I18n.tt-stt-local; clicked => { root.set-offline-mode("local"); } }
+                    FluentButton { label: I18n.stt-hybrid; compact: true; active: root.offline-stt-mode == "hybrid"; tooltip: I18n.tt-stt-hybrid; clicked => { root.set-offline-mode("hybrid"); } }
                 }
             }
             if root.model-download-error != "" : Rectangle {
@@ -213,7 +214,7 @@ export component SettingsSttPane inherits VerticalLayout {
                 }
             }
             for m in root.offline-models : VerticalLayout {
-                spacing: 5px;
+                spacing: 4px;
                 HorizontalLayout {
                     spacing: 8px;
                     Text { horizontal-stretch: 1; text: m.display_name + " (" + m.size_label + ")"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
@@ -234,17 +235,41 @@ export component SettingsSttPane inherits VerticalLayout {
                         }
                     }
                 }
-                if m.is_downloading : VerticalLayout {
+                if m.id != "os-system-stt" && !m.is_downloading : HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    StatusBadge {
+                        text: m.runner_ok ? I18n.mdl-engine-ready : I18n.mdl-weights-only;
+                        tone: m.runner_ok ? 2 : (m.installed ? 3 : 0);
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: m.runner_hint;
+                        font-size: 10.5px;
+                        color: (!m.runner_ok && m.installed) ? Theme.warning : Theme.text-dim;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if !m.runner_ok && !Theme.is-mobile : FluentButton {
+                        label: m.runtime_downloading ? (I18n.mdl-loading + "\{m.runtime_progress}%") : I18n.btn-dl-engine;
+                        has-icon: !m.runtime_downloading;
+                        icon: @image-url("../icons/download.svg");
+                        accent: true;
+                        compact: true;
+                        clicked => { root.download-offline-runtime(m.id); }
+                    }
+                }
+                if m.is_downloading || m.runtime_downloading : VerticalLayout {
                     spacing: 3px;
                     Rectangle {
                         height: 7px; border-radius: 3.5px; background: Theme.bg-input; border-width: 1px; border-color: Theme.border; clip: true;
                         Rectangle {
                             x: 0px; y: 0px; height: parent.height; border-radius: 3.5px; background: Theme.accent;
-                            width: parent.width * min(max(m.progress_pct, 2), 100) / 100;
+                            width: parent.width * min(max(m.runtime_downloading ? m.runtime_progress : m.progress_pct, 2), 100) / 100;
                             animate width { duration: 150ms; easing: ease-out; }
                         }
                     }
-                    Text { text: m.progress_label != "" ? m.progress_label : I18n.mdl-connecting; font-size: 10.5px; color: Theme.accent; overflow: elide; }
+                    if m.is_downloading : Text { text: m.progress_label != "" ? m.progress_label : I18n.mdl-connecting; font-size: 10.5px; color: Theme.accent; overflow: elide; }
                 }
             }
             Text { text: I18n.stt-offline-hint; font-size: 10.5px; color: Theme.text-dim; wrap: word-wrap; }

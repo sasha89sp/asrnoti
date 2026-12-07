@@ -1,8 +1,12 @@
-use crate::stt::{SttError, SttRequest};
+use crate::archive_unpack::repair_unextracted_model_bin;
+use crate::stt::{SttEngineKind, SttError, SttRequest};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use voicenote_core::strip_codeword_suffix;
+
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
 
 #[derive(Debug, Clone)]
 pub struct LocalTranscript {
@@ -10,9 +14,61 @@ pub struct LocalTranscript {
     pub engine_name: String,
 }
 
-/// Runs installed offline STT runtimes stored under `UserData/models/` without requiring
-/// cloud connectivity. Supports bundled local sidecar executables (`whisper-cli`,
-/// `sherpa-onnx-offline`, `vosk-transcriber`) placed alongside downloaded model weights.
+#[derive(Debug, Default)]
+struct SherpaFiles {
+    tokens: Option<PathBuf>,
+    encoder: Option<PathBuf>,
+    decoder: Option<PathBuf>,
+    joiner: Option<PathBuf>,
+    single_onnx: Option<PathBuf>,
+}
+
+/// Checks whether a sidecar binary for the given STT engine is present in `model_dir`,
+/// `UserData/models/bin/`, `UserData/models/`, or system `PATH`.
+pub fn has_runtime_binary_for_engine(
+    model_dir: &Path,
+    models_dir: &Path,
+    engine: SttEngineKind,
+) -> bool {
+    let bases: &[&str] = match engine {
+        SttEngineKind::WhisperLargeV3Turbo => &["whisper-cli", "main"],
+        SttEngineKind::SherpaOnnxGigaAm | SttEngineKind::SherpaOnnxParakeet => {
+            &["sherpa-onnx-offline"]
+        }
+        SttEngineKind::Vosk => &["vosk-transcriber"],
+        SttEngineKind::GeminiApi | SttEngineKind::OsSystem => return false,
+    };
+    find_runtime_binary(model_dir, models_dir, bases).is_some()
+}
+
+/// Checks whether extracted or packaged weights exist inside `model_dir`.
+pub fn has_installed_weights(model_dir: &Path, engine: SttEngineKind) -> bool {
+    if !model_dir.is_dir() {
+        return false;
+    }
+    if model_dir
+        .join("model.bin")
+        .metadata()
+        .map(|m| m.is_file() && m.len() >= 1024)
+        .unwrap_or(false)
+    {
+        return true;
+    }
+    match engine {
+        SttEngineKind::WhisperLargeV3Turbo => find_largest_file_by_ext(model_dir, &["bin", "gguf"]).is_some(),
+        SttEngineKind::SherpaOnnxGigaAm | SttEngineKind::SherpaOnnxParakeet => {
+            let files = collect_sherpa_files(model_dir);
+            files.single_onnx.is_some()
+                || (files.encoder.is_some() && files.decoder.is_some() && files.joiner.is_some())
+        }
+        SttEngineKind::Vosk => find_vosk_model_dir(model_dir).is_some(),
+        SttEngineKind::GeminiApi | SttEngineKind::OsSystem => false,
+    }
+}
+
+/// Runs installed offline STT runtimes stored under `UserData/models/`.
+/// Returns `Ok(None)` if no local models are downloaded yet, or `Err(...)` with actionable
+/// diagnostics when weights exist but a runner binary or inference step fails.
 pub fn run_local_offline_stt(
     models_dir: &Path,
     request: &SttRequest,
@@ -23,18 +79,63 @@ pub fn run_local_offline_stt(
     }
 
     let candidates = [
-        ("whisper-large-v3-turbo-q5", "whisper-cli", "whisper.cpp"),
-        ("sherpa-gigaam-v2-ru", "sherpa-onnx-offline", "Sherpa-ONNX GigaAM"),
-        ("sherpa-parakeet-zipformer", "sherpa-onnx-offline", "Sherpa-ONNX Parakeet"),
-        ("vosk-model-small-ru", "vosk-transcriber", "Vosk"),
+        (
+            "sherpa-gigaam-v2-ru",
+            SttEngineKind::SherpaOnnxGigaAm,
+            &["sherpa-onnx-offline"][..],
+            "Sherpa-ONNX GigaAM",
+        ),
+        (
+            "sherpa-parakeet-zipformer",
+            SttEngineKind::SherpaOnnxParakeet,
+            &["sherpa-onnx-offline"][..],
+            "Sherpa-ONNX Parakeet",
+        ),
+        (
+            "whisper-large-v3-turbo-q5",
+            SttEngineKind::WhisperLargeV3Turbo,
+            &["whisper-cli", "main"][..],
+            "whisper.cpp",
+        ),
+        (
+            "vosk-model-small-ru",
+            SttEngineKind::Vosk,
+            &["vosk-transcriber"][..],
+            "Vosk",
+        ),
     ];
 
-    for (model_id, bin_base, label) in candidates {
+    let mut installed_any = false;
+    let mut diagnostics: Vec<String> = Vec::new();
+
+    for (model_id, kind, bin_bases, label) in candidates {
         let model_dir = models_dir.join(model_id);
-        let Some(model_file) = crate::stt_manager::find_weight_file(&model_dir) else {
+        if !has_installed_weights(&model_dir, kind) {
             continue;
-        };
-        let Some(runner) = find_runtime_binary(&model_dir, models_dir, bin_base) else {
+        }
+        installed_any = true;
+
+        if matches!(
+            kind,
+            SttEngineKind::SherpaOnnxGigaAm
+                | SttEngineKind::SherpaOnnxParakeet
+                | SttEngineKind::Vosk
+        ) {
+            if let Err(err) = repair_unextracted_model_bin(&model_dir) {
+                diagnostics.push(format!("{label}: {err}"));
+                continue;
+            }
+        }
+
+        let Some(runner) = find_runtime_binary(&model_dir, models_dir, bin_bases) else {
+            let expected = if cfg!(target_os = "windows") {
+                format!("{}.exe", bin_bases[0])
+            } else {
+                bin_bases[0].to_string()
+            };
+            diagnostics.push(format!(
+                "{label}: веса скачаны, но не установлен движок {expected} (нажмите «Скачать движок» в Настройки → Запись и STT)"
+            ));
             continue;
         };
 
@@ -42,65 +143,294 @@ pub fn run_local_offline_stt(
         fs::write(&tmp_wav, &request.audio_bytes)
             .map_err(|e| SttError::EngineFailure(format!("Ошибка подготовки WAV: {e}")))?;
 
-        let output = match bin_base {
-            "whisper-cli" => Command::new(&runner)
-                .arg("-m")
-                .arg(&model_file)
-                .arg("-f")
-                .arg(&tmp_wav)
-                .arg("-nt")
-                .output(),
-            "vosk-transcriber" => Command::new(&runner)
-                .arg("-m")
-                .arg(&model_dir)
-                .arg("-i")
-                .arg(&tmp_wav)
-                .output(),
-            _ => Command::new(&runner)
-                .arg(format!("--model={}", model_file.display()))
-                .arg(&tmp_wav)
-                .output(),
+        let run_res = match kind {
+            SttEngineKind::WhisperLargeV3Turbo => run_whisper(&runner, &model_dir, &tmp_wav),
+            SttEngineKind::SherpaOnnxGigaAm | SttEngineKind::SherpaOnnxParakeet => {
+                run_sherpa(&runner, &model_dir, &tmp_wav)
+            }
+            SttEngineKind::Vosk => run_vosk(&runner, &model_dir, &tmp_wav),
+            _ => Err("Неподдерживаемый тип локального движка".into()),
         };
 
-        // Always wipe temporary WAV immediately after local inference finishes.
         let _ = fs::remove_file(&tmp_wav);
 
-        let out = output.map_err(|e| {
-            SttError::EngineFailure(format!("Не удалось запустить локальный движок {label}: {e}"))
-        })?;
-        if !out.status.success() {
-            continue;
+        match run_res {
+            Ok(raw_text) => {
+                let clean = match codeword {
+                    Some(cw) => strip_codeword_suffix(&raw_text, cw).0,
+                    None => raw_text,
+                };
+                return Ok(Some(LocalTranscript {
+                    text: clean,
+                    engine_name: label.to_string(),
+                }));
+            }
+            Err(reason) => diagnostics.push(format!("{label}: {reason}")),
         }
-        let raw_text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if raw_text.is_empty() {
-            continue;
-        }
-        let clean = match codeword {
-            Some(cw) => strip_codeword_suffix(&raw_text, cw).0,
-            None => raw_text,
-        };
-        return Ok(Some(LocalTranscript {
-            text: clean,
-            engine_name: label.to_string(),
-        }));
     }
 
+    if installed_any {
+        return Err(SttError::EngineFailure(diagnostics.join("; ")));
+    }
     Ok(None)
 }
 
-fn find_runtime_binary(model_dir: &Path, models_dir: &Path, base: &str) -> Option<PathBuf> {
-    let exe_name = if cfg!(target_os = "windows") {
-        format!("{base}.exe")
-    } else {
-        base.to_string()
-    };
-    let in_model = model_dir.join(&exe_name);
-    if in_model.is_file() {
-        return Some(in_model);
+fn run_whisper(runner: &Path, model_dir: &Path, wav_path: &Path) -> Result<String, String> {
+    let model_file = find_largest_file_by_ext(model_dir, &["bin", "gguf"])
+        .ok_or_else(|| "не найден файл весов .bin/.gguf".to_string())?;
+    let mut cmd = new_silent_cmd(runner);
+    cmd.arg("-m")
+        .arg(&model_file)
+        .arg("-f")
+        .arg(wav_path)
+        .arg("-l")
+        .arg("auto")
+        .arg("-nt")
+        .arg("--no-prints");
+    let mut out = cmd
+        .output()
+        .map_err(|e| format!("ошибка запуска {}: {e}", runner.display()))?;
+    if !out.status.success() {
+        let mut retry = new_silent_cmd(runner);
+        retry
+            .arg("-m")
+            .arg(&model_file)
+            .arg("-f")
+            .arg(wav_path)
+            .arg("-nt");
+        out = retry
+            .output()
+            .map_err(|e| format!("ошибка запуска {}: {e}", runner.display()))?;
     }
-    let in_root = models_dir.join("bin").join(&exe_name);
-    if in_root.is_file() {
-        return Some(in_root);
+    if !out.status.success() {
+        return Err(format_cmd_failure(&out.stderr, out.status.code()));
+    }
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if text.is_empty() {
+        return Err("пустой вывод распознавания".into());
+    }
+    Ok(text)
+}
+
+fn run_sherpa(runner: &Path, model_dir: &Path, wav_path: &Path) -> Result<String, String> {
+    let files = collect_sherpa_files(model_dir);
+    let tokens = files
+        .tokens
+        .ok_or_else(|| "не найден tokens.txt (попробуйте удалить и перекачать модель)".to_string())?;
+    let mut cmd = new_silent_cmd(runner);
+    cmd.arg(format!("--tokens={}", tokens.display()));
+    if let (Some(enc), Some(dec), Some(join)) = (files.encoder, files.decoder, files.joiner) {
+        cmd.arg(format!("--encoder={}", enc.display()))
+            .arg(format!("--decoder={}", dec.display()))
+            .arg(format!("--joiner={}", join.display()));
+    } else if let Some(ctc) = files.single_onnx {
+        cmd.arg(format!("--nemo-ctc-model={}", ctc.display()));
+    } else {
+        return Err("не найдены файлы .onnx модели".into());
+    }
+    cmd.arg(wav_path);
+    let out = cmd
+        .output()
+        .map_err(|e| format!("ошибка запуска {}: {e}", runner.display()))?;
+    if !out.status.success() {
+        return Err(format_cmd_failure(&out.stderr, out.status.code()));
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let parsed = parse_sherpa_output(&stdout, &stderr);
+    if parsed.is_empty() {
+        return Err("пустой результат sherpa-onnx-offline".into());
+    }
+    Ok(parsed)
+}
+
+fn run_vosk(runner: &Path, model_dir: &Path, wav_path: &Path) -> Result<String, String> {
+    let vosk_dir = find_vosk_model_dir(model_dir)
+        .ok_or_else(|| "не найдена распакованная папка модели Vosk (am/final.mdl)".to_string())?;
+    let out_txt = model_dir.join(format!("_stt_out_{}.txt", std::process::id()));
+    let mut cmd = new_silent_cmd(runner);
+    cmd.arg("-m")
+        .arg(&vosk_dir)
+        .arg("-i")
+        .arg(wav_path)
+        .arg("-o")
+        .arg(&out_txt);
+    let out = cmd
+        .output()
+        .map_err(|e| format!("ошибка запуска {}: {e}", runner.display()))?;
+    let file_text = fs::read_to_string(&out_txt).unwrap_or_default();
+    let _ = fs::remove_file(&out_txt);
+    if !file_text.trim().is_empty() {
+        return Ok(file_text.trim().to_string());
+    }
+    if !out.status.success() {
+        return Err(format_cmd_failure(&out.stderr, out.status.code()));
+    }
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if text.is_empty() {
+        return Err("пустой вывод vosk-transcriber".into());
+    }
+    Ok(text)
+}
+
+fn parse_sherpa_output(stdout: &str, stderr: &str) -> String {
+    for raw in stdout.lines().chain(stderr.lines()) {
+        let trimmed = raw.trim();
+        if trimmed.starts_with('{') && trimmed.ends_with('}') {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
+                if let Some(txt) = val.get("text").and_then(|v| v.as_str()) {
+                    let clean = txt.trim();
+                    if !clean.is_empty() {
+                        return clean.to_string();
+                    }
+                }
+            }
+        }
+    }
+    let lines: Vec<&str> = stdout
+        .lines()
+        .map(str::trim)
+        .filter(|l| {
+            !l.is_empty()
+                && !l.starts_with("----")
+                && !l.ends_with(".wav")
+                && !l.starts_with("Elapsed")
+                && !l.starts_with("Real time")
+                && !l.starts_with("num_threads")
+        })
+        .collect();
+    lines.join(" ").trim().to_string()
+}
+
+fn new_silent_cmd(program: &Path) -> Command {
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(program);
+    #[cfg(target_os = "windows")]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+fn format_cmd_failure(stderr: &[u8], code: Option<i32>) -> String {
+    let err = String::from_utf8_lossy(stderr).trim().to_string();
+    if err.is_empty() {
+        format!("код выхода {:?}", code.unwrap_or(-1))
+    } else {
+        err.lines().take(2).collect::<Vec<_>>().join(" | ")
+    }
+}
+
+fn find_runtime_binary(model_dir: &Path, models_dir: &Path, bases: &[&str]) -> Option<PathBuf> {
+    for base in bases {
+        let exe_name = if cfg!(target_os = "windows") {
+            format!("{base}.exe")
+        } else {
+            (*base).to_string()
+        };
+        for candidate in [
+            model_dir.join(&exe_name),
+            models_dir.join("bin").join(&exe_name),
+            models_dir.join(&exe_name),
+        ] {
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        if let Some(in_path) = find_on_path(&exe_name) {
+            return Some(in_path);
+        }
     }
     None
+}
+
+fn find_on_path(exe_name: &str) -> Option<PathBuf> {
+    let path_var = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path_var) {
+        let p = dir.join(exe_name);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn find_largest_file_by_ext(root: &Path, exts: &[&str]) -> Option<PathBuf> {
+    let mut best: Option<(u64, PathBuf)> = None;
+    for path in walk_files(root, 4) {
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if exts.contains(&ext.as_str()) {
+            let len = path.metadata().map(|m| m.len()).unwrap_or(0);
+            if len >= 1024 && best.as_ref().map(|(b, _)| len > *b).unwrap_or(true) {
+                best = Some((len, path));
+            }
+        }
+    }
+    best.map(|(_, p)| p)
+}
+
+fn collect_sherpa_files(root: &Path) -> SherpaFiles {
+    let mut out = SherpaFiles::default();
+    for path in walk_files(root, 4) {
+        let fname = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if fname == "tokens.txt" && out.tokens.is_none() {
+            out.tokens = Some(path);
+        } else if fname.ends_with(".onnx") {
+            if fname.contains("encoder") && out.encoder.is_none() {
+                out.encoder = Some(path);
+            } else if fname.contains("decoder") && out.decoder.is_none() {
+                out.decoder = Some(path);
+            } else if fname.contains("joiner") && out.joiner.is_none() {
+                out.joiner = Some(path);
+            } else if out.single_onnx.is_none() {
+                out.single_onnx = Some(path);
+            }
+        }
+    }
+    out
+}
+
+fn find_vosk_model_dir(root: &Path) -> Option<PathBuf> {
+    if root.join("am").join("final.mdl").is_file() || root.join("final.mdl").is_file() {
+        return Some(root.to_path_buf());
+    }
+    for path in walk_files(root, 4) {
+        if path.file_name().and_then(|n| n.to_str()) == Some("final.mdl") {
+            if let Some(parent) = path.parent() {
+                if parent.file_name().and_then(|n| n.to_str()) == Some("am") {
+                    return parent.parent().map(Path::to_path_buf);
+                }
+                return Some(parent.to_path_buf());
+            }
+        }
+    }
+    None
+}
+
+fn walk_files(dir: &Path, depth: usize) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    if depth == 0 {
+        return files;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return files;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_file() {
+            files.push(p);
+        } else if p.is_dir() {
+            files.extend(walk_files(&p, depth - 1));
+        }
+    }
+    files
 }

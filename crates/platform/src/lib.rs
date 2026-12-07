@@ -5,6 +5,7 @@ pub mod unix_desktop;
 pub mod windows;
 pub mod windows_dialogs;
 pub mod windows_hotkeys;
+pub mod windows_notifications;
 pub mod windows_paste;
 pub mod windows_secrets;
 pub mod windows_sys_ops;
@@ -25,6 +26,7 @@ pub use diagnostics::{
 };
 pub use windows_dialogs::{open_directory_in_shell, pick_open_file, pick_save_file};
 pub use windows_hotkeys::{parse_hotkey_chord, start_windows_hotkeys};
+pub use windows_notifications::show_windows_os_notification;
 pub use windows_paste::{
     capture_foreground_window, copy_text_to_clipboard, paste_into_window,
     paste_into_window_with_options,
@@ -37,7 +39,23 @@ pub use windows_sys_ops::{
     detect_windows_accent_hex, detect_windows_dark_theme, sync_windows_autostart,
     SingleInstanceGuard, WindowsAutoDucker,
 };
-pub use windows_tray::start_windows_tray;
+pub use windows_tray::{show_tray_balloon, start_windows_tray};
+
+/// Displays an OS-level notification overlay/toast above other applications (Windows & Android).
+pub fn show_os_notification(title: &str, body: &str, note_id: &str, is_todo: bool) {
+    #[cfg(target_os = "windows")]
+    {
+        show_windows_os_notification(title, body, note_id, is_todo);
+    }
+    #[cfg(target_os = "android")]
+    {
+        android::trigger_android_notification(title, body, note_id, is_todo);
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "android")))]
+    {
+        let _ = (title, body, note_id, is_todo);
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetOs {
@@ -102,6 +120,8 @@ pub enum PlatformEvent {
     IncomingJexFile(PathBuf),
     ProximityChanged(bool),
     AndroidPermissionsUpdated(AndroidPermissionState),
+    CompleteTask(String),
+    SnoozeTask(String, u32),
 }
 
 static EVENT_QUEUE: OnceLock<Mutex<VecDeque<PlatformEvent>>> = OnceLock::new();

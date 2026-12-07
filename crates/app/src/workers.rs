@@ -1,10 +1,12 @@
 use crate::presenter::project_to_ui;
 use crate::state::AppState;
+use crate::todo_scheduler::sync_note_alarm_to_os;
 use slint::Weak;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use voicenote_core::{AudioPolicyConfig, GeminiConfig, Note, PasteMode, SttStatus};
 use voicenote_infra::{route_transcription, GeminiClient, OfflineModelManager, SttRequest};
+use voicenote_platform::show_os_notification;
 use voicenote_ui::MainWindow;
 
 /// Tests Gemini API connectivity on a background thread so the Slint UI never blocks.
@@ -140,18 +142,68 @@ pub fn spawn_audio_transcription(
                         s.gemini_test_status = format!("Ошибка Gemini API: {gerr}");
                     }
                     let pasted_text = routed.smart_text.clone();
-                    if append_mode && !note.body_smart.trim().is_empty() {
-                        note.body_smart.push_str("\n\n");
-                        note.body_smart.push_str(&routed.smart_text);
+                    let note_is_todo;
+                    let dur_secs = note.audio_duration_secs;
+                    if gemini_cfg.active_preset == "tasks"
+                        && s.config.voice_tasks_as_separate_cards
+                        && !append_mode
+                        && !routed.extracted_tasks.is_empty()
+                    {
+                        let tasks = &routed.extracted_tasks;
+                        let first = &tasks[0];
+                        note.folder_id = s.default_tasks_folder_id();
+                        note.is_todo = true;
+                        note.title = first.title.clone();
+                        note.body_smart = if tasks.len() > 1 {
+                            first.body.clone()
+                        } else {
+                            routed.smart_text.clone()
+                        };
+                        if !routed.verbatim_text.is_empty() {
+                            note.body_verbatim = routed.verbatim_text.clone();
+                        }
+                        note.todo_due = first.due_ms;
+                        note.todo_repeat = first.repeat.clone();
+                        note.todo_priority = first.priority;
+                        note.stt_status = routed.stt_status;
+                        note.touch();
+                        note_is_todo = true;
+                        sync_note_alarm_to_os(&note);
+                        let _ = s.store.upsert_note(note);
+
+                        if tasks.len() > 1 {
+                            let tasks_folder = s.default_tasks_folder_id();
+                            for t in tasks.iter().skip(1) {
+                                let mut extra =
+                                    Note::new_text(tasks_folder.clone(), t.title.clone(), true);
+                                extra.body_smart = t.body.clone();
+                                extra.todo_due = t.due_ms;
+                                extra.todo_repeat = t.repeat.clone();
+                                extra.todo_priority = t.priority;
+                                extra.stt_status = routed.stt_status;
+                                extra.audio_duration_secs = dur_secs;
+                                sync_note_alarm_to_os(&extra);
+                                let _ = s.store.upsert_note(extra);
+                            }
+                        }
                     } else {
-                        note.body_smart = routed.smart_text;
+                        if append_mode && !note.body_smart.trim().is_empty() {
+                            note.body_smart.push_str("\n\n");
+                            note.body_smart.push_str(&routed.smart_text);
+                        } else {
+                            note.body_smart = routed.smart_text;
+                        }
+                        if !routed.verbatim_text.is_empty() {
+                            note.body_verbatim = routed.verbatim_text;
+                        }
+                        note.stt_status = routed.stt_status;
+                        note.touch();
+                        note_is_todo = note.is_todo;
+                        if note.is_todo {
+                            sync_note_alarm_to_os(&note);
+                        }
+                        let _ = s.store.upsert_note(note);
                     }
-                    if !routed.verbatim_text.is_empty() {
-                        note.body_verbatim = routed.verbatim_text;
-                    }
-                    note.stt_status = routed.stt_status;
-                    note.touch();
-                    let _ = s.store.upsert_note(note);
                     s.mark_note_mutated();
                     s.last_transcript = pasted_text.clone();
                     let walk = s.config.audio.walk_mode;
@@ -171,9 +223,15 @@ pub fn spawn_audio_transcription(
                     }
                     s.push_log(format!("Распознавание завершено ({})", routed.engine_label));
                     s.set_toast(format!("Готово: {}", routed.engine_label), None);
+                    let preview: String = pasted_text.chars().take(180).collect();
+                    if s.config.notifications_enabled
+                        && !walk
+                        && (s.window_hidden || s.platform.is_mobile())
+                    {
+                        show_os_notification("VoiceNote", &preview, &target_note_id, note_is_todo);
+                    }
                     if routed.stt_status == SttStatus::Ready && !walk {
                         if let Some(ui) = weak_ui.upgrade() {
-                            let preview: String = pasted_text.chars().take(180).collect();
                             ui.set_quick_result_badge(
                                 format!("Готово · {}", routed.engine_label).into(),
                             );
@@ -184,18 +242,102 @@ pub fn spawn_audio_transcription(
                 }
                 Err(err) => {
                     let err_str = err.to_string();
-                    note.stt_status = SttStatus::Queued;
+                    let is_local_only =
+                        audio_policy.offline_mode == voicenote_core::OfflineSttMode::LocalEngine
+                            || api_key.trim().is_empty();
+                    note.stt_status = if is_local_only {
+                        SttStatus::OfflineDraft
+                    } else {
+                        SttStatus::Queued
+                    };
                     if !append_mode {
-                        note.body_smart = format!(
-                            "Ошибка распознавания Gemini API:\n{err_str}\n\nАудио сохранено. Проверьте API-ключ, имя модели или прокси в «Настройки → Запись и STT» и нажмите «Проверить API»."
-                        );
+                        note.body_smart = if is_local_only {
+                            format!(
+                                "Не удалось выполнить локальное распознавание:\n{err_str}\n\nАудио сохранено в заметке. Проверьте наличие весов модели и исполняемого файла (.exe) в UserData/models/bin/ в разделе «Настройки → Запись и STT»."
+                            )
+                        } else {
+                            format!(
+                                "Ошибка распознавания Gemini API:\n{err_str}\n\nАудио сохранено. Проверьте API-ключ, имя модели или прокси в «Настройки → Запись и STT» и нажмите «Проверить API»."
+                            )
+                        };
                     }
                     note.touch();
+                    let note_is_todo = note.is_todo;
                     let _ = s.store.upsert_note(note);
                     s.mark_note_mutated();
-                    let msg = format!("Ошибка Gemini API: {err_str}");
-                    s.gemini_key_state = 3;
-                    s.gemini_test_status = msg.clone();
+                    let msg = if is_local_only {
+                        format!("Локальный STT: {err_str}")
+                    } else {
+                        let gmsg = format!("Ошибка Gemini API: {err_str}");
+                        s.gemini_key_state = 3;
+                        s.gemini_test_status = gmsg.clone();
+                        gmsg
+                    };
+                    s.push_log(msg.clone());
+                    s.set_toast(msg.clone(), None);
+                    if s.config.notifications_enabled
+                        && !s.config.audio.walk_mode
+                        && (s.window_hidden || s.platform.is_mobile())
+                    {
+                        show_os_notification("VoiceNote", &msg, &target_note_id, note_is_todo);
+                    }
+                }
+            }
+            if let Some(ui) = weak_ui.upgrade() {
+                project_to_ui(&s, &ui);
+            }
+        });
+    });
+}
+
+/// Downloads and installs a Windows STT runtime executable (`.exe` + DLLs) into `UserData/models/bin/`.
+pub fn spawn_runtime_binary_download(
+    model_id: String,
+    proxy_url: String,
+    models_dir: PathBuf,
+    state: Arc<Mutex<AppState>>,
+    weak_ui: Weak<MainWindow>,
+) {
+    std::thread::spawn(move || {
+        let mgr = OfflineModelManager::new(models_dir);
+        let mut last_pct: u8 = 0;
+        let outcome = mgr.download_runtime_for_model(&model_id, &proxy_url, |pct| {
+            if pct == last_pct && pct != 100 {
+                return;
+            }
+            last_pct = pct;
+            let st_p = state.clone();
+            let weak_p = weak_ui.clone();
+            let id_p = model_id.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Ok(mut s) = st_p.lock() {
+                    s.runtime_download_progress.insert(id_p, pct);
+                    if let Some(ui) = weak_p.upgrade() {
+                        project_to_ui(&s, &ui);
+                    }
+                }
+            });
+        });
+
+        let _ = slint::invoke_from_event_loop(move || {
+            let Ok(mut s) = state.lock() else {
+                return;
+            };
+            s.runtime_download_progress.remove(&model_id);
+            match outcome {
+                Ok(exe_path) => {
+                    s.model_download_error.clear();
+                    let fname = exe_path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("runtime.exe");
+                    let msg = format!("Движок установлен в bin/: {fname}");
+                    s.push_log(msg.clone());
+                    s.set_toast(msg, None);
+                }
+                Err(err) => {
+                    let msg = format!("Ошибка установки движка ({model_id}): {err}");
+                    s.model_download_error = msg.clone();
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
                 }

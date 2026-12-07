@@ -4,6 +4,7 @@ export struct FolderItem {
     name: string,
     is_nested: bool,
     is_default_voice: bool,
+    is_default_tasks: bool,
     note_count: int,
     is_active: bool,
 }
@@ -29,6 +30,7 @@ export struct NoteCardItem {
     is_starred: bool,
     is_todo: bool,
     is_done: bool,
+    is_trashed: bool,
     is_html: bool,
     is_selected: bool,
     is_checked: bool,
@@ -36,11 +38,24 @@ export struct NoteCardItem {
     status_badge: string,
     status_is_queue: bool,
     audio_label: string,
+    due_badge: string,
+    is_overdue: bool,
+    todo_priority: int,
+    todo_repeat: string,
+}
+
+export struct PreviewSpanItem {
+    text: string,
+    bold: bool,
+    italic: bool,
+    underline: bool,
+    strike: bool,
 }
 
 export struct PreviewBlockItem {
     kind: string,
     text: string,
+    spans: [PreviewSpanItem],
     checked: bool,
     line_index: int,
     target_id: string,
@@ -52,9 +67,13 @@ export struct OfflineModelItem {
     language_hint: string,
     size_label: string,
     installed: bool,
+    runner_ok: bool,
+    runner_hint: string,
     is_downloading: bool,
     progress_pct: int,
     progress_label: string,
+    runtime_downloading: bool,
+    runtime_progress: int,
 }
 
 export struct RevisionItem {

@@ -1,7 +1,8 @@
 use crate::state::AppState;
-use chrono::{Local, TimeZone};
+use crate::todo_scheduler::format_due_badge;
+use chrono::{Local, TimeZone, Utc};
 use slint::{ModelRc, VecModel};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use voicenote_core::{
     filter_and_sort_notes, Language, MarkupLanguage, Note, Notebook, ScopeFilter, SortOrder,
@@ -11,6 +12,7 @@ use voicenote_ui::{CmdPaletteItem, ConflictItem, FolderItem, MainWindow, NoteCar
 
 pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
     let en = state.config.language == Language::En;
+    let now_ms = Utc::now().timestamp_millis();
     let notebooks = state.store.list_notebooks();
     let all_notes = state.store.list_notes();
     let active_notes: Vec<&Note> = all_notes.iter().filter(|n| !n.is_trashed).collect();
@@ -33,6 +35,7 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
                 name: f.title.clone().into(),
                 is_nested: f.parent_id.is_some(),
                 is_default_voice: f.is_default_voice,
+                is_default_tasks: f.is_default_tasks,
                 note_count: count,
                 is_active: state.active_folder.as_deref() == Some(f.id.as_str()),
             }
@@ -137,6 +140,11 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
                 .and_then(|map| map.get(&n.id))
                 .cloned()
                 .unwrap_or_default();
+            let (due_badge, is_overdue) = if n.is_todo && n.todo_completed.is_none() {
+                format_due_badge(n.todo_due, now_ms, en)
+            } else {
+                (String::new(), false)
+            };
 
             NoteCardItem {
                 id: n.id.clone().into(),
@@ -149,6 +157,7 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
                 is_starred: n.is_starred,
                 is_todo: n.is_todo,
                 is_done: n.todo_completed.is_some(),
+                is_trashed: n.is_trashed,
                 is_html: n.markup_language == MarkupLanguage::Html,
                 is_selected: state.selected_note_id.as_deref() == Some(n.id.as_str()),
                 is_checked: state.checked_ids.contains(&n.id),
@@ -156,6 +165,10 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
                 status_badge: status_badge.into(),
                 status_is_queue,
                 audio_label: audio_label.into(),
+                due_badge: due_badge.into(),
+                is_overdue,
+                todo_priority: i32::from(n.todo_priority),
+                todo_repeat: n.todo_repeat.clone().unwrap_or_default().into(),
             }
         })
         .collect();
@@ -183,6 +196,9 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
     ui.set_conflict_count(conflicts_count);
     ui.set_checked_count(state.checked_ids.len() as i32);
     ui.set_interrupted_sessions_count(state.interrupted_sessions.len() as i32);
+    ui.set_global_search_active(
+        !state.search_query.trim().is_empty() && state.active_scope != ScopeFilter::Trash,
+    );
     ui.set_active_scope(scope_to_key(state.active_scope).into());
     ui.set_active_scope_label(resolve_scope_label(state, &notebooks).into());
     ui.set_active_tag_label(state.active_tag.clone().unwrap_or_default().into());
@@ -204,6 +220,28 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
     }
     if !cmd_q.is_empty() {
         cmd_items.retain(|i| i.label.to_lowercase().contains(&cmd_q));
+        let mut seen_notes: HashSet<String> = cmd_items
+            .iter()
+            .filter(|i| i.kind == "note")
+            .map(|i| i.id.to_string())
+            .collect();
+        if let Ok(hits) = state.store.fts5_search(&state.cmd_palette_query) {
+            for h in hits {
+                if seen_notes.insert(h.note_id.clone()) {
+                    let title = active_notes
+                        .iter()
+                        .find(|n| n.id == h.note_id)
+                        .map(|n| n.title.clone())
+                        .unwrap_or_else(|| h.snippet.replace("<b>", "").replace("</b>", ""));
+                    cmd_items.push(CmdPaletteItem {
+                        id: h.note_id.into(),
+                        kind: "note".into(),
+                        label: title.into(),
+                        hint: if en { "FTS match" } else { "По тексту" }.into(),
+                    });
+                }
+            }
+        }
     }
     cmd_items.truncate(20);
     ui.set_cmd_items(ModelRc::from(Rc::new(VecModel::from(cmd_items))));

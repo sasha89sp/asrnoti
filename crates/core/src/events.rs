@@ -79,6 +79,8 @@ pub struct DayGroup {
 }
 
 /// Filters notes according to active scope, folder (including nested children), tag, and search query.
+/// When a non-empty search query is entered outside Trash, search expands globally across all
+/// non-trashed notes, tasks, notebooks, and tags so nothing is hidden by folder/scope filters.
 pub fn filter_and_sort_notes<'a>(
     notes: &'a [Note],
     folders: &[Notebook],
@@ -89,6 +91,8 @@ pub fn filter_and_sort_notes<'a>(
     sort_order: SortOrder,
 ) -> Vec<&'a Note> {
     let query = search_query.trim().to_lowercase();
+    let global_search = !query.is_empty() && scope != ScopeFilter::Trash;
+
     let child_folder_ids: Vec<&str> = active_folder
         .map(|fid| {
             folders
@@ -101,22 +105,38 @@ pub fn filter_and_sort_notes<'a>(
 
     let mut result: Vec<&'a Note> = notes
         .iter()
-        .filter(|note| match scope {
-            ScopeFilter::Trash => note.is_trashed,
-            ScopeFilter::Conflicts => !note.is_trashed && note.is_conflict,
-            ScopeFilter::Starred => !note.is_trashed && note.is_starred,
-            ScopeFilter::Todo => !note.is_trashed && note.is_todo,
-            ScopeFilter::All => !note.is_trashed,
-        })
-        .filter(|note| match active_folder {
-            Some(fid) => {
-                note.folder_id == fid || child_folder_ids.iter().any(|c| *c == note.folder_id)
+        .filter(|note| {
+            if global_search {
+                return !note.is_trashed;
             }
-            None => true,
+            match scope {
+                ScopeFilter::Trash => note.is_trashed,
+                ScopeFilter::Conflicts => !note.is_trashed && note.is_conflict,
+                ScopeFilter::Starred => !note.is_trashed && note.is_starred,
+                ScopeFilter::Todo => !note.is_trashed && note.is_todo,
+                ScopeFilter::All => !note.is_trashed,
+            }
         })
-        .filter(|note| match active_tag {
-            Some(tag) => note.tags.iter().any(|t| t == tag),
-            None => true,
+        .filter(|note| {
+            if global_search {
+                return true;
+            }
+            match active_folder {
+                Some(fid) => {
+                    note.folder_id == fid
+                        || child_folder_ids.iter().any(|c| *c == note.folder_id)
+                }
+                None => true,
+            }
+        })
+        .filter(|note| {
+            if global_search {
+                return true;
+            }
+            match active_tag {
+                Some(tag) => note.tags.iter().any(|t| t == tag),
+                None => true,
+            }
         })
         .filter(|note| {
             if query.is_empty() {
@@ -130,6 +150,21 @@ pub fn filter_and_sort_notes<'a>(
         .collect();
 
     result.sort_by(|a, b| {
+        if scope == ScopeFilter::Todo && !global_search {
+            let cmp = a
+                .todo_completed
+                .is_some()
+                .cmp(&b.todo_completed.is_some())
+                .then_with(|| b.todo_priority.cmp(&a.todo_priority))
+                .then_with(|| {
+                    a.todo_due
+                        .unwrap_or(i64::MAX)
+                        .cmp(&b.todo_due.unwrap_or(i64::MAX))
+                });
+            if cmp != std::cmp::Ordering::Equal {
+                return cmp;
+            }
+        }
         b.is_starred.cmp(&a.is_starred).then_with(|| match sort_order {
             SortOrder::UpdatedDesc => b.user_updated_time.cmp(&a.user_updated_time),
             SortOrder::CreatedDesc => b.user_created_time.cmp(&a.user_created_time),

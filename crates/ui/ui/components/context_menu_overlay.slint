@@ -1,0 +1,222 @@
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { UiIcon } from "widgets.slint";
+
+export global ContextMenuState {
+    in-out property <bool> open: false;
+    in-out property <string> kind: "note"; // "note" | "preview"
+    in-out property <string> target-id: "";
+    in-out property <bool> is-trashed: false;
+    in-out property <bool> is-starred: false;
+    in-out property <bool> is-todo: false;
+    in-out property <length> anchor-x: 0px;
+    in-out property <length> anchor-y: 0px;
+}
+
+component ContextMenuItemRow inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: Theme.radius-sm;
+    background: mta.has-hover ? (danger ? Theme.danger-bg : Theme.bg-hover) : Colors.transparent;
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 8px;
+        alignment: start;
+
+        if root.has-icon : UiIcon {
+            source: root.icon;
+            size: 13px;
+            tint: root.danger ? Theme.danger : Theme.text-muted;
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            font-size: 11.5px;
+            font-weight: 500;
+            color: root.danger ? Theme.danger : Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    mta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ContextMenuOverlay inherits Rectangle {
+    callback select-note(string);
+    callback note-quick-action(string, string);
+    callback set-view-mode(string);
+    callback copy-note-body();
+    callback copy-internal-link();
+    callback append-voice();
+    callback open-revisions();
+
+    background: Colors.transparent;
+
+    if ContextMenuState.open : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        background: Colors.transparent;
+
+        TouchArea {
+            pointer-event(ev) => {
+                if ev.kind == PointerEventKind.down {
+                    ContextMenuState.open = false;
+                }
+            }
+        }
+
+        menu-box := Rectangle {
+            width: 224px;
+            height: menu-col.preferred-height;
+            x: max(8px, min(parent.width - self.width - 8px, ContextMenuState.anchor-x));
+            y: max(8px, min(parent.height - self.height - 8px, ContextMenuState.anchor-y));
+            border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            background: Theme.bg-panel;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: #00000066;
+            drop-shadow-offset-y: 4px;
+
+            menu-col := VerticalLayout {
+                padding: 5px;
+                spacing: 2px;
+
+                if ContextMenuState.kind == "note" : VerticalLayout {
+                    spacing: 2px;
+                    ContextMenuItemRow {
+                        label: I18n.ctx-open;
+                        has-icon: true;
+                        icon: @image-url("../icons/notes.svg");
+                        clicked => {
+                            ContextMenuState.open = false;
+                            root.select-note(ContextMenuState.target-id);
+                        }
+                    }
+                    ContextMenuItemRow {
+                        label: ContextMenuState.is-starred ? I18n.ctx-star-rem : I18n.ctx-star-add;
+                        has-icon: true;
+                        icon: ContextMenuState.is-starred ? @image-url("../icons/star_filled.svg") : @image-url("../icons/star.svg");
+                        clicked => {
+                            ContextMenuState.open = false;
+                            root.note-quick-action(ContextMenuState.target-id, "star");
+                        }
+                    }
+                    ContextMenuItemRow {
+                        label: I18n.ctx-move;
+                        has-icon: true;
+                        icon: @image-url("../icons/folder.svg");
+                        clicked => {
+                            ContextMenuState.open = false;
+                            root.note-quick-action(ContextMenuState.target-id, "open_move");
+                        }
+                    }
+                    ContextMenuItemRow {
+                        label: I18n.ctx-copy-link;
+                        has-icon: true;
+                        icon: @image-url("../icons/copy.svg");
+                        clicked => {
+                            ContextMenuState.open = false;
+                            root.note-quick-action(ContextMenuState.target-id, "copy_link");
+                        }
+                    }
+                    ContextMenuItemRow {
+                        label: I18n.btn-duplicate;
+                        clicked => {
+                            ContextMenuState.open = false;
+                            root.note-quick-action(ContextMenuState.target-id, "duplicate");
+                        }
+                    }
+                    ContextMenuItemRow {
+                        label: I18n.jpl-exp-md;
+                        has-icon: true;
+                        icon: @image-url("../icons/download.svg");
+                        clicked => {
+                            ContextMenuState.open = false;
+                            root.note-quick-action(ContextMenuState.target-id, "export_md");
+                        }
+                    }
+                    Rectangle { height: 1px; background: Theme.border; }
+                    if ContextMenuState.is-trashed : ContextMenuItemRow {
+                        label: I18n.btn-restore;
+                        has-icon: true;
+                        icon: @image-url("../icons/restore.svg");
+                        clicked => {
+                            ContextMenuState.open = false;
+                            root.note-quick-action(ContextMenuState.target-id, "restore");
+                        }
+                    }
+                    if !ContextMenuState.is-trashed : ContextMenuItemRow {
+                        label: I18n.btn-to-trash;
+                        has-icon: true;
+                        icon: @image-url("../icons/trash.svg");
+                        danger: true;
+                        clicked => {
+                            ContextMenuState.open = false;
+                            root.note-quick-action(ContextMenuState.target-id, "trash");
+                        }
+                    }
+                }
+
+                if ContextMenuState.kind == "preview" : VerticalLayout {
+                    spacing: 2px;
+                    ContextMenuItemRow {
+                        label: I18n.ctx-edit;
+                        has-icon: true;
+                        icon: @image-url("../icons/notes.svg");
+                        clicked => {
+                            ContextMenuState.open = false;
+                            root.set-view-mode("edit");
+                        }
+                    }
+                    ContextMenuItemRow {
+                        label: I18n.ctx-copy-all;
+                        has-icon: true;
+                        icon: @image-url("../icons/copy.svg");
+                        clicked => {
+                            ContextMenuState.open = false;
+                            root.copy-note-body();
+                        }
+                    }
+                    ContextMenuItemRow {
+                        label: I18n.ctx-copy-link;
+                        clicked => {
+                            ContextMenuState.open = false;
+                            root.copy-internal-link();
+                        }
+                    }
+                    ContextMenuItemRow {
+                        label: I18n.btn-append-voice;
+                        has-icon: true;
+                        icon: @image-url("../icons/mic.svg");
+                        clicked => {
+                            ContextMenuState.open = false;
+                            root.append-voice();
+                        }
+                    }
+                    ContextMenuItemRow {
+                        label: I18n.ed-revisions;
+                        clicked => {
+                            ContextMenuState.open = false;
+                            root.open-revisions();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -2,7 +2,7 @@ use crate::audio_controller::trigger_daily_summary;
 use crate::controller::refresh;
 use crate::editor_controller::{
     delete_active_folder, restore_revision, save_folder, set_active_folder_default,
-    snapshot_selected_revision,
+    set_active_folder_default_tasks, snapshot_selected_revision,
 };
 use crate::state::{AppState, PendingUndo};
 use crate::vault_controller::trigger_webdav_sync;
@@ -76,6 +76,15 @@ pub fn bind_modal_and_toast_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppStat
     ui.on_set_active_folder_default(move || {
         if let Ok(mut s) = st.lock() {
             set_active_folder_default(&mut s);
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_set_active_folder_default_tasks(move || {
+        if let Ok(mut s) = st.lock() {
+            set_active_folder_default_tasks(&mut s);
         }
         refresh(&st, &weak);
     });

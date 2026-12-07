@@ -190,4 +190,30 @@ pub fn bind_appearance_and_autostart(ui: &MainWindow, state: &Arc<Mutex<AppState
         }
         refresh(&st, &weak);
     });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_set_sidebar_mode(move |mode| {
+        if let Ok(mut s) = st.lock() {
+            s.config.windows.sidebar_mode = match mode.as_str() {
+                "icons" => voicenote_core::SidebarMode::IconsOnly,
+                "hidden" => voicenote_core::SidebarMode::Hidden,
+                _ => voicenote_core::SidebarMode::Full,
+            };
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_save_panel_layout(move |sidebar_w, split_ratio| {
+        if let Ok(mut s) = st.lock() {
+            s.config.windows.sidebar_width = (sidebar_w.clamp(175, 380)) as u32;
+            let pct = (split_ratio.clamp(0.22, 0.72) * 100.0).round() as u16;
+            s.config.windows.notes_list_ratio_pct = pct.clamp(22, 72);
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+        }
+        refresh(&st, &weak);
+    });
 }

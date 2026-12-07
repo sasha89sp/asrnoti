@@ -130,6 +130,33 @@ object NativeBridge {
     }
 
     @JvmStatic
+    fun showAndroidNotification(title: String, body: String, noteId: String, isTodo: Boolean) {
+        val ctx = appContext ?: return
+        try {
+            TaskReminderScheduler.showOsNotification(ctx, title, body, noteId, isTodo)
+        } catch (_: Exception) {
+        }
+    }
+
+    @JvmStatic
+    fun scheduleAndroidTaskAlarm(noteId: String, title: String, dueMs: Long) {
+        val ctx = appContext ?: return
+        try {
+            TaskReminderScheduler.scheduleAlarm(ctx, noteId, title, dueMs)
+        } catch (_: Exception) {
+        }
+    }
+
+    @JvmStatic
+    fun cancelAndroidTaskAlarm(noteId: String) {
+        val ctx = appContext ?: return
+        try {
+            TaskReminderScheduler.cancelAlarm(ctx, noteId)
+        } catch (_: Exception) {
+        }
+    }
+
+    @JvmStatic
     private external fun nativeInitHost()
 
     @JvmStatic

@@ -54,9 +54,17 @@
 
 ## ADR-014: Полноценный нативный рендерер предпросмотра и модульное разделение контроллеров (`v0.6.0`)
 - **Решение**: реализовать разбор Markdown-блоков (`parse_preview_blocks` в `presenter_editor.rs`) с интерактивными чекбоксами и ссылками `:/<id>` через нативный `note_preview.slint` без использования HTML/WebView; вынести WebDAV-блобы в `webdav_blobs.rs`, политики записи в `audio_policy_pump.rs`, а крупные контроллеры и UI-компоненты разбить на специализированные модули (`modal_controller.rs`, `editor_controller.rs`, `joplin_controller.rs`, `presenter_lists.rs`, `note_card.slint`, `editor_bars.slint`, `settings_stt.slint`, `window_overlays.slint`).
-- **Почему**: гарантирует 100% нативность без веб-движка внутри бинарников, удерживает все 90 исходных файлов в строгом лимите `< 500` строк (`AGENTS.md`) и завершает визуальный и функциональный паритет с эталонным симулятором.
+- **Почему**: гарантирует 100% нативность без веб-движка внутри бинарников, удерживает все исходные файлы в строгом лимите `< 500` строк (`AGENTS.md`) и завершает визуальный и функциональный паритет с эталонным симулятором.
 
-## Журнал внешних Rust-зависимостей (Шаги 1–6)
+## ADR-015: Чистые Rust-декомпрессоры `bzip2-rs` / `zip` и локальная геометрия панелей (`PanelSplitter`)
+- **Решение**: добавить чистые Rust-крейты `bzip2-rs = "0.1"` и `zip = { version = "2.2", default-features = false, features = ["deflate"] }` в `crates/infra/Cargo.toml` для безопасной авто-распаковки архивов моделей офлайн-STT (`archive_unpack.rs`) без нативных C-зависимостей `libbz2`/`zlib`; ширину левой панели и пропорцию списка/редактора (`sidebar_width`, `notes_list_ratio_pct`) хранить локально в `WindowsConfig` (исключены из `PortableSyncConfig`) и обновлять через перетаскиваемый `PanelSplitter` без циклических привязок в Slint.
+- **Почему**: ранее загружаемые `.tar.bz2` и `.zip` модели сохранялись как сжатый `model.bin`, из-за чего `sherpa-onnx-offline` и `vosk-transcriber` не находили веса; чистый Rust исключает сбои кросс-сборки Windows/Android, а нисходящий расчёт ширин от `MainWindow` гарантирует отсутствие обрезания элементов и циклов вёрстки Slint 1.9.
+
+## ADR-016: Многосегментный предпросмотр, глобальные оверлеи Slint 1.9, напоминания To-Do и авто-установка `.exe` STT (`v0.7.0`)
+- **Решение**: реализовать разметку внутристрочных стилей Markdown (`markdown_preview.rs` → `PreviewSpanItem[]`) с нативными линиями `1px` для underline/strikethrough, вынести ПКМ-меню и подсказки в глобальные верхние слои `ContextMenuOverlay` и `TooltipOverlay` на базе стандартных `TouchArea`, добавить планировщик уведомлений задач (`todo_scheduler.rs`, Win32/Toast уведомления и Android `AlarmManager` + `BootCompletedReceiver`) и 1-клик загрузчик бинарников `whisper-cli`/`sherpa-onnx-offline` (`local_stt_install.rs`) без добавления новых внешних Cargo-крейтов.
+- **Почему**: Slint 1.9 не предоставляет встроенных `ContextMenuArea` и атрибута `text-decoration` для `Text`; предложенный подход сохраняет 100% нативность Rust + Slint без WebView, а встроенный установщик бинарников снимает ручную настройку локального STT на Windows при использовании существующего `reqwest` + `archive_unpack`.
+
+## Журнал внешних Rust-зависимостей (Шаги 1–7)
 - `slint` / `slint-build` (`1.9`) — декларативный нативный UI для Windows и Android.
 - `serde` / `serde_json` (`1`) — сериализация моделей Joplin, конфигурации `AppConfig` и метаданных синхронизации.
 - `chrono` (`0.4`) — работа с метками времени (`user_created_time` / `user_updated_time`) и группировка по дням.
@@ -66,7 +74,9 @@
 - `rusqlite` (`0.32`, `bundled` + опционально `sqlcipher`) — локальная БД SQLite, WAL, FTS5, миграции и `VACUUM INTO`.
 - `reqwest` (`0.12`, `blocking`, `rustls-tls-webpki-roots`, `socks`, `json`) — клиент Gemini API, WebDAV (`MKCOL`/`PROPFIND`/`GET`/`PUT`/`DELETE`) и загрузка офлайн-моделей через HTTP/SOCKS5-прокси.
 - `base64` (`0.22`) — кодирование аудиофайлов для Gemini API и зашифрованных полей `vault.meta`.
-- `tar` (`0.4`) — чистый Rust TAR-движок для экспорта и импорта Joplin `.jex`.
+- `tar` (`0.4`) — чистый Rust TAR-движок для экспорта и импорта Joplin `.jex` и моделей Sherpa-ONNX.
+- `bzip2-rs` (`0.1`) — чистый Rust-декомпрессор `.tar.bz2` архивов моделей Sherpa-ONNX.
+- `zip` (`2.2`, `default-features = false`, `deflate`) — чистый Rust-распаковщик `.zip` архивов моделей Vosk с проверкой путей `enclosed_name()`.
 - `cpal` (`0.15`, только `target_os = "windows"`) — нативный захват звука с микрофона через Windows WASAPI и перечисление устройств.
 - `windows-sys` (`0.59`, только `target_os = "windows"`) — нативные Win32 API (трей, глобальные хоткеи, DPAPI, автовставка, Single Instance, автозапуск, RAM).
 - `jni` (`0.21`, только `target_os = "android"`) — безопасный JNI-мост между Kotlin-сервисами Android и `libvoicenote_app.so`.

@@ -1,7 +1,95 @@
 import { CheckBox, ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { PreviewBlockItem } from "../types.slint";
+import { PreviewBlockItem, PreviewSpanItem } from "../types.slint";
 import { FluentButton } from "widgets.slint";
+import { ContextMenuState } from "context_menu_overlay.slint";
+
+component RichBlockText inherits VerticalLayout {
+    in property <string> fallback-text: "";
+    in property <[PreviewSpanItem]> spans;
+    in property <length> font-size: Theme.editor-font-size;
+    in property <int> base-weight: 400;
+    in property <color> text-color: Theme.text;
+
+    if root.spans.length == 0 : Text {
+        text: root.fallback-text;
+        font-size: root.font-size;
+        font-weight: root.base-weight;
+        color: root.text-color;
+        wrap: word-wrap;
+    }
+
+    if root.spans.length == 1 && !root.spans[0].underline && !root.spans[0].strike : Text {
+        text: root.spans[0].text;
+        font-size: root.font-size;
+        font-weight: root.spans[0].bold ? 700 : root.base-weight;
+        font-italic: root.spans[0].italic;
+        color: root.text-color;
+        wrap: word-wrap;
+    }
+
+    if root.spans.length == 1 && (root.spans[0].underline || root.spans[0].strike) : Rectangle {
+        height: single-t.preferred-height;
+        single-t := Text {
+            width: parent.width;
+            text: root.spans[0].text;
+            font-size: root.font-size;
+            font-weight: root.spans[0].bold ? 700 : root.base-weight;
+            font-italic: root.spans[0].italic;
+            color: root.text-color;
+            wrap: word-wrap;
+        }
+        if root.spans[0].underline : Rectangle {
+            x: 0px;
+            y: parent.height - 1px;
+            width: min(parent.width, single-t.preferred-width);
+            height: 1px;
+            background: root.text-color;
+        }
+        if root.spans[0].strike : Rectangle {
+            x: 0px;
+            y: parent.height / 2;
+            width: min(parent.width, single-t.preferred-width);
+            height: 1px;
+            background: Theme.text-muted;
+        }
+    }
+
+    if root.spans.length > 1 : HorizontalLayout {
+        alignment: start;
+        spacing: 0px;
+        clip: true;
+
+        for sp in root.spans : Rectangle {
+            horizontal-stretch: 0;
+            width: sp-t.preferred-width;
+            height: sp-t.preferred-height;
+            background: Colors.transparent;
+
+            sp-t := Text {
+                text: sp.text;
+                font-size: root.font-size;
+                font-weight: sp.bold ? 700 : root.base-weight;
+                font-italic: sp.italic;
+                color: root.text-color;
+            }
+            if sp.underline : Rectangle {
+                x: 0px;
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: root.text-color;
+            }
+            if sp.strike : Rectangle {
+                x: 0px;
+                y: parent.height / 2;
+                width: parent.width;
+                height: 1px;
+                background: Theme.text-muted;
+            }
+        }
+    }
+}
 
 export component NotePreviewPane inherits Rectangle {
     in property <[PreviewBlockItem]> blocks;
@@ -9,115 +97,128 @@ export component NotePreviewPane inherits Rectangle {
 
     callback toggle-todo-line(int);
     callback open-internal-link(string);
+    callback request-edit();
 
     background: Theme.bg-input;
     border-radius: Theme.radius-sm;
     border-width: 1px;
     border-color: Theme.border;
+    clip: true;
 
     psv := ScrollView {
         content-width: psv.visible-width;
-        VerticalLayout {
-            width: psv.visible-width;
-            padding: 10px;
-            alignment: start;
-            spacing: 6px;
 
-            if root.blocks.length == 0 : Text {
-                text: root.fallback-body;
-                font-size: Theme.editor-font-size;
-                color: Theme.text;
-                wrap: word-wrap;
+        container := Rectangle {
+            width: psv.visible-width;
+            height: max(psv.visible-height, content-col.preferred-height);
+            background: Colors.transparent;
+
+            TouchArea {
+                clicked => { root.request-edit(); }
+                pointer-event(ev) => {
+                    if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
+                        ContextMenuState.kind = "preview";
+                        ContextMenuState.anchor-x = container.absolute-position.x + self.mouse-x;
+                        ContextMenuState.anchor-y = container.absolute-position.y + self.mouse-y;
+                        ContextMenuState.open = true;
+                    }
+                }
             }
 
-            for blk in root.blocks : VerticalLayout {
-                if blk.kind == "h1" : Text {
-                    text: blk.text;
-                    font-size: Theme.editor-font-size + 5.5px;
-                    font-weight: 700;
-                    color: Theme.text;
-                    wrap: word-wrap;
-                }
+            content-col := VerticalLayout {
+                width: parent.width;
+                padding: 10px;
+                alignment: start;
+                spacing: 6px;
 
-                if blk.kind == "h2" : Text {
-                    text: blk.text;
-                    font-size: Theme.editor-font-size + 3px;
-                    font-weight: 700;
-                    color: Theme.text;
-                    wrap: word-wrap;
-                }
-
-                if blk.kind == "h3" : Text {
-                    text: blk.text;
-                    font-size: Theme.editor-font-size + 1.5px;
-                    font-weight: 600;
-                    color: Theme.text;
-                    wrap: word-wrap;
-                }
-
-                if blk.kind == "todo" : CheckBox {
-                    text: blk.text;
-                    checked: blk.checked;
-                    toggled => { root.toggle-todo-line(blk.line_index); }
-                }
-
-                if blk.kind == "bullet" : HorizontalLayout {
-                    padding-left: 6px;
-                    spacing: 6px;
-                    Text {
-                        text: "•";
-                        font-size: Theme.editor-font-size;
-                        font-weight: 700;
-                        color: Theme.accent;
-                    }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: blk.text;
-                        font-size: Theme.editor-font-size;
-                        color: Theme.text;
-                        wrap: word-wrap;
-                    }
-                }
-
-                if blk.kind == "quote" : Rectangle {
-                    border-radius: 4px;
-                    background: Theme.bg-panel;
-                    HorizontalLayout {
-                        padding: 6px;
-                        spacing: 8px;
-                        Rectangle { width: 3px; border-radius: 2px; background: Theme.accent; }
-                        Text {
-                            horizontal-stretch: 1;
-                            text: blk.text;
-                            font-size: Theme.editor-font-size;
-                            color: Theme.text-muted;
-                            wrap: word-wrap;
-                        }
-                    }
-                }
-
-                if blk.kind == "hr" : Rectangle {
-                    height: 1px;
-                    background: Theme.border-strong;
-                }
-
-                if blk.kind == "link" : HorizontalLayout {
-                    alignment: start;
-                    FluentButton {
-                        label: ":/ " + blk.text;
-                        has-icon: true;
-                        icon: @image-url("../icons/notes.svg");
-                        compact: true;
-                        active: true;
-                        clicked => { root.open-internal-link(blk.target_id); }
-                    }
-                }
-
-                if blk.kind != "h1" && blk.kind != "h2" && blk.kind != "h3" && blk.kind != "todo" && blk.kind != "bullet" && blk.kind != "quote" && blk.kind != "hr" && blk.kind != "link" : Text {
-                    text: blk.text;
+                if root.blocks.length == 0 : Text {
+                    text: root.fallback-body;
                     font-size: Theme.editor-font-size;
                     color: Theme.text;
                     wrap: word-wrap;
+                }
+
+                for blk in root.blocks : VerticalLayout {
+                    if blk.kind == "h1" : RichBlockText {
+                        fallback-text: blk.text;
+                        spans: blk.spans;
+                        font-size: Theme.editor-font-size + 5.5px;
+                        base-weight: 700;
+                    }
+
+                    if blk.kind == "h2" : RichBlockText {
+                        fallback-text: blk.text;
+                        spans: blk.spans;
+                        font-size: Theme.editor-font-size + 3px;
+                        base-weight: 700;
+                    }
+
+                    if blk.kind == "h3" : RichBlockText {
+                        fallback-text: blk.text;
+                        spans: blk.spans;
+                        font-size: Theme.editor-font-size + 1.5px;
+                        base-weight: 600;
+                    }
+
+                    if blk.kind == "todo" : CheckBox {
+                        text: blk.text;
+                        checked: blk.checked;
+                        toggled => { root.toggle-todo-line(blk.line_index); }
+                    }
+
+                    if blk.kind == "bullet" : HorizontalLayout {
+                        padding-left: 6px;
+                        spacing: 6px;
+                        Text {
+                            text: "•";
+                            font-size: Theme.editor-font-size;
+                            font-weight: 700;
+                            color: Theme.accent;
+                        }
+                        RichBlockText {
+                            horizontal-stretch: 1;
+                            fallback-text: blk.text;
+                            spans: blk.spans;
+                        }
+                    }
+
+                    if blk.kind == "quote" : Rectangle {
+                        border-radius: 4px;
+                        background: Theme.bg-panel;
+                        HorizontalLayout {
+                            padding: 6px;
+                            spacing: 8px;
+                            Rectangle { width: 3px; border-radius: 2px; background: Theme.accent; }
+                            RichBlockText {
+                                horizontal-stretch: 1;
+                                fallback-text: blk.text;
+                                spans: blk.spans;
+                                text-color: Theme.text-muted;
+                            }
+                        }
+                    }
+
+                    if blk.kind == "hr" : Rectangle {
+                        height: 1px;
+                        background: Theme.border-strong;
+                    }
+
+                    if blk.kind == "link" : HorizontalLayout {
+                        alignment: start;
+                        FluentButton {
+                            label: ":/ " + blk.text;
+                            has-icon: true;
+                            icon: @image-url("../icons/notes.svg");
+                            compact: true;
+                            active: true;
+                            clicked => { root.open-internal-link(blk.target_id); }
+                        }
+                    }
+
+                    if blk.kind != "h1" && blk.kind != "h2" && blk.kind != "h3" && blk.kind != "todo" && blk.kind != "bullet" && blk.kind != "quote" && blk.kind != "hr" && blk.kind != "link" : RichBlockText {
+                        fallback-text: blk.text;
+                        spans: blk.spans;
+                    }
                 }
             }
         }

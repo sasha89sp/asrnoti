@@ -169,9 +169,35 @@ pub fn start_platform_event_pump(
             }
 
             if s.mic_testing {
-                window.set_mic_test_level((live_rms * 4.0).clamp(0.05, 1.0));
-            } else if window.get_mic_test_level() > 0.0 {
+                let scaled = if live_rms < 0.0018 {
+                    0.0
+                } else {
+                    (live_rms * 10.0).max(live_rms.sqrt() * 1.8).clamp(0.04, 1.0)
+                };
+                let pct = (scaled * 100.0).round() as i32;
+                window.set_mic_test_level(scaled);
+                window.set_mic_test_pct(pct);
+                let en = s.config.language == voicenote_core::Language::En;
+                let txt = if scaled >= 0.08 {
+                    if en { "Signal detected" } else { "Сигнал есть" }
+                } else if en {
+                    "Quiet — speak into mic"
+                } else {
+                    "Тихо — скажите что-нибудь"
+                };
+                window.set_mic_test_status_text(txt.into());
+            } else if window.get_mic_test_level() > 0.0 || window.get_mic_test_pct() > 0 {
                 window.set_mic_test_level(0.0);
+                window.set_mic_test_pct(0);
+                let en = s.config.language == voicenote_core::Language::En;
+                window.set_mic_test_status_text(
+                    if en {
+                        "Click «Test level»"
+                    } else {
+                        "Нажмите «Проверка уровня»"
+                    }
+                    .into(),
+                );
             }
 
             let playing = s.playback.is_playing();
@@ -207,6 +233,9 @@ pub fn start_platform_event_pump(
         pump_policies_and_triggers(
             tick, live_rms, &window, &state, &weak, &capture, &recorder, &ducker, &mut tr,
         );
+        if tick % 30 == 0 {
+            crate::todo_scheduler::pump_todo_reminders(&state, &window);
+        }
     });
     timer
 }
@@ -246,6 +275,9 @@ fn handle_platform_event(
             }
         }
         PlatformEvent::FocusMainWindow => {
+            if let Ok(mut s) = state.lock() {
+                s.window_hidden = false;
+            }
             let _ = window.show();
             window.set_in_settings(false);
         }
@@ -330,6 +362,18 @@ fn handle_platform_event(
                 if s.platform.is_mobile() && !perm.record_audio_granted {
                     window.set_permissions_modal_open(true);
                 }
+            }
+        }
+        PlatformEvent::CompleteTask(note_id) => {
+            if let Ok(mut s) = state.lock() {
+                crate::todo_scheduler::complete_task_by_id(&mut s, &note_id);
+                project_to_ui(&s, window);
+            }
+        }
+        PlatformEvent::SnoozeTask(note_id, mins) => {
+            if let Ok(mut s) = state.lock() {
+                crate::todo_scheduler::snooze_task_by_id(&mut s, &note_id, mins);
+                project_to_ui(&s, window);
             }
         }
     }

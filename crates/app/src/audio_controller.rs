@@ -56,13 +56,18 @@ pub fn start_recording_session(
     append: bool,
 ) {
     let fg_hwnd = voicenote_platform::capture_foreground_window();
-    let (blobs_dir, folder_id, mic_name, auto_duck, haptics) = match ctx.state.lock() {
+    let (blobs_dir, folder_id, mic_name, auto_duck, haptics, notify_hidden) = match ctx.state.lock() {
         Ok(s) => (
             s.platform.paths().blobs_dir.clone(),
-            s.default_folder_id(),
+            if s.config.gemini.active_preset == "tasks" {
+                s.default_tasks_folder_id()
+            } else {
+                s.default_folder_id()
+            },
             s.config.windows.selected_microphone.clone(),
             s.config.windows.auto_ducking,
             s.config.android.haptics_enabled,
+            s.window_hidden && s.config.notifications_enabled && !s.config.audio.walk_mode,
         ),
         Err(_) => return,
     };
@@ -97,6 +102,14 @@ pub fn start_recording_session(
                 "Идёт запись голоса…"
             },
             None,
+        );
+    }
+    if notify_hidden {
+        voicenote_platform::show_os_notification(
+            "VoiceNote",
+            if append { "Додиктовка запущена…" } else { "Идёт запись голоса…" },
+            "",
+            false,
         );
     }
     refresh(ctx.state, ctx.weak);
@@ -188,8 +201,13 @@ pub fn finish_active_recording(ctx: &RecordingStopContext<'_>, reason: Recording
                             s.selected_note_id.clone().unwrap_or_default()
                         }
                     } else {
+                        let target_folder = if gemini_cfg.active_preset == "tasks" {
+                            s.default_tasks_folder_id()
+                        } else {
+                            s.default_folder_id()
+                        };
                         let mut note = Note::new_text(
-                            s.default_folder_id(),
+                            target_folder,
                             format!("Голосовая заметка {}", Local::now().format("%H:%M")),
                             gemini_cfg.active_preset == "tasks",
                         );
@@ -216,15 +234,8 @@ pub fn finish_active_recording(ctx: &RecordingStopContext<'_>, reason: Recording
                     include_timestamps: gemini_cfg.include_timestamps,
                 };
                 spawn_audio_transcription(
-                    api_key,
-                    gemini_cfg,
-                    policy,
-                    models_dir,
-                    req,
-                    target_id,
-                    append_mode,
-                    ctx.state.clone(),
-                    ctx.weak.clone(),
+                    api_key, gemini_cfg, policy, models_dir, req, target_id, append_mode,
+                    ctx.state.clone(), ctx.weak.clone(),
                 );
             }
         }
@@ -445,21 +456,14 @@ pub fn bind_audio_and_ai_callbacks(
                 s.mic_testing = false;
                 s.set_toast("Тест микрофона завершён", None);
             }
-        } else {
-            match cap_test.borrow_mut().start(&mic_name) {
-                Ok(()) => {
-                    if let Ok(mut s) = st.lock() {
-                        s.mic_testing = true;
-                        s.set_toast(format!("Тест микрофона: {mic_name}"), None);
-                    }
-                }
-                Err(err) => {
-                    if let Ok(mut s) = st.lock() {
-                        s.mic_testing = false;
-                        s.set_toast(format!("Ошибка теста микрофона: {err}"), None);
-                    }
-                }
+        } else if let Err(err) = cap_test.borrow_mut().start(&mic_name) {
+            if let Ok(mut s) = st.lock() {
+                s.mic_testing = false;
+                s.set_toast(format!("Ошибка теста микрофона: {err}"), None);
             }
+        } else if let Ok(mut s) = st.lock() {
+            s.mic_testing = true;
+            s.set_toast(format!("Тест микрофона: {mic_name}"), None);
         }
         refresh(&st, &weak);
     });

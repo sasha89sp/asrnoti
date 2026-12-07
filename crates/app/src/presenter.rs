@@ -80,6 +80,21 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     ui.set_ui_language(if en { "en" } else { "ru" }.into());
     ui.set_config_rev(state.config.config_rev as i32);
     ui.set_mic_testing(state.mic_testing);
+    if !state.mic_testing {
+        ui.set_mic_test_pct(0);
+        ui.set_mic_test_status_text(
+            if en {
+                "Click «Test level»"
+            } else {
+                "Нажмите «Проверка уровня»"
+            }
+            .into(),
+        );
+    }
+    ui.set_urgent_todos_count(state.urgent_todos_count() as i32);
+    ui.set_compact_list_mode(state.config.compact_list_mode);
+    ui.set_voice_tasks_split(state.config.voice_tasks_as_separate_cards);
+    ui.set_notifications_enabled(state.config.notifications_enabled);
     ui.set_data_dir_writable(state.diagnostics.data_dir_writable);
     ui.set_perm_mic_granted(state.android_permissions.record_audio_granted);
     ui.set_perm_notif_granted(state.android_permissions.notifications_granted);
@@ -180,6 +195,19 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
         .into(),
     );
 
+    ui.set_sidebar_mode(
+        match state.config.windows.sidebar_mode {
+            voicenote_core::SidebarMode::IconsOnly => "icons",
+            voicenote_core::SidebarMode::Hidden => "hidden",
+            voicenote_core::SidebarMode::Full => "full",
+        }
+        .into(),
+    );
+    ui.set_sidebar_width(state.config.windows.sidebar_width.clamp(175, 380) as i32);
+    ui.set_notes_split_ratio(
+        (f32::from(state.config.windows.notes_list_ratio_pct.clamp(22, 72))) / 100.0,
+    );
+
     let backups: Vec<BackupItem> = list_vnbak_backups(&state.platform.paths().backups_dir)
         .into_iter()
         .map(|b| {
@@ -206,6 +234,7 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
             let is_downloading = active.is_some();
             let live_pct = active.map(|(p, _)| *p).unwrap_or(m.download_progress_pct);
             let progress_label = active.map(|(_, lbl)| lbl.clone()).unwrap_or_default();
+            let runtime_prog = state.runtime_download_progress.get(&m.id).copied();
             let size_label = if m.size_mb == 0 {
                 if en { "Built-in" } else { "Встроен" }.to_string()
             } else if m.installed && m.installed_bytes > 0 {
@@ -217,15 +246,36 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
             } else {
                 format!("~{} {}", m.size_mb, if en { "MB" } else { "МБ" })
             };
+            let runner_hint = if m.expected_binary.is_empty() {
+                if en {
+                    "System speech bridge (external)".to_string()
+                } else {
+                    "Системный мост речи (внешний)".to_string()
+                }
+            } else if m.runner_installed {
+                if en {
+                    format!("Engine found: {}", m.expected_binary)
+                } else {
+                    format!("Движок найден: {}", m.expected_binary)
+                }
+            } else if en {
+                format!("Needs {} in UserData/models/bin/", m.expected_binary)
+            } else {
+                format!("Нужен {} в UserData/models/bin/", m.expected_binary)
+            };
             OfflineModelItem {
                 id: m.id.into(),
                 display_name: m.display_name.into(),
                 language_hint: m.language_hint.into(),
                 size_label: size_label.into(),
                 installed: m.installed,
+                runner_ok: m.runner_installed,
+                runner_hint: runner_hint.into(),
                 is_downloading,
                 progress_pct: i32::from(live_pct),
                 progress_label: progress_label.into(),
+                runtime_downloading: runtime_prog.is_some(),
+                runtime_progress: i32::from(runtime_prog.unwrap_or(0)),
             }
         })
         .collect();

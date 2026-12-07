@@ -1,0 +1,118 @@
+import { Switch } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { FluentButton } from "widgets.slint";
+
+export component QuickCaptureBar inherits Rectangle {
+    in property <bool> is-recording: false;
+    in property <string> rec-timer: "00:00";
+    in property <float> audio-level: 0.0;
+    in property <string> quick-mode: "smart";
+    in-out property <bool> walk-mode: false;
+    in property <bool> sidebar-is-hidden: false;
+    in property <bool> narrow-desktop: false;
+
+    callback show-sidebar();
+    callback toggle-record();
+    callback set-quick-mode(string);
+    callback toggle-walk-mode(bool);
+    callback create-note(bool);
+    callback create-from-template();
+
+    background: Theme.bg-card;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 7px;
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 6px;
+                if root.sidebar-is-hidden && !Theme.is-mobile : FluentButton {
+                    label: root.narrow-desktop ? "" : I18n.sb-show;
+                    has-icon: true;
+                    icon: @image-url("../icons/menu.svg");
+                    compact: true;
+                    tooltip: I18n.tt-sidebar-cycle;
+                    clicked => { root.show-sidebar(); }
+                }
+                FluentButton {
+                    label: root.is-recording ? (I18n.rec-stop + root.rec-timer) : (I18n.rec-start + root.rec-timer);
+                    has-icon: true;
+                    icon: root.is-recording ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
+                    accent: !root.is-recording;
+                    danger: root.is-recording;
+                    clicked => { root.toggle-record(); }
+                }
+                Rectangle {
+                    horizontal-stretch: 0;
+                    vertical-stretch: 0;
+                    width: 38px;
+                    height: 28px;
+                    background: Colors.transparent;
+                    for lvl[idx] in [0.45, 0.85, 0.65, 1.0, 0.72, 0.90, 0.50] : Rectangle {
+                        x: idx * 5px + 2px;
+                        width: 3px;
+                        height: root.is-recording ? max(4px, 22px * root.audio-level * lvl) : 4px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 2px;
+                        background: root.is-recording ? Theme.accent : Theme.border-strong;
+                        animate height { duration: 75ms; easing: ease-out; }
+                    }
+                }
+                if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.mode-smart; compact: true; active: root.quick-mode == "smart"; tooltip: I18n.tt-mode-smart; clicked => { root.set-quick-mode("smart"); } }
+                if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.mode-verbatim; compact: true; active: root.quick-mode == "verbatim"; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-quick-mode("verbatim"); } }
+                if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.mode-tasks; compact: true; active: root.quick-mode == "tasks"; tooltip: I18n.tt-mode-tasks; clicked => { root.set-quick-mode("tasks"); } }
+            }
+
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 6px;
+                FluentButton { label: I18n.btn-new; has-icon: true; icon: @image-url("../icons/plus.svg"); accent: true; compact: true; clicked => { root.create-note(false); } }
+                if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.create-note(true); } }
+                if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.btn-template; compact: true; clicked => { root.create-from-template(); } }
+                if !Theme.is-mobile && !root.narrow-desktop : HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 4px;
+                    FluentButton {
+                        label: I18n.lbl-walk;
+                        compact: true;
+                        active: root.walk-mode;
+                        tooltip: I18n.tt-walk;
+                        clicked => {
+                            root.walk-mode = !root.walk-mode;
+                            root.toggle-walk-mode(root.walk-mode);
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.narrow-desktop : HorizontalLayout {
+            spacing: 6px;
+            alignment: space-between;
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 4px;
+                FluentButton { label: I18n.mode-smart; compact: true; active: root.quick-mode == "smart"; tooltip: I18n.tt-mode-smart; clicked => { root.set-quick-mode("smart"); } }
+                FluentButton { label: I18n.mode-verbatim; compact: true; active: root.quick-mode == "verbatim"; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-quick-mode("verbatim"); } }
+                FluentButton { label: I18n.mode-tasks; compact: true; active: root.quick-mode == "tasks"; tooltip: I18n.tt-mode-tasks; clicked => { root.set-quick-mode("tasks"); } }
+            }
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 4px;
+                FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.create-note(true); } }
+                FluentButton { label: I18n.btn-template; compact: true; clicked => { root.create-from-template(); } }
+                Switch { checked <=> root.walk-mode; toggled => { root.toggle-walk-mode(root.walk-mode); } }
+            }
+        }
+    }
+}

@@ -1,14 +1,60 @@
 #[cfg(target_os = "windows")]
 use crate::{push_platform_event, PlatformEvent};
+#[cfg(target_os = "windows")]
+use std::sync::atomic::{AtomicIsize, Ordering};
 
-/// Spawns a native Win32 system tray icon (`Shell_NotifyIconW`) with left-click restore
-/// and a right-click popup menu (Open / Toggle Record / Sync WebDAV / Quit).
+#[cfg(target_os = "windows")]
+static TRAY_HWND: AtomicIsize = AtomicIsize::new(0);
+
+#[cfg(target_os = "windows")]
+pub const VOICENOTE_COPYDATA_TAG: usize = 0x564E_4F54;
+
+/// Displays a native Win32 system-tray balloon notification (`NIF_INFO`).
+pub fn show_tray_balloon(title: &str, body: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        use crate::windows_sys_ops::to_wide;
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::Shell::{
+            Shell_NotifyIconW, NIIF_INFO, NIF_INFO, NIM_MODIFY, NOTIFYICONDATAW,
+        };
+
+        let raw_hwnd = TRAY_HWND.load(Ordering::SeqCst);
+        if raw_hwnd == 0 {
+            return;
+        }
+        let hwnd = raw_hwnd as HWND;
+        let mut nid: NOTIFYICONDATAW = unsafe { std::mem::zeroed() };
+        nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
+        nid.hWnd = hwnd;
+        nid.uID = 1;
+        nid.uFlags = NIF_INFO;
+        nid.dwInfoFlags = NIIF_INFO;
+        for (dst, src) in nid.szInfoTitle.iter_mut().zip(to_wide(title).iter()) {
+            *dst = *src;
+        }
+        for (dst, src) in nid.szInfo.iter_mut().zip(to_wide(body).iter()) {
+            *dst = *src;
+        }
+        unsafe {
+            Shell_NotifyIconW(NIM_MODIFY, &nid);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (title, body);
+    }
+}
+
+/// Spawns a native Win32 system tray icon (`Shell_NotifyIconW`) with left-click restore,
+/// right-click popup menu, and `WM_COPYDATA` IPC receiver for single-instance deep links.
 pub fn start_windows_tray() -> bool {
     #[cfg(target_os = "windows")]
     {
         use crate::windows_sys_ops::to_wide;
         use std::ptr::{null, null_mut};
         use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+        use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows_sys::Win32::UI::Shell::{
             Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE,
@@ -19,7 +65,7 @@ pub fn start_windows_tray() -> bool {
             DispatchMessageW, GetCursorPos, GetMessageW, LoadIconW, RegisterClassW,
             SetForegroundWindow, TrackPopupMenu, TranslateMessage, HWND_MESSAGE, IDI_APPLICATION,
             MF_SEPARATOR, MF_STRING, MSG, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD,
-            WM_LBUTTONUP, WM_RBUTTONUP, WM_USER, WNDCLASSW,
+            WM_COPYDATA, WM_LBUTTONUP, WM_RBUTTONUP, WM_USER, WNDCLASSW,
         };
 
         const WM_TRAY_CALLBACK: u32 = WM_USER + 101;
@@ -34,6 +80,16 @@ pub fn start_windows_tray() -> bool {
             wparam: WPARAM,
             lparam: LPARAM,
         ) -> LRESULT {
+            if msg == WM_COPYDATA && lparam != 0 {
+                let cds = &*(lparam as *const COPYDATASTRUCT);
+                if cds.dwData == VOICENOTE_COPYDATA_TAG && !cds.lpData.is_null() && cds.cbData > 0 {
+                    let slice = std::slice::from_raw_parts(cds.lpData as *const u8, cds.cbData as usize);
+                    if let Ok(cmd) = std::str::from_utf8(slice) {
+                        dispatch_tray_ipc_command(cmd);
+                    }
+                }
+                return 1;
+            }
             if msg == WM_TRAY_CALLBACK {
                 let mouse_msg = lparam as u32;
                 if mouse_msg == WM_LBUTTONUP {
@@ -109,6 +165,7 @@ pub fn start_windows_tray() -> bool {
                 if hwnd.is_null() {
                     return;
                 }
+                TRAY_HWND.store(hwnd as isize, Ordering::SeqCst);
 
                 let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
                 nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
@@ -133,6 +190,7 @@ pub fn start_windows_tray() -> bool {
                     TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }
+                TRAY_HWND.store(0, Ordering::SeqCst);
                 Shell_NotifyIconW(NIM_DELETE, &nid);
             });
         spawned.is_ok()
@@ -140,5 +198,24 @@ pub fn start_windows_tray() -> bool {
     #[cfg(not(target_os = "windows"))]
     {
         false
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn dispatch_tray_ipc_command(cmd: &str) {
+    let trimmed = cmd.trim();
+    if let Some(id) = trimmed.strip_prefix("voicenote://complete/") {
+        if !id.is_empty() {
+            push_platform_event(PlatformEvent::CompleteTask(id.trim_end_matches('/').to_string()));
+        }
+    } else if let Some(id) = trimmed.strip_prefix("voicenote://snooze/") {
+        if !id.is_empty() {
+            push_platform_event(PlatformEvent::SnoozeTask(
+                id.trim_end_matches('/').to_string(),
+                15,
+            ));
+        }
+    } else {
+        push_platform_event(PlatformEvent::FocusMainWindow);
     }
 }

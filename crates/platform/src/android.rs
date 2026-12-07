@@ -10,6 +10,9 @@ use std::sync::{
 
 static RECORDING_ACTIVE: AtomicBool = AtomicBool::new(false);
 static HAPTIC_HOOK: OnceLock<fn(bool)> = OnceLock::new();
+static NOTIFY_HOOK: OnceLock<fn(&str, &str, &str, bool)> = OnceLock::new();
+static ALARM_SCHEDULE_HOOK: OnceLock<fn(&str, &str, i64)> = OnceLock::new();
+static ALARM_CANCEL_HOOK: OnceLock<fn(&str)> = OnceLock::new();
 
 pub fn register_android_haptic_hook(cb: fn(bool)) {
     let _ = HAPTIC_HOOK.set(cb);
@@ -18,6 +21,33 @@ pub fn register_android_haptic_hook(cb: fn(bool)) {
 pub fn trigger_android_haptic(double_pulse: bool) {
     if let Some(cb) = HAPTIC_HOOK.get() {
         cb(double_pulse);
+    }
+}
+
+pub fn register_android_notify_hook(cb: fn(&str, &str, &str, bool)) {
+    let _ = NOTIFY_HOOK.set(cb);
+}
+
+pub fn trigger_android_notification(title: &str, body: &str, note_id: &str, is_todo: bool) {
+    if let Some(cb) = NOTIFY_HOOK.get() {
+        cb(title, body, note_id, is_todo);
+    }
+}
+
+pub fn register_android_alarm_hooks(schedule: fn(&str, &str, i64), cancel: fn(&str)) {
+    let _ = ALARM_SCHEDULE_HOOK.set(schedule);
+    let _ = ALARM_CANCEL_HOOK.set(cancel);
+}
+
+pub fn schedule_android_task_alarm(note_id: &str, title: &str, due_ms: i64) {
+    if let Some(cb) = ALARM_SCHEDULE_HOOK.get() {
+        cb(note_id, title, due_ms);
+    }
+}
+
+pub fn cancel_android_task_alarm(note_id: &str) {
+    if let Some(cb) = ALARM_CANCEL_HOOK.get() {
+        cb(note_id);
     }
 }
 
@@ -30,7 +60,7 @@ pub fn is_native_recording_active() -> bool {
     RECORDING_ACTIVE.load(Ordering::SeqCst)
 }
 
-/// Actions forwarded from the Kotlin Android host (`MainActivity`, Widget, Quick Tile, Share-in).
+/// Actions forwarded from the Kotlin Android host (`MainActivity`, Widget, Quick Tile, Share-in, Reminder).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AndroidIntentAction {
     ToggleRecording,
@@ -41,15 +71,34 @@ pub enum AndroidIntentAction {
     ShareInAudioPath(String),
     ProximityNear(bool),
     PermissionsUpdated(AndroidPermissionState),
+    CompleteTask(String),
+    SnoozeTask(String, u32),
 }
 
-/// Parses incoming `voicenote://` URIs used by the hardware side button, Widget, and Quick Tile.
+/// Parses incoming `voicenote://` URIs used by the hardware side button, Widget, Quick Tile, and Notifications.
 pub fn parse_voicenote_uri(uri: &str) -> Option<AndroidIntentAction> {
-    let normalized = uri.trim().to_lowercase();
-    if normalized.starts_with("voicenote://toggle") {
+    let normalized = uri.trim();
+    let lower = normalized.to_lowercase();
+    if lower.starts_with("voicenote://toggle") {
         Some(AndroidIntentAction::ToggleRecording)
-    } else if normalized.starts_with("voicenote://record") {
+    } else if lower.starts_with("voicenote://record") {
         Some(AndroidIntentAction::StartRecording)
+    } else if let Some(id) = lower.strip_prefix("voicenote://complete/") {
+        let orig = normalized["voicenote://complete/".len()..].trim_end_matches('/');
+        if orig.is_empty() {
+            let _ = id;
+            None
+        } else {
+            Some(AndroidIntentAction::CompleteTask(orig.to_string()))
+        }
+    } else if let Some(id) = lower.strip_prefix("voicenote://snooze/") {
+        let orig = normalized["voicenote://snooze/".len()..].trim_end_matches('/');
+        if orig.is_empty() {
+            let _ = id;
+            None
+        } else {
+            Some(AndroidIntentAction::SnoozeTask(orig.to_string(), 15))
+        }
     } else {
         None
     }
@@ -70,6 +119,8 @@ pub fn dispatch_android_action(action: AndroidIntentAction) {
         AndroidIntentAction::PermissionsUpdated(st) => {
             PlatformEvent::AndroidPermissionsUpdated(st)
         }
+        AndroidIntentAction::CompleteTask(id) => PlatformEvent::CompleteTask(id),
+        AndroidIntentAction::SnoozeTask(id, mins) => PlatformEvent::SnoozeTask(id, mins),
     };
     push_platform_event(ev);
 }
@@ -146,6 +197,10 @@ mod tests {
         assert_eq!(
             parse_voicenote_uri("voicenote://record?mode=smart"),
             Some(AndroidIntentAction::StartRecording)
+        );
+        assert_eq!(
+            parse_voicenote_uri("voicenote://complete/abc123"),
+            Some(AndroidIntentAction::CompleteTask("abc123".into()))
         );
         assert_eq!(parse_voicenote_uri("https://example.com"), None);
     }

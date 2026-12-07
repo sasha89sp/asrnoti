@@ -28,12 +28,35 @@ impl SingleInstanceGuard {
                 return Ok(Self { handle: null_mut() });
             }
             if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-                let title = to_wide("VoiceNote");
-                let existing = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
-                if !existing.is_null() {
-                    unsafe {
-                        ShowWindow(existing, SW_RESTORE);
-                        SetForegroundWindow(existing);
+                let first_arg = std::env::args().nth(1).unwrap_or_default();
+                if first_arg.starts_with("voicenote://") {
+                    use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
+                    use windows_sys::Win32::UI::WindowsAndMessaging::{
+                        FindWindowExW, SendMessageW, HWND_MESSAGE, WM_COPYDATA,
+                    };
+                    let cls = to_wide("VoiceNoteTrayClass");
+                    let tray = unsafe {
+                        FindWindowExW(HWND_MESSAGE, null_mut(), cls.as_ptr(), std::ptr::null())
+                    };
+                    if !tray.is_null() {
+                        let bytes = first_arg.as_bytes();
+                        let cds = COPYDATASTRUCT {
+                            dwData: crate::windows_tray::VOICENOTE_COPYDATA_TAG,
+                            cbData: bytes.len() as u32,
+                            lpData: bytes.as_ptr() as *mut core::ffi::c_void,
+                        };
+                        unsafe {
+                            SendMessageW(tray, WM_COPYDATA, 0, (&cds as *const COPYDATASTRUCT) as isize);
+                        }
+                    }
+                } else {
+                    let title = to_wide("VoiceNote");
+                    let existing = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
+                    if !existing.is_null() {
+                        unsafe {
+                            ShowWindow(existing, SW_RESTORE);
+                            SetForegroundWindow(existing);
+                        }
                     }
                 }
                 unsafe {

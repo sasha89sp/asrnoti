@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
+import { TooltipState } from "tooltip_overlay.slint";
 
 export component UiIcon inherits Rectangle {
     in property <image> source;
@@ -23,6 +24,7 @@ export component UiIcon inherits Rectangle {
 
 export component FluentButton inherits Rectangle {
     in property <string> label: "";
+    in property <string> tooltip: "";
     in property <image> icon;
     in property <bool> has-icon: false;
     in property <bool> accent: false;
@@ -73,7 +75,22 @@ export component FluentButton inherits Rectangle {
 
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        changed has-hover => {
+            if self.has-hover && root.tooltip != "" {
+                TooltipState.text = root.tooltip;
+                TooltipState.anchor-x = root.absolute-position.x + self.mouse-x + 10px;
+                TooltipState.anchor-y = root.absolute-position.y + root.height + 6px;
+                TooltipState.visible = true;
+            } else if !self.has-hover && TooltipState.text == root.tooltip {
+                TooltipState.visible = false;
+            }
+        }
+        clicked => {
+            if root.tooltip != "" && TooltipState.text == root.tooltip {
+                TooltipState.visible = false;
+            }
+            root.clicked();
+        }
     }
 }
 
@@ -349,7 +366,38 @@ export component DesktopStatusBar inherits Rectangle {
                     icon: @image-url("../icons/lock.svg");
                     tone: root.e2ee-enabled ? 2 : 3;
                 }
-                Text { text: root.app-version; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+                if root.width >= 760px : Text { text: root.app-version; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+export component PanelSplitter inherits Rectangle {
+    callback drag-to(length);
+    callback drag-finished();
+
+    horizontal-stretch: 0;
+    width: 7px;
+    background: Colors.transparent;
+
+    Rectangle {
+        x: 3px;
+        y: 0px;
+        width: (ta.has-hover || ta.pressed) ? 2px : 1px;
+        height: parent.height;
+        background: (ta.has-hover || ta.pressed) ? Theme.accent : Theme.border;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: col-resize;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                root.drag-finished();
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.drag-to(root.x + self.mouse-x - 3px);
             }
         }
     }

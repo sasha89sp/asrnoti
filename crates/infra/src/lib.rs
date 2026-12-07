@@ -1,3 +1,4 @@
+pub mod archive_unpack;
 pub mod atomic_fs;
 pub mod audio_capture;
 pub mod audio_playback;
@@ -8,11 +9,14 @@ pub mod gemini_client;
 pub mod joplin_format;
 pub mod joplin_io;
 pub mod local_stt;
+pub mod local_stt_install;
+pub mod sqlite_notes;
 pub mod sqlite_schema;
 pub mod sqlite_store;
 pub mod storage;
 pub mod stt;
 pub mod stt_manager;
+pub mod task_extractor;
 pub mod vault_manager;
 pub mod webdav_blobs;
 pub mod webdav_client;
@@ -32,7 +36,6 @@ pub use audio_stream::{
     encode_pcm16_to_wav, ingest_external_audio_file, recover_session_wav,
     scan_interrupted_sessions, AudioStreamError, FinalizedAudio, StreamingRecorder,
 };
-pub use local_stt::{run_local_offline_stt, LocalTranscript};
 pub use backup::{
     create_vnbak_backup, list_vnbak_backups, restore_vnbak_backup, upload_vnbak_to_webdav,
     BackupError,
@@ -45,6 +48,8 @@ pub use joplin_format::{
 pub use joplin_io::{
     export_jex_archive, export_plain_markdown_dir, import_jex_archive, JoplinIoError,
 };
+pub use local_stt::{has_runtime_binary_for_engine, run_local_offline_stt, LocalTranscript};
+pub use local_stt_install::install_windows_runtime_binary;
 pub use sqlite_store::SqliteNoteStore;
 pub use storage::{
     cleanup_orphan_blobs, starter_workspace_seed, BackupManifest, FtsHit, NoteStore, StorageError,
@@ -57,6 +62,7 @@ pub use stt::{
 pub use stt_manager::{
     route_transcription, DownloadProgress, OfflineModelManager, RoutedTranscript,
 };
+pub use task_extractor::{format_tasks_markdown, parse_extracted_tasks, ExtractedTask};
 pub use vault_manager::{VaultError, VaultHeader, VaultManager};
 pub use webdav_client::{WebDavClient, WebDavError};
 pub use webdav_sync::{run_bidirectional_sync, ConflictRecord, SyncError, SyncOutcome};

@@ -10,6 +10,7 @@ export component SidebarPanel inherits Rectangle {
     in property <bool> in-settings: false;
     in property <string> active-scope: "all";
     in property <int> conflict-count: 0;
+    in property <int> urgent-todos-count: 0;
     in property <bool> folders-expanded: true;
     in property <bool> tags-expanded: true;
     in property <[FolderItem]> folders;
@@ -25,12 +26,46 @@ export component SidebarPanel inherits Rectangle {
     callback open-settings();
     callback trigger-sync();
     callback close-drawer();
+    callback cycle-mode();
+    callback hide-sidebar();
 
     background: Theme.bg-panel;
+    clip: true;
 
     VerticalLayout {
         padding: 8px;
         spacing: 8px;
+
+        if !root.show-drawer-header : HorizontalLayout {
+            alignment: root.icons-only ? center : space-between;
+            padding-left: root.icons-only ? 0px : 4px;
+            padding-right: root.icons-only ? 0px : 2px;
+            spacing: 4px;
+
+            if !root.icons-only : Text {
+                horizontal-stretch: 1;
+                text: "VoiceNote";
+                font-size: 12.5px;
+                font-weight: 700;
+                color: Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            FluentButton {
+                has-icon: true;
+                icon: root.icons-only ? @image-url("../icons/chevron_right.svg") : @image-url("../icons/menu.svg");
+                compact: true;
+                tooltip: I18n.tt-sidebar-cycle;
+                clicked => { root.cycle-mode(); }
+            }
+            if !root.icons-only : FluentButton {
+                has-icon: true;
+                icon: @image-url("../icons/close.svg");
+                compact: true;
+                tooltip: I18n.tt-sidebar-hide;
+                clicked => { root.hide-sidebar(); }
+            }
+        }
 
         if root.show-drawer-header : VerticalLayout {
             spacing: 6px;
@@ -86,6 +121,8 @@ export component SidebarPanel inherits Rectangle {
                 label: I18n.scope-todo;
                 icons-only: root.icons-only;
                 active: !root.in-settings && root.active-scope == "todo";
+                badge-text: root.urgent-todos-count > 0 ? "\{root.urgent-todos-count}" : "";
+                danger-badge: root.urgent-todos-count > 0;
                 clicked => { root.select-scope("todo"); }
             }
         }
@@ -169,7 +206,7 @@ export component SidebarPanel inherits Rectangle {
                                 UiIcon {
                                     source: folder.is_default_voice
                                         ? @image-url("../icons/mic.svg")
-                                        : @image-url("../icons/folder.svg");
+                                        : (folder.is_default_tasks ? @image-url("../icons/tasks.svg") : @image-url("../icons/folder.svg"));
                                     size: 13px;
                                     tint: folder.is_active ? Theme.accent : Theme.text-muted;
                                 }

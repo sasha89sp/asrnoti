@@ -2,10 +2,10 @@ import { Theme } from "theme.slint";
 import { I18n } from "i18n.slint";
 import {
     BackupItem, CmdPaletteItem, ConflictItem, FolderItem, InternalLinkItem, NoteCardItem,
-    NoteTagChipItem, OfflineModelItem, PreviewBlockItem, ResourceItem, RevisionItem, TagItem,
-    TocItem,
+    NoteTagChipItem, OfflineModelItem, PreviewBlockItem, PreviewSpanItem, ResourceItem,
+    RevisionItem, TagItem, TocItem,
 } from "types.slint";
-import { DesktopStatusBar } from "components/widgets.slint";
+import { DesktopStatusBar, FluentButton, PanelSplitter } from "components/widgets.slint";
 import { SidebarPanel } from "components/sidebar.slint";
 import { NotesWorkspace } from "components/notes_view.slint";
 import { SettingsWorkspace } from "components/settings_view.slint";
@@ -14,8 +14,8 @@ import { WindowOverlaysHost } from "components/window_overlays.slint";
 
 export {
     I18n, Theme, FolderItem, TagItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem,
-    OfflineModelItem, RevisionItem, CmdPaletteItem, TocItem, ConflictItem, BackupItem,
-    ResourceItem, InternalLinkItem
+    PreviewSpanItem, OfflineModelItem, RevisionItem, CmdPaletteItem, TocItem, ConflictItem,
+    BackupItem, ResourceItem, InternalLinkItem
 }
 
 export component MainWindow inherits Window {
@@ -27,180 +27,96 @@ export component MainWindow inherits Window {
     min-height: Theme.is-mobile ? 480px : 520px;
     background: Theme.bg-app;
 
-    in-out property <bool> in-settings: false;
-    in-out property <string> settings-tab: "general";
-    in-out property <string> ui-language: "ru";
-    in-out property <int> config-rev: 0;
-    in-out property <string> sidebar-mode: "full";
-    in-out property <bool> mobile-drawer-open: false;
-    in-out property <bool> mobile-showing-editor: false;
-    in-out property <bool> show-mobile-bottom-nav: true;
-    in-out property <string> mobile-statusbar-pos: "top";
+    in-out property <bool> in-settings: false; in-out property <string> settings-tab: "general"; in-out property <string> ui-language: "ru";
+    in-out property <int> config-rev: 0; in-out property <string> sidebar-mode: "full"; in-out property <int> sidebar-width: 244;
+    in-out property <float> notes-split-ratio: 0.42; in-out property <bool> sidebar-narrow-pinned: false;
+    out property <string> effective-sidebar-mode: (!Theme.is-mobile && root.width < 980px && root.sidebar-mode == "full" && !root.sidebar-narrow-pinned) ? "icons" : root.sidebar-mode;
+    out property <length> active-sidebar-px: (Theme.is-mobile || root.effective-sidebar-mode == "hidden") ? 0px : (root.effective-sidebar-mode == "icons" ? 59px : (root.sidebar-width * 1px + 7px));
+    out property <length> approx-workspace-w: max(320px, root.width - active-sidebar-px - 24px);
+    out property <length> approx-list-w: Theme.is-mobile ? approx-workspace-w : max(200px, min(approx-workspace-w - 260px, (approx-workspace-w - 7px) * root.notes-split-ratio));
+    out property <length> approx-editor-w: Theme.is-mobile ? approx-workspace-w : max(240px, approx-workspace-w - approx-list-w - 7px);
+    in-out property <bool> mobile-drawer-open: false; in-out property <bool> mobile-showing-editor: false;
+    in-out property <bool> show-mobile-bottom-nav: true; in-out property <string> mobile-statusbar-pos: "top";
 
-    in-out property <string> active-scope: "all";
-    in-out property <string> active-scope-label: "Все заметки";
-    in-out property <string> active-tag-label: "";
-    in-out property <int> conflict-count: 0;
-    in-out property <int> checked-count: 0;
-    in-out property <int> interrupted-sessions-count: 0;
-    in-out property <bool> folders-expanded: true;
-    in-out property <bool> tags-expanded: true;
-    in-out property <[FolderItem]> folders;
-    in-out property <[TagItem]> tags;
-    in-out property <[NoteCardItem]> notes;
-    in-out property <[ConflictItem]> conflicts;
-    in-out property <[OfflineModelItem]> offline-models;
-    in-out property <[BackupItem]> backups;
-    in-out property <[RevisionItem]> revisions;
-    in-out property <[CmdPaletteItem]> cmd-items;
-    in-out property <[TocItem]> toc-items;
-    in-out property <[ResourceItem]> resources;
-    in-out property <[InternalLinkItem]> internal-links;
-    in-out property <[PreviewBlockItem]> preview-blocks;
-    in-out property <[NoteTagChipItem]> selected-tags;
+    in-out property <string> active-scope: "all"; in-out property <string> active-scope-label: "Все заметки"; in-out property <string> active-tag-label: "";
+    in-out property <int> conflict-count: 0; in-out property <int> urgent-todos-count: 0; in-out property <int> checked-count: 0; in-out property <int> interrupted-sessions-count: 0;
+    in-out property <bool> global-search-active: false; in-out property <bool> compact-list-mode: false;
+    in-out property <bool> folders-expanded: true; in-out property <bool> tags-expanded: true;
+    in-out property <[FolderItem]> folders; in-out property <[TagItem]> tags; in-out property <[NoteCardItem]> notes;
+    in-out property <[ConflictItem]> conflicts; in-out property <[OfflineModelItem]> offline-models; in-out property <[BackupItem]> backups;
+    in-out property <[RevisionItem]> revisions; in-out property <[CmdPaletteItem]> cmd-items; in-out property <[TocItem]> toc-items;
+    in-out property <[ResourceItem]> resources; in-out property <[InternalLinkItem]> internal-links;
+    in-out property <[PreviewBlockItem]> preview-blocks; in-out property <[NoteTagChipItem]> selected-tags;
 
-    in-out property <bool> is-recording: false;
-    in-out property <string> rec-timer: "00:00";
-    in-out property <float> audio-level: 0.0;
-    in-out property <bool> mic-testing: false;
-    in-out property <float> mic-test-level: 0.0;
-    in-out property <string> quick-mode: "smart";
-    in-out property <bool> walk-mode: false;
-    in-out property <string> search-query: "";
-    in-out property <string> sort-mode: "updated";
-    in-out property <string> selected-title: "";
-    in-out property <string> selected-body: "";
-    in-out property <string> selected-folder-name: "";
-    in-out property <string> selected-folder-id: "";
-    in-out property <string> new-tag-input: "";
-    in-out property <bool> selected-starred: false;
-    in-out property <bool> selected-is-todo: false;
+    in-out property <bool> is-recording: false; in-out property <string> rec-timer: "00:00"; in-out property <float> audio-level: 0.0;
+    in-out property <bool> mic-testing: false; in-out property <float> mic-test-level: 0.0; in-out property <int> mic-test-pct: 0; in-out property <string> mic-test-status-text: "Нажмите «Проверка уровня»";
+    in-out property <string> quick-mode: "smart"; in-out property <bool> walk-mode: false;
+    in-out property <bool> voice-tasks-split: true; in-out property <bool> notifications-enabled: true;
+    in-out property <string> search-query: ""; in-out property <string> sort-mode: "updated";
+    in-out property <string> selected-title: ""; in-out property <string> selected-body: "";
+    in-out property <string> selected-folder-name: ""; in-out property <string> selected-folder-id: ""; in-out property <string> new-tag-input: "";
+    in-out property <bool> selected-starred: false; in-out property <bool> selected-is-todo: false;
+    in-out property <bool> selected-todo-completed: false; in-out property <string> selected-due-label: ""; in-out property <bool> selected-due-overdue: false;
+    in-out property <string> selected-repeat: ""; in-out property <int> selected-priority: 0;
     in-out property <bool> selected-is-trashed: false;
-    in-out property <bool> selected-is-html: false;
-    in-out property <bool> selected-is-conflict: false;
-    in-out property <bool> selected-has-audio: false;
-    in-out property <bool> is-audio-playing: false;
-    in-out property <float> audio-play-progress: 0.0;
-    in-out property <bool> selected-has-summary-sources: false;
-    in-out property <int> selected-summary-source-count: 0;
-    in-out property <string> editor-view-mode: "edit";
-    in-out property <string> note-variant: "smart";
-    in-out property <string> word-char-stats: "0 слов · 0 симв.";
-    in-out property <string> audio-duration-label: "Аудио: 00:00";
-    in-out property <string> autosave-label: "Сохранено";
-    in-out property <bool> find-bar-open: false;
-    in-out property <string> find-query: "";
-    in-out property <string> replace-query: "";
+    in-out property <bool> selected-is-html: false; in-out property <bool> selected-is-conflict: false; in-out property <bool> selected-has-audio: false;
+    in-out property <bool> is-audio-playing: false; in-out property <float> audio-play-progress: 0.0;
+    in-out property <bool> selected-has-summary-sources: false; in-out property <int> selected-summary-source-count: 0;
+    in-out property <string> editor-view-mode: "edit"; in-out property <string> note-variant: "smart";
+    in-out property <string> word-char-stats: "0 слов · 0 симв."; in-out property <string> audio-duration-label: "Аудио: 00:00"; in-out property <string> autosave-label: "Сохранено";
+    in-out property <bool> find-bar-open: false; in-out property <string> find-query: ""; in-out property <string> replace-query: "";
 
-    in-out property <string> sync-status-text: "Синхронизировано · rev #1";
-    in-out property <string> mic-status-text: "Системный микрофон";
-    in-out property <string> app-version: "v0.5.0";
-    in-out property <string> data-path-display: "";
-    in-out property <string> changelog-text: "";
-    in-out property <string> event-log-text: "";
-    in-out property <string> crash-log-text: "";
-    in-out property <string> diag-os-label: "";
-    in-out property <string> diag-ram-label: "0.0 МБ";
-    in-out property <string> diag-cpu-label: "0.0%";
-    in-out property <string> diag-uptime-label: "0 сек";
-    in-out property <int> diag-error-count: 0;
-    in-out property <string> downgrade-warning: "";
-    in-out property <string> theme-mode: "system";
-    in-out property <bool> use-os-accent: false;
-    in-out property <string> hotkey-status-text: "Ctrl+Alt+Space";
-    in-out property <bool> hotkey-ok: true;
-    in-out property <string> hotkey-primary: "Ctrl + Alt + Space";
-    in-out property <string> hotkey-secondary: "Ctrl + Alt + H";
-    in-out property <string> hotkey-paste-last: "Ctrl + Alt + V";
-    in-out property <string> hotkey-cancel: "Esc";
-    in-out property <bool> hotkey-push-to-talk: true;
-    in-out property <bool> hotkey-capturing: false;
-    in-out property <string> hotkey-capture-target: "";
-    in-out property <bool> data-dir-writable: true;
-    in-out property <string> gemini-api-key: "";
-    in-out property <string> gemini-model: "gemini-3.5-flash-lite";
-    in-out property <string> gemini-summary-model: "gemini-3.5-flash-lite";
-    in-out property <string> proxy-url: "";
-    in-out property <string> custom-base-url: "";
-    in-out property <string> custom-dictionary: "";
-    in-out property <string> offline-stt-mode: "hybrid";
-    in-out property <bool> stop-by-codeword: true;
-    in-out property <bool> stream-audio-chunks: true;
-    in-out property <bool> auto-stop-silence: false;
-    in-out property <int> max-duration-mins: 30;
-    in-out property <bool> compress-audio: true;
-    in-out property <bool> include-timestamps: false;
-    in-out property <string> gemini-test-status: "";
-    in-out property <int> gemini-key-state: 0;
-    in-out property <string> gemini-status-short: "Gemini: нет ключа";
-    in-out property <string> model-download-error: "";
-    in-out property <string> webdav-url: "https://webdav.yandex.ru";
-    in-out property <string> webdav-user: "";
-    in-out property <string> webdav-password: "";
-    in-out property <int> webdav-interval-mins: 15;
-    in-out property <bool> auto-sync-triggers: true;
-    in-out property <string> webdav-test-status: "";
-    in-out property <bool> e2ee-enabled: true;
-    in-out property <bool> vault-initialized: false;
-    in-out property <string> unlock-mode: "os";
-    in-out property <bool> os-unlock-available: false;
-    in-out property <string> joplin-import-strategy: "update";
-    in-out property <string> joplin-report-text: "";
-    in-out property <bool> plain-md-export: false;
-    in-out property <bool> win-minimize-tray: true;
-    in-out property <bool> win-autostart: false;
-    in-out property <string> win-autostart-method: "registry";
-    in-out property <bool> backup-auto-upload: true;
-    in-out property <int> backup-interval-hours: 24;
-    in-out property <bool> win-auto-ducking: true;
-    in-out property <bool> win-paste-active: true;
-    in-out property <bool> win-protect-clipboard: true;
-    in-out property <bool> android-side-button: true;
-    in-out property <bool> android-wakelock-bt: true;
-    in-out property <bool> android-widget-tile: true;
-    in-out property <bool> android-proximity-guard: true;
-    in-out property <bool> android-haptics: true;
+    in-out property <string> sync-status-text: "Синхронизировано · rev #1"; in-out property <string> mic-status-text: "Системный микрофон";
+    in-out property <string> app-version: "v0.5.0"; in-out property <string> data-path-display: ""; in-out property <string> downgrade-warning: "";
+    in-out property <string> changelog-text: ""; in-out property <string> event-log-text: ""; in-out property <string> crash-log-text: "";
+    in-out property <string> diag-os-label: ""; in-out property <string> diag-ram-label: "0.0 МБ"; in-out property <string> diag-cpu-label: "0.0%";
+    in-out property <string> diag-uptime-label: "0 сек"; in-out property <int> diag-error-count: 0;
+    in-out property <string> theme-mode: "system"; in-out property <bool> use-os-accent: false;
+    in-out property <string> hotkey-status-text: "Ctrl+Alt+Space"; in-out property <bool> hotkey-ok: true;
+    in-out property <string> hotkey-primary: "Ctrl + Alt + Space"; in-out property <string> hotkey-secondary: "Ctrl + Alt + H";
+    in-out property <string> hotkey-paste-last: "Ctrl + Alt + V"; in-out property <string> hotkey-cancel: "Esc";
+    in-out property <bool> hotkey-push-to-talk: true; in-out property <bool> hotkey-capturing: false; in-out property <string> hotkey-capture-target: "";
+    in-out property <bool> data-dir-writable: true; in-out property <string> gemini-api-key: "";
+    in-out property <string> gemini-model: "gemini-3.5-flash-lite"; in-out property <string> gemini-summary-model: "gemini-3.5-flash-lite";
+    in-out property <string> proxy-url: ""; in-out property <string> custom-base-url: ""; in-out property <string> custom-dictionary: "";
+    in-out property <string> offline-stt-mode: "hybrid"; in-out property <bool> stop-by-codeword: true; in-out property <bool> stream-audio-chunks: true;
+    in-out property <bool> auto-stop-silence: false; in-out property <int> max-duration-mins: 30;
+    in-out property <bool> compress-audio: true; in-out property <bool> include-timestamps: false;
+    in-out property <string> gemini-test-status: ""; in-out property <int> gemini-key-state: 0;
+    in-out property <string> gemini-status-short: "Gemini: нет ключа"; in-out property <string> model-download-error: "";
+    in-out property <string> webdav-url: "https://webdav.yandex.ru"; in-out property <string> webdav-user: ""; in-out property <string> webdav-password: "";
+    in-out property <int> webdav-interval-mins: 15; in-out property <bool> auto-sync-triggers: true; in-out property <string> webdav-test-status: "";
+    in-out property <bool> e2ee-enabled: true; in-out property <bool> vault-initialized: false;
+    in-out property <string> unlock-mode: "os"; in-out property <bool> os-unlock-available: false;
+    in-out property <string> joplin-import-strategy: "update"; in-out property <string> joplin-report-text: ""; in-out property <bool> plain-md-export: false;
+    in-out property <bool> win-minimize-tray: true; in-out property <bool> win-autostart: false; in-out property <string> win-autostart-method: "registry";
+    in-out property <bool> backup-auto-upload: true; in-out property <int> backup-interval-hours: 24;
+    in-out property <bool> win-auto-ducking: true; in-out property <bool> win-paste-active: true; in-out property <bool> win-protect-clipboard: true;
+    in-out property <bool> android-side-button: true; in-out property <bool> android-wakelock-bt: true;
+    in-out property <bool> android-widget-tile: true; in-out property <bool> android-proximity-guard: true; in-out property <bool> android-haptics: true;
 
-    in-out property <bool> is-locked: false;
-    in-out property <string> lock-password-input: "";
-    in-out property <string> lock-error-message: "";
-    in-out property <bool> vault-setup-open: false;
-    in-out property <string> vault-setup-password: "";
-    in-out property <string> vault-recovery-display: "";
-    in-out property <string> vault-setup-error: "";
-    in-out property <bool> change-pw-modal-open: false;
-    in-out property <string> change-pw-input: "";
-    in-out property <string> change-pw-recovery: "";
-    in-out property <string> change-pw-error: "";
-    in-out property <bool> confirm-restore-open: false;
-    in-out property <string> pending-restore-backup: "";
-    in-out property <bool> permissions-modal-open: false;
-    in-out property <bool> perm-mic-granted: true;
-    in-out property <bool> perm-notif-granted: true;
-    in-out property <bool> perm-battery-ok: true;
-    in-out property <bool> cmd-palette-open: false;
-    in-out property <string> cmd-palette-query: "";
-    in-out property <bool> revisions-modal-open: false;
-    in-out property <bool> folder-modal-open: false;
-    in-out property <bool> folder-modal-editing: false;
-    in-out property <string> folder-modal-name: "";
-    in-out property <string> folder-modal-parent-id: "";
-    in-out property <bool> batch-modal-open: false;
-    in-out property <string> batch-modal-mode: "move";
-    in-out property <string> batch-tag-input: "";
-    in-out property <string> toast-message: "";
-    in-out property <bool> toast-undoable: false;
-    in-out property <bool> quick-result-open: false;
-    in-out property <string> quick-result-badge: "Готово · Входящие";
-    in-out property <string> quick-result-text: "";
+    in-out property <bool> is-locked: false; in-out property <string> lock-password-input: ""; in-out property <string> lock-error-message: "";
+    in-out property <bool> vault-setup-open: false; in-out property <string> vault-setup-password: "";
+    in-out property <string> vault-recovery-display: ""; in-out property <string> vault-setup-error: "";
+    in-out property <bool> change-pw-modal-open: false; in-out property <string> change-pw-input: "";
+    in-out property <string> change-pw-recovery: ""; in-out property <string> change-pw-error: "";
+    in-out property <bool> confirm-restore-open: false; in-out property <string> pending-restore-backup: "";
+    in-out property <bool> permissions-modal-open: false; in-out property <bool> perm-mic-granted: true;
+    in-out property <bool> perm-notif-granted: true; in-out property <bool> perm-battery-ok: true;
+    in-out property <bool> cmd-palette-open: false; in-out property <string> cmd-palette-query: ""; in-out property <bool> revisions-modal-open: false;
+    in-out property <bool> folder-modal-open: false; in-out property <bool> folder-modal-editing: false;
+    in-out property <string> folder-modal-name: ""; in-out property <string> folder-modal-parent-id: "";
+    in-out property <bool> batch-modal-open: false; in-out property <string> batch-modal-mode: "move"; in-out property <string> batch-tag-input: "";
+    in-out property <string> toast-message: ""; in-out property <bool> toast-undoable: false; in-out property <bool> quick-result-open: false;
+    in-out property <string> quick-result-badge: "Готово · Входящие"; in-out property <string> quick-result-text: "";
 
     callback select-scope(string); callback select-folder(string);
     callback open-create-folder(); callback open-edit-folder(string, string);
-    callback save-folder-modal(string, string); callback set-active-folder-default(); callback delete-active-folder();
+    callback save-folder-modal(string, string); callback set-active-folder-default(); callback set-active-folder-default-tasks(); callback delete-active-folder();
     callback select-tag(string); callback clear-tag-filter();
     callback toggle-record(); callback set-quick-mode(string); callback toggle-walk-mode(bool);
     callback create-note(bool); callback create-from-template();
-    callback search-changed(string); callback cycle-sort();
+    callback search-changed(string); callback cycle-sort(); callback toggle-compact-list(bool);
     callback test-webdav(); callback trigger-sync();
     callback resolve-conflict(string, string); callback generate-daily-summary(); callback generate-day-summary(string);
     callback recover-interrupted();
@@ -208,7 +124,9 @@ export component MainWindow inherits Window {
     callback batch-summarize(); callback batch-merge();
     callback batch-move-to-folder(string); callback batch-add-tag(string); callback batch-trash();
     callback title-edited(string); callback body-edited(string);
-    callback toggle-star(); callback toggle-is-todo(bool); callback toggle-trash(); callback duplicate-note();
+    callback toggle-star(); callback toggle-is-todo(bool);
+    callback toggle-selected-todo-completed(); callback set-todo-due-preset(string); callback set-todo-repeat(string); callback set-todo-priority(int);
+    callback toggle-trash(); callback duplicate-note();
     callback set-view-mode(string); callback set-note-variant(string);
     callback undo-edit(); callback redo-edit(); callback apply-md(string); callback run-find-replace();
     callback toggle-todo-line(int); callback add-note-tag(string); callback remove-note-tag(string);
@@ -218,11 +136,12 @@ export component MainWindow inherits Window {
     callback append-voice(); callback copy-internal-link(); callback copy-note-body();
     callback toggle-audio-play(); callback seek-audio(float); callback attach-file(); callback copy-quick-result();
     callback open-internal-link(string); callback trash-summary-sources();
-    callback set-language(string); callback cycle-microphone(); callback toggle-mic-test();
+    callback set-language(string); callback set-voice-tasks-split(bool); callback set-notifications-enabled(bool);
+    callback cycle-microphone(); callback toggle-mic-test();
     callback apply-hotkeys(); callback reset-hotkeys(); callback open-data-dir();
     callback gemini-key-edited(string); callback test-gemini-api();
     callback set-offline-mode(string); callback set-max-duration-mins(int);
-    callback download-offline-model(string); callback delete-offline-model(string);
+    callback download-offline-model(string); callback download-offline-runtime(string); callback delete-offline-model(string);
     callback initialize-vault(string); callback change-vault-password(string); callback lock-vault();
     callback unlock-vault-password(string); callback unlock-vault-recovery(string); callback unlock-vault-keystore();
     callback set-unlock-mode(string);
@@ -232,6 +151,7 @@ export component MainWindow inherits Window {
     callback set-theme-mode(string); callback set-accent-choice(bool, string);
     callback set-editor-font-size(float); callback set-mobile-statusbar-pos(string);
     callback set-autostart-method(string); callback set-backup-interval-hours(int);
+    callback set-sidebar-mode(string); callback save-panel-layout(int, float);
     callback save-settings(); callback run-toast-undo(); callback dismiss-toast();
 
     FocusScope {
@@ -275,59 +195,88 @@ export component MainWindow inherits Window {
 
             HorizontalLayout {
                 vertical-stretch: 1;
-                if !Theme.is-mobile && root.sidebar-mode != "hidden" : HorizontalLayout {
-                    SidebarPanel {
-                        width: root.sidebar-mode == "icons" ? 58px : 244px;
-                        icons-only: root.sidebar-mode == "icons";
-                        in-settings: root.in-settings; active-scope: root.active-scope;
-                        conflict-count: root.conflict-count; folders-expanded: root.folders-expanded; tags-expanded: root.tags-expanded;
-                        folders: root.folders; tags: root.tags;
-                        select-scope(s) => { root.in-settings = false; root.select-scope(s); }
-                        select-folder(id) => { root.in-settings = false; root.select-folder(id); }
-                        edit-folder(id, name) => { root.open-edit-folder(id, name); }
-                        create-folder => { root.open-create-folder(); }
-                        toggle-folders => { root.folders-expanded = !root.folders-expanded; }
-                        toggle-tags => { root.tags-expanded = !root.tags-expanded; }
-                        select-tag(t) => { root.in-settings = false; root.select-tag(t); }
-                        open-settings => { root.in-settings = true; }
-                        trigger-sync => { root.trigger-sync(); }
+                if !Theme.is-mobile && root.effective-sidebar-mode != "hidden" : SidebarPanel {
+                    width: root.effective-sidebar-mode == "icons" ? 58px : root.sidebar-width * 1px;
+                    icons-only: root.effective-sidebar-mode == "icons";
+                    in-settings: root.in-settings; active-scope: root.active-scope;
+                    conflict-count: root.conflict-count; urgent-todos-count: root.urgent-todos-count;
+                    folders-expanded: root.folders-expanded; tags-expanded: root.tags-expanded;
+                    folders: root.folders; tags: root.tags;
+                    select-scope(s) => { root.in-settings = false; root.select-scope(s); }
+                    select-folder(id) => { root.in-settings = false; root.select-folder(id); }
+                    edit-folder(id, name) => { root.open-edit-folder(id, name); }
+                    create-folder => { root.open-create-folder(); }
+                    toggle-folders => { root.folders-expanded = !root.folders-expanded; }
+                    toggle-tags => { root.tags-expanded = !root.tags-expanded; }
+                    select-tag(t) => { root.in-settings = false; root.select-tag(t); }
+                    open-settings => { root.in-settings = true; }
+                    trigger-sync => { root.trigger-sync(); }
+                    cycle-mode => {
+                        if root.effective-sidebar-mode == "full" {
+                            root.sidebar-narrow-pinned = false; root.sidebar-mode = "icons"; root.set-sidebar-mode("icons");
+                        } else {
+                            root.sidebar-narrow-pinned = root.width < 980px; root.sidebar-mode = "full"; root.set-sidebar-mode("full");
+                        }
                     }
-                    Rectangle { width: 1px; background: Theme.border; }
+                    hide-sidebar => { root.sidebar-narrow-pinned = false; root.sidebar-mode = "hidden"; root.set-sidebar-mode("hidden"); }
                 }
+                if !Theme.is-mobile && root.effective-sidebar-mode == "full" : PanelSplitter {
+                    drag-to(nx) => { root.sidebar-width = round(max(175px, min(380px, nx)) / 1px); }
+                    drag-finished => { root.save-panel-layout(root.sidebar-width, root.notes-split-ratio); }
+                }
+                if !Theme.is-mobile && root.effective-sidebar-mode == "icons" : Rectangle { width: 1px; background: Theme.border; }
 
                 Rectangle {
-                    horizontal-stretch: 1; background: Theme.bg-app;
+                    horizontal-stretch: 1; background: Theme.bg-app; clip: true;
                     VerticalLayout {
                         padding: 12px; spacing: 8px;
                         if root.downgrade-warning != "" : Rectangle {
                             border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.danger; background: Theme.danger-bg;
                             HorizontalLayout { padding: 9px; Text { horizontal-stretch: 1; text: root.downgrade-warning; font-size: 12px; font-weight: 600; color: Theme.danger; wrap: word-wrap; } }
                         }
+                        if root.in-settings && !Theme.is-mobile && root.effective-sidebar-mode == "hidden" : HorizontalLayout {
+                            alignment: start;
+                            FluentButton {
+                                label: I18n.sb-show; has-icon: true; icon: @image-url("icons/menu.svg"); compact: true;
+                                clicked => { root.sidebar-narrow-pinned = root.width < 980px; root.sidebar-mode = "full"; root.set-sidebar-mode("full"); }
+                            }
+                        }
                         if !root.in-settings : NotesWorkspace {
-                            vertical-stretch: 1; narrow-desktop: !Theme.is-mobile && root.width < 820px;
+                            vertical-stretch: 1;
+                            sidebar-is-hidden: root.effective-sidebar-mode == "hidden";
+                            narrow-desktop: !Theme.is-mobile && root.approx-workspace-w < 740px;
+                            narrow-list: !Theme.is-mobile && root.approx-list-w < 350px;
+                            narrow-editor: Theme.is-mobile || root.approx-editor-w < 540px;
+                            workspace-width: root.approx-workspace-w;
+                            list-pane-width: root.approx-list-w;
+                            show-sidebar => { root.sidebar-narrow-pinned = root.width < 980px; root.sidebar-mode = "full"; root.set-sidebar-mode("full"); }
+                            split-drag-to(nx) => { root.notes-split-ratio = max(0.22, min(0.72, nx / max(1px, root.approx-workspace-w - 7px))); }
+                            split-drag-finished => { root.save-panel-layout(root.sidebar-width, root.notes-split-ratio); }
                             is-recording: root.is-recording; rec-timer: root.rec-timer; audio-level: root.audio-level; quick-mode: root.quick-mode;
-                            walk-mode <=> root.walk-mode; search-query <=> root.search-query;
-                            active-scope: root.active-scope; active-scope-label: root.active-scope-label; active-tag-label: root.active-tag-label;
-                            sort-mode: root.sort-mode; notes: root.notes; conflicts: root.conflicts;
-                            checked-count: root.checked-count; interrupted-sessions-count: root.interrupted-sessions-count;
-                            mobile-showing-editor: root.mobile-showing-editor;
+                            walk-mode <=> root.walk-mode; search-query <=> root.search-query; active-scope: root.active-scope;
+                            active-scope-label: root.active-scope-label; active-tag-label: root.active-tag-label;
+                            global-search-active: root.global-search-active; compact-list-mode <=> root.compact-list-mode; sort-mode: root.sort-mode;
+                            notes: root.notes; conflicts: root.conflicts; checked-count: root.checked-count;
+                            interrupted-sessions-count: root.interrupted-sessions-count; mobile-showing-editor: root.mobile-showing-editor;
                             selected-title <=> root.selected-title; selected-body <=> root.selected-body;
                             selected-folder-name: root.selected-folder-name; selected-tags: root.selected-tags; new-tag-input <=> root.new-tag-input;
-                            preview-blocks: root.preview-blocks;
-                            selected-starred: root.selected-starred; selected-is-todo <=> root.selected-is-todo;
+                            preview-blocks: root.preview-blocks; selected-starred: root.selected-starred; selected-is-todo <=> root.selected-is-todo;
+                            selected-todo-completed: root.selected-todo-completed; selected-due-label: root.selected-due-label;
+                            selected-due-overdue: root.selected-due-overdue; selected-repeat: root.selected-repeat; selected-priority: root.selected-priority;
                             selected-is-trashed: root.selected-is-trashed; selected-is-html: root.selected-is-html;
                             selected-is-conflict: root.selected-is-conflict; selected-has-audio: root.selected-has-audio;
                             is-audio-playing: root.is-audio-playing; audio-play-progress: root.audio-play-progress;
                             selected-has-summary-sources: root.selected-has-summary-sources; selected-summary-source-count: root.selected-summary-source-count;
-                            editor-view-mode: root.editor-view-mode; note-variant: root.note-variant;
-                            word-char-stats: root.word-char-stats; audio-duration-label: root.audio-duration-label; autosave-label: root.autosave-label;
-                            toc-items: root.toc-items; resources: root.resources; internal-links: root.internal-links;
+                            editor-view-mode: root.editor-view-mode; note-variant: root.note-variant; word-char-stats: root.word-char-stats;
+                            audio-duration-label: root.audio-duration-label; autosave-label: root.autosave-label; toc-items: root.toc-items;
+                            resources: root.resources; internal-links: root.internal-links;
                             find-bar-open <=> root.find-bar-open; find-query <=> root.find-query; replace-query <=> root.replace-query;
 
                             toggle-record => { root.toggle-record(); } set-quick-mode(m) => { root.quick-mode = m; root.set-quick-mode(m); }
                             toggle-walk-mode(v) => { root.toggle-walk-mode(v); } create-note(todo) => { root.create-note(todo); }
                             create-from-template => { root.create-from-template(); } search-changed(q) => { root.search-changed(q); }
                             clear-tag-filter => { root.clear-tag-filter(); } cycle-sort => { root.cycle-sort(); }
+                            toggle-compact-list(c) => { root.toggle-compact-list(c); }
                             trigger-sync => { root.trigger-sync(); } generate-daily-summary => { root.generate-daily-summary(); }
                             generate-day-summary(d) => { root.generate-day-summary(d); } recover-interrupted => { root.recover-interrupted(); }
                             resolve-conflict(id, mode) => { root.resolve-conflict(id, mode); }
@@ -339,6 +288,10 @@ export component MainWindow inherits Window {
                             batch-trash => { root.batch-trash(); } close-mobile-editor => { root.mobile-showing-editor = false; }
                             title-edited(t) => { root.title-edited(t); } body-edited(b) => { root.body-edited(b); }
                             toggle-star => { root.toggle-star(); } toggle-is-todo(v) => { root.toggle-is-todo(v); }
+                            toggle-selected-todo-completed => { root.toggle-selected-todo-completed(); }
+                            set-todo-due-preset(p) => { root.set-todo-due-preset(p); }
+                            set-todo-repeat(r) => { root.set-todo-repeat(r); }
+                            set-todo-priority(pr) => { root.set-todo-priority(pr); }
                             toggle-trash => { root.toggle-trash(); } duplicate-note => { root.duplicate-note(); }
                             set-view-mode(m) => { root.editor-view-mode = m; root.set-view-mode(m); }
                             set-note-variant(v) => { root.note-variant = v; root.set-note-variant(v); }
@@ -359,40 +312,43 @@ export component MainWindow inherits Window {
                             vertical-stretch: 1; active-tab <=> root.settings-tab; ui-language <=> root.ui-language;
                             config-rev: root.config-rev; theme-mode <=> root.theme-mode; use-os-accent <=> root.use-os-accent;
                             data-path-display: root.data-path-display; changelog-text: root.changelog-text;
-                            event-log-text: root.event-log-text; crash-log-text: root.crash-log-text;
-                            diag-os-label: root.diag-os-label; diag-ram-label: root.diag-ram-label;
-                            diag-cpu-label: root.diag-cpu-label; diag-uptime-label: root.diag-uptime-label;
-                            diag-error-count: root.diag-error-count;
-                            hotkey-status-text: root.hotkey-status-text; hotkey-ok: root.hotkey-ok; data-dir-writable: root.data-dir-writable;
-                            selected-mic-name: root.mic-status-text; mic-testing: root.mic-testing; mic-test-level: root.mic-test-level;
+                            event-log-text: root.event-log-text; crash-log-text: root.crash-log-text; diag-os-label: root.diag-os-label;
+                            diag-ram-label: root.diag-ram-label; diag-cpu-label: root.diag-cpu-label; diag-uptime-label: root.diag-uptime-label;
+                            diag-error-count: root.diag-error-count; hotkey-status-text: root.hotkey-status-text; hotkey-ok: root.hotkey-ok;
+                            data-dir-writable: root.data-dir-writable; selected-mic-name: root.mic-status-text; mic-testing: root.mic-testing;
+                            mic-test-level: root.mic-test-level; mic-test-pct: root.mic-test-pct; mic-test-status-text: root.mic-test-status-text;
+                            voice-tasks-split <=> root.voice-tasks-split; notifications-enabled <=> root.notifications-enabled;
                             hotkey-primary <=> root.hotkey-primary; hotkey-secondary <=> root.hotkey-secondary;
                             hotkey-paste-last <=> root.hotkey-paste-last; hotkey-cancel <=> root.hotkey-cancel;
-                            hotkey-push-to-talk <=> root.hotkey-push-to-talk; hotkey-capturing <=> root.hotkey-capturing; hotkey-capture-target <=> root.hotkey-capture-target;
-                            offline-models: root.offline-models; backups: root.backups;
+                            hotkey-push-to-talk <=> root.hotkey-push-to-talk; hotkey-capturing <=> root.hotkey-capturing;
+                            hotkey-capture-target <=> root.hotkey-capture-target; offline-models: root.offline-models; backups: root.backups;
                             show-mobile-bottom-nav <=> root.show-mobile-bottom-nav; mobile-statusbar-pos <=> root.mobile-statusbar-pos;
                             android-side-button <=> root.android-side-button; android-wakelock-bt <=> root.android-wakelock-bt;
-                            android-widget-tile <=> root.android-widget-tile; android-proximity-guard <=> root.android-proximity-guard; android-haptics <=> root.android-haptics;
-                            win-minimize-tray <=> root.win-minimize-tray; win-autostart <=> root.win-autostart; win-autostart-method <=> root.win-autostart-method;
+                            android-widget-tile <=> root.android-widget-tile; android-proximity-guard <=> root.android-proximity-guard;
+                            android-haptics <=> root.android-haptics; win-minimize-tray <=> root.win-minimize-tray;
+                            win-autostart <=> root.win-autostart; win-autostart-method <=> root.win-autostart-method;
                             backup-auto-upload <=> root.backup-auto-upload; backup-interval-hours <=> root.backup-interval-hours;
                             win-auto-ducking <=> root.win-auto-ducking; win-paste-active <=> root.win-paste-active; win-protect-clipboard <=> root.win-protect-clipboard;
                             gemini-api-key <=> root.gemini-api-key; gemini-model <=> root.gemini-model; gemini-summary-model <=> root.gemini-summary-model;
                             proxy-url <=> root.proxy-url; custom-base-url <=> root.custom-base-url; custom-dictionary <=> root.custom-dictionary;
-                            quick-mode: root.quick-mode; offline-stt-mode <=> root.offline-stt-mode;
-                            stop-by-codeword <=> root.stop-by-codeword; stream-audio-chunks <=> root.stream-audio-chunks;
-                            auto-stop-silence <=> root.auto-stop-silence; max-duration-mins <=> root.max-duration-mins;
-                            compress-audio <=> root.compress-audio; include-timestamps <=> root.include-timestamps;
-                            gemini-test-status: root.gemini-test-status; gemini-key-state: root.gemini-key-state; model-download-error: root.model-download-error;
+                            quick-mode: root.quick-mode; offline-stt-mode <=> root.offline-stt-mode; stop-by-codeword <=> root.stop-by-codeword;
+                            stream-audio-chunks <=> root.stream-audio-chunks; auto-stop-silence <=> root.auto-stop-silence;
+                            max-duration-mins <=> root.max-duration-mins; compress-audio <=> root.compress-audio;
+                            include-timestamps <=> root.include-timestamps; gemini-test-status: root.gemini-test-status;
+                            gemini-key-state: root.gemini-key-state; model-download-error: root.model-download-error;
                             webdav-url <=> root.webdav-url; webdav-user <=> root.webdav-user; webdav-password <=> root.webdav-password;
                             webdav-interval-mins <=> root.webdav-interval-mins; auto-sync-triggers <=> root.auto-sync-triggers;
-                            webdav-test-status: root.webdav-test-status; e2ee-enabled <=> root.e2ee-enabled;
-                            vault-initialized: root.vault-initialized; unlock-mode: root.unlock-mode;
-                            joplin-import-strategy <=> root.joplin-import-strategy; joplin-report-text: root.joplin-report-text; plain-md-export <=> root.plain-md-export;
+                            webdav-test-status: root.webdav-test-status; e2ee-enabled <=> root.e2ee-enabled; vault-initialized: root.vault-initialized;
+                            unlock-mode: root.unlock-mode; joplin-import-strategy <=> root.joplin-import-strategy;
+                            joplin-report-text: root.joplin-report-text; plain-md-export <=> root.plain-md-export;
 
                             close-settings => { root.in-settings = false; } set-theme-mode(m) => { root.set-theme-mode(m); }
                             set-accent-choice(os, h) => { root.set-accent-choice(os, h); } set-autostart-method(m) => { root.set-autostart-method(m); }
                             set-backup-interval-hours(h) => { root.set-backup-interval-hours(h); }
                             set-font-size(sz) => { Theme.editor-font-size = sz; root.set-editor-font-size(sz / 1px); }
                             set-language(l) => { I18n.lang = l; root.set-language(l); }
+                            set-voice-tasks-split(v) => { root.set-voice-tasks-split(v); }
+                            set-notifications-enabled(v) => { root.set-notifications-enabled(v); }
                             cycle-microphone => { root.cycle-microphone(); } toggle-mic-test => { root.toggle-mic-test(); }
                             apply-hotkeys => { root.apply-hotkeys(); } reset-hotkeys => { root.reset-hotkeys(); }
                             open-data-dir => { root.open-data-dir(); }
@@ -402,7 +358,8 @@ export component MainWindow inherits Window {
                             set-offline-mode(m) => { root.offline-stt-mode = m; root.set-offline-mode(m); }
                             set-max-duration-mins(m) => { root.set-max-duration-mins(m); }
                             gemini-key-edited(k) => { root.gemini-key-edited(k); } test-gemini-api => { root.test-gemini-api(); }
-                            download-offline-model(id) => { root.download-offline-model(id); } delete-offline-model(id) => { root.delete-offline-model(id); }
+                            download-offline-model(id) => { root.download-offline-model(id); } download-offline-runtime(id) => { root.download-offline-runtime(id); }
+                            delete-offline-model(id) => { root.delete-offline-model(id); }
                             set-webdav-preset(u) => { root.webdav-url = u; } test-webdav => { root.test-webdav(); }
                             trigger-sync => { root.trigger-sync(); } set-unlock-mode(m) => { root.set-unlock-mode(m); }
                             open-vault-setup => { root.vault-setup-error = ""; root.vault-setup-open = true; }
@@ -420,16 +377,16 @@ export component MainWindow inherits Window {
             }
 
             if !Theme.is-mobile : DesktopStatusBar {
-                sync-status-text: root.sync-status-text; mic-status-text: root.mic-status-text; sidebar-mode: root.sidebar-mode;
+                sync-status-text: root.sync-status-text; mic-status-text: root.mic-status-text; sidebar-mode: root.effective-sidebar-mode;
                 e2ee-enabled: root.e2ee-enabled; gemini-key-state: root.gemini-key-state; gemini-status-short: root.gemini-status-short;
                 app-version: root.app-version;
                 trigger-sync => { root.trigger-sync(); }
                 open-cmd-palette => { root.open-cmd-palette(); }
                 open-gemini-settings => { root.in-settings = true; root.settings-tab = "stt"; }
                 cycle-sidebar-mode => {
-                    if root.sidebar-mode == "full" { root.sidebar-mode = "icons"; }
-                    else if root.sidebar-mode == "icons" { root.sidebar-mode = "hidden"; }
-                    else { root.sidebar-mode = "full"; }
+                    if root.effective-sidebar-mode == "full" { root.sidebar-narrow-pinned = false; root.sidebar-mode = "icons"; root.set-sidebar-mode("icons"); }
+                    else if root.effective-sidebar-mode == "icons" { root.sidebar-narrow-pinned = false; root.sidebar-mode = "hidden"; root.set-sidebar-mode("hidden"); }
+                    else { root.sidebar-narrow-pinned = root.width < 980px; root.sidebar-mode = "full"; root.set-sidebar-mode("full"); }
                 }
             }
             if Theme.is-mobile && root.mobile-statusbar-pos == "bottom" : MobileAppStatusBar { sync-text: root.sync-status-text; stt-text: root.gemini-status-short; trigger-sync => { root.trigger-sync(); } }
@@ -448,7 +405,7 @@ export component MainWindow inherits Window {
     }
     if Theme.is-mobile && root.mobile-drawer-open : MobileDrawerOverlay {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
-        in-settings: root.in-settings; active-scope: root.active-scope; conflict-count: root.conflict-count;
+        in-settings: root.in-settings; active-scope: root.active-scope; conflict-count: root.conflict-count; urgent-todos-count: root.urgent-todos-count;
         folders-expanded <=> root.folders-expanded; tags-expanded <=> root.tags-expanded; folders: root.folders; tags: root.tags;
         select-scope(s) => { root.in-settings = false; root.mobile-drawer-open = false; root.mobile-showing-editor = false; root.select-scope(s); }
         select-folder(id) => { root.in-settings = false; root.mobile-drawer-open = false; root.mobile-showing-editor = false; root.select-folder(id); }
@@ -482,7 +439,14 @@ export component MainWindow inherits Window {
 
         cmd-palette-query-changed(q) => { root.cmd-palette-query-changed(q); } cmd-palette-execute(k, id) => { root.cmd-palette-execute(k, id); }
         restore-revision(id) => { root.restore-revision(id); } save-folder-modal(name, pid) => { root.save-folder-modal(name, pid); }
-        set-active-folder-default => { root.set-active-folder-default(); } delete-active-folder => { root.delete-active-folder(); }
+        set-active-folder-default => { root.set-active-folder-default(); } set-active-folder-default-tasks => { root.set-active-folder-default-tasks(); }
+        delete-active-folder => { root.delete-active-folder(); }
+        ctx-select-note(id) => { root.select-note(id); if Theme.is-mobile { root.mobile-showing-editor = true; } }
+        ctx-note-quick-action(id, act) => { root.note-quick-action(id, act); }
+        ctx-set-view-mode(m) => { root.editor-view-mode = m; root.set-view-mode(m); }
+        ctx-copy-note-body => { root.copy-note-body(); }
+        ctx-copy-internal-link => { root.copy-internal-link(); }
+        ctx-open-revisions => { root.open-revisions(); }
         batch-move-to-folder(fid) => { root.batch-move-to-folder(fid); } batch-add-tag(tag) => { root.batch-add-tag(tag); }
         initialize-vault(pw) => { root.initialize-vault(pw); } change-vault-password(pw) => { root.change-vault-password(pw); }
         restore-backup(f) => { root.restore-backup(f); } unlock-vault-password(pw) => { root.unlock-vault-password(pw); }
