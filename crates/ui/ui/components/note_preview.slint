@@ -55,37 +55,41 @@ component RichBlockText inherits VerticalLayout {
         }
     }
 
-    if root.spans.length > 1 : HorizontalLayout {
-        alignment: start;
-        spacing: 0px;
+    if root.spans.length > 1 : Rectangle {
+        background: Colors.transparent;
         clip: true;
 
-        for sp in root.spans : Rectangle {
-            horizontal-stretch: 0;
-            width: sp-t.preferred-width;
-            height: sp-t.preferred-height;
-            background: Colors.transparent;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 0px;
 
-            sp-t := Text {
-                text: sp.text;
-                font-size: root.font-size;
-                font-weight: sp.bold ? 700 : root.base-weight;
-                font-italic: sp.italic;
-                color: root.text-color;
-            }
-            if sp.underline : Rectangle {
-                x: 0px;
-                y: parent.height - 1px;
-                width: parent.width;
-                height: 1px;
-                background: root.text-color;
-            }
-            if sp.strike : Rectangle {
-                x: 0px;
-                y: parent.height / 2;
-                width: parent.width;
-                height: 1px;
-                background: Theme.text-muted;
+            for sp in root.spans : Rectangle {
+                horizontal-stretch: 0;
+                width: sp-t.preferred-width;
+                height: sp-t.preferred-height;
+                background: Colors.transparent;
+
+                sp-t := Text {
+                    text: sp.text;
+                    font-size: root.font-size;
+                    font-weight: sp.bold ? 700 : root.base-weight;
+                    font-italic: sp.italic;
+                    color: root.text-color;
+                }
+                if sp.underline : Rectangle {
+                    x: 0px;
+                    y: parent.height - 1px;
+                    width: parent.width;
+                    height: 1px;
+                    background: root.text-color;
+                }
+                if sp.strike : Rectangle {
+                    x: 0px;
+                    y: parent.height / 2;
+                    width: parent.width;
+                    height: 1px;
+                    background: Theme.text-muted;
+                }
             }
         }
     }
