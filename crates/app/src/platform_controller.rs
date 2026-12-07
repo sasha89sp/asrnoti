@@ -275,10 +275,17 @@ fn handle_platform_event(
             }
         }
         PlatformEvent::FocusMainWindow => {
-            if let Ok(mut s) = state.lock() {
+            let cfg_snap = if let Ok(mut s) = state.lock() {
                 s.window_hidden = false;
-            }
+                Some(s.config.clone())
+            } else {
+                None
+            };
             let _ = window.show();
+            if let Some(cfg) = cfg_snap {
+                crate::appearance_controller::restore_window_geometry(window, &cfg);
+            }
+            voicenote_platform::focus_existing_voicenote_window();
             window.set_in_settings(false);
         }
         PlatformEvent::RepasteLastTranscript => {

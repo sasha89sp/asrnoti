@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Fluent accent circle inside Android adaptive icon 66dp safe zone -->
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z" />
+
+    <!-- Subtle inner ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#60A5FA"
+        android:strokeWidth="1.5"
+        android:pathData="M54,26.5 A27.5,27.5 0 1,1 53.99,26.5 Z" />
+
+    <!-- Microphone capsule -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,35 C58.42,35 62,38.58 62,43 L62,55 C62,59.42 58.42,63 54,63 C49.58,63 46,59.42 46,55 L46,43 C46,38.58 49.58,35 54,35 Z" />
+
+    <!-- Microphone cradle arc -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M40,54 C40,61.73 46.27,68 54,68 C61.73,68 68,61.73 68,54" />
+
+    <!-- Microphone stem & stand -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M54,68 L54,75 M46,75 L62,75" />
+
+    <!-- Side voice wave accents -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#BFDBFE"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M34,47 L34,55 M74,47 L74,55" />
+</vector>

@@ -27,7 +27,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use voicenote_infra::{AudioCaptureController, StreamingRecorder};
-use voicenote_platform::{create_platform_adapter, start_windows_tray};
+use voicenote_platform::{
+    create_platform_adapter, focus_existing_voicenote_window, start_windows_tray,
+};
 use voicenote_ui::MainWindow;
 
 pub fn run_app(
@@ -85,11 +87,19 @@ pub fn run_app(
         });
     }
 
-    let _pump_timer =
-        platform_controller::start_platform_event_pump(&window, app_state, capture, recorder);
+    let _pump_timer = platform_controller::start_platform_event_pump(
+        &window,
+        app_state.clone(),
+        capture,
+        recorder,
+    );
     if is_desktop {
         if !start_minimized {
             window.show()?;
+            if let Ok(s) = app_state.lock() {
+                appearance_controller::restore_window_geometry(&window, &s.config);
+            }
+            focus_existing_voicenote_window();
         }
         slint::run_event_loop_until_quit()
     } else {

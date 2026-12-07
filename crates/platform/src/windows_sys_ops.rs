@@ -18,9 +18,6 @@ impl SingleInstanceGuard {
             use std::ptr::null_mut;
             use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
             use windows_sys::Win32::System::Threading::CreateMutexW;
-            use windows_sys::Win32::UI::WindowsAndMessaging::{
-                FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE,
-            };
 
             let name = to_wide("Local\\VoiceNote_SingleInstance_Mutex");
             let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
@@ -29,7 +26,12 @@ impl SingleInstanceGuard {
             }
             if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
                 let first_arg = std::env::args().nth(1).unwrap_or_default();
-                if first_arg.starts_with("voicenote://") {
+                let ipc_cmd = if first_arg.starts_with("voicenote://") {
+                    first_arg.as_str()
+                } else {
+                    "voicenote://focus"
+                };
+                {
                     use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
                     use windows_sys::Win32::UI::WindowsAndMessaging::{
                         FindWindowExW, SendMessageW, HWND_MESSAGE, WM_COPYDATA,
@@ -39,25 +41,24 @@ impl SingleInstanceGuard {
                         FindWindowExW(HWND_MESSAGE, null_mut(), cls.as_ptr(), std::ptr::null())
                     };
                     if !tray.is_null() {
-                        let bytes = first_arg.as_bytes();
+                        let bytes = ipc_cmd.as_bytes();
                         let cds = COPYDATASTRUCT {
                             dwData: crate::windows_tray::VOICENOTE_COPYDATA_TAG,
                             cbData: bytes.len() as u32,
                             lpData: bytes.as_ptr() as *mut core::ffi::c_void,
                         };
                         unsafe {
-                            SendMessageW(tray, WM_COPYDATA, 0, (&cds as *const COPYDATASTRUCT) as isize);
+                            SendMessageW(
+                                tray,
+                                WM_COPYDATA,
+                                0,
+                                (&cds as *const COPYDATASTRUCT) as isize,
+                            );
                         }
                     }
-                } else {
-                    let title = to_wide("VoiceNote");
-                    let existing = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
-                    if !existing.is_null() {
-                        unsafe {
-                            ShowWindow(existing, SW_RESTORE);
-                            SetForegroundWindow(existing);
-                        }
-                    }
+                }
+                if !first_arg.starts_with("voicenote://") {
+                    focus_existing_voicenote_window();
                 }
                 unsafe {
                     windows_sys::Win32::Foundation::CloseHandle(handle);
@@ -70,6 +71,60 @@ impl SingleInstanceGuard {
         {
             Ok(Self {})
         }
+    }
+}
+
+/// Restores and brings an existing visible VoiceNote Win32 window to the foreground.
+pub fn focus_existing_voicenote_window() {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE,
+        };
+        let title = to_wide("VoiceNote");
+        let existing = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
+        if !existing.is_null() {
+            unsafe {
+                ShowWindow(existing, SW_RESTORE);
+                SetForegroundWindow(existing);
+            }
+        }
+    }
+}
+
+/// Returns the Windows virtual desktop bounding rect `(left, top, width, height)` for off-screen validation.
+pub fn windows_virtual_screen_bounds() -> Option<(i32, i32, i32, i32)> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+            SM_YVIRTUALSCREEN,
+        };
+        let x = unsafe { GetSystemMetrics(SM_XVIRTUALSCREEN) };
+        let y = unsafe { GetSystemMetrics(SM_YVIRTUALSCREEN) };
+        let w = unsafe { GetSystemMetrics(SM_CXVIRTUALSCREEN) };
+        let h = unsafe { GetSystemMetrics(SM_CYVIRTUALSCREEN) };
+        if w > 0 && h > 0 {
+            return Some((x, y, w, h));
+        }
+    }
+    None
+}
+
+/// Shows a native Win32 error dialog so fatal startup failures are never silent under `windows_subsystem = "windows"`.
+pub fn show_fatal_error_dialog(title: &str, message: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+        let t = to_wide(title);
+        let m = to_wide(message);
+        unsafe {
+            MessageBoxW(std::ptr::null_mut(), m.as_ptr(), t.as_ptr(), MB_OK | MB_ICONERROR);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        eprintln!("{title}: {message}");
     }
 }
 

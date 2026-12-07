@@ -36,7 +36,8 @@ pub use windows_secrets::{
     StoredSecrets,
 };
 pub use windows_sys_ops::{
-    detect_windows_accent_hex, detect_windows_dark_theme, sync_windows_autostart,
+    detect_windows_accent_hex, detect_windows_dark_theme, focus_existing_voicenote_window,
+    show_fatal_error_dialog, sync_windows_autostart, windows_virtual_screen_bounds,
     SingleInstanceGuard, WindowsAutoDucker,
 };
 pub use windows_tray::{show_tray_balloon, start_windows_tray};

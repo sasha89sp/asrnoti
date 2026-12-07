@@ -33,14 +33,13 @@ pub fn push_global_external_pcm(samples: &[i16]) {
 }
 
 /// Platform-isolated microphone enumerator and live capture handle.
-/// Uses native WASAPI via `cpal` on Windows, and clean PCM ingestion on Android/other OS.
+/// Uses native WASAPI via `cpal` on a dedicated Windows thread (preventing COM MTA/STA clash with Slint/winit),
+/// and clean PCM ingestion on Android/other OS.
 pub struct AudioCaptureController {
     active: Arc<AtomicBool>,
     latest_rms_milli: Arc<AtomicU32>,
     pcm_buffer: Arc<Mutex<Vec<i16>>>,
     sample_rate: u32,
-    #[cfg(target_os = "windows")]
-    stream: Option<cpal::Stream>,
 }
 
 impl AudioCaptureController {
@@ -50,24 +49,32 @@ impl AudioCaptureController {
             latest_rms_milli: Arc::new(AtomicU32::new(0)),
             pcm_buffer: Arc::new(Mutex::new(Vec::new())),
             sample_rate: 16_000,
-            #[cfg(target_os = "windows")]
-            stream: None,
         }
     }
 
     pub fn list_input_devices() -> Vec<String> {
         #[cfg(target_os = "windows")]
         {
-            use cpal::traits::{DeviceTrait, HostTrait};
-            let host = cpal::default_host();
-            let mut names: Vec<String> = host
-                .input_devices()
-                .map(|iter| iter.filter_map(|d| d.name().ok()).collect())
-                .unwrap_or_default();
-            if names.is_empty() {
-                names.push("System Default Microphone".into());
+            // Run cpal enumeration on a short-lived worker thread so WASAPI COM (MTA)
+            // never touches the main UI thread required to be STA by Slint/winit.
+            let handle = std::thread::Builder::new()
+                .name("voicenote-mic-enum".into())
+                .spawn(|| {
+                    use cpal::traits::{DeviceTrait, HostTrait};
+                    let host = cpal::default_host();
+                    let mut names: Vec<String> = host
+                        .input_devices()
+                        .map(|iter| iter.filter_map(|d| d.name().ok()).collect())
+                        .unwrap_or_default();
+                    if names.is_empty() {
+                        names.push("System Default Microphone".into());
+                    }
+                    names
+                });
+            match handle.and_then(|h| h.join().map_err(|_| std::io::Error::other("join failed"))) {
+                Ok(names) if !names.is_empty() => names,
+                _ => vec!["System Default Microphone".into()],
             }
-            names
         }
         #[cfg(not(target_os = "windows"))]
         {
@@ -169,10 +176,6 @@ impl AudioCaptureController {
         GLOBAL_CAPTURE_ACTIVE.store(false, Ordering::SeqCst);
         self.latest_rms_milli.store(0, Ordering::Relaxed);
         GLOBAL_EXTERNAL_RMS_MILLI.store(0, Ordering::Relaxed);
-        #[cfg(target_os = "windows")]
-        {
-            self.stream = None;
-        }
         #[cfg(not(target_os = "windows"))]
         {
             if let Some(hooks) = EXTERNAL_CAPTURE_HOOKS.get() {
@@ -187,80 +190,118 @@ impl AudioCaptureController {
 
     #[cfg(target_os = "windows")]
     fn start_windows_wasapi(&mut self, preferred_device: &str) -> Result<(), String> {
-        use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-        let host = cpal::default_host();
-        let device = host
-            .input_devices()
-            .ok()
-            .and_then(|mut devs| {
-                devs.find(|d| d.name().ok().as_deref() == Some(preferred_device))
-            })
-            .or_else(|| host.default_input_device())
-            .ok_or_else(|| "Не найден доступный микрофон".to_string())?;
+        use std::sync::mpsc;
+        use std::time::Duration;
 
-        let supported = device
-            .default_input_config()
-            .map_err(|e| format!("Ошибка конфигурации микрофона: {e}"))?;
-        let channels = supported.channels() as usize;
-        self.sample_rate = supported.sample_rate().0;
-
+        let preferred = preferred_device.to_string();
+        let active = self.active.clone();
         let buf = self.pcm_buffer.clone();
         let rms_out = self.latest_rms_milli.clone();
-        let err_fn = |err| eprintln!("WASAPI capture error: {err}");
+        let (tx, rx) = mpsc::sync_channel::<Result<u32, String>>(1);
 
-        let stream = match supported.sample_format() {
-            cpal::SampleFormat::F32 => device.build_input_stream(
-                &supported.into(),
-                move |data: &[f32], _| {
-                    let ch = channels.max(1);
-                    let mono: Vec<i16> = data
-                        .chunks(ch)
-                        .map(|frame| {
-                            let avg = (frame.iter().copied().sum::<f32>() / frame.len() as f32)
-                                .clamp(-1.0, 1.0);
-                            (avg * f32::from(i16::MAX)) as i16
-                        })
-                        .collect();
-                    let rms = voicenote_core::detect_silence_rms(&mono);
-                    rms_out.store((rms.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
-                    if let Ok(mut guard) = buf.lock() {
-                        guard.extend_from_slice(&mono);
-                    }
-                },
-                err_fn,
-                None,
-            ),
-            cpal::SampleFormat::I16 => device.build_input_stream(
-                &supported.into(),
-                move |data: &[i16], _| {
-                    let ch = channels.max(1);
-                    let mono: Vec<i16> = data
-                        .chunks(ch)
-                        .map(|frame| {
-                            let sum: i32 = frame.iter().map(|&s| i32::from(s)).sum();
-                            (sum / frame.len() as i32).clamp(i32::from(i16::MIN), i32::from(i16::MAX))
-                                as i16
-                        })
-                        .collect();
-                    let rms = voicenote_core::detect_silence_rms(&mono);
-                    rms_out.store((rms.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
-                    if let Ok(mut guard) = buf.lock() {
-                        guard.extend_from_slice(&mono);
-                    }
-                },
-                err_fn,
-                None,
-            ),
-            other => {
-                return Err(format!("Неподдерживаемый формат аудио: {other:?}"));
-            }
-        }
-        .map_err(|e| format!("Не удалось открыть аудиопоток: {e}"))?;
+        std::thread::Builder::new()
+            .name("voicenote-wasapi-capture".into())
+            .spawn(move || {
+                use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+                let host = cpal::default_host();
+                let Some(device) = host
+                    .input_devices()
+                    .ok()
+                    .and_then(|mut devs| {
+                        devs.find(|d| d.name().ok().as_deref() == Some(preferred.as_str()))
+                    })
+                    .or_else(|| host.default_input_device())
+                else {
+                    let _ = tx.send(Err("Не найден доступный микрофон".into()));
+                    return;
+                };
 
-        stream
-            .play()
-            .map_err(|e| format!("Не удалось запустить запись с микрофона: {e}"))?;
-        self.stream = Some(stream);
+                let supported = match device.default_input_config() {
+                    Ok(cfg) => cfg,
+                    Err(e) => {
+                        let _ = tx.send(Err(format!("Ошибка конфигурации микрофона: {e}")));
+                        return;
+                    }
+                };
+                let channels = supported.channels() as usize;
+                let sample_rate = supported.sample_rate().0;
+                let err_fn = |err| eprintln!("WASAPI capture error: {err}");
+
+                let stream_res = match supported.sample_format() {
+                    cpal::SampleFormat::F32 => device.build_input_stream(
+                        &supported.into(),
+                        move |data: &[f32], _| {
+                            let ch = channels.max(1);
+                            let mono: Vec<i16> = data
+                                .chunks(ch)
+                                .map(|frame| {
+                                    let avg = (frame.iter().copied().sum::<f32>()
+                                        / frame.len() as f32)
+                                        .clamp(-1.0, 1.0);
+                                    (avg * f32::from(i16::MAX)) as i16
+                                })
+                                .collect();
+                            let rms = voicenote_core::detect_silence_rms(&mono);
+                            rms_out.store((rms.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
+                            if let Ok(mut guard) = buf.lock() {
+                                guard.extend_from_slice(&mono);
+                            }
+                        },
+                        err_fn,
+                        None,
+                    ),
+                    cpal::SampleFormat::I16 => device.build_input_stream(
+                        &supported.into(),
+                        move |data: &[i16], _| {
+                            let ch = channels.max(1);
+                            let mono: Vec<i16> = data
+                                .chunks(ch)
+                                .map(|frame| {
+                                    let sum: i32 = frame.iter().map(|&s| i32::from(s)).sum();
+                                    (sum / frame.len() as i32)
+                                        .clamp(i32::from(i16::MIN), i32::from(i16::MAX))
+                                        as i16
+                                })
+                                .collect();
+                            let rms = voicenote_core::detect_silence_rms(&mono);
+                            rms_out.store((rms.clamp(0.0, 1.0) * 1000.0) as u32, Ordering::Relaxed);
+                            if let Ok(mut guard) = buf.lock() {
+                                guard.extend_from_slice(&mono);
+                            }
+                        },
+                        err_fn,
+                        None,
+                    ),
+                    other => {
+                        let _ = tx.send(Err(format!("Неподдерживаемый формат аудио: {other:?}")));
+                        return;
+                    }
+                };
+
+                let stream = match stream_res {
+                    Ok(s) => s,
+                    Err(e) => {
+                        let _ = tx.send(Err(format!("Не удалось открыть аудиопоток: {e}")));
+                        return;
+                    }
+                };
+                if let Err(e) = stream.play() {
+                    let _ = tx.send(Err(format!("Не удалось запустить запись с микрофона: {e}")));
+                    return;
+                }
+                let _ = tx.send(Ok(sample_rate));
+
+                while active.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(35));
+                }
+                drop(stream);
+            })
+            .map_err(|e| format!("Не удалось запустить аудиопоток записи: {e}"))?;
+
+        let sr = rx
+            .recv_timeout(Duration::from_secs(4))
+            .map_err(|_| "Таймаут инициализации микрофона WASAPI".to_string())??;
+        self.sample_rate = sr;
         Ok(())
     }
 }
