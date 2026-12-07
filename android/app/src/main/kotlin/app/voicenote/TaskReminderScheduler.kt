@@ -128,7 +128,7 @@ object TaskReminderScheduler {
 
         val channelId = if (isTodo) CHANNEL_TASKS else CHANNEL_ALERTS
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_voicenote)
             .setContentTitle(title.ifBlank { context.getString(R.string.app_name) })
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

@@ -24,8 +24,8 @@ class MainActivity : NativeActivity(), SensorEventListener {
     private var proximitySensor: Sensor? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         NativeBridge.initHost(this)
+        super.onCreate(savedInstanceState)
         TaskReminderScheduler.ensureChannels(this)
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager

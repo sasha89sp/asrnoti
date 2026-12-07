@@ -162,6 +162,11 @@ jobs:
           fi
           cargo ndk -t arm64-v8a --platform 26 -o android/app/src/main/jniLibs \
             build --release --package voicenote-app --lib ${EXTRA_FEATURES}
+          SO_PATH="android/app/src/main/jniLibs/arm64-v8a/libvoicenote_app.so"
+          if readelf -d "${SO_PATH}" | grep -q 'libc++_shared.so'; then
+            cp "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" \
+              android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
