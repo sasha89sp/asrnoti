@@ -83,9 +83,15 @@ pub fn pump_stt_retry_queue(
         let Ok(raw_bytes) = std::fs::read(&blob_path) else {
             return;
         };
-        let audio_bytes = match s.vault_manager.decrypt_blob(&raw_bytes) {
-            Ok(b) => b,
-            Err(_) => return,
+        let audio_bytes = if raw_bytes.len() >= 4 && &raw_bytes[0..4] == b"RIFF" {
+            raw_bytes
+        } else if let Some(vault) = s.vault_manager.vault() {
+            match vault.decrypt_bytes(&raw_bytes) {
+                Ok(b) => b,
+                Err(_) => return,
+            }
+        } else {
+            raw_bytes
         };
 
         let note_id = note.id.clone();

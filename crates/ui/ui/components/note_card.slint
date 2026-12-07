@@ -43,8 +43,7 @@ export component NoteCardRow inherits VerticalLayout {
 
     card := Rectangle {
         vertical-stretch: 0;
-        height: card-body.preferred-height;
-        min-height: root.compact-list ? 38px : 72px;
+        height: max(root.compact-list ? 38px : 72px, card-body.preferred-height);
         border-radius: Theme.radius-sm;
         border-width: 1px;
         border-color: note.is_selected ? Theme.accent : Theme.border;
