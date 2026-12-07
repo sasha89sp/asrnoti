@@ -15,75 +15,83 @@ export component EditorToolbar inherits Rectangle {
     callback set-font-size(length);
     callback toggle-is-todo(bool);
 
+    vertical-stretch: 0;
+    height: inner.preferred-height;
     background: Theme.bg-input;
     border-radius: Theme.radius-sm;
     border-width: 1px;
     border-color: Theme.border;
     clip: true;
 
-    if !root.narrow-editor : HorizontalLayout {
+    inner := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
         padding: 4px;
         spacing: 4px;
-        alignment: space-between;
-        HorizontalLayout {
-            horizontal-stretch: 0;
-            spacing: 3px;
-            FluentButton { has-icon: true; icon: @image-url("../icons/undo.svg"); compact: true; tooltip: I18n.tt-undo; clicked => { root.undo-edit(); } }
-            FluentButton { has-icon: true; icon: @image-url("../icons/redo.svg"); compact: true; tooltip: I18n.tt-redo; clicked => { root.redo-edit(); } }
-            FluentButton { label: "B"; compact: true; tooltip: I18n.tt-bold; clicked => { root.apply-md("bold"); } }
-            FluentButton { label: "I"; compact: true; tooltip: I18n.tt-italic; clicked => { root.apply-md("italic"); } }
-            FluentButton { label: "U"; compact: true; tooltip: I18n.tt-underline; clicked => { root.apply-md("underline"); } }
-            FluentButton { label: "S"; compact: true; tooltip: I18n.tt-strike; clicked => { root.apply-md("strike"); } }
-            FluentButton { label: "H2"; compact: true; tooltip: I18n.tt-h2; clicked => { root.apply-md("h2"); } }
-            FluentButton { label: ">"; compact: true; tooltip: I18n.tt-quote; clicked => { root.apply-md("quote"); } }
-            FluentButton { label: "---"; compact: true; tooltip: I18n.tt-hr; clicked => { root.apply-md("hr"); } }
-            FluentButton { label: "[ ]"; compact: true; tooltip: I18n.tt-todo-line; clicked => { root.apply-md("todo"); } }
-            FluentButton { label: ":/id"; compact: true; tooltip: I18n.tt-copy-id; clicked => { root.copy-internal-link(); } }
-            FluentButton { has-icon: true; icon: @image-url("../icons/attach.svg"); compact: true; tooltip: I18n.tt-attach; clicked => { root.attach-file(); } }
-        }
-        HorizontalLayout {
-            horizontal-stretch: 0;
-            spacing: 4px;
-            FluentButton { label: "S"; compact: true; active: Theme.editor-font-size == 11px; clicked => { root.set-font-size(11px); } }
-            FluentButton { label: "M"; compact: true; active: Theme.editor-font-size == 12.5px; clicked => { root.set-font-size(12.5px); } }
-            FluentButton { label: "L"; compact: true; active: Theme.editor-font-size == 14.5px; clicked => { root.set-font-size(14.5px); } }
-            CheckBox { text: "To-Do"; checked <=> root.selected-is-todo; toggled => { root.toggle-is-todo(root.selected-is-todo); } }
-        }
-    }
 
-    if root.narrow-editor : VerticalLayout {
-        padding: 4px;
-        spacing: 4px;
-        HorizontalLayout {
-            alignment: start;
-            spacing: 3px;
-            FluentButton { has-icon: true; icon: @image-url("../icons/undo.svg"); compact: true; tooltip: I18n.tt-undo; clicked => { root.undo-edit(); } }
-            FluentButton { has-icon: true; icon: @image-url("../icons/redo.svg"); compact: true; tooltip: I18n.tt-redo; clicked => { root.redo-edit(); } }
-            FluentButton { label: "B"; compact: true; tooltip: I18n.tt-bold; clicked => { root.apply-md("bold"); } }
-            FluentButton { label: "I"; compact: true; tooltip: I18n.tt-italic; clicked => { root.apply-md("italic"); } }
-            FluentButton { label: "U"; compact: true; tooltip: I18n.tt-underline; clicked => { root.apply-md("underline"); } }
-            FluentButton { label: "S"; compact: true; tooltip: I18n.tt-strike; clicked => { root.apply-md("strike"); } }
-            FluentButton { label: "H2"; compact: true; tooltip: I18n.tt-h2; clicked => { root.apply-md("h2"); } }
-            FluentButton { label: ">"; compact: true; tooltip: I18n.tt-quote; clicked => { root.apply-md("quote"); } }
-            FluentButton { label: "---"; compact: true; tooltip: I18n.tt-hr; clicked => { root.apply-md("hr"); } }
-        }
-        HorizontalLayout {
+        if !root.narrow-editor : HorizontalLayout {
+            spacing: 4px;
             alignment: space-between;
-            spacing: 3px;
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 3px;
+                FluentButton { has-icon: true; icon: @image-url("../icons/undo.svg"); compact: true; tooltip: I18n.tt-undo; clicked => { root.undo-edit(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/redo.svg"); compact: true; tooltip: I18n.tt-redo; clicked => { root.redo-edit(); } }
+                FluentButton { label: "B"; compact: true; tooltip: I18n.tt-bold; clicked => { root.apply-md("bold"); } }
+                FluentButton { label: "I"; compact: true; tooltip: I18n.tt-italic; clicked => { root.apply-md("italic"); } }
+                FluentButton { label: "U"; compact: true; tooltip: I18n.tt-underline; clicked => { root.apply-md("underline"); } }
+                FluentButton { label: "S"; compact: true; tooltip: I18n.tt-strike; clicked => { root.apply-md("strike"); } }
+                FluentButton { label: "H2"; compact: true; tooltip: I18n.tt-h2; clicked => { root.apply-md("h2"); } }
+                FluentButton { label: ">"; compact: true; tooltip: I18n.tt-quote; clicked => { root.apply-md("quote"); } }
+                FluentButton { label: "---"; compact: true; tooltip: I18n.tt-hr; clicked => { root.apply-md("hr"); } }
                 FluentButton { label: "[ ]"; compact: true; tooltip: I18n.tt-todo-line; clicked => { root.apply-md("todo"); } }
                 FluentButton { label: ":/id"; compact: true; tooltip: I18n.tt-copy-id; clicked => { root.copy-internal-link(); } }
                 FluentButton { has-icon: true; icon: @image-url("../icons/attach.svg"); compact: true; tooltip: I18n.tt-attach; clicked => { root.attach-file(); } }
             }
             HorizontalLayout {
                 horizontal-stretch: 0;
-                spacing: 3px;
+                spacing: 4px;
                 FluentButton { label: "S"; compact: true; active: Theme.editor-font-size == 11px; clicked => { root.set-font-size(11px); } }
                 FluentButton { label: "M"; compact: true; active: Theme.editor-font-size == 12.5px; clicked => { root.set-font-size(12.5px); } }
                 FluentButton { label: "L"; compact: true; active: Theme.editor-font-size == 14.5px; clicked => { root.set-font-size(14.5px); } }
-                CheckBox { text: "To-Do"; checked <=> root.selected-is-todo; toggled => { root.toggle-is-todo(root.selected-is-todo); } }
+                CheckBox { height: 26px; text: "To-Do"; checked <=> root.selected-is-todo; toggled => { root.toggle-is-todo(root.selected-is-todo); } }
+            }
+        }
+
+        if root.narrow-editor : VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 3px;
+                FluentButton { has-icon: true; icon: @image-url("../icons/undo.svg"); compact: true; tooltip: I18n.tt-undo; clicked => { root.undo-edit(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/redo.svg"); compact: true; tooltip: I18n.tt-redo; clicked => { root.redo-edit(); } }
+                FluentButton { label: "B"; compact: true; tooltip: I18n.tt-bold; clicked => { root.apply-md("bold"); } }
+                FluentButton { label: "I"; compact: true; tooltip: I18n.tt-italic; clicked => { root.apply-md("italic"); } }
+                FluentButton { label: "U"; compact: true; tooltip: I18n.tt-underline; clicked => { root.apply-md("underline"); } }
+                FluentButton { label: "S"; compact: true; tooltip: I18n.tt-strike; clicked => { root.apply-md("strike"); } }
+                FluentButton { label: "H2"; compact: true; tooltip: I18n.tt-h2; clicked => { root.apply-md("h2"); } }
+                FluentButton { label: ">"; compact: true; tooltip: I18n.tt-quote; clicked => { root.apply-md("quote"); } }
+                FluentButton { label: "---"; compact: true; tooltip: I18n.tt-hr; clicked => { root.apply-md("hr"); } }
+            }
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 3px;
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 3px;
+                    FluentButton { label: "[ ]"; compact: true; tooltip: I18n.tt-todo-line; clicked => { root.apply-md("todo"); } }
+                    FluentButton { label: ":/id"; compact: true; tooltip: I18n.tt-copy-id; clicked => { root.copy-internal-link(); } }
+                    FluentButton { has-icon: true; icon: @image-url("../icons/attach.svg"); compact: true; tooltip: I18n.tt-attach; clicked => { root.attach-file(); } }
+                }
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 3px;
+                    FluentButton { label: "S"; compact: true; active: Theme.editor-font-size == 11px; clicked => { root.set-font-size(11px); } }
+                    FluentButton { label: "M"; compact: true; active: Theme.editor-font-size == 12.5px; clicked => { root.set-font-size(12.5px); } }
+                    FluentButton { label: "L"; compact: true; active: Theme.editor-font-size == 14.5px; clicked => { root.set-font-size(14.5px); } }
+                    CheckBox { height: 26px; text: "To-Do"; checked <=> root.selected-is-todo; toggled => { root.toggle-is-todo(root.selected-is-todo); } }
+                }
             }
         }
     }

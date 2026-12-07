@@ -9,7 +9,7 @@ pub enum SttError {
     InvalidProxy(String),
     #[error("Offline model not installed: {0}")]
     ModelNotInstalled(String),
-    #[error("Transcription failed: {0}")]
+    #[error("{0}")]
     EngineFailure(String),
 }
 

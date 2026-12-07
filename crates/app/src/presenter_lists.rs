@@ -200,6 +200,7 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
         !state.search_query.trim().is_empty() && state.active_scope != ScopeFilter::Trash,
     );
     ui.set_active_scope(scope_to_key(state.active_scope).into());
+    ui.set_has_active_folder(state.active_folder.is_some());
     ui.set_active_scope_label(resolve_scope_label(state, &notebooks).into());
     ui.set_active_tag_label(state.active_tag.clone().unwrap_or_default().into());
     ui.set_sort_mode(sort_to_key(state.sort_order).into());

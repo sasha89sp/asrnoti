@@ -100,6 +100,7 @@ completed_milestones:
       - "Редактор и UX: исправленное форматирование B/I/U/S, многосегментный предпросмотр markdown_preview.rs (клик-в-редактирование и «Готово»), панель буфера обмена, ContextMenuOverlay по ПКМ и TooltipOverlay при наведении"
       - "Настройки и офлайн-STT: понятные карточки хоткеев + Push-to-Talk, рабочий тест микрофона (% и сигнал), переключатели задач/уведомлений и 1-клик загрузка whisper-cli / sherpa-onnx-offline (local_stt_install.rs)"
       - "Жизненный цикл To-Do: TodoMetaBar (сроки, повтор, приоритет), блокнот «Для задач», авто-выделение задач из речи (task_extractor.rs), восстановление из Корзины в 1 клик, компактный вид ленты и глобальный поиск Ctrl+K"
+      - "Офлайн-STT и сверка вёрстки Slint: ранжирование CLI-архивов Sherpa-ONNX/Whisper с авто-фоллбэком (local_stt_install.rs), поддержка --model-type=nemo_transducer и кириллических путей Windows (local_stt.rs), исправление 0px-карточек в note_card.slint, пустого разрыва в editor_toolbar.slint, выравнивания шапки sidebar.slint, обрезания кнопок списка и подписей/отступов Настроек"
 
 next_step:
   id: ci_build_and_release

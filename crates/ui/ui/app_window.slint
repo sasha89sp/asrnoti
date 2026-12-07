@@ -38,7 +38,7 @@ export component MainWindow inherits Window {
     in-out property <bool> mobile-drawer-open: false; in-out property <bool> mobile-showing-editor: false;
     in-out property <bool> show-mobile-bottom-nav: true; in-out property <string> mobile-statusbar-pos: "top";
 
-    in-out property <string> active-scope: "all"; in-out property <string> active-scope-label: "Все заметки"; in-out property <string> active-tag-label: "";
+    in-out property <string> active-scope: "all"; in-out property <bool> has-active-folder: false; in-out property <string> active-scope-label: "Все заметки"; in-out property <string> active-tag-label: "";
     in-out property <int> conflict-count: 0; in-out property <int> urgent-todos-count: 0; in-out property <int> checked-count: 0; in-out property <int> interrupted-sessions-count: 0;
     in-out property <bool> global-search-active: false; in-out property <bool> compact-list-mode: false;
     in-out property <bool> folders-expanded: true; in-out property <bool> tags-expanded: true;
@@ -198,7 +198,7 @@ export component MainWindow inherits Window {
                 if !Theme.is-mobile && root.effective-sidebar-mode != "hidden" : SidebarPanel {
                     width: root.effective-sidebar-mode == "icons" ? 58px : root.sidebar-width * 1px;
                     icons-only: root.effective-sidebar-mode == "icons";
-                    in-settings: root.in-settings; active-scope: root.active-scope;
+                    in-settings: root.in-settings; active-scope: root.active-scope; has-active-folder: root.has-active-folder;
                     conflict-count: root.conflict-count; urgent-todos-count: root.urgent-todos-count;
                     folders-expanded: root.folders-expanded; tags-expanded: root.tags-expanded;
                     folders: root.folders; tags: root.tags;
@@ -245,7 +245,7 @@ export component MainWindow inherits Window {
                             vertical-stretch: 1;
                             sidebar-is-hidden: root.effective-sidebar-mode == "hidden";
                             narrow-desktop: !Theme.is-mobile && root.approx-workspace-w < 740px;
-                            narrow-list: !Theme.is-mobile && root.approx-list-w < 350px;
+                            narrow-list: !Theme.is-mobile && root.approx-list-w < 540px;
                             narrow-editor: Theme.is-mobile || root.approx-editor-w < 540px;
                             workspace-width: root.approx-workspace-w;
                             list-pane-width: root.approx-list-w;

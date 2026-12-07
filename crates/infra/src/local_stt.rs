@@ -146,7 +146,7 @@ pub fn run_local_offline_stt(
         let run_res = match kind {
             SttEngineKind::WhisperLargeV3Turbo => run_whisper(&runner, &model_dir, &tmp_wav),
             SttEngineKind::SherpaOnnxGigaAm | SttEngineKind::SherpaOnnxParakeet => {
-                run_sherpa(&runner, &model_dir, &tmp_wav)
+                run_sherpa(&runner, &model_dir, &tmp_wav, kind)
             }
             SttEngineKind::Vosk => run_vosk(&runner, &model_dir, &tmp_wav),
             _ => Err("Неподдерживаемый тип локального движка".into()),
@@ -175,14 +175,24 @@ pub fn run_local_offline_stt(
     Ok(None)
 }
 
+fn rel_arg(base_dir: &Path, path: &Path) -> String {
+    path.strip_prefix(base_dir)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .into_owned()
+}
+
 fn run_whisper(runner: &Path, model_dir: &Path, wav_path: &Path) -> Result<String, String> {
     let model_file = find_largest_file_by_ext(model_dir, &["bin", "gguf"])
         .ok_or_else(|| "не найден файл весов .bin/.gguf".to_string())?;
+    let model_arg = rel_arg(model_dir, &model_file);
+    let wav_arg = rel_arg(model_dir, wav_path);
     let mut cmd = new_silent_cmd(runner);
-    cmd.arg("-m")
-        .arg(&model_file)
+    cmd.current_dir(model_dir)
+        .arg("-m")
+        .arg(&model_arg)
         .arg("-f")
-        .arg(wav_path)
+        .arg(&wav_arg)
         .arg("-l")
         .arg("auto")
         .arg("-nt")
@@ -193,10 +203,11 @@ fn run_whisper(runner: &Path, model_dir: &Path, wav_path: &Path) -> Result<Strin
     if !out.status.success() {
         let mut retry = new_silent_cmd(runner);
         retry
+            .current_dir(model_dir)
             .arg("-m")
-            .arg(&model_file)
+            .arg(&model_arg)
             .arg("-f")
-            .arg(wav_path)
+            .arg(&wav_arg)
             .arg("-nt");
         out = retry
             .output()
@@ -212,23 +223,36 @@ fn run_whisper(runner: &Path, model_dir: &Path, wav_path: &Path) -> Result<Strin
     Ok(text)
 }
 
-fn run_sherpa(runner: &Path, model_dir: &Path, wav_path: &Path) -> Result<String, String> {
+fn run_sherpa(
+    runner: &Path,
+    model_dir: &Path,
+    wav_path: &Path,
+    kind: SttEngineKind,
+) -> Result<String, String> {
     let files = collect_sherpa_files(model_dir);
     let tokens = files
         .tokens
         .ok_or_else(|| "не найден tokens.txt (попробуйте удалить и перекачать модель)".to_string())?;
     let mut cmd = new_silent_cmd(runner);
-    cmd.arg(format!("--tokens={}", tokens.display()));
+    cmd.current_dir(model_dir)
+        .arg("--num-threads=4")
+        .arg(format!("--tokens={}", rel_arg(model_dir, &tokens)));
     if let (Some(enc), Some(dec), Some(join)) = (files.encoder, files.decoder, files.joiner) {
-        cmd.arg(format!("--encoder={}", enc.display()))
-            .arg(format!("--decoder={}", dec.display()))
-            .arg(format!("--joiner={}", join.display()));
+        let enc_arg = rel_arg(model_dir, &enc);
+        cmd.arg(format!("--encoder={enc_arg}"))
+            .arg(format!("--decoder={}", rel_arg(model_dir, &dec)))
+            .arg(format!("--joiner={}", rel_arg(model_dir, &join)));
+        if kind == SttEngineKind::SherpaOnnxParakeet
+            || enc_arg.to_ascii_lowercase().contains("parakeet")
+        {
+            cmd.arg("--model-type=nemo_transducer");
+        }
     } else if let Some(ctc) = files.single_onnx {
-        cmd.arg(format!("--nemo-ctc-model={}", ctc.display()));
+        cmd.arg(format!("--nemo-ctc-model={}", rel_arg(model_dir, &ctc)));
     } else {
         return Err("не найдены файлы .onnx модели".into());
     }
-    cmd.arg(wav_path);
+    cmd.arg(rel_arg(model_dir, wav_path));
     let out = cmd
         .output()
         .map_err(|e| format!("ошибка запуска {}: {e}", runner.display()))?;
@@ -249,12 +273,13 @@ fn run_vosk(runner: &Path, model_dir: &Path, wav_path: &Path) -> Result<String, 
         .ok_or_else(|| "не найдена распакованная папка модели Vosk (am/final.mdl)".to_string())?;
     let out_txt = model_dir.join(format!("_stt_out_{}.txt", std::process::id()));
     let mut cmd = new_silent_cmd(runner);
-    cmd.arg("-m")
-        .arg(&vosk_dir)
+    cmd.current_dir(model_dir)
+        .arg("-m")
+        .arg(rel_arg(model_dir, &vosk_dir))
         .arg("-i")
-        .arg(wav_path)
+        .arg(rel_arg(model_dir, wav_path))
         .arg("-o")
-        .arg(&out_txt);
+        .arg(rel_arg(model_dir, &out_txt));
     let out = cmd
         .output()
         .map_err(|e| format!("ошибка запуска {}: {e}", runner.display()))?;
@@ -376,7 +401,8 @@ fn find_largest_file_by_ext(root: &Path, exts: &[&str]) -> Option<PathBuf> {
 
 fn collect_sherpa_files(root: &Path) -> SherpaFiles {
     let mut out = SherpaFiles::default();
-    for path in walk_files(root, 4) {
+    let mut fallback_tokens: Option<PathBuf> = None;
+    for path in walk_files(root, 6) {
         let fname = path
             .file_name()
             .and_then(|n| n.to_str())
@@ -384,17 +410,29 @@ fn collect_sherpa_files(root: &Path) -> SherpaFiles {
             .to_ascii_lowercase();
         if fname == "tokens.txt" && out.tokens.is_none() {
             out.tokens = Some(path);
+        } else if fname.contains("tokens") && fname.ends_with(".txt") && fallback_tokens.is_none() {
+            fallback_tokens = Some(path);
         } else if fname.ends_with(".onnx") {
-            if fname.contains("encoder") && out.encoder.is_none() {
-                out.encoder = Some(path);
-            } else if fname.contains("decoder") && out.decoder.is_none() {
-                out.decoder = Some(path);
-            } else if fname.contains("joiner") && out.joiner.is_none() {
-                out.joiner = Some(path);
-            } else if out.single_onnx.is_none() {
+            let is_int8 = fname.contains("int8");
+            if fname.contains("encoder") {
+                if out.encoder.is_none() || is_int8 {
+                    out.encoder = Some(path);
+                }
+            } else if fname.contains("decoder") {
+                if out.decoder.is_none() || is_int8 {
+                    out.decoder = Some(path);
+                }
+            } else if fname.contains("joiner") {
+                if out.joiner.is_none() || is_int8 {
+                    out.joiner = Some(path);
+                }
+            } else if out.single_onnx.is_none() || is_int8 {
                 out.single_onnx = Some(path);
             }
         }
+    }
+    if out.tokens.is_none() {
+        out.tokens = fallback_tokens;
     }
     out
 }

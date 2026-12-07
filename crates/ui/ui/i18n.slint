@@ -174,7 +174,10 @@ export global I18n {
     out property <string> btn-download: en ? "Download" : "Скачать";
     out property <string> btn-delete: en ? "Delete" : "Удалить";
     out property <string> mdl-connecting: en ? "Connecting to server…" : "Подключение к серверу…";
-    out property <string> stt-offline-hint: en ? "Archives (.tar.bz2 / .zip) unpack automatically into UserData/models/<id>/. Place whisper-cli / sherpa-onnx-offline / vosk-transcriber binaries manually in UserData/models/bin/." : "Архивы (.tar.bz2 / .zip) распаковываются автоматически в UserData/models/<id>/. Бинарники whisper-cli / sherpa-onnx-offline / vosk-transcriber добавляются вручную в UserData/models/bin/.";
+    out property <string> lbl-stt-model: en ? "Transcription model (STT)" : "Модель распознавания (STT)";
+    out property <string> lbl-sum-model: en ? "Daily summary model" : "Модель для сводок (Итоги дня)";
+    out property <string> lbl-custom-dict: en ? "Custom terminology dictionary" : "Словарь терминов и имён";
+    out property <string> stt-offline-hint: en ? "Model weights unpack automatically into UserData/models/<id>/. Click «Download Engine (.exe)» on Windows to install sherpa-onnx-offline / whisper-cli into UserData/models/bin/." : "Веса моделей распаковываются автоматически в UserData/models/<id>/. На Windows нажмите «Скачать движок (.exe)» для установки sherpa-onnx-offline / whisper-cli в UserData/models/bin/.";
     out property <string> jpl-title: en ? "Joplin Import & Export (.jex / RAW / HTML / :/<id>)" : "Импорт и экспорт Joplin (.jex / RAW / HTML / :/<id>)";
     out property <string> jpl-badge: en ? "1-to-1 Compatible" : "Совместимость 1-в-1";
     out property <string> jpl-strategy: en ? "Duplicate import strategy" : "Стратегия импорта дубликатов";
@@ -200,6 +203,7 @@ export global I18n {
     out property <string> min-5: en ? "5 min" : "5 мин";
     out property <string> min-15: en ? "15 min" : "15 мин";
     out property <string> min-30: en ? "30 min" : "30 мин";
+    out property <string> min-60: en ? "60 min" : "60 мин";
     out property <string> sync-e2ee-toggle: en ? "Encrypt WebDAV objects & backups (AES-256-GCM + Argon2id)" : "Шифровать объекты WebDAV и бэкапы (AES-256-GCM + Argon2id)";
     out property <string> sync-cfg-rev: en ? "Portable settings merge counter (config_rev)" : "Счётчик слияния настроек (config_rev)";
     out property <string> sync-test: en ? "Test WebDAV" : "Проверить WebDAV";

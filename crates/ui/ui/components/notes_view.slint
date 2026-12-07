@@ -329,11 +329,12 @@ export component NotesWorkspace inherits Rectangle {
                         VerticalLayout {
                             width: nsv.visible-width;
                             padding-right: 4px;
+                            padding-bottom: 10px;
                             alignment: start;
                             spacing: 6px;
                             for note in root.notes : NoteCardRow {
                                 note: note;
-                                compact-card: root.narrow-list;
+                                compact-card: root.list-pane-width < 340px;
                                 compact-list: root.compact-list-mode;
                                 select-note(id) => { root.select-note(id); }
                                 toggle-checked(id) => { root.toggle-note-checked(id); }

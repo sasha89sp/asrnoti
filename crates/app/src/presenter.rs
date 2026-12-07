@@ -258,6 +258,12 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
                 } else {
                     format!("Движок найден: {}", m.expected_binary)
                 }
+            } else if m.id == "vosk-model-small-ru" {
+                if en {
+                    "Requires Python: pip install vosk (or use GigaAM / Whisper)".to_string()
+                } else {
+                    "Нужен Python: pip install vosk (или используйте GigaAM / Whisper)".to_string()
+                }
             } else if en {
                 format!("Needs {} in UserData/models/bin/", m.expected_binary)
             } else {

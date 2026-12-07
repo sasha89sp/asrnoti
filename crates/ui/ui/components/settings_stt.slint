@@ -110,9 +110,19 @@ export component SettingsSttPane inherits VerticalLayout {
                 FluentButton { label: root.reveal-gemini-key ? I18n.btn-hide : I18n.btn-show; compact: true; clicked => { root.reveal-gemini-key = !root.reveal-gemini-key; } }
             }
             HorizontalLayout {
-                spacing: 6px;
-                LineEdit { horizontal-stretch: 1; text <=> root.gemini-model; placeholder-text: "STT (gemini-3.5-flash-lite)"; }
-                LineEdit { horizontal-stretch: 1; text <=> root.gemini-summary-model; placeholder-text: I18n.ph-gemini-sum; }
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+                    Text { text: I18n.lbl-stt-model; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
+                    LineEdit { text <=> root.gemini-model; placeholder-text: "gemini-3.5-flash-lite"; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+                    Text { text: I18n.lbl-sum-model; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
+                    LineEdit { text <=> root.gemini-summary-model; placeholder-text: I18n.ph-gemini-sum; }
+                }
             }
             HorizontalLayout {
                 alignment: start;
@@ -134,7 +144,11 @@ export component SettingsSttPane inherits VerticalLayout {
                 LineEdit { horizontal-stretch: 1; text <=> root.proxy-url; placeholder-text: I18n.ph-proxy; }
                 LineEdit { horizontal-stretch: 1; text <=> root.custom-base-url; placeholder-text: I18n.ph-base-url; }
             }
-            LineEdit { text <=> root.custom-dictionary; placeholder-text: I18n.ph-dict; }
+            VerticalLayout {
+                spacing: 3px;
+                Text { text: I18n.lbl-custom-dict; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
+                LineEdit { text <=> root.custom-dictionary; placeholder-text: I18n.ph-dict; }
+            }
 
             HorizontalLayout {
                 spacing: 8px;
@@ -155,7 +169,7 @@ export component SettingsSttPane inherits VerticalLayout {
                     spacing: 4px;
                     FluentButton { label: I18n.min-15; compact: true; active: root.max-duration-mins == 15; clicked => { root.max-duration-mins = 15; root.set-max-duration-mins(15); } }
                     FluentButton { label: I18n.min-30; compact: true; active: root.max-duration-mins == 30; clicked => { root.max-duration-mins = 30; root.set-max-duration-mins(30); } }
-                    FluentButton { label: "60m"; compact: true; active: root.max-duration-mins == 60; clicked => { root.max-duration-mins = 60; root.set-max-duration-mins(60); } }
+                    FluentButton { label: I18n.min-60; compact: true; active: root.max-duration-mins == 60; clicked => { root.max-duration-mins = 60; root.set-max-duration-mins(60); } }
                 }
             }
             HorizontalLayout {
@@ -250,7 +264,7 @@ export component SettingsSttPane inherits VerticalLayout {
                         vertical-alignment: center;
                         overflow: elide;
                     }
-                    if !m.runner_ok && !Theme.is-mobile : FluentButton {
+                    if !m.runner_ok && !Theme.is-mobile && m.id != "vosk-model-small-ru" : FluentButton {
                         label: m.runtime_downloading ? (I18n.mdl-loading + "\{m.runtime_progress}%") : I18n.btn-dl-engine;
                         has-icon: !m.runtime_downloading;
                         icon: @image-url("../icons/download.svg");

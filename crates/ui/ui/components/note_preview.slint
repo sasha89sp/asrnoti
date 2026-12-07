@@ -56,10 +56,12 @@ component RichBlockText inherits VerticalLayout {
     }
 
     if root.spans.length > 1 : Rectangle {
+        vertical-stretch: 0;
+        height: span-row.preferred-height;
         background: Colors.transparent;
         clip: true;
 
-        HorizontalLayout {
+        span-row := HorizontalLayout {
             alignment: start;
             spacing: 0px;
 

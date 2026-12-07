@@ -9,6 +9,7 @@ export component SidebarPanel inherits Rectangle {
     in property <bool> show-drawer-header: false;
     in property <bool> in-settings: false;
     in property <string> active-scope: "all";
+    in property <bool> has-active-folder: false;
     in property <int> conflict-count: 0;
     in property <int> urgent-todos-count: 0;
     in property <bool> folders-expanded: true;
@@ -37,33 +38,44 @@ export component SidebarPanel inherits Rectangle {
         spacing: 8px;
 
         if !root.show-drawer-header : HorizontalLayout {
+            height: 28px;
+            vertical-stretch: 0;
             alignment: root.icons-only ? center : space-between;
             padding-left: root.icons-only ? 0px : 4px;
             padding-right: root.icons-only ? 0px : 2px;
-            spacing: 4px;
+            spacing: 6px;
 
             if !root.icons-only : Text {
                 horizontal-stretch: 1;
+                height: 26px;
                 text: "VoiceNote";
-                font-size: 12.5px;
+                font-size: 13px;
                 font-weight: 700;
                 color: Theme.text;
                 vertical-alignment: center;
                 overflow: elide;
             }
-            FluentButton {
-                has-icon: true;
-                icon: root.icons-only ? @image-url("../icons/chevron_right.svg") : @image-url("../icons/menu.svg");
-                compact: true;
-                tooltip: I18n.tt-sidebar-cycle;
-                clicked => { root.cycle-mode(); }
-            }
-            if !root.icons-only : FluentButton {
-                has-icon: true;
-                icon: @image-url("../icons/close.svg");
-                compact: true;
-                tooltip: I18n.tt-sidebar-hide;
-                clicked => { root.hide-sidebar(); }
+
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                height: 26px;
+                spacing: 4px;
+                alignment: center;
+
+                FluentButton {
+                    has-icon: true;
+                    icon: root.icons-only ? @image-url("../icons/chevron_right.svg") : @image-url("../icons/menu.svg");
+                    compact: true;
+                    tooltip: I18n.tt-sidebar-cycle;
+                    clicked => { root.cycle-mode(); }
+                }
+                if !root.icons-only : FluentButton {
+                    has-icon: true;
+                    icon: @image-url("../icons/close.svg");
+                    compact: true;
+                    tooltip: I18n.tt-sidebar-hide;
+                    clicked => { root.hide-sidebar(); }
+                }
             }
         }
 
@@ -106,7 +118,7 @@ export component SidebarPanel inherits Rectangle {
                 icon: @image-url("../icons/notes.svg");
                 label: I18n.scope-all;
                 icons-only: root.icons-only;
-                active: !root.in-settings && root.active-scope == "all";
+                active: !root.in-settings && root.active-scope == "all" && !root.has-active-folder;
                 clicked => { root.select-scope("all"); }
             }
             NavRow {
