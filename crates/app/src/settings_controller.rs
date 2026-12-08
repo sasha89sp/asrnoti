@@ -1,6 +1,7 @@
 use crate::controller::refresh;
+use crate::model_download_workers::{spawn_model_download, spawn_runtime_binary_download};
 use crate::state::AppState;
-use crate::workers::{spawn_gemini_test, spawn_model_download, spawn_runtime_binary_download};
+use crate::workers::spawn_gemini_test;
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -41,6 +42,7 @@ fn save_config_from_ui_inner(state: &mut AppState, ui: &MainWindow, show_toast: 
     state.config.gemini.include_timestamps = ui.get_include_timestamps();
     state.config.gemini.smart_voice_task_triggers_enabled = ui.get_smart_task_triggers_enabled();
     state.config.gemini.smart_voice_task_triggers = ui.get_smart_task_triggers().to_string();
+    crate::local_llm_controller::save_local_llm_from_ui(state, ui);
     state.config.audio.auto_stop_silence = ui.get_auto_stop_silence();
     state.config.audio.max_duration_minutes = ui.get_max_duration_mins().clamp(1, 240) as u16;
     state.config.audio.stop_by_codeword = ui.get_stop_by_codeword();

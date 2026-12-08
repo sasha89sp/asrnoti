@@ -11,7 +11,9 @@ use voicenote_core::{
     prune_dictation_history, push_and_prune_dictation_history, ClipboardDictationEntry, Language,
     Note, PasteMode, RecordingEvaluation, ScopeFilter, SttStatus,
 };
-use voicenote_infra::{route_transcription, save_json_atomic, StreamingRecorder, SttRequest};
+use voicenote_infra::{
+    route_transcription_with_local_llm, save_json_atomic, StreamingRecorder, SttRequest,
+};
 use voicenote_platform::{
     capture_foreground_window, copy_text_to_clipboard, paste_into_window_with_options,
     show_os_notification, show_os_notification_ex,
@@ -136,7 +138,7 @@ pub fn finish_clipboard_dictation(ctx: &RecordingStopContext<'_>, cancel: bool) 
     voicenote_platform::android::set_native_recording_active(false);
     let maybe_rec = ctx.recorder.borrow_mut().take();
 
-    let (blobs_dir, models_dir, policy, gemini_cfg, api_key, fg_hwnd, haptics, en) =
+    let (blobs_dir, models_dir, policy, gemini_cfg, local_llm_cfg, local_llm_key, api_key, fg_hwnd, haptics, en) =
         match ctx.state.lock() {
             Ok(mut s) => {
                 s.is_recording = false;
@@ -147,6 +149,8 @@ pub fn finish_clipboard_dictation(ctx: &RecordingStopContext<'_>, cancel: bool) 
                     s.platform.paths().models_dir.clone(),
                     s.config.audio.clone(),
                     s.config.gemini.clone(),
+                    s.config.local_llm.clone(),
+                    s.local_llm_api_key.clone(),
                     s.gemini_api_key.clone(),
                     s.last_foreground_hwnd,
                     s.config.android.haptics_enabled,
@@ -223,12 +227,23 @@ pub fn finish_clipboard_dictation(ctx: &RecordingStopContext<'_>, cancel: bool) 
             let weak_ui = ctx.weak.clone();
 
             std::thread::spawn(move || {
-                let outcome =
-                    route_transcription(&api_key, &gemini_cfg, &policy, &models_dir, &req);
+                let outcome = route_transcription_with_local_llm(
+                    &api_key,
+                    &gemini_cfg,
+                    &policy,
+                    &models_dir,
+                    &local_llm_cfg,
+                    &local_llm_key,
+                    true,
+                    &req,
+                );
                 let _ = slint::invoke_from_event_loop(move || {
                     let Ok(mut s) = state_cl.lock() else { return };
                     match outcome {
                         Ok(routed) => {
+                            if let Some(warn) = &routed.llm_warning {
+                                s.push_log(warn.clone());
+                            }
                             if routed.used_gemini {
                                 s.gemini_key_state = 2;
                                 s.gemini_test_status = format!("Gemini API работает ({})", routed.engine_label);

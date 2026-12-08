@@ -11,6 +11,10 @@ pub mod gemini_client;
 pub mod joplin_format;
 pub mod joplin_io;
 pub mod joplin_raw;
+pub mod local_llm_catalog;
+pub mod local_llm_client;
+pub mod local_llm_install;
+pub mod local_llm_server;
 pub mod local_stt;
 pub mod local_stt_install;
 pub mod os_stt;
@@ -45,11 +49,12 @@ pub use backup::{
     BackupError,
 };
 pub use ai_assistant::{
-    parse_ai_assistant_response, run_ai_assistant_turn, AiAssistantTurnResult, AiChatMessage,
+    parse_ai_assistant_response, run_ai_assistant_hybrid, run_ai_assistant_turn,
+    summarize_notes_hybrid, AiAssistantTurnResult, AiChatMessage,
 };
 pub use batch_tasks::{parse_flexible_due_string, parse_offline_task_list, DraftTaskItem};
 pub use crypto::{derive_master_key, generate_recovery_key, CryptoError, CryptoVault};
-pub use gemini_client::GeminiClient;
+pub use gemini_client::{is_stt_specialized_model, GeminiClient};
 pub use joplin_format::{
     parse_joplin_raw, serialize_note_raw, serialize_notebook_raw, JoplinItem,
 };
@@ -57,6 +62,20 @@ pub use joplin_io::{
     export_jex_archive, export_plain_markdown_dir, import_jex_archive, JoplinIoError,
 };
 pub use joplin_raw::{export_joplin_raw_dir, import_joplin_raw_dir};
+pub use local_llm_catalog::{
+    default_local_llm_catalog, find_llama_server_binary, list_local_llm_models,
+    resolve_active_gguf_path, LocalLlmModelInfo,
+};
+pub use local_llm_client::{
+    extract_tasks_local_llm, normalize_llm_endpoint_url, postprocess_transcript_local_llm,
+    run_local_llm_assistant_turn, summarize_notes_local_llm, test_local_llm_connection,
+};
+pub use local_llm_install::{
+    delete_gguf_model, download_gguf_model, install_windows_llama_server,
+};
+pub use local_llm_server::{
+    local_llm_server_running_info, shutdown_local_llm_server, tick_local_llm_idle_unload,
+};
 pub use local_stt::{has_runtime_binary_for_engine, run_local_offline_stt, LocalTranscript};
 pub use local_stt_install::install_windows_runtime_binary;
 pub use os_stt::{has_os_system_stt, register_external_os_stt_hook, run_os_system_stt};
@@ -70,7 +89,8 @@ pub use stt::{
     OfflineModelInfo, SttEngine, SttEngineKind, SttError, SttRequest, SttResult,
 };
 pub use stt_manager::{
-    route_transcription, DownloadProgress, OfflineModelManager, RoutedTranscript,
+    route_transcription, route_transcription_with_local_llm, DownloadProgress,
+    OfflineModelManager, RoutedTranscript,
 };
 pub use task_extractor::{
     detect_and_strip_voice_task_trigger, format_tasks_markdown, parse_extracted_tasks,

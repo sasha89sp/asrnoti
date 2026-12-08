@@ -241,6 +241,13 @@ pub fn start_platform_event_pump(
         );
         if tick % 30 == 0 {
             crate::todo_scheduler::pump_todo_reminders(&state, &window);
+            let idle_secs = state.lock().map(|s| s.config.local_llm.idle_unload_secs).unwrap_or(300);
+            if voicenote_infra::tick_local_llm_idle_unload(idle_secs) {
+                if let (Ok(mut s), Some(w)) = (state.lock(), weak.upgrade()) {
+                    s.push_log("llama-server автоматически выгружен из ОЗУ по таймауту простоя");
+                    project_to_ui(&s, &w);
+                }
+            }
         }
     });
     timer
@@ -318,6 +325,7 @@ fn handle_platform_event(
         }
         PlatformEvent::TriggerSync => trigger_webdav_sync(state, weak),
         PlatformEvent::RequestExit => {
+            voicenote_infra::shutdown_local_llm_server();
             if let Ok(mut s) = state.lock() {
                 capture_and_save_window_geometry(window, &mut s);
             }

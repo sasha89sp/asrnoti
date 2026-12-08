@@ -1,0 +1,62 @@
+import { I18n } from "i18n.slint";
+
+export global I18nLlm {
+    private property <bool> en: I18n.lang == "en";
+
+    out property <string> gem-stt-pick: en ? "Quick pick (STT):" : "Быстрый выбор STT:";
+    out property <string> gem-preset-opt: en ? "Optimal: transcribe + flash-lite" : "Оптимально: transcribe + flash-lite";
+    out property <string> gem-transcribe-note: en ? "gemini-3.5-transcribe is used for speech-to-text, while Summary/AI model handles tasks JSON, summaries & AI assistant." : "gemini-3.5-transcribe отвечает за точную расшифровку речи, а модель «Для сводок / ИИ» — за задачи, итоги и ИИ-помощника.";
+
+    out property <string> title: en ? "Local LLM (Post-processing & Offline AI)" : "Локальная LLM (Улучшение текста и офлайн ИИ)";
+    out property <string> btn-test: en ? "Test LLM" : "Тест LLM";
+    out property <string> st-checking: en ? "Checking…" : "Проверка…";
+    out property <string> st-ok: en ? "LLM: OK" : "LLM: OK";
+    out property <string> st-err: en ? "LLM: Error" : "LLM: Ошибка";
+    out property <string> st-off: en ? "LLM: Off" : "LLM: Выкл";
+    out property <string> st-ready: en ? "LLM: Ready" : "LLM: Готова";
+
+    out property <string> usage-lbl: en ? "When to use" : "Режим работы LLM";
+    out property <string> mode-off: en ? "Off" : "Выкл";
+    out property <string> mode-offline: en ? "Offline fallback" : "Офлайн-резерв";
+    out property <string> mode-always: en ? "Always (Offline + Online)" : "Всегда (офлайн и онлайн)";
+    out property <string> hint-off: en ? "Local LLM is disabled; offline STT returns raw transcripts without AI rewriting." : "Локальная LLM отключена; локальный STT выводит текст без нейро-редактуры.";
+    out property <string> hint-offline: en ? "Activates when offline, without a Gemini key, or when Local STT is chosen." : "Включается при отсутствии интернета/ключа Gemini или при выборе локального STT.";
+    out property <string> hint-always: en ? "Runs both offline and online according to your toggles below." : "Работает и при наличии интернета, и офлайн — строго по выбранным ниже опциям.";
+
+    out property <string> prov-lbl: en ? "Execution backend" : "Источник модели";
+    out property <string> prov-embedded: en ? "Built-in (GGUF on PC)" : "Встроенная (GGUF на ПК)";
+    out property <string> prov-external: en ? "External / LAN IP (Ollama, LM Studio)" : "Внешний сервер (LAN IP / Ollama)";
+    out property <string> android-lan-hint: en ? "Mobile mode: connects to your PC / home server over local IP (no heavy on-phone LLM load)." : "Мобильный режим: подключение по внешнему локальному IP (без нагрузки на телефон).";
+
+    out property <string> tg-smart: en ? "Refine transcript in Smart Mode (punctuation, terms, cleanup) after Local STT" : "Улучшать текст («Умный режим»: знаки, падежи, словарь) после локального STT";
+    out property <string> tg-tasks: en ? "Extract structured tasks and deadlines via Local LLM" : "Извлекать задачи и сроки через локальную LLM";
+    out property <string> tg-clip: en ? "Refine fast clipboard dictation (Ctrl+Alt+D) via Local LLM" : "Обрабатывать быструю диктовку в буфер (Ctrl+Alt+D) через LLM";
+    out property <string> tg-ai: en ? "Use Local LLM for AI Assistant & Daily Summaries (even when online if «Always»)" : "Использовать локальную LLM для «Итогов дня» и «ИИ-помощника»";
+
+    out property <string> ext-url-lbl: en ? "Server URL (OpenAI-compatible /v1)" : "Адрес сервера (OpenAI-совместимый /v1)";
+    out property <string> ext-url-ph: "http://192.168.1.100:11434/v1";
+    out property <string> ext-model-lbl: en ? "Model name on server" : "Имя модели на сервере";
+    out property <string> ext-model-ph: "qwen2.5:1.5b";
+    out property <string> ext-key-lbl: en ? "Optional Bearer key" : "Токен (необязательно)";
+
+    out property <string> srv-lbl: en ? "Runtime llama-server.exe" : "Движок llama-server.exe";
+    out property <string> srv-ok: en ? "Installed in bin/" : "Установлен в bin/";
+    out property <string> srv-miss: en ? "Not installed" : "Не установлен";
+    out property <string> srv-running: en ? "Running" : "Запущен";
+    out property <string> btn-dl-srv: en ? "Download llama-server" : "Скачать llama-server";
+    out property <string> btn-stop-srv: en ? "Stop" : "Выгрузить";
+
+    out property <string> idle-lbl: en ? "Auto-unload idle server" : "Выгружать из ОЗУ при простое";
+    out property <string> idle-3m: en ? "3m" : "3 мин";
+    out property <string> idle-5m: en ? "5m" : "5 мин";
+    out property <string> idle-15m: en ? "15m" : "15 мин";
+    out property <string> idle-never: en ? "Keep" : "Не выгружать";
+
+    out property <string> cat-title: en ? "GGUF Models (download & select active)" : "Модели GGUF (скачайте и выберите активную)";
+    out property <string> btn-select: en ? "Select" : "Выбрать";
+    out property <string> badge-active: en ? "Active" : "Активна";
+    out property <string> custom-url-ph: en ? "Direct HuggingFace .gguf URL to install any model…" : "Прямая ссылка на любой .gguf файл (HuggingFace)…";
+    out property <string> btn-dl-url: en ? "Download GGUF" : "Скачать GGUF";
+    out property <string> btn-browse-gguf: en ? "Pick local .gguf…" : "Выбрать .gguf файл…";
+    out property <string> ph-custom-path: en ? "Local custom .gguf path (optional)" : "Путь к локальному файлу .gguf (необязательно)";
+}

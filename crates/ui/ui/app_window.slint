@@ -1,9 +1,10 @@
 import { Theme } from "theme.slint";
 import { I18n } from "i18n.slint";
+import { I18nLlm } from "i18n_llm.slint";
 import {
     ActionHistoryItem, AiChatItem, BackupItem, CmdPaletteItem, ConflictItem, DictationHistoryItem, DraftTaskUiItem,
-    FolderItem, InternalLinkItem, NoteCardItem, NoteTagChipItem, OfflineModelItem,
-    PreviewBlockItem, PreviewSpanItem, ResourceItem, RevisionItem, TagItem, TagRowItem, TocItem,
+    FolderItem, InternalLinkItem, LocalLlmModelUiItem, LocalLlmStatusUi, NoteCardItem, NoteTagChipItem,
+    OfflineModelItem, PreviewBlockItem, PreviewSpanItem, ResourceItem, RevisionItem, TagItem, TagRowItem, TocItem,
 } from "types.slint";
 import { DesktopStatusBar, FluentButton, PanelSplitter } from "components/widgets.slint";
 import { SidebarPanel } from "components/sidebar.slint";
@@ -13,9 +14,9 @@ import { MobileAppStatusBar, MobileBottomNav, MobileDrawerOverlay, MobileSwipeEd
 import { WindowOverlaysHost } from "components/window_overlays.slint";
 
 export {
-    I18n, Theme, FolderItem, TagItem, TagRowItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem,
-    PreviewSpanItem, OfflineModelItem, RevisionItem, CmdPaletteItem, TocItem, ConflictItem,
-    BackupItem, ResourceItem, InternalLinkItem, ActionHistoryItem, AiChatItem, DraftTaskUiItem, DictationHistoryItem
+    I18n, I18nLlm, Theme, FolderItem, TagItem, TagRowItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem,
+    PreviewSpanItem, OfflineModelItem, LocalLlmModelUiItem, LocalLlmStatusUi, RevisionItem, CmdPaletteItem, TocItem,
+    ConflictItem, BackupItem, ResourceItem, InternalLinkItem, ActionHistoryItem, AiChatItem, DraftTaskUiItem, DictationHistoryItem
 }
 
 export component MainWindow inherits Window {
@@ -88,6 +89,10 @@ export component MainWindow inherits Window {
     in-out property <bool> smart-task-triggers-enabled: true; in-out property <string> smart-task-triggers: "задача, создай задачу, поставь задачу, напомни";
     in-out property <string> gemini-test-status: ""; in-out property <int> gemini-key-state: 0;
     in-out property <string> gemini-status-short: "Gemini: нет ключа"; in-out property <string> model-download-error: "";
+    in-out property <string> llm-usage-mode: "offline"; in-out property <string> llm-provider: "embedded"; in-out property <string> llm-endpoint-url: "http://127.0.0.1:11434/v1"; in-out property <string> llm-external-model: "qwen2.5:1.5b";
+    in-out property <string> llm-api-key: ""; in-out property <string> llm-custom-gguf-path: ""; in-out property <string> llm-custom-dl-url: ""; in-out property <int> llm-idle-unload-mins: 5;
+    in-out property <bool> llm-postprocess-smart: true; in-out property <bool> llm-extract-tasks: true; in-out property <bool> llm-clipboard-dictation: false; in-out property <bool> llm-ai-summary: false;
+    in-out property <[LocalLlmModelUiItem]> llm-models; in-out property <LocalLlmStatusUi> llm-status;
     in-out property <string> webdav-url: "https://webdav.yandex.ru"; in-out property <string> webdav-user: ""; in-out property <string> webdav-password: "";
     in-out property <int> webdav-interval-mins: 15; in-out property <bool> auto-sync-triggers: true; in-out property <string> webdav-test-status: "";
     in-out property <bool> e2ee-enabled: true; in-out property <bool> vault-initialized: false;
@@ -173,8 +178,9 @@ export component MainWindow inherits Window {
     callback undo-app-action(); callback redo-app-action(); callback rollback-to-action-id(int);
     callback ai-set-include-note(bool); callback ai-clear-chat(); callback ai-toggle-draft-task(int);
     callback ai-select-all-drafts(bool); callback ai-parse-offline-list(string); callback ai-send-message(string); callback ai-apply-draft-tasks();
-    callback copy-dictation-item(string); callback promote-dictation-item(string); callback delete-dictation-item(string);
-    callback clear-dictation-history(); callback set-clipboard-history-retention(int);
+    callback copy-dictation-item(string); callback promote-dictation-item(string); callback delete-dictation-item(string); callback clear-dictation-history(); callback set-clipboard-history-retention(int);
+    callback test-local-llm(); callback set-local-llm-usage-mode(string); callback set-local-llm-provider(string); callback set-local-llm-idle-mins(int); callback install-local-llm-server(); callback stop-local-llm-server();
+    callback download-local-llm-model(string); callback download-custom-gguf(string); callback select-local-llm-model(string); callback delete-local-llm-model(string); callback browse-custom-gguf();
 
     public function capture-editor-view() { notes-ws.capture-editor-view(); }
     public function restore-editor-view(scroll-y: float, sel-start: int, sel-end: int) { notes-ws.restore-editor-view(scroll-y, sel-start, sel-end); }
@@ -373,6 +379,10 @@ export component MainWindow inherits Window {
                             include-timestamps <=> root.include-timestamps; smart-task-triggers-enabled <=> root.smart-task-triggers-enabled;
                             smart-task-triggers <=> root.smart-task-triggers; gemini-test-status: root.gemini-test-status;
                             gemini-key-state: root.gemini-key-state; model-download-error: root.model-download-error;
+                            llm-usage-mode <=> root.llm-usage-mode; llm-provider <=> root.llm-provider; llm-endpoint-url <=> root.llm-endpoint-url; llm-external-model <=> root.llm-external-model;
+                            llm-api-key <=> root.llm-api-key; llm-custom-gguf-path <=> root.llm-custom-gguf-path; llm-custom-dl-url <=> root.llm-custom-dl-url; llm-idle-unload-mins <=> root.llm-idle-unload-mins;
+                            llm-postprocess-smart <=> root.llm-postprocess-smart; llm-extract-tasks <=> root.llm-extract-tasks; llm-clipboard-dictation <=> root.llm-clipboard-dictation; llm-ai-summary <=> root.llm-ai-summary;
+                            llm-models: root.llm-models; llm-status: root.llm-status;
                             webdav-url <=> root.webdav-url; webdav-user <=> root.webdav-user; webdav-password <=> root.webdav-password;
                             webdav-interval-mins <=> root.webdav-interval-mins; auto-sync-triggers <=> root.auto-sync-triggers;
                             webdav-test-status: root.webdav-test-status; e2ee-enabled <=> root.e2ee-enabled; vault-initialized: root.vault-initialized;
@@ -381,23 +391,17 @@ export component MainWindow inherits Window {
                             integrity-status-tone: root.integrity-status-tone; integrity-local-summary: root.integrity-local-summary;
                             integrity-remote-summary: root.integrity-remote-summary; integrity-local-hash: root.integrity-local-hash; integrity-remote-hash: root.integrity-remote-hash;
 
-                            close-settings => { root.in-settings = false; } set-theme-mode(m) => { root.set-theme-mode(m); }
-                            set-accent-choice(os, h) => { root.set-accent-choice(os, h); } set-autostart-method(m) => { root.set-autostart-method(m); }
-                            set-backup-interval-hours(h) => { root.set-backup-interval-hours(h); } set-font-size(sz) => { Theme.editor-font-size = sz; root.set-editor-font-size(sz / 1px); }
-                            set-language(l) => { I18n.lang = l; root.set-language(l); } set-voice-tasks-split(v) => { root.set-voice-tasks-split(v); }
-                            set-notifications-enabled(v) => { root.set-notifications-enabled(v); } cycle-microphone => { root.cycle-microphone(); } toggle-mic-test => { root.toggle-mic-test(); }
-                            apply-hotkeys => { root.apply-hotkeys(); } reset-hotkeys => { root.reset-hotkeys(); } open-data-dir => { root.open-data-dir(); }
-                            set-mobile-statusbar-pos(p) => { root.mobile-statusbar-pos = p; root.set-mobile-statusbar-pos(p); } open-android-permissions => { root.permissions-modal-open = true; }
-                            set-quick-mode(m) => { root.quick-mode = m; root.set-quick-mode(m); } set-offline-mode(m) => { root.offline-stt-mode = m; root.set-offline-mode(m); }
-                            set-max-duration-mins(m) => { root.set-max-duration-mins(m); } gemini-key-edited(k) => { root.gemini-key-edited(k); } test-gemini-api => { root.test-gemini-api(); }
-                            download-offline-model(id) => { root.download-offline-model(id); } download-offline-runtime(id) => { root.download-offline-runtime(id); } delete-offline-model(id) => { root.delete-offline-model(id); }
-                            set-webdav-preset(u) => { root.webdav-url = u; } test-webdav => { root.test-webdav(); } trigger-sync => { root.trigger-sync(); } set-unlock-mode(m) => { root.set-unlock-mode(m); }
-                            open-vault-setup => { root.vault-setup-error = ""; root.vault-setup-open = true; } open-change-password => { root.change-pw-error = ""; root.change-pw-recovery = ""; root.change-pw-modal-open = true; }
-                            open-lock-screen => { root.lock-vault(); } create-backup => { root.create-backup(); } request-restore-backup(f) => { root.pending-restore-backup = f; root.confirm-restore-open = true; }
-                            set-joplin-strategy(s) => { root.joplin-import-strategy = s; root.set-joplin-strategy(s); } export-jex => { root.export-jex(); } import-jex => { root.import-jex(); }
-                            export-joplin-raw => { root.export-joplin-raw(); } import-joplin-raw => { root.import-joplin-raw(); } export-plain-md => { root.export-plain-md(); } refresh-diagnostics => { root.refresh-diagnostics(); }
-                            copy-diagnostic-report => { root.copy-diagnostic-report(); } clear-crash-log => { root.clear-crash-log(); } schedule-settings-autosave => { root.schedule-settings-autosave(); }
-                            flush-settings-autosave => { root.flush-settings-autosave(); } test-notification => { root.test-notification(); } check-and-resync-integrity => { root.check-and-resync-integrity(); } set-clipboard-history-retention(d) => { root.set-clipboard-history-retention(d); }
+                            close-settings => { root.in-settings = false; } set-theme-mode(m) => { root.set-theme-mode(m); } set-accent-choice(os, h) => { root.set-accent-choice(os, h); } set-autostart-method(m) => { root.set-autostart-method(m); }
+                            set-backup-interval-hours(h) => { root.set-backup-interval-hours(h); } set-font-size(sz) => { Theme.editor-font-size = sz; root.set-editor-font-size(sz / 1px); } set-language(l) => { I18n.lang = l; root.set-language(l); } set-voice-tasks-split(v) => { root.set-voice-tasks-split(v); }
+                            set-notifications-enabled(v) => { root.set-notifications-enabled(v); } cycle-microphone => { root.cycle-microphone(); } toggle-mic-test => { root.toggle-mic-test(); } apply-hotkeys => { root.apply-hotkeys(); } reset-hotkeys => { root.reset-hotkeys(); } open-data-dir => { root.open-data-dir(); }
+                            set-mobile-statusbar-pos(p) => { root.mobile-statusbar-pos = p; root.set-mobile-statusbar-pos(p); } open-android-permissions => { root.permissions-modal-open = true; } set-quick-mode(m) => { root.quick-mode = m; root.set-quick-mode(m); } set-offline-mode(m) => { root.offline-stt-mode = m; root.set-offline-mode(m); }
+                            set-max-duration-mins(m) => { root.set-max-duration-mins(m); } gemini-key-edited(k) => { root.gemini-key-edited(k); } test-gemini-api => { root.test-gemini-api(); } download-offline-model(id) => { root.download-offline-model(id); } download-offline-runtime(id) => { root.download-offline-runtime(id); } delete-offline-model(id) => { root.delete-offline-model(id); }
+                            test-local-llm => { root.test-local-llm(); } set-local-llm-usage-mode(m) => { root.set-local-llm-usage-mode(m); } set-local-llm-provider(p) => { root.set-local-llm-provider(p); } set-local-llm-idle-mins(m) => { root.set-local-llm-idle-mins(m); } install-local-llm-server => { root.install-local-llm-server(); } stop-local-llm-server => { root.stop-local-llm-server(); }
+                            download-local-llm-model(id) => { root.download-local-llm-model(id); } download-custom-gguf(u) => { root.download-custom-gguf(u); } select-local-llm-model(id) => { root.select-local-llm-model(id); } delete-local-llm-model(id) => { root.delete-local-llm-model(id); } browse-custom-gguf => { root.browse-custom-gguf(); }
+                            set-webdav-preset(u) => { root.webdav-url = u; } test-webdav => { root.test-webdav(); } trigger-sync => { root.trigger-sync(); } set-unlock-mode(m) => { root.set-unlock-mode(m); } open-vault-setup => { root.vault-setup-error = ""; root.vault-setup-open = true; }
+                            open-change-password => { root.change-pw-error = ""; root.change-pw-recovery = ""; root.change-pw-modal-open = true; } open-lock-screen => { root.lock-vault(); } create-backup => { root.create-backup(); } request-restore-backup(f) => { root.pending-restore-backup = f; root.confirm-restore-open = true; }
+                            set-joplin-strategy(s) => { root.joplin-import-strategy = s; root.set-joplin-strategy(s); } export-jex => { root.export-jex(); } import-jex => { root.import-jex(); } export-joplin-raw => { root.export-joplin-raw(); } import-joplin-raw => { root.import-joplin-raw(); } export-plain-md => { root.export-plain-md(); }
+                            refresh-diagnostics => { root.refresh-diagnostics(); } copy-diagnostic-report => { root.copy-diagnostic-report(); } clear-crash-log => { root.clear-crash-log(); } schedule-settings-autosave => { root.schedule-settings-autosave(); } flush-settings-autosave => { root.flush-settings-autosave(); } test-notification => { root.test-notification(); } check-and-resync-integrity => { root.check-and-resync-integrity(); } set-clipboard-history-retention(d) => { root.set-clipboard-history-retention(d); }
                         }
                         }
                     }

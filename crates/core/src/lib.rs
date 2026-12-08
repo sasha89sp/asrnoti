@@ -6,6 +6,7 @@ pub mod dictation_history;
 pub mod editor_state;
 pub mod events;
 pub mod integrity;
+pub mod local_llm_config;
 pub mod markdown;
 pub mod markdown_preview;
 pub mod models;
@@ -18,9 +19,9 @@ pub use audio_policy::{
 };
 pub use config::{
     AndroidConfig, AppConfig, AudioPolicyConfig, AutostartMethod, EditorFontSize, GeminiConfig,
-    HotkeyConfig, JoplinImportStrategy, Language, MobileStatusBarPos, NotificationConfig,
-    NotificationDeliveryMode, OfflineSttMode, PasteMode, SidebarMode, ThemeMode, UnlockMode,
-    WebDavConfig, WindowsConfig,
+    HotkeyConfig, JoplinImportStrategy, Language, LocalLlmConfig, LocalLlmProvider,
+    LocalLlmUsageMode, MobileStatusBarPos, NotificationConfig, NotificationDeliveryMode,
+    OfflineSttMode, PasteMode, SidebarMode, ThemeMode, UnlockMode, WebDavConfig, WindowsConfig,
 };
 pub use config_sync::{merge_portable_configs, ConfigMergeOutcome, PortableSyncConfig};
 pub use dictation_history::{

@@ -31,6 +31,7 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     project_lists_and_palette(state, ui);
     project_selected_editor(state, ui);
     crate::presenter_extra::project_integrity_history_and_ai(state, ui);
+    crate::local_llm_controller::project_local_llm_to_ui(state, ui);
 
     ui.set_is_recording(state.is_recording);
     ui.set_walk_mode(state.config.audio.walk_mode);

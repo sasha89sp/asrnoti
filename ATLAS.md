@@ -29,6 +29,7 @@
 - `crates/core/src/action_history.rs` — многошаговый журнал отката/повтора действий над базой (`ActionRecord`, `ActionHistory`, до 40 шагов).
 - `crates/core/src/editor_state.rs` — персистентная память прокрутки, курсора и выделения текста по заметкам (`PersistedEditorSelection`, `EditorViewMemory`, `find_closest_occurrence`).
 - `crates/core/src/dictation_history.rs` — изолированный журнал диктовок в буфер обмена (`ClipboardDictationEntry`, автоочистка с настраиваемым сроком от 7 дней до бессрочного хранения).
+- `crates/core/src/local_llm_config.rs` — конфигурация гибридной локальной LLM (`LocalLlmUsageMode`: `Off` / `OfflineFallback` / `Always`, `LocalLlmProvider`: `EmbeddedLlamaServer` / `ExternalApi`, 4 переключателя задач и правила маршрутизации).
 
 ## `crates/infra` — Хранилище, криптография, сеть, STT, обмен
 - `crates/infra/Cargo.toml` — манифест крейта `voicenote-infra`.
@@ -57,9 +58,13 @@
 - `crates/infra/src/os_stt.rs` — нативный мост системного STT ОС (Windows SAPI `System.Speech` + Android JNI-хук) и 1-клик установщик `vosk-transcriber.cmd`/`.py`.
 - `crates/infra/src/task_extractor.rs` — эвристическое выделение отдельных To-Do задач и заметок из голосовой расшифровки.
 - `crates/infra/src/batch_tasks.rs` — детерминированный офлайн-парсер списков дат и описаний в черновики задач (`DraftTaskItem`), гибкий разбор дат и форматирование с годом.
-- `crates/infra/src/ai_assistant.rs` — диалоговый ИИ-помощник поверх Gemini API (`run_ai_assistant_turn`) для разбора списков/заметки в структурированные черновики задач с предпросмотром.
-- `crates/infra/src/gemini_client.rs` — реальный REST-клиент Gemini API (`gemini-3.5-flash-lite`, тест API, ИИ-сводки, текстовый промпт ИИ-помощника, HTTP/SOCKS5-прокси).
-- `crates/infra/src/stt_manager.rs` — менеджер офлайн-моделей `UserData/models/` (сканирование, авто-распаковка при загрузке, удаление) и маршрутизация `QueueOnly`/`LocalEngine`/`Hybrid` с подробной диагностикой ошибок.
+- `crates/infra/src/ai_assistant.rs` — диалоговый ИИ-помощник поверх Gemini API и локальной LLM (`run_ai_assistant_hybrid`, `summarize_notes_hybrid`) для разбора списков/заметки в структурированные черновики задач с предпросмотром.
+- `crates/infra/src/gemini_client.rs` — реальный REST-клиент Gemini API (`gemini-3.5-transcribe` для STT, `gemini-3.5-flash-lite` для сводок/ИИ и двухшагового JSON-разбора задач, тест API, HTTP/SOCKS5-прокси).
+- `crates/infra/src/local_llm_catalog.rs` — каталог скачиваемых `.gguf` моделей (Qwen 2.5 1.5B/3B, Gemma 3 1B, Llama 3.2 1B, пользовательские `.gguf` в `UserData/models/llm/`) и поиск `llama-server.exe`.
+- `crates/infra/src/local_llm_install.rs` — 1-клик загрузчик `llama-server.exe` + DLL из `ggml-org/llama.cpp` GitHub Releases и потоковый загрузчик `.gguf` по URL с проверкой заголовка `"GGUF"`.
+- `crates/infra/src/local_llm_server.rs` — менеджер процесса `llama-server.exe` на свободном loopback-порту (`CREATE_NO_WINDOW`, `/health` readiness, автовыгрузка по таймауту простоя, штатное завершение при выходе).
+- `crates/infra/src/local_llm_client.rs` — OpenAI-совместимый `/v1/chat/completions` клиент (встроенный `llama-server`, LAN IP Ollama / LM Studio, тест, пост-редактура транскрипта `refine_local_stt_with_llm`, извлечение задач, сводки и ИИ-помощник).
+- `crates/infra/src/stt_manager.rs` — менеджер офлайн-моделей `UserData/models/` и гибридный маршрутизатор `route_transcription_with_local_llm` (`Gemini API` → `Local STT` → `Local LLM`).
 
 ## `crates/platform` — Адаптеры ОС и диагностика
 - `crates/platform/Cargo.toml` — манифест крейта `voicenote-platform` (с `windows-sys` для Windows).
@@ -86,7 +91,8 @@
 - `crates/ui/src/lib.rs` — экспорт сгенерированных Slint-компонентов и встроенного `CHANGELOG.md`.
 - `crates/ui/ui/theme.slint` — токены Windows 11 Fluent (тёмная/светлая тема, настраиваемый акцент, размеры шрифта S/M/L, флаги `PlatformCapabilities`).
 - `crates/ui/ui/i18n.slint` — реактивный словарь локализации `I18n` (`ru` / `en`) для всех экранов Slint.
-- `crates/ui/ui/types.slint` — общие структуры моделей данных Slint (`NoteCardItem`, `PreviewBlockItem`, `PreviewSpanItem`, `TagItem`, `TagRowItem`, `ConflictItem`, `BackupItem`, `ResourceItem`, `InternalLinkItem`, `RevisionItem`, `CmdPaletteItem`, `TocItem`, `OfflineModelItem`, `ActionHistoryItem`, `AiChatItem`, `DraftTaskUiItem`, `DictationHistoryItem`).
+- `crates/ui/ui/i18n_llm.slint` — реактивный словарь `I18nLlm` (`ru` / `en`) для `gemini-3.5-transcribe` и настроек локальной LLM.
+- `crates/ui/ui/types.slint` — общие структуры моделей данных Slint (включая `LocalLlmModelUiItem`, `LocalLlmStatusUi`, `DictationHistoryItem`, `AiChatItem`, `DraftTaskUiItem`).
 - `crates/ui/ui/components/widgets.slint` — переиспользуемые Fluent-кнопки (`flat: true` для второстепенных/иконочных кнопок), бейджи, селектор акцента, адаптивный `DesktopStatusBar` (с индикатором целостности `✓/⚠ #HASH`) и перетаскиваемый `PanelSplitter`.
 - `crates/ui/ui/components/form_controls.slint` — кастомные стилизованные контролы вместо `std-widgets` (`StyledInput`, `SegmentedBar`/`SegmentedBtn`, `MiniCheckBox`, `ToggleSwitch`).
 - `crates/ui/ui/components/tooltip_overlay.slint` — глобальное состояние `TooltipState` и верхний слой всплывающей подсказки `TooltipOverlay`.
@@ -110,7 +116,8 @@
 - `crates/ui/ui/components/modals.slint` — модальные окна: Палитра команд (`Ctrl+K` с глобальным поиском), История версий, Управление блокнотом («Для задач» / родительская папка), Восстановление `.vnbak`, Пакетные действия.
 - `crates/ui/ui/components/settings_notifications.slint` — карточка детальных настроек уведомлений (режим «Поверх окон / ОС / Оба», события задач/расшифровки/ошибок, звук, длительность, липкие задачи и кнопка «Тест»).
 - `crates/ui/ui/components/settings_general.slint` — вкладка «Общие и ОС»: тема, акцент ОС, шрифт, язык `RU / EN`, хоткеи (включая «Диктовка в буфер» + Push-to-Talk), опция автовставки в активное окно, срок хранения истории диктовок (`7д / 30д / 90д / 365д / ∞`), тест микрофона (`%`), буфер обмена, объединение заметок в Корзину и `SettingsNotificationsCard`.
-- `crates/ui/ui/components/settings_stt.slint` — вкладка «Запись / STT»: Gemini API, пресеты, триггер задач в «Умном» режиме, длительность/тишина, словарь, офлайн-модели и автоскачивание бинарника `.exe`.
+- `crates/ui/ui/components/settings_local_llm.slint` — карточка гибридной локальной LLM (режимы `Выкл / Офлайн-резерв / Всегда`, провайдер ПК GGUF или внешний LAN IP для Android/ПК, 4 переключателя функций, автовыгрузка, каталог/URL/выбор `.gguf` файла).
+- `crates/ui/ui/components/settings_stt.slint` — вкладка «Запись / STT»: Gemini API с быстрым выбором `gemini-3.5-transcribe`, пресеты, триггер задач, офлайн-STT и встроенная карточка `SettingsLocalLlmCard`.
 - `crates/ui/ui/components/settings_sync.slint` — вкладка «WebDAV и E2EE»: настройка сервера/интервала/автосинхронизации, карточка сверки целостности «Локально ↔ Облако», режим разблокировки, смена мастер-пароля и бэкапы `.vnbak`.
 - `crates/ui/ui/components/settings_view.slint` — корневой экран 5 вкладок Настроек с автосохранением (`✓ Автосохранение`, без кнопки «Сохранить»).
 - `crates/ui/ui/components/mobile_chrome.slint` — мобильный заголовок, выдвижное 3-зонное меню со свайпом (`MobileSwipeEdge` + `MobileDrawerOverlay`), нижняя панель из 5 действий и мобильный статус-бар.
@@ -145,8 +152,10 @@
 - `crates/app/src/settings_controller.rs` — связывание настроек, языка `RU / EN`, микрофона, горячих клавиш (включая диктовку в буфер и срок автоочистки), уведомлений, загрузки моделей и авто-установки бинарников офлайн-STT.
 - `crates/app/src/joplin_controller.rs` — обработчики импорта/экспорта Joplin `.jex` и плоского Markdown `.md` с нативными диалогами ОС.
 - `crates/app/src/vault_controller.rs` — обработчики E2EE-ключа/смены пароля/разблокировки (пароль, Recovery Key, OS Keystore), WebDAV-теста/синхронизации, сверки целостности, конфликтов и `.vnbak`.
+- `crates/app/src/local_llm_controller.rs` — проекция `LocalLlmUiState` / моделей GGUF / статуса `llama-server` в UI и обработчики выбора, удаления, тестирования, переключения режимов и пикера `.gguf`.
+- `crates/app/src/model_download_workers.rs` — фоновые потоки загрузки офлайн-STT моделей/раннеров и `llama-server.exe` + `.gguf` моделей с живым прогресс-баром.
 - `crates/app/src/stt_queue_worker.rs` — фоновый авто-повтор распознавания заметок в статусах `Queued` / `OfflineDraft` с интервалом и кулдауном.
-- `crates/app/src/workers.rs` — фоновые потоки для Gemini API, STT (Gemini + `local_stt`), загрузки офлайн-моделей с прогрессом и автовставки результата в активное окно Windows.
+- `crates/app/src/workers.rs` — фоновые потоки для Gemini API, гибридного STT (`route_transcription_with_local_llm`) и гибридных ИИ-сводок (`summarize_notes_hybrid`).
 - `crates/app/src/sync_workers.rs` — фоновые потоки для проверки WebDAV, двусторонней E2EE-синхронизации, сверки целостности с облаком и автовыгрузки `.vnbak` в облако.
 - `crates/app/src/lib.rs` — общая функция запуска `run_app` (с восстановлением/сохранением геометрии окна и `editor_state.json`, темой/акцентом ОС, треем, хоткеями, сворачиванием по «X») и точка входа Android (`android_main`).
 - `crates/app/src/main.rs` — точка входа Desktop с `SingleInstanceGuard`, CLI Drag & Drop и режимом `--minimized` (без консольного окна в release-сборке Windows).

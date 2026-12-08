@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
-import { BackupItem, OfflineModelItem } from "../types.slint";
+import { BackupItem, LocalLlmModelUiItem, LocalLlmStatusUi, OfflineModelItem } from "../types.slint";
 import { DiagnosticsTabPane } from "diagnostics_view.slint";
 import { SettingsGeneralPane } from "settings_general.slint";
 import { SettingsSttPane } from "settings_stt.slint";
@@ -90,6 +90,13 @@ export component SettingsWorkspace inherits Rectangle {
     in property <string> gemini-test-status: "";
     in property <int> gemini-key-state: 0;
     in property <string> model-download-error: "";
+    in-out property <string> llm-usage-mode: "offline"; in-out property <string> llm-provider: "embedded";
+    in-out property <string> llm-endpoint-url: "http://127.0.0.1:11434/v1"; in-out property <string> llm-external-model: "qwen2.5:1.5b";
+    in-out property <string> llm-api-key: ""; in-out property <string> llm-custom-gguf-path: "";
+    in-out property <string> llm-custom-dl-url: ""; in-out property <int> llm-idle-unload-mins: 5;
+    in-out property <bool> llm-postprocess-smart: true; in-out property <bool> llm-extract-tasks: true;
+    in-out property <bool> llm-clipboard-dictation: false; in-out property <bool> llm-ai-summary: false;
+    in property <[LocalLlmModelUiItem]> llm-models; in property <LocalLlmStatusUi> llm-status;
 
     in-out property <string> webdav-url: "https://webdav.yandex.ru";
     in-out property <string> webdav-user: "";
@@ -159,6 +166,10 @@ export component SettingsWorkspace inherits Rectangle {
     callback test-notification();
     callback check-and-resync-integrity();
     callback set-clipboard-history-retention(int);
+    callback test-local-llm(); callback set-local-llm-usage-mode(string); callback set-local-llm-provider(string);
+    callback set-local-llm-idle-mins(int); callback install-local-llm-server(); callback stop-local-llm-server();
+    callback download-local-llm-model(string); callback download-custom-gguf(string); callback select-local-llm-model(string);
+    callback delete-local-llm-model(string); callback browse-custom-gguf();
 
     background: Colors.transparent;
 
@@ -287,6 +298,13 @@ export component SettingsWorkspace inherits Rectangle {
                     gemini-key-state: root.gemini-key-state;
                     offline-models: root.offline-models;
                     model-download-error: root.model-download-error;
+                    llm-usage-mode <=> root.llm-usage-mode; llm-provider <=> root.llm-provider;
+                    llm-endpoint-url <=> root.llm-endpoint-url; llm-external-model <=> root.llm-external-model;
+                    llm-api-key <=> root.llm-api-key; llm-custom-gguf-path <=> root.llm-custom-gguf-path;
+                    llm-custom-dl-url <=> root.llm-custom-dl-url; llm-idle-unload-mins <=> root.llm-idle-unload-mins;
+                    llm-postprocess-smart <=> root.llm-postprocess-smart; llm-extract-tasks <=> root.llm-extract-tasks;
+                    llm-clipboard-dictation <=> root.llm-clipboard-dictation; llm-ai-summary <=> root.llm-ai-summary;
+                    llm-models: root.llm-models; llm-status: root.llm-status;
 
                     gemini-key-edited(val) => { root.gemini-key-edited(val); }
                     test-gemini-api => { root.test-gemini-api(); }
@@ -296,6 +314,17 @@ export component SettingsWorkspace inherits Rectangle {
                     download-offline-model(id) => { root.download-offline-model(id); }
                     download-offline-runtime(id) => { root.download-offline-runtime(id); }
                     delete-offline-model(id) => { root.delete-offline-model(id); }
+                    test-local-llm => { root.test-local-llm(); }
+                    set-local-llm-usage-mode(m) => { root.set-local-llm-usage-mode(m); }
+                    set-local-llm-provider(p) => { root.set-local-llm-provider(p); }
+                    set-local-llm-idle-mins(m) => { root.set-local-llm-idle-mins(m); }
+                    install-local-llm-server => { root.install-local-llm-server(); }
+                    stop-local-llm-server => { root.stop-local-llm-server(); }
+                    download-local-llm-model(id) => { root.download-local-llm-model(id); }
+                    download-custom-gguf(u) => { root.download-custom-gguf(u); }
+                    select-local-llm-model(id) => { root.select-local-llm-model(id); }
+                    delete-local-llm-model(id) => { root.delete-local-llm-model(id); }
+                    browse-custom-gguf => { root.browse-custom-gguf(); }
                     schedule-settings-autosave => { root.schedule-settings-autosave(); }
                     flush-settings-autosave => { root.flush-settings-autosave(); }
                 }

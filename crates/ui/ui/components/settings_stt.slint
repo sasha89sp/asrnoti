@@ -1,8 +1,10 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
-import { OfflineModelItem } from "../types.slint";
+import { I18nLlm } from "../i18n_llm.slint";
+import { LocalLlmModelUiItem, LocalLlmStatusUi, OfflineModelItem } from "../types.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 import { SegmentedBar, SegmentedBtn, StyledInput, ToggleSwitch } from "form_controls.slint";
+import { SettingsLocalLlmCard } from "settings_local_llm.slint";
 
 export component SettingsSttPane inherits VerticalLayout {
     in-out property <string> gemini-api-key: "";
@@ -26,6 +28,20 @@ export component SettingsSttPane inherits VerticalLayout {
     in property <int> gemini-key-state: 0;
     in property <[OfflineModelItem]> offline-models;
     in property <string> model-download-error: "";
+    in-out property <string> llm-usage-mode: "offline";
+    in-out property <string> llm-provider: "embedded";
+    in-out property <string> llm-endpoint-url: "http://127.0.0.1:11434/v1";
+    in-out property <string> llm-external-model: "qwen2.5:1.5b";
+    in-out property <string> llm-api-key: "";
+    in-out property <string> llm-custom-gguf-path: "";
+    in-out property <string> llm-custom-dl-url: "";
+    in-out property <int> llm-idle-unload-mins: 5;
+    in-out property <bool> llm-postprocess-smart: true;
+    in-out property <bool> llm-extract-tasks: true;
+    in-out property <bool> llm-clipboard-dictation: false;
+    in-out property <bool> llm-ai-summary: false;
+    in property <[LocalLlmModelUiItem]> llm-models;
+    in property <LocalLlmStatusUi> llm-status;
 
     callback gemini-key-edited(string);
     callback test-gemini-api();
@@ -35,6 +51,17 @@ export component SettingsSttPane inherits VerticalLayout {
     callback download-offline-model(string);
     callback download-offline-runtime(string);
     callback delete-offline-model(string);
+    callback test-local-llm();
+    callback set-local-llm-usage-mode(string);
+    callback set-local-llm-provider(string);
+    callback set-local-llm-idle-mins(int);
+    callback install-local-llm-server();
+    callback stop-local-llm-server();
+    callback download-local-llm-model(string);
+    callback download-custom-gguf(string);
+    callback select-local-llm-model(string);
+    callback delete-local-llm-model(string);
+    callback browse-custom-gguf();
     callback schedule-settings-autosave();
     callback flush-settings-autosave();
 
@@ -128,13 +155,28 @@ export component SettingsSttPane inherits VerticalLayout {
                     StyledInput { text <=> root.gemini-summary-model; placeholder-text: I18n.ph-gemini-sum; edited => { root.schedule-settings-autosave(); } }
                 }
             }
-            HorizontalLayout {
-                alignment: start;
-                spacing: 6px;
-                Text { text: I18n.lbl-quick-pick; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
-                SegmentedBar {
-                    SegmentedBtn { label: "gemini-3.5-flash-lite"; active: root.gemini-model == "gemini-3.5-flash-lite"; accent-active: true; clicked => { root.gemini-model = "gemini-3.5-flash-lite"; root.gemini-summary-model = "gemini-3.5-flash-lite"; root.flush-settings-autosave(); } }
-                    SegmentedBtn { label: "gemini-3.5-flash"; active: root.gemini-model == "gemini-3.5-flash"; accent-active: true; clicked => { root.gemini-model = "gemini-3.5-flash"; root.gemini-summary-model = "gemini-3.5-flash"; root.flush-settings-autosave(); } }
+            VerticalLayout {
+                spacing: 5px;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    Text { text: I18nLlm.gem-stt-pick; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+                    SegmentedBar {
+                        SegmentedBtn { label: "gemini-3.5-transcribe"; active: root.gemini-model == "gemini-3.5-transcribe"; accent-active: true; clicked => { root.gemini-model = "gemini-3.5-transcribe"; if root.gemini-summary-model == "" || root.gemini-summary-model == "gemini-3.5-transcribe" { root.gemini-summary-model = "gemini-3.5-flash-lite"; } root.flush-settings-autosave(); } }
+                        SegmentedBtn { label: "gemini-3.5-flash-lite"; active: root.gemini-model == "gemini-3.5-flash-lite"; accent-active: true; clicked => { root.gemini-model = "gemini-3.5-flash-lite"; root.flush-settings-autosave(); } }
+                        SegmentedBtn { label: "gemini-3.5-flash"; active: root.gemini-model == "gemini-3.5-flash"; accent-active: true; clicked => { root.gemini-model = "gemini-3.5-flash"; root.flush-settings-autosave(); } }
+                    }
+                    FluentButton {
+                        label: I18nLlm.gem-preset-opt;
+                        compact: true;
+                        clicked => { root.gemini-model = "gemini-3.5-transcribe"; root.gemini-summary-model = "gemini-3.5-flash-lite"; root.flush-settings-autosave(); }
+                    }
+                }
+                if root.gemini-model == "gemini-3.5-transcribe" : Text {
+                    text: I18nLlm.gem-transcribe-note;
+                    font-size: 10.5px;
+                    color: Theme.accent;
+                    wrap: word-wrap;
                 }
             }
             HorizontalLayout {
@@ -290,5 +332,36 @@ export component SettingsSttPane inherits VerticalLayout {
             }
             Text { text: I18n.stt-offline-hint; font-size: 10.5px; color: Theme.text-dim; wrap: word-wrap; }
         }
+    }
+
+    SettingsLocalLlmCard {
+        usage-mode <=> root.llm-usage-mode;
+        provider <=> root.llm-provider;
+        endpoint-url <=> root.llm-endpoint-url;
+        external-model <=> root.llm-external-model;
+        api-key <=> root.llm-api-key;
+        custom-gguf-path <=> root.llm-custom-gguf-path;
+        custom-dl-url <=> root.llm-custom-dl-url;
+        idle-unload-mins <=> root.llm-idle-unload-mins;
+        postprocess-smart <=> root.llm-postprocess-smart;
+        extract-tasks <=> root.llm-extract-tasks;
+        clipboard-dictation <=> root.llm-clipboard-dictation;
+        ai-summary <=> root.llm-ai-summary;
+        models: root.llm-models;
+        status: root.llm-status;
+
+        test-local-llm => { root.test-local-llm(); }
+        set-usage-mode(m) => { root.set-local-llm-usage-mode(m); }
+        set-provider(p) => { root.set-local-llm-provider(p); }
+        set-idle-mins(m) => { root.set-local-llm-idle-mins(m); }
+        install-server => { root.install-local-llm-server(); }
+        stop-server => { root.stop-local-llm-server(); }
+        download-model(id) => { root.download-local-llm-model(id); }
+        download-custom-gguf(url) => { root.download-custom-gguf(url); }
+        select-model(id) => { root.select-local-llm-model(id); }
+        delete-model(id) => { root.delete-local-llm-model(id); }
+        browse-custom-gguf => { root.browse-custom-gguf(); }
+        schedule-settings-autosave => { root.schedule-settings-autosave(); }
+        flush-settings-autosave => { root.flush-settings-autosave(); }
     }
 }

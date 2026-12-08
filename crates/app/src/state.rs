@@ -1,5 +1,6 @@
 use crate::ai_assistant_controller::AiAssistantState;
 use crate::boot_guard::{evaluate_boot_version, finalize_upgrade_backup};
+use crate::local_llm_controller::LocalLlmUiState;
 use chrono::{Local, Utc};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -77,6 +78,8 @@ pub struct AppState {
     pub gemini_api_key: String,
     pub gemini_test_status: String,
     pub gemini_key_state: i32, // 0=unset/untested, 1=testing, 2=ok, 3=error
+    pub local_llm_api_key: String,
+    pub local_llm_ui: LocalLlmUiState,
     pub webdav_password: String,
     pub webdav_test_status: String,
     pub sqlcipher_key_hex: String,
@@ -110,7 +113,7 @@ impl AppState {
             event_log.push(format!("[boot] config fallback: {err}"));
             AppConfig::default()
         });
-        if matches!(config.gemini.stt_model.trim(), "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen" | "gemini-2.5-flash") {
+        if matches!(config.gemini.stt_model.trim(), "" | "gemini-4-hydrogen" | "gemini-2.5-flash") {
             config.gemini.stt_model = "gemini-3.5-flash-lite".into();
         }
         if matches!(config.gemini.summary_model.trim(), "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen" | "gemini-2.5-flash") {
@@ -252,6 +255,8 @@ impl AppState {
             gemini_api_key: secrets.gemini_api_key.clone(),
             gemini_test_status: String::new(),
             gemini_key_state: 0,
+            local_llm_api_key: secrets.local_llm_api_key.clone(),
+            local_llm_ui: LocalLlmUiState::default(),
             webdav_password: secrets.webdav_password.clone(),
             webdav_test_status: String::new(),
             sqlcipher_key_hex,
@@ -346,6 +351,7 @@ impl AppState {
         let secrets = StoredSecrets {
             gemini_api_key: self.gemini_api_key.clone(),
             webdav_password: self.webdav_password.clone(),
+            local_llm_api_key: self.local_llm_api_key.clone(),
             sqlcipher_key_hex: self.sqlcipher_key_hex.clone(),
             vault_master_hex: master,
         };

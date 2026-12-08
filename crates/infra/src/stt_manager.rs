@@ -11,8 +11,7 @@ use crate::stt::{
     default_offline_models_catalog, validate_proxy_url, OfflineModelInfo, SttEngineKind, SttError,
     SttRequest, SttResult,
 };
-use crate::task_extractor::{format_tasks_markdown, parse_extracted_tasks, ExtractedTask};
-use chrono::Local;
+use crate::task_extractor::ExtractedTask;
 use reqwest::blocking::Client;
 use reqwest::Proxy;
 use std::fs::{self, File};
@@ -287,16 +286,44 @@ pub struct RoutedTranscript {
     pub engine_label: String,
     pub used_gemini: bool,
     pub gemini_error: Option<String>,
+    pub llm_warning: Option<String>,
     pub extracted_tasks: Vec<ExtractedTask>,
 }
 
-/// Routes transcription across Gemini API, installed local STT runtimes (`UserData/models/`),
-/// and offline policies (`QueueOnly`, `LocalEngine`, `Hybrid`).
+/// Routes transcription across Gemini API and installed local STT runtimes (`UserData/models/`).
 pub fn route_transcription(
     api_key: &str,
     gemini_cfg: &GeminiConfig,
     audio_policy: &AudioPolicyConfig,
     models_dir: &Path,
+    request: &SttRequest,
+) -> Result<RoutedTranscript, SttError> {
+    let disabled = voicenote_core::LocalLlmConfig {
+        usage_mode: voicenote_core::LocalLlmUsageMode::Off,
+        ..Default::default()
+    };
+    route_transcription_with_local_llm(
+        api_key,
+        gemini_cfg,
+        audio_policy,
+        models_dir,
+        &disabled,
+        "",
+        false,
+        request,
+    )
+}
+
+/// Full hybrid pipeline: Gemini API (with offline queue/fallback) -> Local STT -> Local/LAN LLM refinement.
+#[allow(clippy::too_many_arguments)]
+pub fn route_transcription_with_local_llm(
+    api_key: &str,
+    gemini_cfg: &GeminiConfig,
+    audio_policy: &AudioPolicyConfig,
+    models_dir: &Path,
+    local_llm_cfg: &voicenote_core::LocalLlmConfig,
+    local_llm_api_key: &str,
+    is_clipboard_dictation: bool,
     request: &SttRequest,
 ) -> Result<RoutedTranscript, SttError> {
     let codeword = audio_policy
@@ -327,6 +354,7 @@ pub fn route_transcription(
                     engine_label: format!("Gemini ({model_label})"),
                     used_gemini: true,
                     gemini_error: None,
+                    llm_warning: None,
                     extracted_tasks,
                 });
             }
@@ -342,25 +370,39 @@ pub fn route_transcription(
     if audio_policy.offline_mode != OfflineSttMode::QueueOnly {
         match run_local_offline_stt(models_dir, request, codeword) {
             Ok(Some(local)) => {
-                let status = if audio_policy.offline_mode == OfflineSttMode::LocalEngine {
+                let raw_verbatim = local.text.clone();
+                let gemini_failed_or_missing = gemini_err.is_some() || api_key.trim().is_empty();
+                let (smart_text, extracted_tasks, used_llm, llm_warning) =
+                    crate::local_llm_client::refine_local_stt_with_llm(
+                        models_dir,
+                        local_llm_cfg,
+                        local_llm_api_key,
+                        &gemini_cfg.proxy_url,
+                        &raw_verbatim,
+                        &request.mode,
+                        &request.custom_dictionary,
+                        audio_policy.offline_mode,
+                        is_clipboard_dictation,
+                        gemini_failed_or_missing,
+                    );
+                let status = if audio_policy.offline_mode == OfflineSttMode::LocalEngine || used_llm {
                     SttStatus::Ready
                 } else {
                     SttStatus::OfflineDraft
                 };
-                let (smart_text, extracted_tasks) = if request.mode == "tasks" {
-                    let tasks = parse_extracted_tasks(&local.text, Local::now());
-                    let md = format_tasks_markdown(&tasks);
-                    (if md.is_empty() { local.text.clone() } else { md }, tasks)
+                let label = if used_llm {
+                    format!("Офлайн ({}) + LLM", local.engine_name)
                 } else {
-                    (local.text.clone(), Vec::new())
+                    format!("Офлайн ({})", local.engine_name)
                 };
                 return Ok(RoutedTranscript {
                     smart_text,
-                    verbatim_text: local.text,
+                    verbatim_text: raw_verbatim,
                     stt_status: status,
-                    engine_label: format!("Офлайн ({})", local.engine_name),
+                    engine_label: label,
                     used_gemini: false,
                     gemini_error: gemini_err.map(|e| e.to_string()),
+                    llm_warning,
                     extracted_tasks,
                 });
             }
@@ -394,6 +436,7 @@ pub fn route_transcription(
             engine_label: "Офлайн-очередь".into(),
             used_gemini: false,
             gemini_error: None,
+            llm_warning: None,
             extracted_tasks: Vec::new(),
         }),
         OfflineSttMode::LocalEngine => Err(SttError::ModelNotInstalled(
@@ -406,6 +449,7 @@ pub fn route_transcription(
             engine_label: "Нет ключа Gemini".into(),
             used_gemini: false,
             gemini_error: None,
+            llm_warning: None,
             extracted_tasks: Vec::new(),
         }),
     }

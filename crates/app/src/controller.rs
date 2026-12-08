@@ -57,6 +57,7 @@ pub fn bind_callbacks(
     bind_ai_assistant_callbacks(ui, &state);
     bind_editor_view_memory_callbacks(ui, &state);
     crate::dictation_controller::bind_dictation_history_callbacks(ui, &state);
+    crate::local_llm_controller::bind_local_llm_callbacks(ui, &state);
 }
 
 fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {

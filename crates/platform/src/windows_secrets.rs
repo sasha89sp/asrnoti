@@ -11,6 +11,8 @@ pub struct StoredSecrets {
     pub gemini_api_key: String,
     pub webdav_password: String,
     #[serde(default)]
+    pub local_llm_api_key: String,
+    #[serde(default)]
     pub sqlcipher_key_hex: String,
     #[serde(default)]
     pub vault_master_hex: String,
@@ -53,6 +55,7 @@ pub fn save_dpapi_secrets(path: &Path, secrets: &StoredSecrets) -> Result<(), St
         };
         (hooks.put)("gemini_api_key", &secrets.gemini_api_key)?;
         (hooks.put)("webdav_password", &secrets.webdav_password)?;
+        (hooks.put)("local_llm_api_key", &secrets.local_llm_api_key)?;
         (hooks.put)("sqlcipher_key_hex", &secrets.sqlcipher_key_hex)?;
         (hooks.put)("vault_master_hex", &secrets.vault_master_hex)?;
         Ok(())
@@ -62,6 +65,7 @@ pub fn save_dpapi_secrets(path: &Path, secrets: &StoredSecrets) -> Result<(), St
         if let Some(hooks) = EXTERNAL_SECRET_HOOKS.get() {
             (hooks.put)("gemini_api_key", &secrets.gemini_api_key)?;
             (hooks.put)("webdav_password", &secrets.webdav_password)?;
+            (hooks.put)("local_llm_api_key", &secrets.local_llm_api_key)?;
             (hooks.put)("sqlcipher_key_hex", &secrets.sqlcipher_key_hex)?;
             (hooks.put)("vault_master_hex", &secrets.vault_master_hex)?;
         }
@@ -91,6 +95,7 @@ pub fn load_dpapi_secrets(path: &Path) -> StoredSecrets {
             return StoredSecrets {
                 gemini_api_key: (hooks.get)("gemini_api_key"),
                 webdav_password: (hooks.get)("webdav_password"),
+                local_llm_api_key: (hooks.get)("local_llm_api_key"),
                 sqlcipher_key_hex: (hooks.get)("sqlcipher_key_hex"),
                 vault_master_hex: (hooks.get)("vault_master_hex"),
             };

@@ -236,6 +236,11 @@ pub fn finish_active_recording(ctx: &RecordingStopContext<'_>, reason: Recording
     refresh(ctx.state, ctx.weak);
 }
 
+fn summary_via_local(s: &AppState) -> bool {
+    s.config.local_llm.should_prefer_local_for_ai_and_summary()
+        || (s.gemini_api_key.trim().is_empty() && s.config.local_llm.should_fallback_local_for_ai_and_summary())
+}
+
 pub fn trigger_daily_summary(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>) {
     let payload = if let Ok(mut s) = state.lock() {
         sync_live_gemini_from_ui(&mut s, weak);
@@ -246,21 +251,15 @@ pub fn trigger_daily_summary(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindo
             .filter(|n| !n.is_trashed && n.source_note_ids.is_empty())
             .take(8)
             .collect();
-        s.set_toast("Генерация «Итогов дня» через Gemini API…", None);
+        let msg = if summary_via_local(&s) { "Генерация «Итогов дня» через локальную LLM…" } else { "Генерация «Итогов дня» через Gemini API…" };
+        s.set_toast(msg, None);
         (s.gemini_api_key.clone(), s.config.gemini.clone(), notes)
     } else {
         return;
     };
     refresh(state, weak);
     let heading = format!("Итоги дня ({})", Local::now().format("%d.%m.%Y"));
-    spawn_gemini_summary(
-        payload.0,
-        payload.1,
-        payload.2,
-        heading,
-        state.clone(),
-        weak.clone(),
-    );
+    spawn_gemini_summary(payload.0, payload.1, payload.2, heading, state.clone(), weak.clone());
 }
 
 pub fn bind_audio_and_ai_callbacks(
@@ -475,13 +474,9 @@ pub fn bind_audio_and_ai_callbacks(
     ui.on_batch_summarize(move || {
         let payload = if let Ok(mut s) = st.lock() {
             sync_live_gemini_from_ui(&mut s, &weak);
-            let notes: Vec<Note> = s
-                .store
-                .list_notes()
-                .into_iter()
-                .filter(|n| s.checked_ids.contains(&n.id))
-                .collect();
-            s.set_toast("Генерация сводки по выделенным заметкам…", None);
+            let notes: Vec<Note> = s.store.list_notes().into_iter().filter(|n| s.checked_ids.contains(&n.id)).collect();
+            let msg = if summary_via_local(&s) { "Генерация сводки через локальную LLM…" } else { "Генерация сводки по выделенным заметкам…" };
+            s.set_toast(msg, None);
             (s.gemini_api_key.clone(), s.config.gemini.clone(), notes)
         } else {
             return;

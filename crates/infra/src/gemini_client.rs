@@ -13,6 +13,10 @@ use voicenote_core::{strip_codeword_suffix, GeminiConfig, Note};
 
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
 
+pub fn is_stt_specialized_model(model: &str) -> bool {
+    model.trim().to_ascii_lowercase().contains("transcribe")
+}
+
 /// Production Gemini REST client supporting HTTP/SOCKS5 proxies, custom Base URLs,
 /// multimodal audio transcription, AI summaries, and automatic HTTP 404 fallback.
 pub struct GeminiClient {
@@ -46,6 +50,8 @@ impl GeminiClient {
     }
 
     /// Verifies API key, proxy, and model connectivity via a minimal Gemini request.
+    /// Uses `/v1beta/models/<stt_model>` metadata check for STT-only `transcribe` models
+    /// and tests `summary_model` with text generation.
     pub fn test_connection(&self) -> Result<String, SttError> {
         if self.api_key.is_empty() {
             return Err(SttError::EngineFailure(
@@ -57,13 +63,54 @@ impl GeminiClient {
         } else {
             self.config.stt_model.trim()
         };
+        let started = Instant::now();
+        if is_stt_specialized_model(primary) {
+            self.verify_model_metadata(primary)?;
+            let ai_primary = if self.config.summary_model.trim().is_empty() {
+                DEFAULT_GEMINI_MODEL
+            } else {
+                self.config.summary_model.trim()
+            };
+            let payload = json!({
+                "contents": [{ "parts": [{ "text": "Reply with OK." }] }]
+            });
+            let (_text, used_ai) = self.post_with_fallback(ai_primary, &payload)?;
+            let elapsed_ms = started.elapsed().as_millis();
+            return Ok(format!(
+                "Gemini API работает (STT: {primary} · ИИ: {used_ai} · {elapsed_ms} мс)"
+            ));
+        }
         let payload = json!({
             "contents": [{ "parts": [{ "text": "Reply with OK." }] }]
         });
-        let started = Instant::now();
         let (_text, used_model) = self.post_with_fallback(primary, &payload)?;
         let elapsed_ms = started.elapsed().as_millis();
         Ok(format!("Gemini API работает ({used_model} · {elapsed_ms} мс)"))
+    }
+
+    fn verify_model_metadata(&self, model: &str) -> Result<(), SttError> {
+        let gen_url = build_gemini_endpoint_url(&self.config.custom_base_url, model)?;
+        let info_url = gen_url.trim_end_matches(":generateContent");
+        let resp = self
+            .http
+            .get(info_url)
+            .header("x-goog-api-key", &self.api_key)
+            .send()
+            .map_err(|e| {
+                SttError::EngineFailure(format!(
+                    "Нет связи с Gemini API (проверьте интернет или прокси): {e}"
+                ))
+            })?;
+        let status = resp.status();
+        if !status.is_success() {
+            let body = resp.text().unwrap_or_default();
+            let msg = extract_google_error_message(&body);
+            return Err(SttError::EngineFailure(format!(
+                "STT-модель {model}: HTTP {} ({msg})",
+                status.as_u16()
+            )));
+        }
+        Ok(())
     }
 
     /// Transcribes pre-recorded audio using Gemini multimodal `generateContent`.
@@ -85,8 +132,14 @@ impl GeminiClient {
         let audio_b64 = base64::engine::general_purpose::STANDARD.encode(&request.audio_bytes);
 
         let now_local = Local::now();
+        let stt_only = is_stt_specialized_model(primary);
+        let prompt_mode = if stt_only && request.mode == "tasks" {
+            "smart"
+        } else {
+            request.mode.as_str()
+        };
         let instruction = build_transcription_prompt(
-            &request.mode,
+            prompt_mode,
             &request.custom_dictionary,
             request.include_timestamps,
             now_local,
@@ -113,13 +166,27 @@ impl GeminiClient {
         };
 
         if request.mode == "tasks" {
-            let tasks = parse_extracted_tasks(&cleaned, now_local);
+            let mut tasks = parse_extracted_tasks(&cleaned, now_local);
+            if stt_only && (tasks.is_empty() || !cleaned.trim_start().starts_with('[')) {
+                let now_str = now_local.format("%Y-%m-%d %H:%M (%A)").to_string();
+                let extract_prompt = format!(
+                    "Текущие дата и время пользователя: {now_str}. Извлеки задачи, дела и напоминания из текста в строгий JSON-массив: \
+                     [{{\"title\":\"Короткое название\",\"body\":\"- [ ] Подробности\",\"due_iso\":\"YYYY-MM-DDTHH:MM\" или null,\"repeat\":\"daily\"|\"weekly\"|\"monthly\"|null,\"priority\":0|1|2|3}}]. \
+                     Текст:\n{cleaned}"
+                );
+                if let Ok(json_reply) = self.generate_text_prompt(&extract_prompt) {
+                    let refined = parse_extracted_tasks(&json_reply, now_local);
+                    if !refined.is_empty() {
+                        tasks = refined;
+                    }
+                }
+            }
             let md = format_tasks_markdown(&tasks);
             let display = if md.is_empty() { cleaned.clone() } else { md };
             return Ok((
                 SttResult {
                     smart_text: display.clone(),
-                    verbatim_text: display,
+                    verbatim_text: cleaned,
                     engine: SttEngineKind::GeminiApi,
                 },
                 tasks,

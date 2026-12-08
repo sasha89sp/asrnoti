@@ -1,0 +1,308 @@
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { I18nLlm } from "../i18n_llm.slint";
+import { LocalLlmModelUiItem, LocalLlmStatusUi } from "../types.slint";
+import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn, StyledInput, ToggleSwitch } from "form_controls.slint";
+
+export component SettingsLocalLlmCard inherits Rectangle {
+    in-out property <string> usage-mode: "offline";
+    in-out property <string> provider: "embedded";
+    in-out property <string> endpoint-url: "http://127.0.0.1:11434/v1";
+    in-out property <string> external-model: "qwen2.5:1.5b";
+    in-out property <string> api-key: "";
+    in-out property <string> custom-gguf-path: "";
+    in-out property <string> custom-dl-url: "";
+    in-out property <int> idle-unload-mins: 5;
+    in-out property <bool> postprocess-smart: true;
+    in-out property <bool> extract-tasks: true;
+    in-out property <bool> clipboard-dictation: false;
+    in-out property <bool> ai-summary: false;
+    in property <[LocalLlmModelUiItem]> models;
+    in property <LocalLlmStatusUi> status;
+
+    callback test-local-llm();
+    callback set-usage-mode(string);
+    callback set-provider(string);
+    callback set-idle-mins(int);
+    callback install-server();
+    callback stop-server();
+    callback download-model(string);
+    callback download-custom-gguf(string);
+    callback select-model(string);
+    callback delete-model(string);
+    callback browse-custom-gguf();
+    callback schedule-settings-autosave();
+    callback flush-settings-autosave();
+
+    background: Theme.bg-card;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: 8px;
+                alignment: start;
+                Text { text: I18nLlm.title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                StatusBadge {
+                    text: root.usage-mode == "off" ? I18nLlm.st-off
+                        : (root.status.state == 2 ? I18nLlm.st-ok
+                        : (root.status.state == 3 ? I18nLlm.st-err
+                        : (root.status.state == 1 ? I18nLlm.st-checking : I18nLlm.st-ready)));
+                    tone: root.usage-mode == "off" ? 0
+                        : (root.status.state == 2 ? 2
+                        : (root.status.state == 3 ? 4
+                        : (root.status.state == 1 ? 1 : 3)));
+                }
+            }
+            if root.usage-mode != "off" : FluentButton {
+                label: root.status.state == 1 ? I18nLlm.st-checking : I18nLlm.btn-test;
+                has-icon: true;
+                icon: @image-url("../icons/sparkles.svg");
+                accent: true;
+                compact: true;
+                clicked => { root.test-local-llm(); }
+            }
+        }
+
+        if root.status.test_status != "" : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: root.status.state == 2 ? Theme.success : (root.status.state == 3 ? Theme.danger : Theme.accent);
+            background: root.status.state == 2 ? Theme.success-bg : (root.status.state == 3 ? Theme.danger-bg : Theme.accent-soft);
+            HorizontalLayout {
+                padding: 8px;
+                spacing: 6px;
+                UiIcon {
+                    source: root.status.state == 2 ? @image-url("../icons/check.svg")
+                        : (root.status.state == 3 ? @image-url("../icons/warning.svg") : @image-url("../icons/sparkles.svg"));
+                    size: 14px;
+                    tint: root.status.state == 2 ? Theme.success : (root.status.state == 3 ? Theme.danger : Theme.accent);
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.status.test_status;
+                    font-size: 11.5px;
+                    color: root.status.state == 2 ? Theme.success : (root.status.state == 3 ? Theme.danger : Theme.text);
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if root.status.error_text != "" : Rectangle {
+            border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.danger; background: Theme.danger-bg;
+            HorizontalLayout {
+                padding: 8px; spacing: 6px;
+                UiIcon { source: @image-url("../icons/warning.svg"); size: 14px; tint: Theme.danger; }
+                Text { horizontal-stretch: 1; text: root.status.error_text; font-size: 11.5px; color: Theme.danger; wrap: word-wrap; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text { horizontal-stretch: 1; text: I18nLlm.usage-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+            SegmentedBar {
+                SegmentedBtn { label: I18nLlm.mode-off; active: root.usage-mode == "off"; accent-active: true; clicked => { root.set-usage-mode("off"); } }
+                SegmentedBtn { label: I18nLlm.mode-offline; active: root.usage-mode == "offline"; accent-active: true; clicked => { root.set-usage-mode("offline"); } }
+                SegmentedBtn { label: I18nLlm.mode-always; active: root.usage-mode == "always"; accent-active: true; clicked => { root.set-usage-mode("always"); } }
+            }
+        }
+        Text {
+            text: root.usage-mode == "off" ? I18nLlm.hint-off : (root.usage-mode == "always" ? I18nLlm.hint-always : I18nLlm.hint-offline);
+            font-size: 10.5px;
+            color: Theme.text-dim;
+            wrap: word-wrap;
+        }
+
+        if root.usage-mode != "off" : VerticalLayout {
+            spacing: 8px;
+
+            if !Theme.is-mobile : HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18nLlm.prov-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                SegmentedBar {
+                    SegmentedBtn { label: I18nLlm.prov-embedded; active: root.provider == "embedded"; accent-active: true; clicked => { root.set-provider("embedded"); } }
+                    SegmentedBtn { label: I18nLlm.prov-external; active: root.provider == "external"; accent-active: true; clicked => { root.set-provider("external"); } }
+                }
+            }
+            if Theme.is-mobile : Text {
+                text: I18nLlm.android-lan-hint;
+                font-size: 11px;
+                color: Theme.accent;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18nLlm.tg-smart; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.postprocess-smart; toggled => { root.flush-settings-autosave(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18nLlm.tg-tasks; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.extract-tasks; toggled => { root.flush-settings-autosave(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18nLlm.tg-clip; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.clipboard-dictation; toggled => { root.flush-settings-autosave(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18nLlm.tg-ai; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.ai-summary; toggled => { root.flush-settings-autosave(); } }
+            }
+
+            if Theme.is-mobile || root.provider == "external" : VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    SegmentedBar {
+                        SegmentedBtn { label: "Ollama (:11434)"; active: root.endpoint-url == "http://127.0.0.1:11434/v1"; accent-active: true; clicked => { root.endpoint-url = "http://127.0.0.1:11434/v1"; root.flush-settings-autosave(); } }
+                        SegmentedBtn { label: "LM Studio (:1234)"; active: root.endpoint-url == "http://127.0.0.1:1234/v1"; accent-active: true; clicked => { root.endpoint-url = "http://127.0.0.1:1234/v1"; root.flush-settings-autosave(); } }
+                        SegmentedBtn { label: "LAN IP (:11434)"; active: root.endpoint-url == "http://192.168.1.100:11434/v1"; accent-active: true; clicked => { root.endpoint-url = "http://192.168.1.100:11434/v1"; root.flush-settings-autosave(); } }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 2;
+                        spacing: 3px;
+                        Text { text: I18nLlm.ext-url-lbl; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
+                        StyledInput { text <=> root.endpoint-url; placeholder-text: I18nLlm.ext-url-ph; edited => { root.schedule-settings-autosave(); } }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        Text { text: I18nLlm.ext-model-lbl; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
+                        StyledInput { text <=> root.external-model; placeholder-text: I18nLlm.ext-model-ph; edited => { root.schedule-settings-autosave(); } }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 3px;
+                    Text { text: I18nLlm.ext-key-lbl; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
+                    StyledInput { text <=> root.api-key; input-type: InputType.password; placeholder-text: "sk-…"; edited => { root.schedule-settings-autosave(); } }
+                }
+            }
+
+            if !Theme.is-mobile && root.provider == "embedded" : VerticalLayout {
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18nLlm.srv-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                    StatusBadge {
+                        text: root.status.server_running ? (I18nLlm.srv-running + " · " + root.status.server_info)
+                            : (root.status.server_installed ? I18nLlm.srv-ok : I18nLlm.srv-miss);
+                        tone: root.status.server_running ? 2 : (root.status.server_installed ? 1 : 3);
+                    }
+                    if !root.status.server_installed : FluentButton {
+                        label: root.status.runtime_downloading ? (I18n.mdl-loading + "\{root.status.runtime_progress}%") : I18nLlm.btn-dl-srv;
+                        has-icon: !root.status.runtime_downloading;
+                        icon: @image-url("../icons/download.svg");
+                        accent: true;
+                        compact: true;
+                        clicked => { root.install-server(); }
+                    }
+                    if root.status.server_running : FluentButton {
+                        label: I18nLlm.btn-stop-srv;
+                        has-icon: true;
+                        icon: @image-url("../icons/stop.svg");
+                        compact: true;
+                        clicked => { root.stop-server(); }
+                    }
+                }
+                if root.status.runtime_downloading : Rectangle {
+                    height: 6px; border-radius: 3px; background: Theme.bg-input; border-width: 1px; border-color: Theme.border; clip: true;
+                    Rectangle {
+                        x: 0px; y: 0px; height: parent.height; border-radius: 3px; background: Theme.accent;
+                        width: parent.width * min(max(root.status.runtime_progress, 2), 100) / 100;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18nLlm.idle-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    SegmentedBar {
+                        SegmentedBtn { label: I18nLlm.idle-3m; active: root.idle-unload-mins == 3; accent-active: true; clicked => { root.idle-unload-mins = 3; root.set-idle-mins(3); } }
+                        SegmentedBtn { label: I18nLlm.idle-5m; active: root.idle-unload-mins == 5; accent-active: true; clicked => { root.idle-unload-mins = 5; root.set-idle-mins(5); } }
+                        SegmentedBtn { label: I18nLlm.idle-15m; active: root.idle-unload-mins == 15; accent-active: true; clicked => { root.idle-unload-mins = 15; root.set-idle-mins(15); } }
+                        SegmentedBtn { label: I18nLlm.idle-never; active: root.idle-unload-mins == 0; accent-active: true; clicked => { root.idle-unload-mins = 0; root.set-idle-mins(0); } }
+                    }
+                }
+
+                Text { text: I18nLlm.cat-title; font-size: 11.5px; font-weight: 600; color: Theme.text; }
+
+                for m in root.models : VerticalLayout {
+                    spacing: 4px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { horizontal-stretch: 1; text: m.display_name + " (" + m.size_label + ")"; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                        HorizontalLayout {
+                            horizontal-stretch: 0;
+                            spacing: 5px;
+                            StatusBadge {
+                                text: m.is_active ? I18nLlm.badge-active : (m.is_downloading ? I18n.mdl-loading + "\{m.progress_pct}%" : (m.installed ? I18n.mdl-ready : m.recommended_badge));
+                                tone: m.is_active ? 2 : (m.is_downloading ? 1 : (m.installed ? 3 : 0));
+                            }
+                            if !m.installed && !m.is_downloading : FluentButton {
+                                label: I18n.btn-download; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true;
+                                clicked => { root.download-model(m.id); }
+                            }
+                            if m.installed && !m.is_active && !m.is_downloading : FluentButton {
+                                label: I18nLlm.btn-select; compact: true;
+                                clicked => { root.select-model(m.id); }
+                            }
+                            if m.installed && !m.is_downloading && m.id != "custom" : FluentButton {
+                                label: I18n.btn-delete; danger: true; compact: true;
+                                clicked => { root.delete-model(m.id); }
+                            }
+                        }
+                    }
+                    if m.is_downloading : VerticalLayout {
+                        spacing: 3px;
+                        Rectangle {
+                            height: 6px; border-radius: 3px; background: Theme.bg-input; border-width: 1px; border-color: Theme.border; clip: true;
+                            Rectangle {
+                                x: 0px; y: 0px; height: parent.height; border-radius: 3px; background: Theme.accent;
+                                width: parent.width * min(max(m.progress_pct, 2), 100) / 100;
+                            }
+                        }
+                        if m.progress_label != "" : Text { text: m.progress_label; font-size: 10.5px; color: Theme.accent; overflow: elide; }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    StyledInput { horizontal-stretch: 1; text <=> root.custom-dl-url; placeholder-text: I18nLlm.custom-url-ph; }
+                    FluentButton {
+                        label: I18nLlm.btn-dl-url;
+                        has-icon: true;
+                        icon: @image-url("../icons/download.svg");
+                        compact: true;
+                        clicked => { root.download-custom-gguf(root.custom-dl-url); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    StyledInput { horizontal-stretch: 1; text <=> root.custom-gguf-path; placeholder-text: I18nLlm.ph-custom-path; edited => { root.schedule-settings-autosave(); } }
+                    FluentButton {
+                        label: I18nLlm.btn-browse-gguf;
+                        has-icon: true;
+                        icon: @image-url("../icons/folder.svg");
+                        compact: true;
+                        clicked => { root.browse-custom-gguf(); }
+                    }
+                }
+            }
+        }
+    }
+}

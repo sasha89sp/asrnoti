@@ -2,6 +2,7 @@ use crate::config::{
     AppConfig, AudioPolicyConfig, EditorFontSize, GeminiConfig, JoplinImportStrategy, Language,
     NotificationConfig, ThemeMode,
 };
+use crate::local_llm_config::LocalLlmUsageMode;
 use serde::{Deserialize, Serialize};
 
 fn default_true() -> bool {
@@ -9,7 +10,7 @@ fn default_true() -> bool {
 }
 
 /// Cross-device portable configuration subset synced via WebDAV using version counters (`config_rev`).
-/// Excludes machine-local paths, window geometry, autostart, selected microphone, and API secrets.
+/// Excludes machine-local paths, window geometry, autostart, selected microphone, device LLM endpoints, and API secrets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PortableSyncConfig {
     pub config_rev: u64,
@@ -34,6 +35,16 @@ pub struct PortableSyncConfig {
     pub notifications: NotificationConfig,
     pub gemini: GeminiConfig,
     pub audio: AudioPolicyConfig,
+    #[serde(default)]
+    pub local_llm_usage_mode: LocalLlmUsageMode,
+    #[serde(default = "default_true")]
+    pub local_llm_postprocess_smart_text: bool,
+    #[serde(default = "default_true")]
+    pub local_llm_extract_tasks: bool,
+    #[serde(default)]
+    pub local_llm_use_for_clipboard_dictation: bool,
+    #[serde(default)]
+    pub local_llm_use_for_ai_assistant_and_summary: bool,
     pub webdav_interval_minutes: u16,
     pub webdav_auto_sync_triggers: bool,
     pub webdav_backup_retention_count: u16,
@@ -72,6 +83,11 @@ impl AppConfig {
             notifications: self.notifications.clone(),
             gemini: self.gemini.clone(),
             audio: self.audio.clone(),
+            local_llm_usage_mode: self.local_llm.usage_mode,
+            local_llm_postprocess_smart_text: self.local_llm.postprocess_smart_text,
+            local_llm_extract_tasks: self.local_llm.extract_tasks,
+            local_llm_use_for_clipboard_dictation: self.local_llm.use_for_clipboard_dictation,
+            local_llm_use_for_ai_assistant_and_summary: self.local_llm.use_for_ai_assistant_and_summary,
             webdav_interval_minutes: self.webdav.interval_minutes,
             webdav_auto_sync_triggers: self.webdav.auto_sync_triggers,
             webdav_backup_retention_count: self.webdav.backup_retention_count,
@@ -98,6 +114,11 @@ impl AppConfig {
         self.notifications = remote.notifications.clone();
         self.gemini = remote.gemini.clone();
         self.audio = remote.audio.clone();
+        self.local_llm.usage_mode = remote.local_llm_usage_mode;
+        self.local_llm.postprocess_smart_text = remote.local_llm_postprocess_smart_text;
+        self.local_llm.extract_tasks = remote.local_llm_extract_tasks;
+        self.local_llm.use_for_clipboard_dictation = remote.local_llm_use_for_clipboard_dictation;
+        self.local_llm.use_for_ai_assistant_and_summary = remote.local_llm_use_for_ai_assistant_and_summary;
         self.webdav.interval_minutes = remote.webdav_interval_minutes;
         self.webdav.auto_sync_triggers = remote.webdav_auto_sync_triggers;
         self.webdav.backup_retention_count = remote.webdav_backup_retention_count;

@@ -154,3 +154,26 @@ export struct DictationHistoryItem {
     auto_pasted: bool,
 }
 
+export struct LocalLlmModelUiItem {
+    id: string,
+    display_name: string,
+    size_label: string,
+    recommended_badge: string,
+    installed: bool,
+    is_active: bool,
+    is_downloading: bool,
+    progress_pct: int,
+    progress_label: string,
+}
+
+export struct LocalLlmStatusUi {
+    state: int,
+    test_status: string,
+    server_installed: bool,
+    server_running: bool,
+    server_info: string,
+    runtime_downloading: bool,
+    runtime_progress: int,
+    error_text: string,
+    active_model_label: string,
+}

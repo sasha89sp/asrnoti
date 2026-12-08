@@ -9,7 +9,9 @@ pub mod controller;
 pub mod dictation_controller;
 pub mod editor_controller;
 pub mod joplin_controller;
+pub mod local_llm_controller;
 pub mod modal_controller;
+pub mod model_download_workers;
 pub mod note_actions;
 pub mod note_ai_actions;
 pub mod platform_controller;
@@ -58,6 +60,7 @@ pub fn run_app(
             appearance_controller::restore_window_geometry(&window, &s.config);
         }
         window.set_gemini_api_key(s.gemini_api_key.clone().into());
+        window.set_llm_api_key(s.local_llm_api_key.clone().into());
         window.set_webdav_password(s.webdav_password.clone().into());
         presenter::project_to_ui(&s, &window);
         window.set_is_locked(s.vault_manager.is_initialized() && !s.vault_manager.is_unlocked());
@@ -91,6 +94,7 @@ pub fn run_app(
                 }
                 CloseRequestResponse::KeepWindowShown
             } else {
+                voicenote_infra::shutdown_local_llm_server();
                 let _ = slint::quit_event_loop();
                 CloseRequestResponse::HideWindow
             }
@@ -112,7 +116,9 @@ pub fn run_app(
             focus_existing_voicenote_window();
             install_windows_drop_target();
         }
-        slint::run_event_loop_until_quit()
+        let res = slint::run_event_loop_until_quit();
+        voicenote_infra::shutdown_local_llm_server();
+        res
     } else {
         window.run()
     }

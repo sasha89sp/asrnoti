@@ -2,10 +2,12 @@ use crate::batch_tasks::{
     format_due_with_year, parse_flexible_due_string, parse_offline_task_list, DraftTaskItem,
 };
 use crate::gemini_client::GeminiClient;
+use crate::local_llm_client::{run_local_llm_assistant_turn, summarize_notes_local_llm};
 use crate::stt::SttError;
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
-use voicenote_core::GeminiConfig;
+use std::path::Path;
+use voicenote_core::{GeminiConfig, LocalLlmConfig, Note};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AiChatMessage {
@@ -85,6 +87,139 @@ pub fn run_ai_assistant_turn(
 
     let raw = client.generate_text_prompt(&prompt)?;
     Ok(parse_ai_assistant_response(&raw, default_notebook, now))
+}
+
+/// Routes Daily/Batch Summaries across Gemini API and Local LLM according to `LocalLlmConfig`.
+pub fn summarize_notes_hybrid(
+    api_key: &str,
+    gemini_cfg: &GeminiConfig,
+    models_dir: &Path,
+    local_llm_cfg: &LocalLlmConfig,
+    local_llm_api_key: &str,
+    notes: &[Note],
+    heading: &str,
+) -> Result<(String, bool), SttError> {
+    if local_llm_cfg.should_prefer_local_for_ai_and_summary() {
+        let md = summarize_notes_local_llm(
+            models_dir,
+            local_llm_cfg,
+            local_llm_api_key,
+            &gemini_cfg.proxy_url,
+            notes,
+            heading,
+        )?;
+        return Ok((md, false));
+    }
+    if api_key.trim().is_empty() {
+        if local_llm_cfg.should_fallback_local_for_ai_and_summary() {
+            let md = summarize_notes_local_llm(
+                models_dir,
+                local_llm_cfg,
+                local_llm_api_key,
+                &gemini_cfg.proxy_url,
+                notes,
+                heading,
+            )?;
+            return Ok((md, false));
+        }
+        return Err(SttError::EngineFailure(
+            "API-ключ Gemini не задан. Укажите ключ в «Настройки → Запись и STT».".into(),
+        ));
+    }
+    match GeminiClient::new(api_key, gemini_cfg.clone())?.summarize_notes(notes, heading) {
+        Ok(md) => Ok((md, true)),
+        Err(err) => {
+            if local_llm_cfg.should_fallback_local_for_ai_and_summary() {
+                if let Ok(md) = summarize_notes_local_llm(
+                    models_dir,
+                    local_llm_cfg,
+                    local_llm_api_key,
+                    &gemini_cfg.proxy_url,
+                    notes,
+                    heading,
+                ) {
+                    return Ok((md, false));
+                }
+            }
+            Err(err)
+        }
+    }
+}
+
+/// Routes AI Assistant turns across Gemini API and Local LLM according to `LocalLlmConfig`.
+#[allow(clippy::too_many_arguments)]
+pub fn run_ai_assistant_hybrid(
+    api_key: &str,
+    gemini_cfg: &GeminiConfig,
+    models_dir: &Path,
+    local_llm_cfg: &LocalLlmConfig,
+    local_llm_api_key: &str,
+    history: &[AiChatMessage],
+    user_prompt: &str,
+    active_note_context: Option<(&str, &str)>,
+    notebook_titles: &[String],
+    default_notebook: &str,
+) -> Result<AiAssistantTurnResult, SttError> {
+    if local_llm_cfg.should_prefer_local_for_ai_and_summary() {
+        return run_local_llm_assistant_turn(
+            models_dir,
+            local_llm_cfg,
+            local_llm_api_key,
+            &gemini_cfg.proxy_url,
+            history,
+            user_prompt,
+            active_note_context,
+            notebook_titles,
+            default_notebook,
+        );
+    }
+    if api_key.trim().is_empty() {
+        if local_llm_cfg.should_fallback_local_for_ai_and_summary() {
+            return run_local_llm_assistant_turn(
+                models_dir,
+                local_llm_cfg,
+                local_llm_api_key,
+                &gemini_cfg.proxy_url,
+                history,
+                user_prompt,
+                active_note_context,
+                notebook_titles,
+                default_notebook,
+            );
+        }
+        return Err(SttError::EngineFailure(
+            "Не задан API-ключ Gemini и не включена локальная LLM.".into(),
+        ));
+    }
+    match run_ai_assistant_turn(
+        api_key,
+        gemini_cfg,
+        history,
+        user_prompt,
+        active_note_context,
+        notebook_titles,
+        default_notebook,
+    ) {
+        Ok(res) => Ok(res),
+        Err(err) => {
+            if local_llm_cfg.should_fallback_local_for_ai_and_summary() {
+                if let Ok(local_res) = run_local_llm_assistant_turn(
+                    models_dir,
+                    local_llm_cfg,
+                    local_llm_api_key,
+                    &gemini_cfg.proxy_url,
+                    history,
+                    user_prompt,
+                    active_note_context,
+                    notebook_titles,
+                    default_notebook,
+                ) {
+                    return Ok(local_res);
+                }
+            }
+            Err(err)
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]

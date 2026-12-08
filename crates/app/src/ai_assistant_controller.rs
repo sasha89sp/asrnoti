@@ -8,7 +8,7 @@ use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 use voicenote_core::Note;
 use voicenote_infra::{
-    parse_offline_task_list, run_ai_assistant_turn, AiChatMessage, DraftTaskItem,
+    parse_offline_task_list, run_ai_assistant_hybrid, AiChatMessage, DraftTaskItem,
 };
 use voicenote_ui::MainWindow;
 
@@ -113,9 +113,11 @@ pub fn bind_ai_assistant_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>
                     s.gemini_api_key = ui_key.trim().to_string();
                 }
             }
-            if s.gemini_api_key.trim().is_empty() {
+            let can_use_local = s.config.local_llm.should_prefer_local_for_ai_and_summary()
+                || s.config.local_llm.should_fallback_local_for_ai_and_summary();
+            if s.gemini_api_key.trim().is_empty() && !can_use_local {
                 s.ai_assistant.error_text =
-                    "Не задан API-ключ Gemini. Укажите его в «Настройки → Запись и STT» или используйте вкладку «Быстрый список (офлайн)».".into();
+                    "Не задан API-ключ Gemini и не включена локальная LLM для помощника. Настройте в «Настройки → Запись и STT».".into();
                 None
             } else {
                 s.ai_assistant.busy = true;
@@ -140,6 +142,9 @@ pub fn bind_ai_assistant_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>
                 Some((
                     s.gemini_api_key.clone(),
                     s.config.gemini.clone(),
+                    s.platform.paths().models_dir.clone(),
+                    s.config.local_llm.clone(),
+                    s.local_llm_api_key.clone(),
                     history,
                     prompt,
                     note_ctx,
@@ -152,8 +157,18 @@ pub fn bind_ai_assistant_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>
         };
         refresh(&st, &weak);
 
-        if let Some((api_key, gemini_cfg, history, user_prompt, note_ctx, nb_titles, default_nb)) =
-            job
+        if let Some((
+            api_key,
+            gemini_cfg,
+            models_dir,
+            local_llm_cfg,
+            local_llm_key,
+            history,
+            user_prompt,
+            note_ctx,
+            nb_titles,
+            default_nb,
+        )) = job
         {
             let st_bg = st.clone();
             let weak_bg = weak.clone();
@@ -161,9 +176,12 @@ pub fn bind_ai_assistant_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>
                 let ctx_ref = note_ctx
                     .as_ref()
                     .map(|(t, b)| (t.as_str(), b.as_str()));
-                let outcome = run_ai_assistant_turn(
+                let outcome = run_ai_assistant_hybrid(
                     &api_key,
                     &gemini_cfg,
+                    &models_dir,
+                    &local_llm_cfg,
+                    &local_llm_key,
                     &history,
                     &user_prompt,
                     ctx_ref,

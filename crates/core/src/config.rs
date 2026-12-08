@@ -1,4 +1,5 @@
 pub use crate::config_sync::{merge_portable_configs, ConfigMergeOutcome, PortableSyncConfig};
+pub use crate::local_llm_config::{LocalLlmConfig, LocalLlmProvider, LocalLlmUsageMode};
 use serde::{Deserialize, Serialize};
 
 fn default_true() -> bool {
@@ -406,6 +407,8 @@ pub struct AppConfig {
     pub notifications: NotificationConfig,
     pub gemini: GeminiConfig,
     pub audio: AudioPolicyConfig,
+    #[serde(default)]
+    pub local_llm: LocalLlmConfig,
     pub webdav: WebDavConfig,
     pub windows: WindowsConfig,
     pub android: AndroidConfig,
@@ -431,6 +434,7 @@ impl Default for AppConfig {
             notifications: NotificationConfig::default(),
             gemini: GeminiConfig::default(),
             audio: AudioPolicyConfig::default(),
+            local_llm: LocalLlmConfig::default(),
             webdav: WebDavConfig::default(),
             windows: WindowsConfig::default(),
             android: AndroidConfig::default(),

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use voicenote_core::{AudioPolicyConfig, GeminiConfig, Note, PasteMode, SttStatus};
 use voicenote_infra::{
     detect_and_strip_voice_task_trigger, format_tasks_markdown, parse_extracted_tasks,
-    route_transcription, GeminiClient, OfflineModelManager, SttRequest,
+    route_transcription_with_local_llm, summarize_notes_hybrid, GeminiClient, SttRequest,
 };
 use voicenote_platform::show_os_notification_ex;
 use voicenote_ui::MainWindow;
@@ -51,7 +51,7 @@ pub fn spawn_gemini_test(
     });
 }
 
-/// Runs Gemini AI Summary ("Итоги дня" or batch selection) on a background thread.
+/// Runs AI Summary ("Итоги дня" or batch selection) across Gemini API or Local LLM.
 pub fn spawn_gemini_summary(
     api_key: String,
     config: GeminiConfig,
@@ -62,23 +62,36 @@ pub fn spawn_gemini_summary(
 ) {
     std::thread::spawn(move || {
         let source_ids: Vec<String> = source_notes.iter().map(|n| n.id.clone()).collect();
-        let outcome = match GeminiClient::new(api_key, config) {
-            Ok(client) => client.summarize_notes(&source_notes, &heading),
-            Err(err) => Err(err),
-        };
+        let (local_llm_cfg, local_llm_api_key, models_dir) = state
+            .lock()
+            .map(|s| {
+                (
+                    s.config.local_llm.clone(),
+                    s.local_llm_api_key.clone(),
+                    s.platform.paths().models_dir.clone(),
+                )
+            })
+            .unwrap_or_default();
+        let outcome = summarize_notes_hybrid(
+            &api_key,
+            &config,
+            &models_dir,
+            &local_llm_cfg,
+            &local_llm_api_key,
+            &source_notes,
+            &heading,
+        );
 
         let _ = slint::invoke_from_event_loop(move || {
             let Ok(mut s) = state.lock() else {
                 return;
             };
             match outcome {
-                Ok(summary_markdown) => {
-                    s.gemini_key_state = 2;
-                    let mut note = Note::new_text(
-                        s.default_folder_id(),
-                        heading.clone(),
-                        false,
-                    );
+                Ok((summary_markdown, used_gemini)) => {
+                    if used_gemini {
+                        s.gemini_key_state = 2;
+                    }
+                    let mut note = Note::new_text(s.default_folder_id(), heading.clone(), false);
                     note.body_smart = summary_markdown;
                     note.source_note_ids = source_ids;
                     note.tags.push("итоги".into());
@@ -87,13 +100,16 @@ pub fn spawn_gemini_summary(
                     s.selected_note_id = Some(id);
                     s.checked_ids.clear();
                     s.mark_note_mutated();
-                    s.push_log(format!("Gemini API сформировал сводку «{heading}»"));
-                    s.set_toast(format!("Сводка «{heading}» готова"), None);
+                    let via = if used_gemini { "Gemini API" } else { "Локальная LLM" };
+                    s.push_log(format!("{via} сформировал сводку «{heading}»"));
+                    s.set_toast(format!("Сводка «{heading}» готова ({via})"), None);
                 }
                 Err(err) => {
                     let msg = format!("Не удалось создать ИИ-сводку: {err}");
-                    s.gemini_key_state = 3;
-                    s.gemini_test_status = msg.clone();
+                    if !local_llm_cfg.should_prefer_local_for_ai_and_summary() {
+                        s.gemini_key_state = 3;
+                        s.gemini_test_status = msg.clone();
+                    }
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
                 }
@@ -119,8 +135,20 @@ pub fn spawn_audio_transcription(
     weak_ui: Weak<MainWindow>,
 ) {
     std::thread::spawn(move || {
-        let outcome =
-            route_transcription(&api_key, &gemini_cfg, &audio_policy, &models_dir, &request);
+        let (local_llm_cfg, local_llm_api_key) = state
+            .lock()
+            .map(|s| (s.config.local_llm.clone(), s.local_llm_api_key.clone()))
+            .unwrap_or_default();
+        let outcome = route_transcription_with_local_llm(
+            &api_key,
+            &gemini_cfg,
+            &audio_policy,
+            &models_dir,
+            &local_llm_cfg,
+            &local_llm_api_key,
+            false,
+            &request,
+        );
 
         let _ = slint::invoke_from_event_loop(move || {
             let Ok(mut s) = state.lock() else {
@@ -138,6 +166,9 @@ pub fn spawn_audio_transcription(
 
             match outcome {
                 Ok(routed) => {
+                    if let Some(warn) = &routed.llm_warning {
+                        s.push_log(warn.clone());
+                    }
                     if routed.used_gemini {
                         s.gemini_key_state = 2;
                         s.gemini_test_status = format!("Gemini API работает ({})", routed.engine_label);
@@ -333,151 +364,6 @@ pub fn spawn_audio_transcription(
                             &opts,
                         );
                     }
-                }
-            }
-            if let Some(ui) = weak_ui.upgrade() {
-                project_to_ui(&s, &ui);
-            }
-        });
-    });
-}
-
-/// Downloads and installs a Windows STT runtime executable (`.exe` + DLLs) into `UserData/models/bin/`.
-pub fn spawn_runtime_binary_download(
-    model_id: String,
-    proxy_url: String,
-    models_dir: PathBuf,
-    state: Arc<Mutex<AppState>>,
-    weak_ui: Weak<MainWindow>,
-) {
-    std::thread::spawn(move || {
-        let mgr = OfflineModelManager::new(models_dir);
-        let mut last_pct: u8 = 0;
-        let outcome = mgr.download_runtime_for_model(&model_id, &proxy_url, |pct| {
-            if pct == last_pct && pct != 100 {
-                return;
-            }
-            last_pct = pct;
-            let st_p = state.clone();
-            let weak_p = weak_ui.clone();
-            let id_p = model_id.clone();
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Ok(mut s) = st_p.lock() {
-                    s.runtime_download_progress.insert(id_p, pct);
-                    if let Some(ui) = weak_p.upgrade() {
-                        project_to_ui(&s, &ui);
-                    }
-                }
-            });
-        });
-
-        let _ = slint::invoke_from_event_loop(move || {
-            let Ok(mut s) = state.lock() else {
-                return;
-            };
-            s.runtime_download_progress.remove(&model_id);
-            match outcome {
-                Ok(exe_path) => {
-                    s.model_download_error.clear();
-                    let fname = exe_path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("runtime.exe");
-                    let msg = format!("Движок установлен в bin/: {fname}");
-                    s.push_log(msg.clone());
-                    s.set_toast(msg, None);
-                }
-                Err(err) => {
-                    let msg = format!("Ошибка установки движка ({model_id}): {err}");
-                    s.model_download_error = msg.clone();
-                    s.push_log(msg.clone());
-                    s.set_toast(msg, None);
-                }
-            }
-            if let Some(ui) = weak_ui.upgrade() {
-                project_to_ui(&s, &ui);
-            }
-        });
-    });
-}
-
-/// Streams an offline STT model package into `UserData/models/<id>/` on a background thread
-/// with live byte/percentage progress updates back to the Slint UI.
-#[allow(clippy::too_many_arguments)]
-pub fn spawn_model_download(
-    model_id: String,
-    display_name: String,
-    download_url: String,
-    expected_size_mb: u32,
-    proxy_url: String,
-    models_dir: PathBuf,
-    state: Arc<Mutex<AppState>>,
-    weak_ui: Weak<MainWindow>,
-) {
-    std::thread::spawn(move || {
-        let mgr = OfflineModelManager::new(models_dir);
-        let mut last_pct: u8 = 0;
-        let mut last_emit = std::time::Instant::now()
-            .checked_sub(std::time::Duration::from_secs(1))
-            .unwrap_or_else(std::time::Instant::now);
-
-        let outcome = mgr.download_model_archive(
-            &model_id,
-            &download_url,
-            expected_size_mb,
-            &proxy_url,
-            |prog| {
-                let now = std::time::Instant::now();
-                let due = now.duration_since(last_emit).as_millis() >= 150
-                    || prog.pct > last_pct
-                    || prog.pct == 100;
-                if !due {
-                    return;
-                }
-                last_pct = prog.pct;
-                last_emit = now;
-
-                let dl_mb = prog.downloaded_bytes as f64 / (1024.0 * 1024.0);
-                let label = if prog.total_bytes > 0 {
-                    let tot_mb = prog.total_bytes as f64 / (1024.0 * 1024.0);
-                    format!("{dl_mb:.1} / {tot_mb:.1} МБ · {}%", prog.pct)
-                } else {
-                    format!("Скачано {dl_mb:.1} МБ…")
-                };
-
-                let st_p = state.clone();
-                let weak_p = weak_ui.clone();
-                let id_p = model_id.clone();
-                let pct_p = prog.pct;
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Ok(mut s) = st_p.lock() {
-                        s.model_download_progress.insert(id_p, (pct_p, label));
-                        if let Some(ui) = weak_p.upgrade() {
-                            project_to_ui(&s, &ui);
-                        }
-                    }
-                });
-            },
-        );
-
-        let _ = slint::invoke_from_event_loop(move || {
-            let Ok(mut s) = state.lock() else {
-                return;
-            };
-            s.model_download_progress.remove(&model_id);
-            match outcome {
-                Ok((_path, bytes)) => {
-                    let mb = bytes as f64 / (1024.0 * 1024.0);
-                    s.model_download_error.clear();
-                    let msg = format!("Модель скачана: {display_name} ({mb:.1} МБ)");
-                    s.push_log(msg.clone());
-                    s.set_toast(msg, None);
-                }
-                Err(err) => {
-                    let msg = format!("Ошибка загрузки {display_name}: {err}");
-                    s.model_download_error = msg.clone();
-                    s.push_log(msg.clone());
-                    s.set_toast(msg, None);
                 }
             }
             if let Some(ui) = weak_ui.upgrade() {
