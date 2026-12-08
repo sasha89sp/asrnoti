@@ -1,3 +1,5 @@
+pub mod action_history_controller;
+pub mod ai_assistant_controller;
 pub mod android_jni;
 pub mod appearance_controller;
 pub mod audio_controller;
@@ -12,6 +14,7 @@ pub mod note_ai_actions;
 pub mod platform_controller;
 pub mod presenter;
 pub mod presenter_editor;
+pub mod presenter_extra;
 pub mod presenter_lists;
 pub mod settings_controller;
 pub mod state;
@@ -67,7 +70,11 @@ pub fn run_app(
         let st_close = app_state.clone();
         let weak_close = window.as_weak();
         window.window().on_close_requested(move || {
+            if let Some(w) = weak_close.upgrade() {
+                w.invoke_capture_editor_view();
+            }
             let minimize = if let (Ok(mut s), Some(w)) = (st_close.lock(), weak_close.upgrade()) {
+                s.persist_editor_memory();
                 appearance_controller::capture_and_save_window_geometry(&w, &mut s);
                 let min_tray = s.config.windows.minimize_to_tray_on_close;
                 if min_tray {

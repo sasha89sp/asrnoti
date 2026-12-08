@@ -11,6 +11,11 @@ export component QuickCaptureBar inherits Rectangle {
     in-out property <bool> walk-mode: false;
     in property <bool> sidebar-is-hidden: false;
     in property <bool> narrow-desktop: false;
+    in property <bool> can-undo-action: false;
+    in property <bool> can-redo-action: false;
+    in property <int> action-undo-count: 0;
+    in property <string> undo-action-tooltip: "";
+    in property <string> redo-action-tooltip: "";
 
     callback show-sidebar();
     callback toggle-record();
@@ -18,6 +23,10 @@ export component QuickCaptureBar inherits Rectangle {
     callback toggle-walk-mode(bool);
     callback create-note(bool);
     callback create-from-template();
+    callback open-ai-assistant();
+    callback undo-app-action();
+    callback redo-app-action();
+    callback open-action-history();
 
     background: Theme.bg-card;
     border-radius: Theme.radius-md;
@@ -75,22 +84,52 @@ export component QuickCaptureBar inherits Rectangle {
 
             HorizontalLayout {
                 horizontal-stretch: 0;
-                spacing: 6px;
+                spacing: 5px;
+                FluentButton {
+                    has-icon: true;
+                    icon: @image-url("../icons/undo.svg");
+                    compact: true;
+                    active: root.can-undo-action;
+                    tooltip: root.undo-action-tooltip;
+                    clicked => { if root.can-undo-action { root.undo-app-action(); } }
+                }
+                if !Theme.is-mobile : FluentButton {
+                    has-icon: true;
+                    icon: @image-url("../icons/redo.svg");
+                    compact: true;
+                    active: root.can-redo-action;
+                    tooltip: root.redo-action-tooltip;
+                    clicked => { if root.can-redo-action { root.redo-app-action(); } }
+                }
+                if !Theme.is-mobile : FluentButton {
+                    label: root.action-undo-count > 0 ? "\{root.action-undo-count}" : "";
+                    has-icon: true;
+                    icon: @image-url("../icons/restore.svg");
+                    compact: true;
+                    active: root.action-undo-count > 0;
+                    tooltip: I18n.tt-action-history;
+                    clicked => { root.open-action-history(); }
+                }
+                FluentButton {
+                    label: Theme.is-mobile ? "" : I18n.btn-ai-tasks;
+                    has-icon: true;
+                    icon: @image-url("../icons/sparkles.svg");
+                    compact: true;
+                    active: true;
+                    tooltip: I18n.tt-ai-tasks;
+                    clicked => { root.open-ai-assistant(); }
+                }
                 FluentButton { label: I18n.btn-new; has-icon: true; icon: @image-url("../icons/plus.svg"); accent: true; compact: true; clicked => { root.create-note(false); } }
                 if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.create-note(true); } }
                 if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.btn-template; compact: true; clicked => { root.create-from-template(); } }
-                if !Theme.is-mobile && !root.narrow-desktop : HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    FluentButton {
-                        label: I18n.lbl-walk;
-                        compact: true;
-                        active: root.walk-mode;
-                        tooltip: I18n.tt-walk;
-                        clicked => {
-                            root.walk-mode = !root.walk-mode;
-                            root.toggle-walk-mode(root.walk-mode);
-                        }
+                if !Theme.is-mobile && !root.narrow-desktop : FluentButton {
+                    label: I18n.lbl-walk;
+                    compact: true;
+                    active: root.walk-mode;
+                    tooltip: I18n.tt-walk;
+                    clicked => {
+                        root.walk-mode = !root.walk-mode;
+                        root.toggle-walk-mode(root.walk-mode);
                     }
                 }
             }

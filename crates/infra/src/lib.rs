@@ -1,9 +1,11 @@
+pub mod ai_assistant;
 pub mod archive_unpack;
 pub mod atomic_fs;
 pub mod audio_capture;
 pub mod audio_playback;
 pub mod audio_stream;
 pub mod backup;
+pub mod batch_tasks;
 pub mod crypto;
 pub mod gemini_client;
 pub mod joplin_format;
@@ -42,6 +44,10 @@ pub use backup::{
     create_vnbak_backup, list_vnbak_backups, restore_vnbak_backup, upload_vnbak_to_webdav,
     BackupError,
 };
+pub use ai_assistant::{
+    parse_ai_assistant_response, run_ai_assistant_turn, AiAssistantTurnResult, AiChatMessage,
+};
+pub use batch_tasks::{parse_flexible_due_string, parse_offline_task_list, DraftTaskItem};
 pub use crypto::{derive_master_key, generate_recovery_key, CryptoError, CryptoVault};
 pub use gemini_client::GeminiClient;
 pub use joplin_format::{
@@ -70,6 +76,11 @@ pub use task_extractor::{
     detect_and_strip_voice_task_trigger, format_tasks_markdown, parse_extracted_tasks,
     ExtractedTask,
 };
-pub use vault_manager::{VaultError, VaultHeader, VaultManager};
+pub use vault_manager::{
+    decode_integrity_from_header, encode_integrity_into_header, VaultError, VaultHeader,
+    VaultManager,
+};
 pub use webdav_client::{WebDavClient, WebDavError};
-pub use webdav_sync::{run_bidirectional_sync, ConflictRecord, SyncError, SyncOutcome};
+pub use webdav_sync::{
+    fetch_remote_integrity, run_bidirectional_sync, ConflictRecord, SyncError, SyncOutcome,
+};

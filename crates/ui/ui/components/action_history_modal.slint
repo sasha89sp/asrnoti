@@ -1,0 +1,143 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { ActionHistoryItem } from "../types.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
+
+export component ActionHistoryModal inherits Rectangle {
+    in property <[ActionHistoryItem]> items;
+    in property <bool> can-undo: false;
+    in property <bool> can-redo: false;
+    in property <int> undo-count: 0;
+
+    callback undo-action();
+    callback redo-action();
+    callback rollback-to-id(int);
+    callback close();
+
+    background: #00000080;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: min(parent.width - 28px, 520px);
+        height: min(parent.height - 36px, 500px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-lg;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+        clip: true;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 8px;
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    alignment: start;
+                    Text {
+                        text: I18n.hist-modal-title;
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    StatusBadge { text: "\{root.undo-count}/40"; tone: 1; }
+                }
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 4px;
+                    FluentButton {
+                        label: I18n.btn-undo;
+                        has-icon: true;
+                        icon: @image-url("../icons/undo.svg");
+                        active: root.can-undo;
+                        compact: true;
+                        clicked => { root.undo-action(); }
+                    }
+                    FluentButton {
+                        has-icon: true;
+                        icon: @image-url("../icons/redo.svg");
+                        active: root.can-redo;
+                        compact: true;
+                        clicked => { root.redo-action(); }
+                    }
+                    FluentButton {
+                        has-icon: true;
+                        icon: @image-url("../icons/close.svg");
+                        compact: true;
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+
+            Text {
+                text: I18n.hist-modal-desc;
+                font-size: 11.5px;
+                color: Theme.text-muted;
+                wrap: word-wrap;
+            }
+
+            sv := ScrollView {
+                vertical-stretch: 1;
+                content-width: sv.visible-width;
+                VerticalLayout {
+                    width: sv.visible-width;
+                    spacing: 6px;
+                    padding-right: 4px;
+
+                    if root.items.length == 0 : Text {
+                        text: I18n.hist-empty;
+                        font-size: 12px;
+                        color: Theme.text-dim;
+                    }
+
+                    for entry in root.items : Rectangle {
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        background: Theme.bg-card;
+                        HorizontalLayout {
+                            padding: 9px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text {
+                                    text: entry.label;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: Theme.text;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: entry.time_label;
+                                    font-size: 10.5px;
+                                    color: Theme.text-dim;
+                                }
+                            }
+                            FluentButton {
+                                label: I18n.hist-rollback-to;
+                                has-icon: true;
+                                icon: @image-url("../icons/restore.svg");
+                                compact: true;
+                                clicked => { root.rollback-to-id(entry.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

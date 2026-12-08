@@ -254,10 +254,13 @@ export component DesktopStatusBar inherits Rectangle {
     in property <int> gemini-key-state: 0; // 0=unset, 1=testing, 2=ok, 3=error
     in property <string> gemini-status-short: "Gemini: нет ключа";
     in property <string> app-version: "v0.5.0";
+    in property <string> integrity-status-text: "";
+    in property <int> integrity-status-tone: 0; // 0=neutral, 1=match, 2=mismatch
 
     callback trigger-sync();
     callback open-cmd-palette();
     callback open-gemini-settings();
+    callback open-integrity-settings();
     callback cycle-sidebar-mode();
 
     height: 30px;
@@ -295,7 +298,34 @@ export component DesktopStatusBar inherits Rectangle {
                     }
                 }
 
-                if root.width >= 780px : HorizontalLayout {
+                if root.integrity-status-text != "" && root.width >= 760px : Rectangle {
+                    horizontal-stretch: 0;
+                    height: 21px;
+                    border-radius: 10px;
+                    border-width: 1px;
+                    border-color: root.integrity-status-tone == 1 ? Theme.success
+                        : (root.integrity-status-tone == 2 ? Theme.warning : Theme.border);
+                    background: root.integrity-status-tone == 1 ? Theme.success-bg
+                        : (root.integrity-status-tone == 2 ? Theme.warning-bg : Theme.bg-input);
+                    HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 7px;
+                        Text {
+                            text: root.integrity-status-text;
+                            font-size: 10px;
+                            font-weight: 600;
+                            color: root.integrity-status-tone == 1 ? Theme.success
+                                : (root.integrity-status-tone == 2 ? Theme.warning : Theme.text-muted);
+                            vertical-alignment: center;
+                        }
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-integrity-settings(); }
+                    }
+                }
+
+                if root.width >= 1020px : HorizontalLayout {
                     horizontal-stretch: 1;
                     spacing: 5px;
                     alignment: start;

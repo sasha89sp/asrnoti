@@ -224,7 +224,7 @@ impl Note {
 /// Computes the next due timestamp (local wall-clock preserved) for a repeating To-Do.
 pub fn next_repeat_due_ms(current_due_ms: Option<i64>, repeat: &str, now_ms: i64) -> Option<i64> {
     let clean = repeat.trim().to_ascii_lowercase();
-    if !matches!(clean.as_str(), "daily" | "weekly" | "monthly") {
+    if !matches!(clean.as_str(), "daily" | "weekly" | "monthly" | "yearly") {
         return None;
     }
     let anchor_ms = current_due_ms.unwrap_or(now_ms);
@@ -238,8 +238,9 @@ pub fn next_repeat_due_ms(current_due_ms: Option<i64>, repeat: &str, now_ms: i64
         dt = match clean.as_str() {
             "daily" => dt.checked_add_days(Days::new(1))?,
             "weekly" => dt.checked_add_days(Days::new(7))?,
-            "monthly" => {
-                let next_naive = dt.date_naive().checked_add_months(Months::new(1))?;
+            "monthly" | "yearly" => {
+                let months = if clean == "yearly" { 12 } else { 1 };
+                let next_naive = dt.date_naive().checked_add_months(Months::new(months))?;
                 let clamped_day = orig_day.min(days_in_month(next_naive.year(), next_naive.month()));
                 let target_date = next_naive.with_day(clamped_day).unwrap_or(next_naive);
                 let target_naive = target_date.and_time(dt.time());

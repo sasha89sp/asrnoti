@@ -1,14 +1,17 @@
+use crate::ai_assistant_controller::AiAssistantState;
 use crate::boot_guard::{evaluate_boot_version, finalize_upgrade_backup};
 use chrono::{Local, Utc};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::{Duration, Instant};
 use voicenote_core::{
-    generate_joplin_id, AppConfig, AutostartMethod, CursorMemory, EditorViewMode, Note,
-    NoteVariant, ScopeFilter, SortOrder, StreamingSessionMeta, UndoRedoHistory, UnlockMode,
+    compute_integrity_summary, generate_joplin_id, ActionHistory, AppConfig, AutostartMethod,
+    CursorMemory, EditorViewMemory, EditorViewMode, IntegritySummary, Note, NoteVariant,
+    ScopeFilter, SortOrder, StreamingSessionMeta, UndoRedoHistory, UnlockMode,
 };
 use voicenote_infra::{
-    cleanup_orphan_blobs, load_json_or_default, scan_interrupted_sessions, AudioCaptureController,
-    AudioPlaybackController, ConflictRecord, OfflineModelManager, SqliteNoteStore, VaultManager,
+    cleanup_orphan_blobs, load_json_or_default, save_json_atomic, scan_interrupted_sessions,
+    AudioCaptureController, AudioPlaybackController, ConflictRecord, OfflineModelManager,
+    SqliteNoteStore, VaultManager,
 };
 use voicenote_platform::{
     collect_process_diagnostics, install_panic_crash_logger, load_dpapi_secrets,
@@ -29,7 +32,12 @@ pub struct AppState {
     pub vault_manager: VaultManager,
     pub model_manager: OfflineModelManager,
     pub undo_history: UndoRedoHistory,
+    pub action_history: ActionHistory,
     pub cursor_memory: CursorMemory,
+    pub editor_memory: EditorViewMemory,
+    pub ai_assistant: AiAssistantState,
+    pub local_integrity: IntegritySummary,
+    pub remote_integrity: Option<IntegritySummary>,
     pub active_scope: ScopeFilter,
     pub active_folder: Option<String>,
     pub active_tag: Option<String>,
@@ -102,87 +110,54 @@ impl AppState {
             event_log.push(format!("[boot] config fallback: {err}"));
             AppConfig::default()
         });
-        if matches!(
-            config.gemini.stt_model.trim(),
-            "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen" | "gemini-2.5-flash"
-        ) {
+        if matches!(config.gemini.stt_model.trim(), "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen" | "gemini-2.5-flash") {
             config.gemini.stt_model = "gemini-3.5-flash-lite".into();
         }
-        if matches!(
-            config.gemini.summary_model.trim(),
-            "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen" | "gemini-2.5-flash"
-        ) {
+        if matches!(config.gemini.summary_model.trim(), "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen" | "gemini-2.5-flash") {
             config.gemini.summary_model = "gemini-3.5-flash-lite".into();
         }
 
-        let hotkey_status = if !platform.is_mobile() {
-            start_windows_hotkeys(&config.windows.hotkeys)
-        } else {
-            HotkeyStatus::default()
-        };
-
+        let hotkey_status = if !platform.is_mobile() { start_windows_hotkeys(&config.windows.hotkeys) } else { HotkeyStatus::default() };
         if config.windows.autostart_enabled && config.windows.auto_repair_portable_path {
-            let use_shortcut = config.windows.autostart_method == AutostartMethod::Shortcut;
-            let _ = sync_windows_autostart(true, config.windows.autostart_minimized, use_shortcut);
+            let _ = sync_windows_autostart(true, config.windows.autostart_minimized, config.windows.autostart_method == AutostartMethod::Shortcut);
         }
 
         let boot_guard = evaluate_boot_version(&paths, &mut event_log);
         let mut secrets = load_dpapi_secrets(&paths.secrets_path);
-        let mut generated_db_key = false;
-        if secrets.sqlcipher_key_hex.len() != 64
-            || !secrets
-                .sqlcipher_key_hex
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit())
-        {
+        let valid_db_key = secrets.sqlcipher_key_hex.len() == 64 && secrets.sqlcipher_key_hex.bytes().all(|b| b.is_ascii_hexdigit());
+        if !valid_db_key {
             secrets.sqlcipher_key_hex = format!("{}{}", generate_joplin_id(), generate_joplin_id());
-            generated_db_key = true;
-        }
-        let sqlcipher_key_hex = secrets.sqlcipher_key_hex.clone();
-        let vault_master_hex = if config.webdav.unlock_mode == UnlockMode::OsKeystore {
-            secrets.vault_master_hex.clone()
-        } else {
-            String::new()
-        };
-        if generated_db_key {
             let _ = save_dpapi_secrets(&paths.secrets_path, &secrets);
         }
+        let sqlcipher_key_hex = secrets.sqlcipher_key_hex.clone();
+        let vault_master_hex = if config.webdav.unlock_mode == UnlockMode::OsKeystore { secrets.vault_master_hex.clone() } else { String::new() };
 
         let mut vault_manager = VaultManager::load(paths.db_dir.join("vault.meta"));
         if vault_manager.is_initialized()
             && config.webdav.unlock_mode == UnlockMode::OsKeystore
             && !vault_master_hex.is_empty()
             && !(platform.is_mobile() && config.android.biometric_keystore)
+            && vault_manager.unlock_with_raw_key_hex(&vault_master_hex).is_ok()
         {
-            if vault_manager.unlock_with_raw_key_hex(&vault_master_hex).is_ok() {
-                event_log.push("[vault] Разблокировано через Keystore/DPAPI ОС".into());
-            }
+            event_log.push("[vault] Разблокировано через Keystore/DPAPI ОС".into());
         }
         let sync_rev = vault_manager.header().rev.max(1);
         let db_path = paths.db_dir.join("voicenote.db");
-        let mut store: Box<dyn voicenote_infra::NoteStore> =
-            if !boot_guard.downgrade_warning.is_empty() {
-                Box::new(SqliteNoteStore::open_in_memory().expect("SQLite fallback failed"))
-            } else {
-                match SqliteNoteStore::open(&db_path, Some(&sqlcipher_key_hex)) {
-                    Ok(sql) => {
-                        finalize_upgrade_backup(
-                            &boot_guard,
-                            &sql,
-                            &paths,
-                            &vault_manager,
-                            usize::from(config.webdav.backup_retention_count),
-                            &mut event_log,
-                        );
-                        event_log.push(format!("[db] SQLite + FTS5 открыт: {}", db_path.display()));
-                        Box::new(sql)
-                    }
-                    Err(err) => {
-                        event_log.push(format!("[db][ERR] {err}; fallback in-memory"));
-                        Box::new(SqliteNoteStore::open_in_memory().expect("SQLite fallback failed"))
-                    }
+        let mut store: Box<dyn voicenote_infra::NoteStore> = if !boot_guard.downgrade_warning.is_empty() {
+            Box::new(SqliteNoteStore::open_in_memory().expect("SQLite fallback failed"))
+        } else {
+            match SqliteNoteStore::open(&db_path, Some(&sqlcipher_key_hex)) {
+                Ok(sql) => {
+                    finalize_upgrade_backup(&boot_guard, &sql, &paths, &vault_manager, usize::from(config.webdav.backup_retention_count), &mut event_log);
+                    event_log.push(format!("[db] SQLite + FTS5 открыт: {}", db_path.display()));
+                    Box::new(sql)
                 }
-            };
+                Err(err) => {
+                    event_log.push(format!("[db][ERR] {err}; fallback in-memory"));
+                    Box::new(SqliteNoteStore::open_in_memory().expect("SQLite fallback failed"))
+                }
+            }
+        };
 
         if let Ok(purged) = store.purge_old_trash(config.trash_retention_days) {
             if purged > 0 {
@@ -195,26 +170,31 @@ impl AppState {
         }
 
         let interrupted_sessions = scan_interrupted_sessions(&paths.blobs_dir);
-        let note_count = store.list_notes().len();
-        let notebook_count = store.list_notebooks().len();
-        let selected_note_id = store.list_notes().first().map(|n| n.id.clone());
+        let init_notes = store.list_notes();
+        let init_nbs = store.list_notebooks();
+        let local_integrity = compute_integrity_summary(&init_nbs, &init_notes);
+        let remote_integrity = vault_manager.decoded_integrity();
+        let editor_memory: EditorViewMemory =
+            load_json_or_default(&paths.data_root.join("editor_state.json")).unwrap_or_default();
+        let selected_note_id = init_notes.first().map(|n| n.id.clone());
         let model_manager = OfflineModelManager::new(paths.models_dir.clone());
         let error_count = event_log.iter().filter(|l| l.contains("[ERR]")).count();
         let diagnostics = collect_process_diagnostics(
             platform.target_os(),
             &paths,
             started_at,
-            note_count,
-            notebook_count,
+            init_notes.len(),
+            init_nbs.len(),
             &hotkey_status,
             error_count,
         );
         let crash_log_tail = read_crash_log_tail(&paths.crash_log_path, 60);
         event_log.push(format!(
-            "[boot] platform={:?} data={} writable={}",
+            "[boot] platform={:?} data={} writable={} integrity=#{}",
             platform.target_os(),
             platform.display_data_path(),
-            diagnostics.data_dir_writable
+            diagnostics.data_dir_writable,
+            local_integrity.hash6
         ));
 
         let startup_sync_pending = config.webdav.auto_sync_triggers;
@@ -225,7 +205,12 @@ impl AppState {
             vault_manager,
             model_manager,
             undo_history: UndoRedoHistory::new(64),
+            action_history: ActionHistory::new(),
             cursor_memory: CursorMemory::default(),
+            editor_memory,
+            ai_assistant: AiAssistantState::default(),
+            local_integrity,
+            remote_integrity,
             active_scope: ScopeFilter::All,
             active_folder: None,
             active_tag: None,
@@ -293,6 +278,18 @@ impl AppState {
 
     pub fn mark_note_mutated(&mut self) {
         self.last_note_mutation_at = Some(Instant::now());
+        self.recompute_local_integrity();
+    }
+
+    pub fn recompute_local_integrity(&mut self) {
+        let nbs = self.store.list_notebooks();
+        let notes = self.store.list_notes();
+        self.local_integrity = compute_integrity_summary(&nbs, &notes);
+    }
+
+    pub fn persist_editor_memory(&self) {
+        let path = self.platform.paths().data_root.join("editor_state.json");
+        let _ = save_json_atomic(&path, &self.editor_memory);
     }
 
     pub fn should_notify_event(&self, kind: &str) -> bool {
@@ -477,8 +474,11 @@ impl AppState {
             note.body_smart = "- [ ] ".into();
         }
         let id = note.id.clone();
+        let created_snap = note.clone();
         let _ = self.store.upsert_note(note);
-        self.selected_note_id = Some(id);
+        self.selected_note_id = Some(id.clone());
+        let lbl = if is_todo { "Создана задача" } else { "Создана заметка" };
+        self.action_history.record(lbl, vec![], vec![created_snap], vec![id], vec![], vec![], vec![], vec![]);
         self.mark_note_mutated();
         self.push_log("Создана заметка в SQLite");
         self.set_toast("Заметка создана", None);

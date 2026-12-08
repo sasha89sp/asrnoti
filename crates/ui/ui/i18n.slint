@@ -399,5 +399,48 @@ export global I18n {
     out property <string> stt-smart-triggers: en ? "Create To-Do cards in Smart mode by voice keywords" : "Создавать задачи в «Умном» режиме по ключевым словам";
     out property <string> lbl-smart-triggers: en ? "Voice task trigger phrases (comma-separated)" : "Слова-триггеры задач (через запятую)";
     out property <string> ph-smart-triggers: en ? "task, create task, remind me" : "задача, создай задачу, поставь задачу, напомни";
+
+    // Stage 6: AI Assistant & Batch Tasks, Vault Integrity, Action History, Yearly Repeat
+    out property <string> todo-rep-yearly: en ? "Yearly" : "Ежегод.";
+    out property <string> btn-ai-tasks: en ? "AI Tasks" : "ИИ-задачи";
+    out property <string> tt-ai-tasks: en ? "AI Assistant & Batch Task Import (Ctrl+Shift+A)" : "ИИ-ассистент и массовое создание задач (Ctrl+Shift+A)";
+    out property <string> btn-action-history: en ? "Actions" : "События";
+    out property <string> tt-action-history: en ? "Workspace Action History (Undo/Redo up to 40 steps)" : "История действий (откат до 40 шагов, Ctrl+Alt+Z)";
+    out property <string> ai-modal-title: en ? "AI Assistant & Batch Tasks" : "ИИ-ассистент и массовые задачи";
+    out property <string> ai-busy-badge: en ? "Thinking…" : "Анализ…";
+    out property <string> ai-tab-chat: en ? "AI Chat" : "Чат с ИИ";
+    out property <string> ai-tab-offline: en ? "Quick List (Offline)" : "Быстрый список (офлайн)";
+    out property <string> ai-include-note: en ? "Allow analyzing currently open note" : "Разрешить анализ текущей открытой заметки";
+    out property <string> ai-clear-chat: en ? "Clear" : "Очистить";
+    out property <string> ai-preset-extract: en ? "Extract Tasks" : "Разобрать в задачи";
+    out property <string> ai-preset-extract-prompt: en ? "Extract all dates and events into separate tasks with due dates." : "Разбери все даты и события в отдельные задачи с точными датами и временем напоминания.";
+    out property <string> ai-preset-remind1d: en ? "Remind 1d Before" : "Напомнить за 1 день";
+    out property <string> ai-preset-remind1d-prompt: en ? "Create tasks from these dates, setting each reminder 1 day before at 09:00." : "Создай задачи по этим датам, но поставь напоминание за 1 день до события в 09:00.";
+    out property <string> ai-preset-yearly: en ? "Yearly Dates" : "Ежегодные даты";
+    out property <string> ai-preset-yearly-prompt: en ? "Create yearly recurring reminder tasks for all these dates." : "Создай ежегодные повторяющиеся задачи (yearly) для всех этих дат.";
+    out property <string> ai-chat-empty: en ? "Paste a list of 20–30 dates/events or ask Gemini to turn your note into tasks. Nothing is created until you confirm in the preview below." : "Вставьте список из 20–30 дат и описаний или попросите Gemini разобрать открытую заметку. Задачи создадутся только после подтверждения в предпросмотре ниже.";
+    out property <string> ai-role-user: en ? "You" : "Вы";
+    out property <string> ai-role-ai: en ? "Gemini AI" : "Gemini ИИ";
+    out property <string> ai-ph-prompt: en ? "Paste a list of dates/events or type a request for Gemini…" : "Вставьте список дат/событий или напишите запрос для Gemini…";
+    out property <string> ai-btn-send: en ? "Send" : "Отправить";
+    out property <string> ai-offline-hint: en ? "Works 100% offline without Gemini: paste one item per line (e.g. «15.05.2026 — Mom's Birthday», «2026-06-01 10:00 Dentist», «10 июня Оплата #дом»)." : "Работает на 100% офлайн без Gemini: по одной строке на событие (напр. «15.05.2026 — День рождения», «2026-06-01 10:00 Стоматолог», «10 июня Оплата #дом»).";
+    out property <string> ai-offline-ph: en ? "15.05.2026 — Event description\n20.06.2026 10:00 — Meeting #work" : "15.05.2026 — Описание события\n20.06.2026 10:00 — Встреча #работа";
+    out property <string> ai-btn-parse-list: en ? "Parse into Preview" : "Разобрать в предпросмотр";
+    out property <string> ai-preview-title: en ? "Task Preview" : "Предпросмотр задач";
+    out property <string> ai-preview-empty: en ? "Task preview will appear here before creation." : "Предпросмотр задач появится здесь перед созданием.";
+    out property <string> ai-sel-all: en ? "All" : "Все";
+    out property <string> ai-sel-none: en ? "None" : "Снять";
+    out property <string> ai-btn-create: en ? "Create Selected" : "Создать выбранные";
+    out property <string> hist-modal-title: en ? "Workspace Action History" : "История действий (Откат событий)";
+    out property <string> hist-modal-desc: en ? "Roll back accidental deletions, batch task imports, merges, moves, or tag changes. Text edits inside a note still use Ctrl+Z." : "Откат случайного удаления заметок, массового создания задач, объединения, переносов или тегов. Правки текста внутри заметки по-прежнему отменяются через Ctrl+Z.";
+    out property <string> hist-empty: en ? "No workspace actions recorded in this session yet." : "В текущей сессии пока нет записанных действий.";
+    out property <string> hist-rollback-to: en ? "Rollback here" : "Откатить до сюда";
+    out property <string> intg-card-title: en ? "Vault Integrity Verification (Local ↔ WebDAV)" : "Сверка целостности базы (Локально ↔ WebDAV)";
+    out property <string> intg-local-lbl: en ? "Local device" : "Локально";
+    out property <string> intg-remote-lbl: en ? "WebDAV cloud" : "Облако WebDAV";
+    out property <string> intg-btn-verify: en ? "Verify & Re-sync" : "Проверить и досинхронизировать";
+    out property <string> intg-ok-badge: en ? "Match" : "Совпадает";
+    out property <string> intg-warn-badge: en ? "Mismatch" : "Расхождение";
+    out property <string> intg-local-badge: en ? "Local only" : "Локально";
 }
 

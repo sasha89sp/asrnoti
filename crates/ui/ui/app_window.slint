@@ -1,9 +1,9 @@
 import { Theme } from "theme.slint";
 import { I18n } from "i18n.slint";
 import {
-    BackupItem, CmdPaletteItem, ConflictItem, FolderItem, InternalLinkItem, NoteCardItem,
-    NoteTagChipItem, OfflineModelItem, PreviewBlockItem, PreviewSpanItem, ResourceItem,
-    RevisionItem, TagItem, TocItem,
+    ActionHistoryItem, AiChatItem, BackupItem, CmdPaletteItem, ConflictItem, DraftTaskUiItem,
+    FolderItem, InternalLinkItem, NoteCardItem, NoteTagChipItem, OfflineModelItem,
+    PreviewBlockItem, PreviewSpanItem, ResourceItem, RevisionItem, TagItem, TocItem,
 } from "types.slint";
 import { DesktopStatusBar, FluentButton, PanelSplitter } from "components/widgets.slint";
 import { SidebarPanel } from "components/sidebar.slint";
@@ -15,7 +15,7 @@ import { WindowOverlaysHost } from "components/window_overlays.slint";
 export {
     I18n, Theme, FolderItem, TagItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem,
     PreviewSpanItem, OfflineModelItem, RevisionItem, CmdPaletteItem, TocItem, ConflictItem,
-    BackupItem, ResourceItem, InternalLinkItem
+    BackupItem, ResourceItem, InternalLinkItem, ActionHistoryItem, AiChatItem, DraftTaskUiItem
 }
 
 export component MainWindow inherits Window {
@@ -113,6 +113,15 @@ export component MainWindow inherits Window {
     in-out property <bool> batch-modal-open: false; in-out property <string> batch-modal-mode: "move"; in-out property <string> batch-tag-input: "";
     in-out property <string> toast-message: ""; in-out property <bool> toast-undoable: false; in-out property <bool> quick-result-open: false;
     in-out property <string> quick-result-badge: "Готово · Входящие"; in-out property <string> quick-result-text: "";
+    in-out property <string> integrity-status-text: ""; in-out property <int> integrity-status-tone: 0;
+    in-out property <string> integrity-local-summary: ""; in-out property <string> integrity-remote-summary: "";
+    in-out property <string> integrity-local-hash: ""; in-out property <string> integrity-remote-hash: "";
+    in-out property <bool> can-undo-action: false; in-out property <bool> can-redo-action: false; in-out property <int> action-undo-count: 0;
+    in-out property <string> undo-action-tooltip: ""; in-out property <string> redo-action-tooltip: "";
+    in-out property <[ActionHistoryItem]> action-history-items; in-out property <bool> action-history-open: false;
+    in-out property <bool> ai-assistant-open: false; in-out property <bool> ai-busy: false; in-out property <string> ai-error-text: "";
+    in-out property <bool> ai-include-current-note: false; in-out property <[AiChatItem]> ai-chat-messages;
+    in-out property <[DraftTaskUiItem]> ai-draft-tasks; in-out property <int> ai-draft-selected-count: 0;
 
     callback select-scope(string); callback select-folder(string);
     callback open-create-folder(); callback open-edit-folder(string, string);
@@ -158,20 +167,26 @@ export component MainWindow inherits Window {
     callback set-autostart-method(string); callback set-backup-interval-hours(int);
     callback set-sidebar-mode(string); callback save-panel-layout(int, float);
     callback save-settings(); callback schedule-settings-autosave(); callback flush-settings-autosave(); callback test-notification(); callback run-toast-undo(); callback dismiss-toast();
+    callback save-editor-view-state(float, bool); callback check-and-resync-integrity();
+    callback undo-app-action(); callback redo-app-action(); callback rollback-to-action-id(int);
+    callback ai-set-include-note(bool); callback ai-clear-chat(); callback ai-toggle-draft-task(int);
+    callback ai-select-all-drafts(bool); callback ai-parse-offline-list(string); callback ai-send-message(string); callback ai-apply-draft-tasks();
+
+    public function capture-editor-view() { notes-ws.capture-editor-view(); }
+    public function restore-editor-view(scroll-y: float, sel-start: int, sel-end: int) { notes-ws.restore-editor-view(scroll-y, sel-start, sel-end); }
+    public function apply-editor-selection(sel-start: int, sel-end: int) { notes-ws.apply-editor-selection(sel-start, sel-end); }
 
     FocusScope {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         key-pressed(event) => {
-            if event.modifiers.control && (event.text == "k" || event.text == "K") {
-                root.open-cmd-palette();
-                return accept;
-            }
-            if event.modifiers.control && (event.text == "f" || event.text == "F") {
-                if !root.in-settings { root.find-bar-open = !root.find-bar-open; }
-                return accept;
-            }
+            if event.modifiers.control && (event.text == "k" || event.text == "K") { root.open-cmd-palette(); return accept; }
+            if event.modifiers.control && event.modifiers.alt && (event.text == "z" || event.text == "Z") { root.undo-app-action(); return accept; }
+            if event.modifiers.control && event.modifiers.shift && (event.text == "a" || event.text == "A") { root.ai-assistant-open = !root.ai-assistant-open; return accept; }
+            if event.modifiers.control && (event.text == "f" || event.text == "F") { if !root.in-settings { root.find-bar-open = !root.find-bar-open; } return accept; }
             if event.text == Key.Escape {
                 if root.hotkey-capturing { root.hotkey-capturing = false; root.hotkey-capture-target = ""; return accept; }
+                if root.ai-assistant-open { root.ai-assistant-open = false; return accept; }
+                if root.action-history-open { root.action-history-open = false; return accept; }
                 if root.cmd-palette-open { root.cmd-palette-open = false; return accept; }
                 if root.revisions-modal-open { root.revisions-modal-open = false; return accept; }
                 if root.folder-modal-open { root.folder-modal-open = false; return accept; }
@@ -246,17 +261,18 @@ export component MainWindow inherits Window {
                                 clicked => { root.sidebar-narrow-pinned = root.width < 980px; root.sidebar-mode = "full"; root.set-sidebar-mode("full"); }
                             }
                         }
-                        if !root.in-settings : NotesWorkspace {
-                            vertical-stretch: 1;
-                            sidebar-is-hidden: root.effective-sidebar-mode == "hidden";
-                            narrow-desktop: !Theme.is-mobile && root.approx-workspace-w < 740px;
-                            narrow-list: !Theme.is-mobile && root.approx-list-w < 540px;
-                            narrow-editor: Theme.is-mobile || root.approx-editor-w < 540px;
-                            workspace-width: root.approx-workspace-w;
-                            list-pane-width: root.approx-list-w;
-                            show-sidebar => { root.sidebar-narrow-pinned = root.width < 980px; root.sidebar-mode = "full"; root.set-sidebar-mode("full"); }
-                            split-drag-to(nx) => { root.notes-split-ratio = max(0.22, min(0.72, nx / max(1px, root.approx-workspace-w - 7px))); }
-                            split-drag-finished => { root.save-panel-layout(root.sidebar-width, root.notes-split-ratio); }
+                        main-stage := Rectangle {
+                            vertical-stretch: 1; background: Colors.transparent; clip: true;
+                            notes-ws := NotesWorkspace {
+                                visible: !root.in-settings; x: 0px; y: 0px; width: parent.width; height: parent.height;
+                                sidebar-is-hidden: root.effective-sidebar-mode == "hidden"; narrow-desktop: !Theme.is-mobile && root.approx-workspace-w < 740px;
+                                narrow-list: !Theme.is-mobile && root.approx-list-w < 540px; narrow-editor: Theme.is-mobile || root.approx-editor-w < 540px;
+                                workspace-width: root.approx-workspace-w; list-pane-width: root.approx-list-w;
+                                can-undo-action: root.can-undo-action; can-redo-action: root.can-redo-action; action-undo-count: root.action-undo-count;
+                                undo-action-tooltip: root.undo-action-tooltip; redo-action-tooltip: root.redo-action-tooltip;
+                                show-sidebar => { root.sidebar-narrow-pinned = root.width < 980px; root.sidebar-mode = "full"; root.set-sidebar-mode("full"); }
+                                split-drag-to(nx) => { root.notes-split-ratio = max(0.22, min(0.72, nx / max(1px, root.approx-workspace-w - 7px))); }
+                                split-drag-finished => { root.save-panel-layout(root.sidebar-width, root.notes-split-ratio); }
                             is-recording: root.is-recording; rec-timer: root.rec-timer; audio-level: root.audio-level; quick-mode: root.quick-mode;
                             walk-mode <=> root.walk-mode; search-query <=> root.search-query; active-scope: root.active-scope;
                             active-scope-label: root.active-scope-label; active-tag-label: root.active-tag-label;
@@ -294,20 +310,12 @@ export component MainWindow inherits Window {
                             batch-trash => { root.batch-trash(); } close-mobile-editor => { root.mobile-showing-editor = false; }
                             title-edited(t) => { root.title-edited(t); } body-edited(b) => { root.body-edited(b); }
                             toggle-star => { root.toggle-star(); } toggle-is-todo(v) => { root.toggle-is-todo(v); }
-                            toggle-selected-todo-completed => { root.toggle-selected-todo-completed(); }
-                            set-todo-due-preset(p) => { root.set-todo-due-preset(p); }
-                            set-todo-custom-due(d, t) => { root.set-todo-custom-due(d, t); }
-                            set-todo-repeat(r) => { root.set-todo-repeat(r); }
-                            set-todo-priority(pr) => { root.set-todo-priority(pr); }
-                            toggle-trash => { root.toggle-trash(); } duplicate-note => { root.duplicate-note(); }
-                            set-view-mode(m) => { root.editor-view-mode = m; root.set-view-mode(m); }
-                            set-note-variant(v) => { root.note-variant = v; root.set-note-variant(v); }
-                            set-font-size(sz) => { Theme.editor-font-size = sz; root.set-editor-font-size(sz / 1px); }
-                            undo-edit => { root.undo-edit(); } redo-edit => { root.redo-edit(); }
-                            apply-md(a) => { root.apply-md(a); } run-find-replace => { root.run-find-replace(); }
-                            begin-md-selection-capture => { root.begin-md-selection-capture() }
-                            prepare-md-selection-paste(a) => { root.prepare-md-selection-paste(a) }
-                            finish-md-selection-paste => { root.finish-md-selection-paste(); }
+                            toggle-selected-todo-completed => { root.toggle-selected-todo-completed(); } set-todo-due-preset(p) => { root.set-todo-due-preset(p); }
+                            set-todo-custom-due(d, t) => { root.set-todo-custom-due(d, t); } set-todo-repeat(r) => { root.set-todo-repeat(r); } set-todo-priority(pr) => { root.set-todo-priority(pr); }
+                            toggle-trash => { root.toggle-trash(); } duplicate-note => { root.duplicate-note(); } set-view-mode(m) => { root.editor-view-mode = m; root.set-view-mode(m); }
+                            set-note-variant(v) => { root.note-variant = v; root.set-note-variant(v); } set-font-size(sz) => { Theme.editor-font-size = sz; root.set-editor-font-size(sz / 1px); }
+                            undo-edit => { root.undo-edit(); } redo-edit => { root.redo-edit(); } apply-md(a) => { root.apply-md(a); } run-find-replace => { root.run-find-replace(); }
+                            begin-md-selection-capture => { root.begin-md-selection-capture() } prepare-md-selection-paste(a) => { root.prepare-md-selection-paste(a) } finish-md-selection-paste => { root.finish-md-selection-paste(); }
                             open-revisions => { root.open-revisions(); } append-voice => { root.append-voice(); }
                             copy-internal-link => { root.copy-internal-link(); } copy-note-body => { root.copy-note-body(); }
                             export-single-note-md => { root.export-single-note-md(); } open-conflicts-scope => { root.select-scope("conflicts"); }
@@ -317,10 +325,14 @@ export component MainWindow inherits Window {
                             open-internal-link(id) => { root.open-internal-link(id); } trash-summary-sources => { root.trash-summary-sources(); }
                             toggle-todo-line(idx) => { root.toggle-todo-line(idx); } add-note-tag(t) => { root.add-note-tag(t); }
                             remove-note-tag(t) => { root.remove-note-tag(t); } move-selected-note(fid) => { root.move-selected-note(fid); }
+                            save-editor-view-state(sy, probe) => { root.save-editor-view-state(sy, probe); }
+                            open-ai-assistant => { root.ai-assistant-open = true; } undo-app-action => { root.undo-app-action(); }
+                            redo-app-action => { root.redo-app-action(); } open-action-history => { root.action-history-open = true; }
                         }
 
                         if root.in-settings : SettingsWorkspace {
-                            vertical-stretch: 1; active-tab <=> root.settings-tab; ui-language <=> root.ui-language;
+                            x: 0px; y: 0px; width: parent.width; height: parent.height;
+                            active-tab <=> root.settings-tab; ui-language <=> root.ui-language;
                             config-rev: root.config-rev; theme-mode <=> root.theme-mode; use-os-accent <=> root.use-os-accent;
                             data-path-display: root.data-path-display; changelog-text: root.changelog-text;
                             event-log-text: root.event-log-text; crash-log-text: root.crash-log-text; diag-os-label: root.diag-os-label;
@@ -357,39 +369,27 @@ export component MainWindow inherits Window {
                             webdav-test-status: root.webdav-test-status; e2ee-enabled <=> root.e2ee-enabled; vault-initialized: root.vault-initialized;
                             unlock-mode: root.unlock-mode; joplin-import-strategy <=> root.joplin-import-strategy;
                             joplin-report-text: root.joplin-report-text; plain-md-export <=> root.plain-md-export;
+                            integrity-status-tone: root.integrity-status-tone; integrity-local-summary: root.integrity-local-summary;
+                            integrity-remote-summary: root.integrity-remote-summary; integrity-local-hash: root.integrity-local-hash; integrity-remote-hash: root.integrity-remote-hash;
 
                             close-settings => { root.in-settings = false; } set-theme-mode(m) => { root.set-theme-mode(m); }
                             set-accent-choice(os, h) => { root.set-accent-choice(os, h); } set-autostart-method(m) => { root.set-autostart-method(m); }
-                            set-backup-interval-hours(h) => { root.set-backup-interval-hours(h); }
-                            set-font-size(sz) => { Theme.editor-font-size = sz; root.set-editor-font-size(sz / 1px); }
-                            set-language(l) => { I18n.lang = l; root.set-language(l); }
-                            set-voice-tasks-split(v) => { root.set-voice-tasks-split(v); }
-                            set-notifications-enabled(v) => { root.set-notifications-enabled(v); }
-                            cycle-microphone => { root.cycle-microphone(); } toggle-mic-test => { root.toggle-mic-test(); }
-                            apply-hotkeys => { root.apply-hotkeys(); } reset-hotkeys => { root.reset-hotkeys(); }
-                            open-data-dir => { root.open-data-dir(); }
-                            set-mobile-statusbar-pos(p) => { root.mobile-statusbar-pos = p; root.set-mobile-statusbar-pos(p); }
-                            open-android-permissions => { root.permissions-modal-open = true; }
-                            set-quick-mode(m) => { root.quick-mode = m; root.set-quick-mode(m); }
-                            set-offline-mode(m) => { root.offline-stt-mode = m; root.set-offline-mode(m); }
-                            set-max-duration-mins(m) => { root.set-max-duration-mins(m); }
-                            gemini-key-edited(k) => { root.gemini-key-edited(k); } test-gemini-api => { root.test-gemini-api(); }
-                            download-offline-model(id) => { root.download-offline-model(id); } download-offline-runtime(id) => { root.download-offline-runtime(id); }
-                            delete-offline-model(id) => { root.delete-offline-model(id); }
-                            set-webdav-preset(u) => { root.webdav-url = u; } test-webdav => { root.test-webdav(); }
-                            trigger-sync => { root.trigger-sync(); } set-unlock-mode(m) => { root.set-unlock-mode(m); }
-                            open-vault-setup => { root.vault-setup-error = ""; root.vault-setup-open = true; }
-                            open-change-password => { root.change-pw-error = ""; root.change-pw-recovery = ""; root.change-pw-modal-open = true; }
-                            open-lock-screen => { root.lock-vault(); } create-backup => { root.create-backup(); }
-                            request-restore-backup(f) => { root.pending-restore-backup = f; root.confirm-restore-open = true; }
-                            set-joplin-strategy(s) => { root.joplin-import-strategy = s; root.set-joplin-strategy(s); }
-                            export-jex => { root.export-jex(); } import-jex => { root.import-jex(); }
-                            export-joplin-raw => { root.export-joplin-raw(); } import-joplin-raw => { root.import-joplin-raw(); }
-                            export-plain-md => { root.export-plain-md(); } refresh-diagnostics => { root.refresh-diagnostics(); }
-                            copy-diagnostic-report => { root.copy-diagnostic-report(); } clear-crash-log => { root.clear-crash-log(); }
-                            schedule-settings-autosave => { root.schedule-settings-autosave(); }
-                            flush-settings-autosave => { root.flush-settings-autosave(); }
-                            test-notification => { root.test-notification(); }
+                            set-backup-interval-hours(h) => { root.set-backup-interval-hours(h); } set-font-size(sz) => { Theme.editor-font-size = sz; root.set-editor-font-size(sz / 1px); }
+                            set-language(l) => { I18n.lang = l; root.set-language(l); } set-voice-tasks-split(v) => { root.set-voice-tasks-split(v); }
+                            set-notifications-enabled(v) => { root.set-notifications-enabled(v); } cycle-microphone => { root.cycle-microphone(); } toggle-mic-test => { root.toggle-mic-test(); }
+                            apply-hotkeys => { root.apply-hotkeys(); } reset-hotkeys => { root.reset-hotkeys(); } open-data-dir => { root.open-data-dir(); }
+                            set-mobile-statusbar-pos(p) => { root.mobile-statusbar-pos = p; root.set-mobile-statusbar-pos(p); } open-android-permissions => { root.permissions-modal-open = true; }
+                            set-quick-mode(m) => { root.quick-mode = m; root.set-quick-mode(m); } set-offline-mode(m) => { root.offline-stt-mode = m; root.set-offline-mode(m); }
+                            set-max-duration-mins(m) => { root.set-max-duration-mins(m); } gemini-key-edited(k) => { root.gemini-key-edited(k); } test-gemini-api => { root.test-gemini-api(); }
+                            download-offline-model(id) => { root.download-offline-model(id); } download-offline-runtime(id) => { root.download-offline-runtime(id); } delete-offline-model(id) => { root.delete-offline-model(id); }
+                            set-webdav-preset(u) => { root.webdav-url = u; } test-webdav => { root.test-webdav(); } trigger-sync => { root.trigger-sync(); } set-unlock-mode(m) => { root.set-unlock-mode(m); }
+                            open-vault-setup => { root.vault-setup-error = ""; root.vault-setup-open = true; } open-change-password => { root.change-pw-error = ""; root.change-pw-recovery = ""; root.change-pw-modal-open = true; }
+                            open-lock-screen => { root.lock-vault(); } create-backup => { root.create-backup(); } request-restore-backup(f) => { root.pending-restore-backup = f; root.confirm-restore-open = true; }
+                            set-joplin-strategy(s) => { root.joplin-import-strategy = s; root.set-joplin-strategy(s); } export-jex => { root.export-jex(); } import-jex => { root.import-jex(); }
+                            export-joplin-raw => { root.export-joplin-raw(); } import-joplin-raw => { root.import-joplin-raw(); } export-plain-md => { root.export-plain-md(); } refresh-diagnostics => { root.refresh-diagnostics(); }
+                            copy-diagnostic-report => { root.copy-diagnostic-report(); } clear-crash-log => { root.clear-crash-log(); } schedule-settings-autosave => { root.schedule-settings-autosave(); }
+                            flush-settings-autosave => { root.flush-settings-autosave(); } test-notification => { root.test-notification(); } check-and-resync-integrity => { root.check-and-resync-integrity(); }
+                        }
                         }
                     }
                 }
@@ -398,10 +398,11 @@ export component MainWindow inherits Window {
             if !Theme.is-mobile : DesktopStatusBar {
                 sync-status-text: root.sync-status-text; mic-status-text: root.mic-status-text; sidebar-mode: root.effective-sidebar-mode;
                 e2ee-enabled: root.e2ee-enabled; gemini-key-state: root.gemini-key-state; gemini-status-short: root.gemini-status-short;
-                app-version: root.app-version;
+                app-version: root.app-version; integrity-status-text: root.integrity-status-text; integrity-status-tone: root.integrity-status-tone;
                 trigger-sync => { root.trigger-sync(); }
                 open-cmd-palette => { root.open-cmd-palette(); }
                 open-gemini-settings => { root.in-settings = true; root.settings-tab = "stt"; }
+                open-integrity-settings => { root.in-settings = true; root.settings-tab = "sync"; }
                 cycle-sidebar-mode => {
                     if root.effective-sidebar-mode == "full" { root.sidebar-narrow-pinned = false; root.sidebar-mode = "icons"; root.set-sidebar-mode("icons"); }
                     else if root.effective-sidebar-mode == "icons" { root.sidebar-narrow-pinned = false; root.sidebar-mode = "hidden"; root.set-sidebar-mode("hidden"); }
@@ -455,22 +456,29 @@ export component MainWindow inherits Window {
         lock-error-message: root.lock-error-message; os-unlock-available: root.os-unlock-available;
         quick-result-open <=> root.quick-result-open; quick-result-badge: root.quick-result-badge; quick-result-text: root.quick-result-text;
         toast-message: root.toast-message; toast-undoable: root.toast-undoable;
+        ai-assistant-open <=> root.ai-assistant-open; ai-busy: root.ai-busy; ai-error-text: root.ai-error-text;
+        ai-include-current-note <=> root.ai-include-current-note; ai-chat-messages: root.ai-chat-messages;
+        ai-draft-tasks: root.ai-draft-tasks; ai-draft-selected-count: root.ai-draft-selected-count;
+        action-history-open <=> root.action-history-open; action-history-items: root.action-history-items;
+        can-undo-action: root.can-undo-action; can-redo-action: root.can-redo-action; action-undo-count: root.action-undo-count;
 
         cmd-palette-query-changed(q) => { root.cmd-palette-query-changed(q); } cmd-palette-execute(k, id) => { root.cmd-palette-execute(k, id); }
         restore-revision(id) => { root.restore-revision(id); } save-folder-modal(name, pid) => { root.save-folder-modal(name, pid); }
         set-active-folder-default => { root.set-active-folder-default(); } set-active-folder-default-tasks => { root.set-active-folder-default-tasks(); }
         delete-active-folder => { root.delete-active-folder(); }
-        ctx-select-note(id) => { root.select-note(id); if Theme.is-mobile { root.mobile-showing-editor = true; } }
-        ctx-note-quick-action(id, act) => { root.note-quick-action(id, act); }
-        ctx-set-view-mode(m) => { root.editor-view-mode = m; root.set-view-mode(m); }
-        ctx-copy-note-body => { root.copy-note-body(); }
-        ctx-copy-internal-link => { root.copy-internal-link(); }
-        ctx-open-revisions => { root.open-revisions(); }
+        ctx-select-note(id) => { root.select-note(id); if Theme.is-mobile { root.mobile-showing-editor = true; } } ctx-note-quick-action(id, act) => { root.note-quick-action(id, act); }
+        ctx-set-view-mode(m) => { root.editor-view-mode = m; root.set-view-mode(m); } ctx-copy-note-body => { root.copy-note-body(); }
+        ctx-copy-internal-link => { root.copy-internal-link(); } ctx-open-revisions => { root.open-revisions(); }
         batch-move-to-folder(fid) => { root.batch-move-to-folder(fid); } batch-add-tag(tag) => { root.batch-add-tag(tag); }
         initialize-vault(pw) => { root.initialize-vault(pw); } change-vault-password(pw) => { root.change-vault-password(pw); }
         restore-backup(f) => { root.restore-backup(f); } unlock-vault-password(pw) => { root.unlock-vault-password(pw); }
         unlock-vault-recovery(rk) => { root.unlock-vault-recovery(rk); } unlock-vault-keystore => { root.unlock-vault-keystore(); }
         append-voice => { root.append-voice(); } copy-quick-result => { root.copy-quick-result(); }
         run-toast-undo => { root.run-toast-undo(); } dismiss-toast => { root.dismiss-toast(); }
+        ai-set-include-note(v) => { root.ai-set-include-note(v); } ai-clear-chat => { root.ai-clear-chat(); }
+        ai-send-message(m) => { root.ai-send-message(m); } ai-parse-offline-list(t) => { root.ai-parse-offline-list(t); }
+        ai-toggle-draft-task(i) => { root.ai-toggle-draft-task(i); } ai-select-all-drafts(v) => { root.ai-select-all-drafts(v); }
+        ai-apply-draft-tasks => { root.ai-apply-draft-tasks(); }
+        undo-app-action => { root.undo-app-action(); } redo-app-action => { root.redo-app-action(); } rollback-to-action-id(id) => { root.rollback-to-action-id(id); }
     }
 }

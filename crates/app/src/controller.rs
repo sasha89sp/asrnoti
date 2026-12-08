@@ -1,8 +1,10 @@
+use crate::action_history_controller::{bind_action_history_callbacks, record_notes_action};
+use crate::ai_assistant_controller::bind_ai_assistant_callbacks;
 use crate::appearance_controller::bind_appearance_and_autostart;
 use crate::audio_controller::bind_audio_and_ai_callbacks;
 use crate::editor_controller::{
-    add_tag_to_selected, apply_md, bind_md_selection_callbacks, duplicate_note_by_id,
-    find_and_replace, move_note_by_id, move_selected_note_to_folder, redo,
+    add_tag_to_selected, apply_md, bind_editor_view_memory_callbacks, bind_md_selection_callbacks,
+    duplicate_note_by_id, find_and_replace, move_note_by_id, move_selected_note_to_folder, redo,
     remove_tag_from_selected, select_note, toggle_selected_checkbox_line, undo,
     update_selected_body, update_selected_title,
 };
@@ -51,6 +53,9 @@ pub fn bind_callbacks(
     bind_joplin_callbacks(ui, &state);
     bind_todo_callbacks(ui, &state);
     bind_diagnostics_and_platform(ui, &state);
+    bind_action_history_callbacks(ui, &state);
+    bind_ai_assistant_callbacks(ui, &state);
+    bind_editor_view_memory_callbacks(ui, &state);
 }
 
 fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
@@ -212,6 +217,9 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_select_note(move |id| {
+        if let Some(w) = weak.upgrade() {
+            w.invoke_capture_editor_view();
+        }
         if let Ok(mut s) = st.lock() {
             select_note(&mut s, id.as_str());
         }
@@ -221,18 +229,14 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_title_edited(move |t| {
-        if let Ok(mut s) = st.lock() {
-            update_selected_title(&mut s, t.to_string());
-        }
+        if let Ok(mut s) = st.lock() { update_selected_title(&mut s, t.to_string()); }
         refresh(&st, &weak);
     });
 
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_body_edited(move |b| {
-        if let Ok(mut s) = st.lock() {
-            update_selected_body(&mut s, b.to_string(), true);
-        }
+        if let Ok(mut s) = st.lock() { update_selected_body(&mut s, b.to_string(), true); }
         refresh(&st, &weak);
     });
 
@@ -241,9 +245,12 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_toggle_star(move || {
         if let Ok(mut s) = st.lock() {
             if let Some(mut note) = s.selected_note() {
+                let before = note.clone();
                 note.is_starred = !note.is_starred;
                 note.touch();
+                let after = note.clone();
                 let _ = s.store.upsert_note(note);
+                record_notes_action(&mut s, "Избранное", vec![before], vec![after], vec![]);
                 s.mark_note_mutated();
             }
         }
@@ -255,10 +262,13 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_toggle_is_todo(move |v| {
         if let Ok(mut s) = st.lock() {
             if let Some(mut note) = s.selected_note() {
+                let before = note.clone();
                 note.is_todo = v;
                 note.touch();
                 sync_note_alarm_to_os(&note);
+                let after = note.clone();
                 let _ = s.store.upsert_note(note);
+                record_notes_action(&mut s, "Статус задачи", vec![before], vec![after], vec![]);
                 s.mark_note_mutated();
             }
         }
@@ -270,19 +280,20 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_toggle_trash(move || {
         if let Ok(mut s) = st.lock() {
             if let Some(mut note) = s.selected_note() {
+                let before = note.clone();
                 let id = note.id.clone();
                 note.is_trashed = !note.is_trashed;
                 note.trashed_at = note.is_trashed.then(|| Utc::now().timestamp_millis());
                 let trashed = note.is_trashed;
                 note.touch();
                 sync_note_alarm_to_os(&note);
+                let after = note.clone();
                 let _ = s.store.upsert_note(note);
+                let lbl = if trashed { format!("В корзину: «{}»", before.title) } else { format!("Восстановлено: «{}»", before.title) };
+                record_notes_action(&mut s, lbl, vec![before], vec![after], vec![]);
                 s.mark_note_mutated();
                 if trashed {
-                    s.set_toast(
-                        "Заметка перенесена в корзину",
-                        Some(PendingUndo::RestoreTrash(vec![id])),
-                    );
+                    s.set_toast("Заметка перенесена в корзину", Some(PendingUndo::RestoreTrash(vec![id])));
                 } else {
                     s.set_toast("Заметка восстановлена", None);
                 }
@@ -337,82 +348,46 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
 
     let st = state.clone();
     let weak = ui.as_weak();
-    ui.on_redo_edit(move || {
-        if let Ok(mut s) = st.lock() {
-            redo(&mut s);
-        }
-        refresh(&st, &weak);
-    });
+    ui.on_redo_edit(move || { if let Ok(mut s) = st.lock() { redo(&mut s); } refresh(&st, &weak); });
 
     bind_md_selection_callbacks(ui, state);
 
     let st = state.clone();
     let weak = ui.as_weak();
-    ui.on_apply_md(move |a| {
-        if let Ok(mut s) = st.lock() {
-            apply_md(&mut s, a.as_str());
-        }
-        refresh(&st, &weak);
-    });
+    ui.on_apply_md(move |a| { if let Ok(mut s) = st.lock() { apply_md(&mut s, a.as_str()); } refresh(&st, &weak); });
 
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_toggle_todo_line(move |idx| {
-        if let Ok(mut s) = st.lock() {
-            toggle_selected_checkbox_line(&mut s, idx.max(0) as usize);
-        }
+        if let Ok(mut s) = st.lock() { toggle_selected_checkbox_line(&mut s, idx.max(0) as usize); }
         refresh(&st, &weak);
     });
 
     let st = state.clone();
     let weak = ui.as_weak();
-    ui.on_add_note_tag(move |tag| {
-        if let Ok(mut s) = st.lock() {
-            add_tag_to_selected(&mut s, tag.as_str());
-        }
-        refresh(&st, &weak);
-    });
+    ui.on_add_note_tag(move |tag| { if let Ok(mut s) = st.lock() { add_tag_to_selected(&mut s, tag.as_str()); } refresh(&st, &weak); });
 
     let st = state.clone();
     let weak = ui.as_weak();
-    ui.on_remove_note_tag(move |tag| {
-        if let Ok(mut s) = st.lock() {
-            remove_tag_from_selected(&mut s, tag.as_str());
-        }
-        refresh(&st, &weak);
-    });
+    ui.on_remove_note_tag(move |tag| { if let Ok(mut s) = st.lock() { remove_tag_from_selected(&mut s, tag.as_str()); } refresh(&st, &weak); });
 
     let st = state.clone();
     let weak = ui.as_weak();
-    ui.on_move_selected_note(move |fid| {
-        if let Ok(mut s) = st.lock() {
-            move_selected_note_to_folder(&mut s, fid.as_str());
-        }
-        refresh(&st, &weak);
-    });
+    ui.on_move_selected_note(move |fid| { if let Ok(mut s) = st.lock() { move_selected_note_to_folder(&mut s, fid.as_str()); } refresh(&st, &weak); });
 
     let st = state.clone();
     let weak = ui.as_weak();
-    ui.on_export_single_note_md(move || {
-        if let Ok(mut s) = st.lock() {
-            export_note_markdown(&mut s, None);
-        }
-        refresh(&st, &weak);
-    });
+    ui.on_export_single_note_md(move || { if let Ok(mut s) = st.lock() { export_note_markdown(&mut s, None); } refresh(&st, &weak); });
 
     let st = state.clone();
     let weak = ui.as_weak();
-    ui.on_retranscribe_selected(move || {
-        retranscribe_selected_note(&st, &weak);
-    });
+    ui.on_retranscribe_selected(move || { retranscribe_selected_note(&st, &weak); });
 
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_run_find_replace(move || {
         if let Some(w) = weak.upgrade() {
-            if let Ok(mut s) = st.lock() {
-                find_and_replace(&mut s, &w.get_find_query(), &w.get_replace_query());
-            }
+            if let Ok(mut s) = st.lock() { find_and_replace(&mut s, &w.get_find_query(), &w.get_replace_query()); }
             refresh(&st, &weak);
         }
     });
@@ -436,10 +411,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_copy_note_body(move || {
         if let Ok(mut s) = st.lock() {
             if let Some(note) = s.selected_note() {
-                let text = match s.note_variant {
-                    NoteVariant::Smart => note.body_smart,
-                    NoteVariant::Verbatim => note.body_verbatim,
-                };
+                let text = match s.note_variant { NoteVariant::Smart => note.body_smart, NoteVariant::Verbatim => note.body_verbatim };
                 let _ = voicenote_platform::copy_text_to_clipboard(&text);
                 s.set_toast("Текст заметки скопирован в буфер", None);
             }
@@ -451,26 +423,14 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_attach_file(move || {
         if cfg!(target_os = "android") {
-            let ok = voicenote_platform::android::trigger_android_saf_open("attach", "*/*");
-            if !ok {
-                if let Ok(mut s) = st.lock() {
-                    s.set_toast("Не удалось открыть проводник Android (SAF)", None);
-                }
+            if !voicenote_platform::android::trigger_android_saf_open("attach", "*/*") {
+                if let Ok(mut s) = st.lock() { s.set_toast("Не удалось открыть проводник Android (SAF)", None); }
                 refresh(&st, &weak);
             }
             return;
         }
-        let picked = voicenote_platform::pick_open_file(
-            "Прикрепить файл к заметке",
-            "Все файлы (*.*)",
-            "*.*",
-        );
-        let Some(path) = picked else {
-            return;
-        };
-        if let Ok(mut s) = st.lock() {
-            attach_file_to_selected(&mut s, &path);
-        }
+        let Some(path) = voicenote_platform::pick_open_file("Прикрепить файл к заметке", "Все файлы (*.*)", "*.*") else { return; };
+        if let Ok(mut s) = st.lock() { attach_file_to_selected(&mut s, &path); }
         refresh(&st, &weak);
     });
 
@@ -488,10 +448,5 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
 
     let st = state.clone();
     let weak = ui.as_weak();
-    ui.on_trash_summary_sources(move || {
-        if let Ok(mut s) = st.lock() {
-            trash_summary_sources(&mut s);
-        }
-        refresh(&st, &weak);
-    });
+    ui.on_trash_summary_sources(move || { if let Ok(mut s) = st.lock() { trash_summary_sources(&mut s); } refresh(&st, &weak); });
 }

@@ -189,6 +189,25 @@ impl GeminiClient {
         Ok(format!("{}{}", summary_md.trim(), links_footer))
     }
 
+    /// Executes a general text prompt (e.g., structured AI assistant task extraction) with 404 fallback.
+    pub fn generate_text_prompt(&self, prompt: &str) -> Result<String, SttError> {
+        if self.api_key.is_empty() {
+            return Err(SttError::EngineFailure(
+                "API-ключ Gemini не задан. Укажите ключ в «Настройки → Запись и STT».".into(),
+            ));
+        }
+        let primary = if self.config.summary_model.trim().is_empty() {
+            DEFAULT_GEMINI_MODEL
+        } else {
+            self.config.summary_model.trim()
+        };
+        let payload = json!({
+            "contents": [{ "parts": [{ "text": prompt }] }]
+        });
+        let (reply, _used_model) = self.post_with_fallback(primary, &payload)?;
+        Ok(reply)
+    }
+
     fn post_with_fallback(
         &self,
         primary_model: &str,

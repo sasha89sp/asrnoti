@@ -1,12 +1,16 @@
+pub mod action_history;
 pub mod audio_policy;
 pub mod config;
 pub mod config_sync;
+pub mod editor_state;
 pub mod events;
+pub mod integrity;
 pub mod markdown;
 pub mod markdown_preview;
 pub mod models;
 pub mod sync_merge;
 
+pub use action_history::{ActionHistory, ActionRecord};
 pub use audio_policy::{
     detect_silence_rms, evaluate_recording_duration, strip_codeword_suffix, RecordingEvaluation,
     StreamingSessionMeta,
@@ -18,9 +22,15 @@ pub use config::{
     WebDavConfig, WindowsConfig,
 };
 pub use config_sync::{merge_portable_configs, ConfigMergeOutcome, PortableSyncConfig};
+pub use editor_state::{
+    find_closest_occurrence, EditorViewMemory, PersistedEditorSelection,
+};
 pub use events::{
     filter_and_sort_notes, group_notes_by_day, AppCommand, AppEvent, DayGroup, EditorViewMode,
     NoteVariant, ScopeFilter, SettingsTab, SortOrder,
+};
+pub use integrity::{
+    compute_integrity_summary, normalize_line_endings, normalized_note_char_count, IntegritySummary,
 };
 pub use markdown::{
     apply_auto_list_continuation, apply_markdown_action, apply_markdown_action_at,

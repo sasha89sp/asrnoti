@@ -1,5 +1,10 @@
 use crate::crypto::{CryptoError, CryptoVault};
-use crate::webdav_blobs::{sync_blobs, sync_vault_meta};
+use crate::vault_manager::{
+    decode_integrity_from_header, encode_integrity_into_header, VaultHeader,
+};
+use crate::webdav_blobs::{
+    read_remote_vault_header, sync_blobs, sync_vault_meta, upload_vault_header,
+};
 use crate::webdav_client::{WebDavClient, WebDavError};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -7,8 +12,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use thiserror::Error;
 use voicenote_core::{
-    merge_notes, merge_portable_configs, ConfigMergeOutcome, MergeOutcome, Note, Notebook,
-    PortableSyncConfig, SyncState, WebDavConfig,
+    compute_integrity_summary, merge_notes, merge_portable_configs, ConfigMergeOutcome,
+    IntegritySummary, MergeOutcome, Note, Notebook, PortableSyncConfig, SyncState, WebDavConfig,
 };
 
 const LEASE_PATH: &str = "locks/sync.lease";
@@ -64,6 +69,22 @@ pub struct SyncOutcome {
     pub updated_notes: Vec<Note>,
     pub updated_notebooks: Vec<Notebook>,
     pub conflicts: Vec<ConflictRecord>,
+    pub remote_integrity: Option<IntegritySummary>,
+    pub synced_integrity: Option<IntegritySummary>,
+}
+
+/// Fetches only the remote `db/vault.meta` integrity summary without mutating WebDAV.
+pub fn fetch_remote_integrity(
+    config: &WebDavConfig,
+    password: &str,
+    proxy_url: &str,
+    vault: Option<&CryptoVault>,
+) -> Result<Option<IntegritySummary>, SyncError> {
+    let client = WebDavClient::new(config, password, proxy_url)?;
+    let Some(header) = read_remote_vault_header(&client)? else {
+        return Ok(None);
+    };
+    Ok(decode_integrity_from_header(&header, vault))
 }
 
 /// Runs bidirectional WebDAV synchronization with lock/lease protection, AES-256-GCM E2EE (`<uuid>.enc`),
@@ -110,6 +131,7 @@ pub fn run_bidirectional_sync(
         local_notes,
         local_tombstones,
         blobs_dir,
+        local_vault_meta,
         adopted_vault_meta,
         vault,
     );
@@ -127,6 +149,7 @@ fn sync_inner(
     local_notes: &[Note],
     local_tombstones: &[(String, i64)],
     blobs_dir: &Path,
+    local_vault_meta: Option<&[u8]>,
     adopted_vault_meta: Option<Vec<u8>>,
     vault: Option<&CryptoVault>,
 ) -> Result<SyncOutcome, SyncError> {
@@ -329,6 +352,42 @@ fn sync_inner(
 
     // 4. Sync referenced encrypted binary blobs (audio & resources)
     outcome.synced_blobs = sync_blobs(client, blobs_dir, &active_notes_for_blobs, e2ee, vault)?;
+
+    // 5. Compute deterministic post-sync integrity summary & persist to cloud db/vault.meta
+    let mut final_nb_map: HashMap<String, Notebook> = local_notebooks
+        .iter()
+        .map(|nb| (nb.id.clone(), nb.clone()))
+        .collect();
+    for nb in &outcome.updated_notebooks {
+        final_nb_map.insert(nb.id.clone(), nb.clone());
+    }
+    let deleted_set: HashSet<&str> = outcome.deleted_note_ids.iter().map(|s| s.as_str()).collect();
+    let mut final_note_map: HashMap<String, Note> = local_notes
+        .iter()
+        .filter(|n| !deleted_set.contains(n.id.as_str()))
+        .map(|n| (n.id.clone(), n.clone()))
+        .collect();
+    for n in &outcome.updated_notes {
+        if !deleted_set.contains(n.id.as_str()) {
+            final_note_map.insert(n.id.clone(), n.clone());
+        }
+    }
+    let merged_nbs: Vec<Notebook> = final_nb_map.into_values().collect();
+    let merged_notes: Vec<Note> = final_note_map.into_values().collect();
+    let summary = compute_integrity_summary(&merged_nbs, &merged_notes);
+
+    let mut header = read_remote_vault_header(client)?
+        .or_else(|| {
+            local_vault_meta.and_then(|b| serde_json::from_slice::<VaultHeader>(b).ok())
+        })
+        .unwrap_or_default();
+    header.rev = header.rev.max(outcome.new_rev);
+    header.updated_at_ms = Utc::now().timestamp_millis();
+    encode_integrity_into_header(&mut header, &summary, if e2ee { vault } else { None });
+    let _ = upload_vault_header(client, &header);
+
+    outcome.synced_integrity = Some(summary.clone());
+    outcome.remote_integrity = Some(summary);
 
     Ok(outcome)
 }

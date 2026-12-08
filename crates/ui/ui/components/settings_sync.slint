@@ -19,10 +19,16 @@ export component SettingsSyncPane inherits VerticalLayout {
     in property <string> unlock-mode: "os";
     in-out property <bool> backup-auto-upload: true;
     in-out property <int> backup-interval-hours: 24;
+    in property <int> integrity-status-tone: 0;
+    in property <string> integrity-local-summary: "";
+    in property <string> integrity-remote-summary: "";
+    in property <string> integrity-local-hash: "";
+    in property <string> integrity-remote-hash: "";
 
     callback set-webdav-preset(string);
     callback test-webdav();
     callback trigger-sync();
+    callback check-and-resync-integrity();
     callback open-vault-setup();
     callback open-change-password();
     callback open-lock-screen();
@@ -107,6 +113,75 @@ export component SettingsSyncPane inherits VerticalLayout {
                 FluentButton { label: I18n.sync-master; has-icon: true; icon: @image-url("../icons/key.svg"); compact: true; clicked => { root.open-vault-setup(); } }
                 if root.vault-initialized : FluentButton { label: I18n.sync-change-pw; compact: true; clicked => { root.open-change-password(); } }
                 FluentButton { label: I18n.sync-lock; has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; clicked => { root.open-lock-screen(); } }
+            }
+        }
+    }
+
+    Rectangle {
+        background: Theme.bg-card;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: root.integrity-status-tone == 2 ? Theme.warning
+            : (root.integrity-status-tone == 1 ? Theme.success : Theme.border);
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.intg-card-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                StatusBadge {
+                    text: root.integrity-status-tone == 1 ? I18n.intg-ok-badge
+                        : (root.integrity-status-tone == 2 ? I18n.intg-warn-badge : I18n.intg-local-badge);
+                    tone: root.integrity-status-tone == 1 ? 2 : (root.integrity-status-tone == 2 ? 3 : 0);
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: Theme.radius-sm;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.bg-input;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 3px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: I18n.intg-local-lbl; font-size: 11px; font-weight: 700; color: Theme.text; }
+                            StatusBadge { text: root.integrity-local-hash; tone: 1; }
+                        }
+                        Text { text: root.integrity-local-summary; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: Theme.radius-sm;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.bg-input;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 3px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: I18n.intg-remote-lbl; font-size: 11px; font-weight: 700; color: Theme.text; }
+                            StatusBadge { text: root.integrity-remote-hash; tone: root.integrity-status-tone == 1 ? 2 : (root.integrity-status-tone == 2 ? 3 : 0); }
+                        }
+                        Text { text: root.integrity-remote-summary; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                FluentButton {
+                    label: I18n.intg-btn-verify;
+                    has-icon: true;
+                    icon: @image-url("../icons/sync.svg");
+                    accent: root.integrity-status-tone == 2;
+                    compact: true;
+                    clicked => { root.check-and-resync-integrity(); }
+                }
             }
         }
     }

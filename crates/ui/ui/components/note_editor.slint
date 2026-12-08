@@ -1,4 +1,4 @@
-import { LineEdit, TextEdit } from "std-widgets.slint";
+import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import {
@@ -6,6 +6,7 @@ import {
 } from "../types.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 import { NotePreviewPane } from "note_preview.slint";
+import { NoteTextArea } from "note_text_area.slint";
 import { EditorAudioPlayerBar, EditorMetaBar } from "editor_bars.slint";
 import { EditorToolbar } from "editor_toolbar.slint";
 import { TodoMetaBar } from "todo_meta_bar.slint";
@@ -88,6 +89,26 @@ export component NoteEditorPane inherits Rectangle {
     callback add-note-tag(string);
     callback remove-note-tag(string);
     callback move-selected-note(string);
+    callback save-editor-view-state(float, bool);
+
+    public function capture-editor-view() {
+        if root.editor-view-mode != "preview" {
+            if root.begin-md-selection-capture() {
+                editor-input.copy();
+                root.save-editor-view-state(editor-input.scroll-y-px, true);
+            } else {
+                root.save-editor-view-state(editor-input.scroll-y-px, false);
+            }
+        }
+    }
+
+    public function restore-editor-view(scroll-y: float, sel-start: int, sel-end: int) {
+        editor-input.restore-view(scroll-y, sel-start, sel-end);
+    }
+
+    public function apply-editor-selection(sel-start: int, sel-end: int) {
+        editor-input.apply-selection(sel-start, sel-end);
+    }
 
     background: Theme.bg-card;
     border-radius: Theme.radius-md;
@@ -309,11 +330,10 @@ export component NoteEditorPane inherits Rectangle {
                         }
                     }
 
-                    editor-input := TextEdit {
+                    editor-input := NoteTextArea {
                         vertical-stretch: 1;
                         text <=> root.selected-body;
                         font-size: Theme.editor-font-size;
-                        wrap: word-wrap;
                         edited(val) => { root.body-edited(val); }
                     }
                 }

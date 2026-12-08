@@ -35,6 +35,11 @@ export component NotesWorkspace inherits Rectangle {
     in property <bool> narrow-editor: false;
     in property <length> workspace-width: 960px;
     in property <length> list-pane-width: 360px;
+    in property <bool> can-undo-action: false;
+    in property <bool> can-redo-action: false;
+    in property <int> action-undo-count: 0;
+    in property <string> undo-action-tooltip: "";
+    in property <string> redo-action-tooltip: "";
 
     in-out property <string> selected-title: "";
     in-out property <string> selected-body: "";
@@ -136,6 +141,23 @@ export component NotesWorkspace inherits Rectangle {
     callback add-note-tag(string);
     callback remove-note-tag(string);
     callback move-selected-note(string);
+    callback save-editor-view-state(float, bool);
+    callback open-ai-assistant();
+    callback undo-app-action();
+    callback redo-app-action();
+    callback open-action-history();
+
+    public function capture-editor-view() {
+        note-editor.capture-editor-view();
+    }
+
+    public function restore-editor-view(scroll-y: float, sel-start: int, sel-end: int) {
+        note-editor.restore-editor-view(scroll-y, sel-start, sel-end);
+    }
+
+    public function apply-editor-selection(sel-start: int, sel-end: int) {
+        note-editor.apply-editor-selection(sel-start, sel-end);
+    }
 
     background: Colors.transparent;
     clip: true;
@@ -183,27 +205,40 @@ export component NotesWorkspace inherits Rectangle {
             walk-mode <=> root.walk-mode;
             sidebar-is-hidden: root.sidebar-is-hidden;
             narrow-desktop: root.narrow-desktop;
+            can-undo-action: root.can-undo-action;
+            can-redo-action: root.can-redo-action;
+            action-undo-count: root.action-undo-count;
+            undo-action-tooltip: root.undo-action-tooltip;
+            redo-action-tooltip: root.redo-action-tooltip;
             show-sidebar => { root.show-sidebar(); }
             toggle-record => { root.toggle-record(); }
             set-quick-mode(m) => { root.set-quick-mode(m); }
             toggle-walk-mode(v) => { root.toggle-walk-mode(v); }
             create-note(todo) => { root.create-note(todo); }
             create-from-template => { root.create-from-template(); }
+            open-ai-assistant => { root.open-ai-assistant(); }
+            undo-app-action => { root.undo-app-action(); }
+            redo-app-action => { root.redo-app-action(); }
+            open-action-history => { root.open-action-history(); }
         }
 
-        if root.active-scope == "conflicts" && root.conflicts.length > 0 : ConflictResolutionPane {
+        notes-stage := Rectangle {
             vertical-stretch: 1;
-            conflicts: root.conflicts;
-            resolve-conflict(id, mode) => { root.resolve-conflict(id, mode); }
-        }
+            background: Colors.transparent;
+            clip: true;
 
-        if !(root.active-scope == "conflicts" && root.conflicts.length > 0) : HorizontalLayout {
-            vertical-stretch: 1;
-            spacing: 0px;
+            if root.active-scope == "conflicts" && root.conflicts.length > 0 : ConflictResolutionPane {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                conflicts: root.conflicts;
+                resolve-conflict(id, mode) => { root.resolve-conflict(id, mode); }
+            }
 
-            if (!Theme.is-mobile || !root.mobile-showing-editor) : Rectangle {
-                width: Theme.is-mobile ? root.workspace-width : root.list-pane-width;
-                horizontal-stretch: 0;
+            Rectangle {
+                visible: !(root.active-scope == "conflicts" && root.conflicts.length > 0) && (!Theme.is-mobile || !root.mobile-showing-editor);
+                x: 0px;
+                y: 0px;
+                width: Theme.is-mobile ? parent.width : root.list-pane-width;
+                height: parent.height;
                 background: Theme.bg-card;
                 border-radius: Theme.radius-md;
                 border-width: 1px;
@@ -354,14 +389,20 @@ export component NotesWorkspace inherits Rectangle {
                 }
             }
 
-            if !Theme.is-mobile : PanelSplitter {
+            if !Theme.is-mobile && !(root.active-scope == "conflicts" && root.conflicts.length > 0) : PanelSplitter {
+                x: root.list-pane-width;
+                y: 0px;
+                height: parent.height;
                 drag-to(nx) => { root.split-drag-to(nx); }
                 drag-finished => { root.split-drag-finished(); }
             }
 
-            if (!Theme.is-mobile || root.mobile-showing-editor) : NoteEditorPane {
-                horizontal-stretch: 1;
-                min-width: Theme.is-mobile ? 280px : 240px;
+            note-editor := NoteEditorPane {
+                visible: !(root.active-scope == "conflicts" && root.conflicts.length > 0) && (!Theme.is-mobile || root.mobile-showing-editor);
+                x: Theme.is-mobile ? 0px : (root.list-pane-width + 7px);
+                y: 0px;
+                width: Theme.is-mobile ? parent.width : max(240px, parent.width - root.list-pane-width - 7px);
+                height: parent.height;
                 narrow-editor: root.narrow-editor;
                 selected-title <=> root.selected-title;
                 selected-body <=> root.selected-body;
@@ -438,6 +479,7 @@ export component NotesWorkspace inherits Rectangle {
                 add-note-tag(t) => { root.add-note-tag(t); }
                 remove-note-tag(t) => { root.remove-note-tag(t); }
                 move-selected-note(fid) => { root.move-selected-note(fid); }
+                save-editor-view-state(sy, probe) => { root.save-editor-view-state(sy, probe); }
             }
         }
     }

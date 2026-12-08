@@ -1,3 +1,4 @@
+use crate::action_history_controller::record_notes_action;
 use crate::controller::refresh;
 use crate::state::AppState;
 use crate::todo_scheduler::{complete_task_by_id, format_due_badge, sync_note_alarm_to_os};
@@ -65,6 +66,7 @@ pub fn bind_todo_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                     }
                     _ => None,
                 };
+                let before = note.clone();
                 note.is_todo = true;
                 note.todo_due = new_due;
                 note.touch();
@@ -72,7 +74,9 @@ pub fn bind_todo_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 sync_note_alarm_to_os(&note);
                 let en = s.config.language == Language::En;
                 let (lbl, _) = format_due_badge(new_due, Utc::now().timestamp_millis(), en);
+                let after = note.clone();
                 let _ = s.store.upsert_note(note);
+                record_notes_action(&mut s, format!("Срок задачи «{}»", before.title), vec![before], vec![after], vec![]);
                 s.mark_note_mutated();
                 let toast = if lbl.is_empty() {
                     if en { "Due date cleared".into() } else { "Срок снят".into() }
@@ -95,28 +99,24 @@ pub fn bind_todo_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             match parse_custom_date_time(date_raw.as_str(), time_raw.as_str()) {
                 Ok(due_ms) => {
                     if let Some(mut note) = s.selected_note() {
+                        let before = note.clone();
                         note.is_todo = true;
                         note.todo_due = Some(due_ms);
                         note.touch();
                         s.reminded_task_ids.remove(&note.id);
                         sync_note_alarm_to_os(&note);
-                        let (lbl, _) =
-                            format_due_badge(Some(due_ms), Utc::now().timestamp_millis(), en);
+                        let (lbl, _) = format_due_badge(Some(due_ms), Utc::now().timestamp_millis(), en);
+                        let after = note.clone();
                         let _ = s.store.upsert_note(note);
+                        record_notes_action(&mut s, format!("Дата задачи «{}»", before.title), vec![before], vec![after], vec![]);
                         s.mark_note_mutated();
                         s.set_toast(
-                            if en {
-                                format!("Reminder set: {lbl}")
-                            } else {
-                                format!("Напоминание: {lbl}")
-                            },
+                            if en { format!("Reminder set: {lbl}") } else { format!("Напоминание: {lbl}") },
                             None,
                         );
                     }
                 }
-                Err(msg) => {
-                    s.set_toast(msg, None);
-                }
+                Err(msg) => s.set_toast(msg, None),
             }
         }
         refresh(&st, &weak);
@@ -127,9 +127,10 @@ pub fn bind_todo_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_set_todo_repeat(move |rep| {
         if let Ok(mut s) = st.lock() {
             if let Some(mut note) = s.selected_note() {
+                let before = note.clone();
                 note.is_todo = true;
                 note.todo_repeat = match rep.as_str() {
-                    "daily" | "weekly" | "monthly" => Some(rep.to_string()),
+                    "daily" | "weekly" | "monthly" | "yearly" => Some(rep.to_string()),
                     _ => None,
                 };
                 if note.todo_repeat.is_some() && note.todo_due.is_none() {
@@ -137,7 +138,9 @@ pub fn bind_todo_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 }
                 note.touch();
                 sync_note_alarm_to_os(&note);
+                let after = note.clone();
                 let _ = s.store.upsert_note(note);
+                record_notes_action(&mut s, format!("Повтор задачи «{}»", before.title), vec![before], vec![after], vec![]);
                 s.mark_note_mutated();
             }
         }
@@ -149,10 +152,13 @@ pub fn bind_todo_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_set_todo_priority(move |prio| {
         if let Ok(mut s) = st.lock() {
             if let Some(mut note) = s.selected_note() {
+                let before = note.clone();
                 note.is_todo = true;
                 note.todo_priority = prio.clamp(0, 3) as u8;
                 note.touch();
+                let after = note.clone();
                 let _ = s.store.upsert_note(note);
+                record_notes_action(&mut s, format!("Приоритет «{}»", before.title), vec![before], vec![after], vec![]);
                 s.mark_note_mutated();
             }
         }

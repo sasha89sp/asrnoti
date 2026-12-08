@@ -1,0 +1,113 @@
+import { Theme } from "../theme.slint";
+
+export component NoteTextArea inherits Rectangle {
+    in-out property <string> text: "";
+    in property <length> font-size: Theme.editor-font-size;
+    in property <string> placeholder-text: "";
+    out property <float> scroll-y-px: -flick.viewport-y / 1px;
+    out property <bool> has-focus: inp.has-focus;
+
+    callback edited(string);
+
+    public function copy() {
+        inp.copy();
+    }
+
+    public function cut() {
+        inp.cut();
+    }
+
+    public function paste() {
+        inp.paste();
+    }
+
+    public function select-all() {
+        inp.focus();
+        inp.select-all();
+    }
+
+    public function focus-editor() {
+        inp.focus();
+    }
+
+    public function apply-selection(sel-start: int, sel-end: int) {
+        inp.focus();
+        inp.set-selection-offsets(sel-start, sel-end);
+    }
+
+    public function restore-view(scroll-y: float, sel-start: int, sel-end: int) {
+        flick.viewport-y = -max(0px, min(max(0px, flick.viewport-height - flick.height), scroll-y * 1px));
+        if sel-end > sel-start || sel-start > 0 {
+            inp.set-selection-offsets(sel-start, sel-end);
+        }
+    }
+
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: inp.has-focus ? Theme.accent : Theme.border;
+    background: Theme.bg-input;
+    clip: true;
+
+    flick := Flickable {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        viewport-width: self.width;
+        viewport-height: max(self.height, inp.preferred-height + 24px);
+
+        TouchArea {
+            x: 0px;
+            y: 0px;
+            width: flick.viewport-width;
+            height: flick.viewport-height;
+            mouse-cursor: text;
+            clicked => { inp.focus(); }
+        }
+
+        if root.text == "" && root.placeholder-text != "" : Text {
+            x: 10px;
+            y: 8px;
+            width: flick.viewport-width - 24px;
+            text: root.placeholder-text;
+            font-size: root.font-size;
+            color: Theme.text-dim;
+            wrap: word-wrap;
+        }
+
+        inp := TextInput {
+            x: 10px;
+            y: 8px;
+            width: max(80px, flick.width - 24px);
+            height: max(flick.height - 16px, self.preferred-height + 8px);
+            text <=> root.text;
+            font-size: root.font-size;
+            color: Theme.text;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: #ffffff;
+            single-line: false;
+            wrap: word-wrap;
+
+            edited => {
+                root.edited(self.text);
+            }
+
+            cursor-position-changed(pt) => {
+                if pt.y + flick.viewport-y < 8px {
+                    flick.viewport-y = -max(0px, pt.y - 8px);
+                } else if pt.y + flick.viewport-y + 28px > flick.height {
+                    flick.viewport-y = -max(0px, pt.y + 28px - flick.height);
+                }
+            }
+        }
+    }
+
+    if flick.viewport-height > flick.height : Rectangle {
+        x: parent.width - 6px;
+        y: 3px + (-flick.viewport-y / max(1px, flick.viewport-height - flick.height)) * max(0px, (parent.height - 6px) - max(24px, (parent.height - 6px) * (flick.height / flick.viewport-height)));
+        width: 4px;
+        height: max(24px, (parent.height - 6px) * (flick.height / flick.viewport-height));
+        border-radius: 2px;
+        background: Theme.border-strong;
+    }
+}

@@ -153,6 +153,16 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
     let switched_note = ui.get_selected_note_id().as_str() != note.id.as_str();
     if switched_note {
         ui.set_selected_note_id(note.id.clone().into());
+        let scroll_y = state
+            .editor_memory
+            .get(&note.id)
+            .map(|m| m.scroll_y_px)
+            .unwrap_or(0.0);
+        let (sel_start, sel_end) = state
+            .editor_memory
+            .resolve_selection_in_text(&note.id, body)
+            .unwrap_or((0, 0));
+        ui.invoke_restore_editor_view(scroll_y, sel_start, sel_end);
     }
     ui.set_selected_starred(note.is_starred);
     ui.set_selected_is_todo(note.is_todo);

@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use voicenote_core::{Note, Notebook, PortableSyncConfig, WebDavConfig};
 use voicenote_infra::{
-    run_bidirectional_sync, save_json_atomic, upload_vnbak_to_webdav, CryptoVault, WebDavClient,
+    fetch_remote_integrity, run_bidirectional_sync, save_json_atomic, upload_vnbak_to_webdav,
+    CryptoVault, WebDavClient,
 };
 use voicenote_ui::MainWindow;
 
@@ -118,7 +119,13 @@ pub fn spawn_webdav_sync(
                         s.push_log(format!("Настройки обновлены с сервера (cfg rev #{rev})"));
                     }
                     s.sync_rev = res.new_rev;
+                    s.recompute_local_integrity();
+                    if let Some(rem_int) = res.remote_integrity {
+                        s.remote_integrity = Some(rem_int);
+                    }
+                    let local_int = s.local_integrity.clone();
                     let _ = s.vault_manager.bump_revision(res.new_rev, res.new_rev);
+                    let _ = s.vault_manager.update_integrity(&local_int);
                     for conflict in res.conflicts {
                         s.pending_conflicts
                             .retain(|c| c.local.id != conflict.local.id);
@@ -132,12 +139,12 @@ pub fn spawn_webdav_sync(
                         ""
                     };
                     let summary = format!(
-                        "WebDAV rev #{}: ↑{} ↓{} · blobs: {} · конфликтов: {}{}",
+                        "WebDAV rev #{}: ↑{} ↓{} · blobs: {} · #{}{}",
                         res.new_rev,
                         res.pushed_notes,
                         res.pulled_notes,
                         res.synced_blobs,
-                        s.pending_conflicts.len(),
+                        s.local_integrity.hash6,
                         cfg_mark
                     );
                     s.webdav_test_status = summary.clone();
@@ -192,6 +199,70 @@ pub fn spawn_vnbak_webdav_upload(
             }
             if let Some(ui) = weak_ui.upgrade() {
                 project_to_ui(&s, &ui);
+            }
+        });
+    });
+}
+
+/// Checks remote `db/vault.meta` integrity digest and optionally triggers full sync if mismatched.
+pub fn spawn_integrity_check(
+    config: WebDavConfig,
+    password: String,
+    proxy_url: String,
+    vault: Option<Arc<CryptoVault>>,
+    resync_if_mismatch: bool,
+    state: Arc<Mutex<AppState>>,
+    weak_ui: Weak<MainWindow>,
+) {
+    std::thread::spawn(move || {
+        let outcome = fetch_remote_integrity(&config, &password, &proxy_url, vault.as_deref());
+        let _ = slint::invoke_from_event_loop(move || {
+            let mut should_resync = false;
+            if let Ok(mut s) = state.lock() {
+                s.recompute_local_integrity();
+                match outcome {
+                    Ok(Some(remote)) => {
+                        let matched = s.local_integrity.matches_manifest(&remote);
+                        s.remote_integrity = Some(remote.clone());
+                        if matched {
+                            let msg = format!(
+                                "Целостность подтверждена ✓ #{} ({} зам. · {} симв.)",
+                                s.local_integrity.hash6,
+                                s.local_integrity.notes_count,
+                                s.local_integrity.total_chars
+                            );
+                            s.webdav_test_status = msg.clone();
+                            s.push_log(msg.clone());
+                            s.set_toast(msg, None);
+                        } else {
+                            let msg = format!(
+                                "Расхождение ⚠ Локально #{} ≠ WebDAV #{} — запускаю досинхронизацию…",
+                                s.local_integrity.hash6, remote.hash6
+                            );
+                            s.webdav_test_status = msg.clone();
+                            s.push_log(msg.clone());
+                            s.set_toast(msg, None);
+                            should_resync = resync_if_mismatch;
+                        }
+                    }
+                    Ok(None) => {
+                        s.remote_integrity = None;
+                        s.set_toast("Манифест на WebDAV ещё не создан — выполняю синхронизацию…", None);
+                        should_resync = resync_if_mismatch;
+                    }
+                    Err(err) => {
+                        let msg = format!("Проверка целостности: {err}");
+                        s.webdav_test_status = msg.clone();
+                        s.record_error(msg.clone());
+                        s.set_toast(msg, None);
+                    }
+                }
+                if let Some(ui) = weak_ui.upgrade() {
+                    project_to_ui(&s, &ui);
+                }
+            }
+            if should_resync {
+                crate::vault_controller::trigger_webdav_sync(&state, &weak_ui);
             }
         });
     });

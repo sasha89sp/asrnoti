@@ -22,6 +22,7 @@ hex = "0.4"
 rand = "0.8"
 argon2 = "0.5"
 aes-gcm = "0.10"
+sha2 = "0.10"
 zeroize = { version = "1", features = ["derive"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls-webpki-roots", "socks", "json"] }

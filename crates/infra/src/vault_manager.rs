@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use thiserror::Error;
-use voicenote_core::generate_joplin_id;
+use voicenote_core::{generate_joplin_id, IntegritySummary};
 
 const VERIFIER_PLAINTEXT: &[u8] = b"VOICENOTE_VAULT_OK_V1";
 
@@ -41,7 +41,46 @@ pub struct VaultHeader {
     pub recovery_wrapped_key_b64: String,
     #[serde(default)]
     pub password_wrapped_key_b64: String,
+    #[serde(default)]
+    pub integrity_enc_b64: String,
+    #[serde(default)]
+    pub integrity_plain: Option<IntegritySummary>,
     pub updated_at_ms: i64,
+}
+
+/// Encodes an `IntegritySummary` into a `VaultHeader` (AES-256-GCM encrypted when a vault key is available).
+pub fn encode_integrity_into_header(
+    header: &mut VaultHeader,
+    summary: &IntegritySummary,
+    vault: Option<&CryptoVault>,
+) {
+    if let Some(v) = vault {
+        if let Ok(raw) = serde_json::to_vec(summary) {
+            if let Ok(enc) = v.encrypt_bytes(&raw) {
+                header.integrity_enc_b64 = base64::engine::general_purpose::STANDARD.encode(enc);
+                header.integrity_plain = None;
+                return;
+            }
+        }
+    }
+    header.integrity_enc_b64.clear();
+    header.integrity_plain = Some(summary.clone());
+}
+
+/// Decodes an `IntegritySummary` from a `VaultHeader` (decrypts `integrity_enc_b64` if present).
+pub fn decode_integrity_from_header(
+    header: &VaultHeader,
+    vault: Option<&CryptoVault>,
+) -> Option<IntegritySummary> {
+    if !header.integrity_enc_b64.trim().is_empty() {
+        let v = vault?;
+        let enc = base64::engine::general_purpose::STANDARD
+            .decode(header.integrity_enc_b64.trim())
+            .ok()?;
+        let plain = v.decrypt_bytes(&enc).ok()?;
+        return serde_json::from_slice::<IntegritySummary>(&plain).ok();
+    }
+    header.integrity_plain.clone()
 }
 
 impl VaultHeader {
@@ -99,6 +138,18 @@ impl VaultManager {
         Ok(())
     }
 
+    pub fn update_integrity(&mut self, summary: &IntegritySummary) -> Result<(), VaultError> {
+        let vault_ref = self.unlocked_vault.as_deref();
+        encode_integrity_into_header(&mut self.header, summary, vault_ref);
+        self.header.updated_at_ms = Utc::now().timestamp_millis();
+        save_json_atomic(&self.meta_path, &self.header)?;
+        Ok(())
+    }
+
+    pub fn decoded_integrity(&self) -> Option<IntegritySummary> {
+        decode_integrity_from_header(&self.header, self.unlocked_vault.as_deref())
+    }
+
     /// Initializes a brand-new E2EE vault with Argon2id + AES-256-GCM and returns a one-time Recovery Key.
     pub fn initialize_with_password(&mut self, password: &str) -> Result<String, VaultError> {
         if password.trim().len() < 4 {
@@ -127,6 +178,8 @@ impl VaultManager {
             verifier_enc_b64: b64.encode(verifier),
             recovery_wrapped_key_b64: b64.encode(wrapped_master),
             password_wrapped_key_b64: String::new(),
+            integrity_enc_b64: String::new(),
+            integrity_plain: None,
             updated_at_ms: Utc::now().timestamp_millis(),
         };
         save_json_atomic(&self.meta_path, &self.header)?;

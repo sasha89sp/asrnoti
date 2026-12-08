@@ -1,0 +1,205 @@
+use crate::batch_tasks::{
+    format_due_with_year, parse_flexible_due_string, parse_offline_task_list, DraftTaskItem,
+};
+use crate::gemini_client::GeminiClient;
+use crate::stt::SttError;
+use chrono::{DateTime, Local};
+use serde::{Deserialize, Serialize};
+use voicenote_core::GeminiConfig;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiChatMessage {
+    pub role: String, // "user" | "assistant"
+    pub text: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct AiAssistantTurnResult {
+    pub reply: String,
+    pub draft_tasks: Vec<DraftTaskItem>,
+}
+
+/// Executes one turn of the VoiceNote AI Assistant via Gemini API, returning a human reply
+/// plus an optional previewable batch of tasks (`draft_tasks`) without writing to the DB directly.
+pub fn run_ai_assistant_turn(
+    api_key: &str,
+    gemini_cfg: &GeminiConfig,
+    history: &[AiChatMessage],
+    user_prompt: &str,
+    active_note_context: Option<(&str, &str)>,
+    notebook_titles: &[String],
+    default_notebook: &str,
+) -> Result<AiAssistantTurnResult, SttError> {
+    let client = GeminiClient::new(api_key, gemini_cfg.clone())?;
+    let now = Local::now();
+    let today_str = now.format("%d.%m.%Y %H:%M (%A)").to_string();
+    let nb_list = if notebook_titles.is_empty() {
+        default_notebook.to_string()
+    } else {
+        notebook_titles.join(", ")
+    };
+
+    let mut prompt = format!(
+        "Ты встроенный помощник по задачам и заметкам в приложении VoiceNote.\n\
+         Текущая локальная дата и время: {today_str}.\n\
+         Доступные блокноты: [{nb_list}]. Блокнот по умолчанию для задач: «{default_notebook}».\n\
+         Твоя задача: понять запрос пользователя (включая списки из 10–50 дат, графики, заметки) и вернуть СТРОГО JSON без лишнего текста вокруг.\n\
+         Формат JSON:\n\
+         {{\n\
+           \"reply\": \"Краткий ответ пользователю на русском (1–3 предложения)\",\n\
+           \"tasks\": [\n\
+             {{\n\
+               \"title\": \"Краткий заголовок задачи\",\n\
+               \"body\": \"Дополнительное описание (или пустая строка)\",\n\
+               \"due\": \"ДД.ММ.ГГГГ ЧЧ:ММ\" (или пустая строка если срока нет),\n\
+               \"priority\": 0..3 (0=обычный, 1=!, 2=!!, 3=!!!),\n\
+               \"recurrence\": \"\" | \"daily\" | \"weekly\" | \"monthly\" | \"yearly\",\n\
+               \"tags\": [\"тег1\"],\n\
+               \"notebook\": \"Имя блокнота (или пусто для дефолтного)\"\n\
+             }}\n\
+           ]\n\
+         }}\n\
+         Правила:\n\
+         1. Если пользователь просит создать/разобрать/изменить задачи — верни ПОЛНЫЙ актуальный список в массиве \"tasks\" (все пункты, не обрезай и не сокращай).\n\
+         2. Если год в дате не указан, выбери ближайшую будущую дату относительно {today_str}. Если время не указано, ставь 09:00.\n\
+         3. Если пользователь просто задаёт вопрос без создания задач, верни \"tasks\": [].\n\n"
+    );
+
+    if let Some((title, body)) = active_note_context {
+        let trimmed_body: String = body.chars().take(6000).collect();
+        prompt.push_str(&format!(
+            "Контекст текущей открытой заметки:\nЗаголовок: {title}\nТекст:\n{trimmed_body}\n\n"
+        ));
+    }
+
+    if !history.is_empty() {
+        prompt.push_str("История диалога:\n");
+        for msg in history.iter().rev().take(6).rev() {
+            let role_lbl = if msg.role == "user" { "Пользователь" } else { "Ассистент" };
+            prompt.push_str(&format!("{role_lbl}: {}\n", msg.text.trim()));
+        }
+        prompt.push('\n');
+    }
+
+    prompt.push_str(&format!("Новый запрос пользователя:\n{}\n", user_prompt.trim()));
+
+    let raw = client.generate_text_prompt(&prompt)?;
+    Ok(parse_ai_assistant_response(&raw, default_notebook, now))
+}
+
+#[derive(Debug, Deserialize)]
+struct RawAiResponse {
+    #[serde(default)]
+    reply: String,
+    #[serde(default)]
+    tasks: Vec<RawAiTask>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawAiTask {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    due: String,
+    #[serde(default)]
+    priority: u8,
+    #[serde(default)]
+    recurrence: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    notebook: String,
+}
+
+pub fn parse_ai_assistant_response(
+    raw: &str,
+    default_notebook: &str,
+    now: DateTime<Local>,
+) -> AiAssistantTurnResult {
+    let json_slice = extract_json_object(raw).unwrap_or(raw.trim());
+    if let Ok(parsed) = serde_json::from_str::<RawAiResponse>(json_slice) {
+        let mut draft_tasks = Vec::new();
+        for t in parsed.tasks {
+            let title = t.title.trim().to_string();
+            if title.is_empty() {
+                continue;
+            }
+            let due_at_ms = parse_flexible_due_string(&t.due, now);
+            let due_label = due_at_ms.map(format_due_with_year).unwrap_or_default();
+            let rec = match t.recurrence.trim().to_ascii_lowercase().as_str() {
+                "daily" | "weekly" | "monthly" | "yearly" => {
+                    t.recurrence.trim().to_ascii_lowercase()
+                }
+                _ => String::new(),
+            };
+            let notebook_name = if t.notebook.trim().is_empty() {
+                default_notebook.to_string()
+            } else {
+                t.notebook.trim().to_string()
+            };
+            let tags: Vec<String> = t
+                .tags
+                .into_iter()
+                .map(|s| s.trim().trim_start_matches('#').to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            draft_tasks.push(DraftTaskItem {
+                title,
+                body: t.body.trim().to_string(),
+                due_at_ms,
+                due_label,
+                priority: t.priority.min(3),
+                recurrence: rec,
+                tags,
+                notebook_name,
+                selected: true,
+            });
+        }
+        let reply = if parsed.reply.trim().is_empty() {
+            if draft_tasks.is_empty() {
+                "Готово.".into()
+            } else {
+                format!(
+                    "Подготовлено задач: {}. Проверьте список и нажмите «Создать».",
+                    draft_tasks.len()
+                )
+            }
+        } else {
+            parsed.reply.trim().to_string()
+        };
+        return AiAssistantTurnResult { reply, draft_tasks };
+    }
+
+    // Fallback: if Gemini replied with plain list text, parse it deterministically
+    let fallback_tasks = parse_offline_task_list(raw, default_notebook, now);
+    AiAssistantTurnResult {
+        reply: raw.trim().to_string(),
+        draft_tasks: fallback_tasks,
+    }
+}
+
+fn extract_json_object(raw: &str) -> Option<&str> {
+    let start = raw.find('{')?;
+    let end = raw.rfind('}')?;
+    (end > start).then_some(&raw[start..=end])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn parses_gemini_json_fenced_response() {
+        let now = Local.with_ymd_and_hms(2026, 3, 1, 10, 0, 0).unwrap();
+        let raw = "```json\n{\"reply\":\"Готово\",\"tasks\":[{\"title\":\"Оплата\",\"due\":\"10.04.2026 09:00\",\"priority\":1,\"recurrence\":\"monthly\",\"tags\":[\"#дом\"],\"notebook\":\"Проекты\"}]}\n```";
+        let res = parse_ai_assistant_response(raw, "Входящие", now);
+        assert_eq!(res.reply, "Готово");
+        assert_eq!(res.draft_tasks.len(), 1);
+        assert_eq!(res.draft_tasks[0].due_label, "10.04.2026 09:00");
+        assert_eq!(res.draft_tasks[0].notebook_name, "Проекты");
+        assert_eq!(res.draft_tasks[0].tags, vec!["дом"]);
+    }
+}

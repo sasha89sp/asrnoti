@@ -1,3 +1,4 @@
+use crate::action_history_controller::record_notes_action;
 use crate::controller::refresh;
 use crate::editor_controller::duplicate_note_by_id;
 use crate::state::{AppState, PendingUndo};
@@ -22,11 +23,7 @@ pub fn batch_merge_checked(s: &mut AppState) {
         return;
     }
     let source_ids: Vec<String> = selected.iter().map(|n| n.id.clone()).collect();
-    let mut combined = Note::new_text(
-        s.default_folder_id(),
-        format!("Объединённая заметка ({} шт.)", selected.len()),
-        false,
-    );
+    let mut combined = Note::new_text(s.default_folder_id(), format!("Объединённая заметка ({} шт.)", selected.len()), false);
     let mut body = String::new();
     for n in &selected {
         body.push_str(&format!("## {}\n{}\n\n", n.title, n.body_smart.trim()));
@@ -34,32 +31,33 @@ pub fn batch_merge_checked(s: &mut AppState) {
     combined.body_smart = body;
     combined.source_note_ids = source_ids.clone();
     let id = combined.id.clone();
+    let combined_snap = combined.clone();
     let _ = s.store.upsert_note(combined);
 
     let trash_originals = s.config.trash_originals_on_merge;
+    let mut before_snaps = Vec::new();
+    let mut after_snaps = vec![combined_snap];
     if trash_originals {
         let now = Utc::now().timestamp_millis();
         for mut src in selected {
+            before_snaps.push(src.clone());
             src.is_trashed = true;
             src.trashed_at = Some(now);
             src.touch();
             sync_note_alarm_to_os(&src);
+            after_snaps.push(src.clone());
             let _ = s.store.upsert_note(src);
         }
     }
 
+    let count = source_ids.len();
+    record_notes_action(s, format!("Объединено заметок ({count})"), before_snaps, after_snaps, vec![id.clone()]);
     s.selected_note_id = Some(id);
     s.checked_ids.clear();
     s.mark_note_mutated();
     if trash_originals {
-        let count = source_ids.len();
-        s.push_log(format!(
-            "Заметки объединены; исходники ({count} шт.) перенесены в корзину"
-        ));
-        s.set_toast(
-            format!("Заметки объединены · исходники ({count}) в корзине"),
-            Some(PendingUndo::RestoreTrash(source_ids)),
-        );
+        s.push_log(format!("Заметки объединены; исходники ({count} шт.) перенесены в корзину"));
+        s.set_toast(format!("Заметки объединены · исходники ({count}) в корзине"), Some(PendingUndo::RestoreTrash(source_ids)));
     } else {
         s.set_toast("Заметки объединены", None);
     }
@@ -67,71 +65,67 @@ pub fn batch_merge_checked(s: &mut AppState) {
 
 pub fn batch_trash_checked(s: &mut AppState) {
     let ids: Vec<String> = s.checked_ids.iter().cloned().collect();
-    if ids.is_empty() {
-        return;
-    }
+    if ids.is_empty() { return; }
     let now = Utc::now().timestamp_millis();
+    let (mut before, mut after) = (Vec::new(), Vec::new());
     for mut n in s.store.list_notes() {
         if ids.contains(&n.id) {
+            before.push(n.clone());
             n.is_trashed = true;
             n.trashed_at = Some(now);
             n.touch();
+            after.push(n.clone());
             let _ = s.store.upsert_note(n);
         }
     }
     let count = ids.len();
+    record_notes_action(s, format!("В корзину ({count} шт.)"), before, after, vec![]);
     s.checked_ids.clear();
     s.mark_note_mutated();
-    s.set_toast(
-        format!("Перенесено в корзину: {count} шт."),
-        Some(PendingUndo::RestoreTrash(ids)),
-    );
+    s.set_toast(format!("Перенесено в корзину: {count} шт."), Some(PendingUndo::RestoreTrash(ids)));
 }
 
 pub fn trash_summary_sources(s: &mut AppState) {
-    let Some(summary) = s.selected_note() else {
-        return;
-    };
-    if summary.source_note_ids.is_empty() {
-        return;
-    }
+    let Some(summary) = s.selected_note() else { return };
+    if summary.source_note_ids.is_empty() { return; }
     let ids = summary.source_note_ids.clone();
     let now = Utc::now().timestamp_millis();
+    let (mut before, mut after) = (Vec::new(), Vec::new());
     for mut n in s.store.list_notes() {
         if ids.contains(&n.id) {
+            before.push(n.clone());
             n.is_trashed = true;
             n.trashed_at = Some(now);
             n.touch();
+            after.push(n.clone());
             let _ = s.store.upsert_note(n);
         }
     }
     let count = ids.len();
+    record_notes_action(s, format!("Исходники сводки в корзину ({count})"), before, after, vec![]);
     s.mark_note_mutated();
     s.push_log(format!("Исходники сводки ({count} шт.) перенесены в корзину"));
-    s.set_toast(
-        format!("Исходники ({count} шт.) убраны в корзину"),
-        Some(PendingUndo::RestoreTrash(ids)),
-    );
+    s.set_toast(format!("Исходники ({count} шт.) убраны в корзину"), Some(PendingUndo::RestoreTrash(ids)));
 }
 
 pub fn batch_move_checked(s: &mut AppState, folder_id: &str) {
     let ids: Vec<String> = s.checked_ids.iter().cloned().collect();
-    if ids.is_empty() || folder_id.trim().is_empty() {
-        return;
-    }
-    let mut moved = 0usize;
+    if ids.is_empty() || folder_id.trim().is_empty() { return; }
+    let (mut before, mut after) = (Vec::new(), Vec::new());
     for mut n in s.store.list_notes() {
         if ids.contains(&n.id) {
+            before.push(n.clone());
             n.folder_id = folder_id.to_string();
             n.is_trashed = false;
             n.trashed_at = None;
             n.touch();
             sync_note_alarm_to_os(&n);
-            if s.store.upsert_note(n).is_ok() {
-                moved += 1;
-            }
+            after.push(n.clone());
+            let _ = s.store.upsert_note(n);
         }
     }
+    let moved = after.len();
+    record_notes_action(s, format!("Перенос заметок ({moved})"), before, after, vec![]);
     s.checked_ids.clear();
     s.mark_note_mutated();
     s.push_log(format!("Перенесено заметок в блокнот: {moved}"));
@@ -145,16 +139,18 @@ pub fn batch_add_tag_checked(s: &mut AppState, raw_tag: &str) {
         s.set_toast("Введите название тега", None);
         return;
     }
-    let mut updated = 0usize;
+    let (mut before, mut after) = (Vec::new(), Vec::new());
     for mut n in s.store.list_notes() {
         if ids.contains(&n.id) && !n.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag)) {
+            before.push(n.clone());
             n.tags.push(tag.clone());
             n.touch();
-            if s.store.upsert_note(n).is_ok() {
-                updated += 1;
-            }
+            after.push(n.clone());
+            let _ = s.store.upsert_note(n);
         }
     }
+    let updated = after.len();
+    record_notes_action(s, format!("Тег #{tag} ({updated} шт.)"), before, after, vec![]);
     s.checked_ids.clear();
     s.mark_note_mutated();
     s.push_log(format!("Тег #{tag} добавлен к заметкам: {updated}"));
@@ -450,11 +446,14 @@ pub fn handle_note_quick_action(
         "restore" => {
             if let Ok(mut s) = st.lock() {
                 if let Some(mut note) = s.store.list_notes().into_iter().find(|n| n.id == note_id) {
+                    let before = note.clone();
                     note.is_trashed = false;
                     note.trashed_at = None;
                     note.touch();
                     sync_note_alarm_to_os(&note);
+                    let after = note.clone();
                     let _ = s.store.upsert_note(note);
+                    record_notes_action(&mut s, format!("Восстановлено: «{}»", before.title), vec![before], vec![after], vec![]);
                     s.mark_note_mutated();
                     s.set_toast("Заметка восстановлена из корзины", None);
                 }
@@ -464,18 +463,19 @@ pub fn handle_note_quick_action(
         "trash" => {
             if let Ok(mut s) = st.lock() {
                 if let Some(mut note) = s.store.list_notes().into_iter().find(|n| n.id == note_id) {
+                    let before = note.clone();
                     note.is_trashed = !note.is_trashed;
                     note.trashed_at = note.is_trashed.then(|| Utc::now().timestamp_millis());
                     let trashed = note.is_trashed;
                     note.touch();
                     sync_note_alarm_to_os(&note);
+                    let after = note.clone();
                     let _ = s.store.upsert_note(note);
+                    let lbl = if trashed { format!("В корзину: «{}»", before.title) } else { format!("Восстановлено: «{}»", before.title) };
+                    record_notes_action(&mut s, lbl, vec![before], vec![after], vec![]);
                     s.mark_note_mutated();
                     if trashed {
-                        s.set_toast(
-                            "Заметка перенесена в корзину",
-                            Some(PendingUndo::RestoreTrash(vec![note_id.to_string()])),
-                        );
+                        s.set_toast("Заметка перенесена в корзину", Some(PendingUndo::RestoreTrash(vec![note_id.to_string()])));
                     } else {
                         s.set_toast("Заметка восстановлена", None);
                     }

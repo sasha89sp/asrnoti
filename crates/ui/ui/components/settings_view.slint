@@ -101,6 +101,11 @@ export component SettingsWorkspace inherits Rectangle {
     in-out property <string> joplin-import-strategy: "update";
     in property <string> joplin-report-text: "";
     in-out property <bool> plain-md-export: false;
+    in property <int> integrity-status-tone: 0;
+    in property <string> integrity-local-summary: "";
+    in property <string> integrity-remote-summary: "";
+    in property <string> integrity-local-hash: "";
+    in property <string> integrity-remote-hash: "";
 
     callback close-settings();
     callback set-theme-mode(string);
@@ -147,6 +152,7 @@ export component SettingsWorkspace inherits Rectangle {
     callback schedule-settings-autosave();
     callback flush-settings-autosave();
     callback test-notification();
+    callback check-and-resync-integrity();
 
     background: Colors.transparent;
 
@@ -297,10 +303,16 @@ export component SettingsWorkspace inherits Rectangle {
                     unlock-mode: root.unlock-mode;
                     backup-auto-upload <=> root.backup-auto-upload;
                     backup-interval-hours <=> root.backup-interval-hours;
+                    integrity-status-tone: root.integrity-status-tone;
+                    integrity-local-summary: root.integrity-local-summary;
+                    integrity-remote-summary: root.integrity-remote-summary;
+                    integrity-local-hash: root.integrity-local-hash;
+                    integrity-remote-hash: root.integrity-remote-hash;
 
                     set-webdav-preset(u) => { root.set-webdav-preset(u); }
                     test-webdav => { root.test-webdav(); }
                     trigger-sync => { root.trigger-sync(); }
+                    check-and-resync-integrity => { root.check-and-resync-integrity(); }
                     open-vault-setup => { root.open-vault-setup(); }
                     open-change-password => { root.open-change-password(); }
                     open-lock-screen => { root.open-lock-screen(); }

@@ -1,0 +1,382 @@
+import { ScrollView, Switch } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { AiChatItem, DraftTaskUiItem } from "../types.slint";
+import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { NoteTextArea } from "note_text_area.slint";
+
+export component AiAssistantModal inherits Rectangle {
+    in property <bool> ai-busy: false;
+    in property <string> ai-error-text: "";
+    in-out property <bool> include-current-note: false;
+    in property <[AiChatItem]> chat-messages;
+    in property <[DraftTaskUiItem]> draft-tasks;
+    in property <int> draft-selected-count: 0;
+
+    property <string> mode-tab: "chat";
+    property <string> prompt-input: "";
+    property <string> offline-list-input: "";
+
+    callback set-include-note(bool);
+    callback clear-chat();
+    callback send-message(string);
+    callback parse-offline-list(string);
+    callback toggle-draft-task(int);
+    callback select-all-drafts(bool);
+    callback apply-draft-tasks();
+    callback close();
+
+    background: #00000080;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: min(parent.width - 24px, 780px);
+        height: min(parent.height - 28px, 660px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-lg;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+        clip: true;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 8px;
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 7px;
+                    alignment: start;
+                    UiIcon { source: @image-url("../icons/sparkles.svg"); size: 16px; tint: Theme.accent; }
+                    Text {
+                        text: I18n.ai-modal-title;
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if root.ai-busy : StatusBadge { text: I18n.ai-busy-badge; tone: 1; }
+                }
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 5px;
+                    FluentButton {
+                        label: I18n.ai-tab-chat;
+                        compact: true;
+                        active: root.mode-tab == "chat";
+                        clicked => { root.mode-tab = "chat"; }
+                    }
+                    FluentButton {
+                        label: I18n.ai-tab-offline;
+                        compact: true;
+                        active: root.mode-tab == "offline";
+                        clicked => { root.mode-tab = "offline"; }
+                    }
+                    FluentButton {
+                        has-icon: true;
+                        icon: @image-url("../icons/close.svg");
+                        compact: true;
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+
+            if root.ai-error-text != "" : Rectangle {
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.danger;
+                background: Theme.danger-bg;
+                HorizontalLayout {
+                    padding: 8px;
+                    Text {
+                        text: root.ai-error-text;
+                        font-size: 11.5px;
+                        color: Theme.danger;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            if root.mode-tab == "chat" : VerticalLayout {
+                vertical-stretch: root.draft-tasks.length > 0 ? 1 : 2;
+                spacing: 7px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 8px;
+                        alignment: start;
+                        Switch {
+                            checked <=> root.include-current-note;
+                            toggled => { root.set-include-note(root.include-current-note); }
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: I18n.ai-include-note;
+                            font-size: 11.5px;
+                            color: Theme.text-muted;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                    FluentButton {
+                        label: I18n.ai-clear-chat;
+                        compact: true;
+                        clicked => { root.clear-chat(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 5px;
+                    FluentButton {
+                        label: I18n.ai-preset-extract;
+                        compact: true;
+                        clicked => {
+                            if root.prompt-input == "" {
+                                root.send-message(I18n.ai-preset-extract-prompt);
+                            } else {
+                                root.send-message(I18n.ai-preset-extract-prompt + "\n\n" + root.prompt-input);
+                                root.prompt-input = "";
+                            }
+                        }
+                    }
+                    FluentButton {
+                        label: I18n.ai-preset-remind1d;
+                        compact: true;
+                        clicked => {
+                            if root.prompt-input == "" {
+                                root.send-message(I18n.ai-preset-remind1d-prompt);
+                            } else {
+                                root.send-message(I18n.ai-preset-remind1d-prompt + "\n\n" + root.prompt-input);
+                                root.prompt-input = "";
+                            }
+                        }
+                    }
+                    FluentButton {
+                        label: I18n.ai-preset-yearly;
+                        compact: true;
+                        clicked => {
+                            if root.prompt-input == "" {
+                                root.send-message(I18n.ai-preset-yearly-prompt);
+                            } else {
+                                root.send-message(I18n.ai-preset-yearly-prompt + "\n\n" + root.prompt-input);
+                                root.prompt-input = "";
+                            }
+                        }
+                    }
+                }
+
+                chat-sv := ScrollView {
+                    vertical-stretch: 1;
+                    min-height: 90px;
+                    content-width: chat-sv.visible-width;
+                    VerticalLayout {
+                        width: chat-sv.visible-width;
+                        spacing: 6px;
+                        padding-right: 4px;
+                        if root.chat-messages.length == 0 : Text {
+                            text: I18n.ai-chat-empty;
+                            font-size: 11.5px;
+                            color: Theme.text-dim;
+                            wrap: word-wrap;
+                        }
+                        for msg in root.chat-messages : Rectangle {
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: msg.is_user ? Theme.accent : Theme.border;
+                            background: msg.is_user ? Theme.accent-soft : Theme.bg-card;
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 3px;
+                                Text {
+                                    text: msg.is_user ? I18n.ai-role-user : I18n.ai-role-ai;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    color: msg.is_user ? Theme.accent : Theme.text-dim;
+                                }
+                                Text {
+                                    text: msg.text;
+                                    font-size: 11.5px;
+                                    color: Theme.text;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    NoteTextArea {
+                        horizontal-stretch: 1;
+                        height: 68px;
+                        font-size: 11.5px;
+                        text <=> root.prompt-input;
+                        placeholder-text: I18n.ai-ph-prompt;
+                    }
+                    FluentButton {
+                        label: root.ai-busy ? "…" : I18n.ai-btn-send;
+                        accent: true;
+                        clicked => {
+                            if !root.ai-busy && root.prompt-input != "" {
+                                root.send-message(root.prompt-input);
+                                root.prompt-input = "";
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.mode-tab == "offline" : VerticalLayout {
+                vertical-stretch: root.draft-tasks.length > 0 ? 1 : 2;
+                spacing: 7px;
+
+                Text {
+                    text: I18n.ai-offline-hint;
+                    font-size: 11.5px;
+                    color: Theme.text-muted;
+                    wrap: word-wrap;
+                }
+
+                NoteTextArea {
+                    vertical-stretch: 1;
+                    min-height: 110px;
+                    font-size: 12px;
+                    text <=> root.offline-list-input;
+                    placeholder-text: I18n.ai-offline-ph;
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 6px;
+                    FluentButton {
+                        label: I18n.ai-btn-parse-list;
+                        has-icon: true;
+                        icon: @image-url("../icons/tasks.svg");
+                        accent: true;
+                        clicked => { root.parse-offline-list(root.offline-list-input); }
+                    }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: root.draft-tasks.length > 0 ? 1 : 0;
+                border-radius: Theme.radius-md;
+                border-width: 1px;
+                border-color: root.draft-tasks.length > 0 ? Theme.accent : Theme.border;
+                background: Theme.bg-card;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        spacing: 6px;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.draft-tasks.length > 0
+                                ? (I18n.ai-preview-title + " (\{root.draft-selected-count}/\{root.draft-tasks.length})")
+                                : I18n.ai-preview-empty;
+                            font-size: 12px;
+                            font-weight: 700;
+                            color: Theme.text;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if root.draft-tasks.length > 0 : HorizontalLayout {
+                            horizontal-stretch: 0;
+                            spacing: 4px;
+                            FluentButton { label: I18n.ai-sel-all; compact: true; clicked => { root.select-all-drafts(true); } }
+                            FluentButton { label: I18n.ai-sel-none; compact: true; clicked => { root.select-all-drafts(false); } }
+                            FluentButton {
+                                label: I18n.ai-btn-create + " (\{root.draft-selected-count})";
+                                has-icon: true;
+                                icon: @image-url("../icons/check.svg");
+                                accent: true;
+                                compact: true;
+                                clicked => { root.apply-draft-tasks(); }
+                            }
+                        }
+                    }
+
+                    if root.draft-tasks.length > 0 : draft-sv := ScrollView {
+                        vertical-stretch: 1;
+                        min-height: 110px;
+                        content-width: draft-sv.visible-width;
+                        VerticalLayout {
+                            width: draft-sv.visible-width;
+                            spacing: 5px;
+                            padding-right: 4px;
+                            for item in root.draft-tasks : Rectangle {
+                                border-radius: Theme.radius-sm;
+                                border-width: 1px;
+                                border-color: item.selected ? Theme.accent : Theme.border;
+                                background: item.selected ? Theme.accent-soft : Theme.bg-input;
+                                HorizontalLayout {
+                                    padding: 7px;
+                                    spacing: 8px;
+                                    Rectangle {
+                                        width: 18px;
+                                        height: 18px;
+                                        border-radius: 4px;
+                                        border-width: 1px;
+                                        border-color: item.selected ? Theme.accent : Theme.border-strong;
+                                        background: item.selected ? Theme.accent : Theme.bg-card;
+                                        if item.selected : UiIcon {
+                                            x: 3px; y: 3px; size: 12px;
+                                            source: @image-url("../icons/check.svg");
+                                            tint: #ffffff;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text {
+                                            text: item.title;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            color: Theme.text;
+                                            overflow: elide;
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: start;
+                                            if item.meta_label != "" : Text {
+                                                text: item.meta_label;
+                                                font-size: 10.5px;
+                                                color: Theme.accent;
+                                            }
+                                            if item.tags_label != "" : Text {
+                                                text: item.tags_label;
+                                                font-size: 10.5px;
+                                                color: Theme.text-dim;
+                                            }
+                                        }
+                                    }
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.toggle-draft-task(item.index); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

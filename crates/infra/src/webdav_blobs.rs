@@ -7,6 +7,8 @@ use std::fs;
 use std::path::Path;
 use voicenote_core::Note;
 
+use crate::vault_manager::VaultHeader;
+
 const REMOTE_VAULT_META_PATH: &str = "db/vault.meta";
 
 /// Synchronizes `db/vault.meta` header so a second device can adopt the remote E2EE header.
@@ -25,6 +27,22 @@ pub fn sync_vault_meta(
         (Some(remote_bytes), Some(local)) if local.is_empty() => Ok(Some(remote_bytes)),
         _ => Ok(None),
     }
+}
+
+/// Reads and parses the cloud `db/vault.meta` manifest if present.
+pub fn read_remote_vault_header(client: &WebDavClient) -> Result<Option<VaultHeader>, SyncError> {
+    let Some(raw) = client.get_bytes(REMOTE_VAULT_META_PATH)? else {
+        return Ok(None);
+    };
+    Ok(serde_json::from_slice::<VaultHeader>(&raw).ok())
+}
+
+/// Uploads an updated `VaultHeader` (including integrity digest) to `db/vault.meta`.
+pub fn upload_vault_header(client: &WebDavClient, header: &VaultHeader) -> Result<Vec<u8>, SyncError> {
+    client.ensure_dir("db")?;
+    let bytes = serde_json::to_vec_pretty(header)?;
+    client.put_bytes(REMOTE_VAULT_META_PATH, &bytes)?;
+    Ok(bytes)
 }
 
 /// Synchronizes referenced encrypted audio/attachment blobs inside remote `blobs/`.

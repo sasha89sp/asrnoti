@@ -1,6 +1,8 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
-import { CmdPaletteItem, FolderItem, RevisionItem } from "../types.slint";
+import {
+    ActionHistoryItem, AiChatItem, CmdPaletteItem, DraftTaskUiItem, FolderItem, RevisionItem,
+} from "../types.slint";
 import { FluentButton } from "widgets.slint";
 import {
     BatchActionModal, CommandPaletteModal, ConfirmRestoreModal, FolderManageModal,
@@ -10,6 +12,8 @@ import { ChangePasswordModal, VaultLockOverlay, VaultSetupModal } from "vault_mo
 import { AndroidPermissionsModal } from "diagnostics_view.slint";
 import { ContextMenuOverlay } from "context_menu_overlay.slint";
 import { TooltipOverlay } from "tooltip_overlay.slint";
+import { AiAssistantModal } from "ai_assistant_modal.slint";
+import { ActionHistoryModal } from "action_history_modal.slint";
 
 export component WindowOverlaysHost inherits Rectangle {
     in property <bool> in-settings: false;
@@ -49,6 +53,18 @@ export component WindowOverlaysHost inherits Rectangle {
     in property <string> quick-result-text: "";
     in property <string> toast-message: "";
     in property <bool> toast-undoable: false;
+    in-out property <bool> ai-assistant-open: false;
+    in property <bool> ai-busy: false;
+    in property <string> ai-error-text: "";
+    in-out property <bool> ai-include-current-note: false;
+    in property <[AiChatItem]> ai-chat-messages;
+    in property <[DraftTaskUiItem]> ai-draft-tasks;
+    in property <int> ai-draft-selected-count: 0;
+    in-out property <bool> action-history-open: false;
+    in property <[ActionHistoryItem]> action-history-items;
+    in property <bool> can-undo-action: false;
+    in property <bool> can-redo-action: false;
+    in property <int> action-undo-count: 0;
 
     callback cmd-palette-query-changed(string);
     callback cmd-palette-execute(string, string);
@@ -75,6 +91,16 @@ export component WindowOverlaysHost inherits Rectangle {
     callback copy-quick-result();
     callback run-toast-undo();
     callback dismiss-toast();
+    callback ai-set-include-note(bool);
+    callback ai-clear-chat();
+    callback ai-send-message(string);
+    callback ai-parse-offline-list(string);
+    callback ai-toggle-draft-task(int);
+    callback ai-select-all-drafts(bool);
+    callback ai-apply-draft-tasks();
+    callback undo-app-action();
+    callback redo-app-action();
+    callback rollback-to-action-id(int);
 
     background: Colors.transparent;
 
@@ -131,6 +157,30 @@ export component WindowOverlaysHost inherits Rectangle {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         mic-granted: root.perm-mic-granted; notif-granted: root.perm-notif-granted; battery-ok: root.perm-battery-ok;
         close => { root.permissions-modal-open = false; }
+    }
+    if root.ai-assistant-open : AiAssistantModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        ai-busy: root.ai-busy; ai-error-text: root.ai-error-text;
+        include-current-note <=> root.ai-include-current-note;
+        chat-messages: root.ai-chat-messages; draft-tasks: root.ai-draft-tasks;
+        draft-selected-count: root.ai-draft-selected-count;
+        set-include-note(v) => { root.ai-set-include-note(v); }
+        clear-chat => { root.ai-clear-chat(); }
+        send-message(m) => { root.ai-send-message(m); }
+        parse-offline-list(t) => { root.ai-parse-offline-list(t); }
+        toggle-draft-task(idx) => { root.ai-toggle-draft-task(idx); }
+        select-all-drafts(v) => { root.ai-select-all-drafts(v); }
+        apply-draft-tasks => { root.ai-apply-draft-tasks(); }
+        close => { root.ai-assistant-open = false; }
+    }
+    if root.action-history-open : ActionHistoryModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        items: root.action-history-items; can-undo: root.can-undo-action;
+        can-redo: root.can-redo-action; undo-count: root.action-undo-count;
+        undo-action => { root.undo-app-action(); }
+        redo-action => { root.redo-app-action(); }
+        rollback-to-id(id) => { root.rollback-to-action-id(id); }
+        close => { root.action-history-open = false; }
     }
     if root.is-locked : VaultLockOverlay {
         x: 0px; y: 0px; width: parent.width; height: parent.height;

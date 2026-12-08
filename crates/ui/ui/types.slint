@@ -122,3 +122,22 @@ export struct InternalLinkItem {
     target_id: string,
     label: string,
 }
+
+export struct ActionHistoryItem {
+    id: int,
+    label: string,
+    time_label: string,
+}
+
+export struct AiChatItem {
+    is_user: bool,
+    text: string,
+}
+
+export struct DraftTaskUiItem {
+    index: int,
+    selected: bool,
+    title: string,
+    meta_label: string,
+    tags_label: string,
+}
