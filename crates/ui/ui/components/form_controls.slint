@@ -28,6 +28,10 @@ export component StyledInput inherits Rectangle {
     }
 
     HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
         padding-left: compact ? 8px : 10px;
         padding-right: compact ? 8px : 10px;
         spacing: 6px;
@@ -44,6 +48,8 @@ export component StyledInput inherits Rectangle {
 
         Rectangle {
             horizontal-stretch: 1;
+            vertical-stretch: 1;
+            height: root.height;
             background: Colors.transparent;
             clip: true;
 

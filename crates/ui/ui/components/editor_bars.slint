@@ -4,66 +4,18 @@ import { NoteTagChipItem } from "../types.slint";
 import { FluentButton, UiIcon } from "widgets.slint";
 import { StyledInput } from "form_controls.slint";
 
-export component EditorMetaBar inherits VerticalLayout {
-    in property <string> selected-folder-name: "";
+export component EditorMetaBar inherits HorizontalLayout {
     in property <[NoteTagChipItem]> selected-tags;
     in-out property <string> new-tag-input: "";
 
-    callback move-note-cycle();
     callback add-tag(string);
     callback remove-tag(string);
 
-    spacing: 5px;
+    spacing: 6px;
+    alignment: space-between;
 
     HorizontalLayout {
-        spacing: 5px;
-        alignment: space-between;
-
-        HorizontalLayout {
-            horizontal-stretch: 1;
-            alignment: start;
-            FluentButton {
-                label: root.selected-folder-name != "" ? root.selected-folder-name : I18n.lbl-folder;
-                has-icon: true;
-                icon: @image-url("../icons/folder.svg");
-                compact: true;
-                flat: true;
-                clicked => { root.move-note-cycle(); }
-            }
-        }
-
-        HorizontalLayout {
-            horizontal-stretch: 0;
-            spacing: 4px;
-            StyledInput {
-                width: 108px;
-                compact: true;
-                font-size: 11px;
-                text <=> root.new-tag-input;
-                placeholder-text: I18n.ph-add-tag;
-                accepted => {
-                    if root.new-tag-input != "" {
-                        root.add-tag(root.new-tag-input);
-                        root.new-tag-input = "";
-                    }
-                }
-            }
-            FluentButton {
-                has-icon: true;
-                icon: @image-url("../icons/plus.svg");
-                compact: true;
-                flat: true;
-                clicked => {
-                    if root.new-tag-input != "" {
-                        root.add-tag(root.new-tag-input);
-                        root.new-tag-input = "";
-                    }
-                }
-            }
-        }
-    }
-
-    if root.selected-tags.length > 0 : HorizontalLayout {
+        horizontal-stretch: 1;
         spacing: 4px;
         alignment: start;
 
@@ -103,6 +55,36 @@ export component EditorMetaBar inherits VerticalLayout {
                         mouse-cursor: pointer;
                         clicked => { root.remove-tag(t.name); }
                     }
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        horizontal-stretch: 0;
+        spacing: 4px;
+        StyledInput {
+            width: 108px;
+            compact: true;
+            font-size: 11px;
+            text <=> root.new-tag-input;
+            placeholder-text: I18n.ph-add-tag;
+            accepted => {
+                if root.new-tag-input != "" {
+                    root.add-tag(root.new-tag-input);
+                    root.new-tag-input = "";
+                }
+            }
+        }
+        FluentButton {
+            has-icon: true;
+            icon: @image-url("../icons/plus.svg");
+            compact: true;
+            flat: true;
+            clicked => {
+                if root.new-tag-input != "" {
+                    root.add-tag(root.new-tag-input);
+                    root.new-tag-input = "";
                 }
             }
         }

@@ -146,11 +146,12 @@ pub fn bind_modal_and_toast_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppStat
     ui.on_cmd_palette_execute(move |kind, id| {
         match kind.as_str() {
             "note" => {
-                if let Ok(mut s) = st.lock() {
-                    s.selected_note_id = Some(id.to_string());
-                }
                 if let Some(w) = weak.upgrade() {
+                    w.invoke_capture_editor_view();
                     w.set_in_settings(false);
+                }
+                if let Ok(mut s) = st.lock() {
+                    crate::editor_controller::select_note(&mut s, id.as_str());
                 }
             }
             "folder" => {

@@ -29,7 +29,8 @@ pub use dictation_history::{
     ClipboardDictationEntry,
 };
 pub use editor_state::{
-    find_closest_occurrence, EditorViewMemory, PersistedEditorSelection,
+    estimate_byte_offset_from_cursor_px, find_closest_occurrence, EditorViewMemory,
+    PersistedEditorSelection,
 };
 pub use events::{
     filter_and_sort_notes, group_notes_by_day, AppCommand, AppEvent, DayGroup, EditorViewMode,

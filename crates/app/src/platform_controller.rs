@@ -325,8 +325,10 @@ fn handle_platform_event(
         }
         PlatformEvent::TriggerSync => trigger_webdav_sync(state, weak),
         PlatformEvent::RequestExit => {
+            window.invoke_capture_editor_view();
             voicenote_infra::shutdown_local_llm_server();
             if let Ok(mut s) = state.lock() {
+                s.persist_editor_memory();
                 capture_and_save_window_geometry(window, &mut s);
             }
             let _ = slint::quit_event_loop();

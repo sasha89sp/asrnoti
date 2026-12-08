@@ -2,6 +2,67 @@ import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
 
+component SelectableLogBox inherits Rectangle {
+    in property <string> text: "";
+    in property <length> box-height: 160px;
+
+    public function copy-all() {
+        inp.focus();
+        inp.select-all();
+        inp.copy();
+    }
+
+    height: root.box-height;
+    vertical-stretch: 0;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: inp.has-focus ? Theme.accent : Theme.border;
+    background: Theme.bg-input;
+    clip: true;
+
+    flick := Flickable {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        viewport-width: self.width;
+        viewport-height: max(self.height, inp.preferred-height + 14px);
+
+        TouchArea {
+            x: 0px;
+            y: 0px;
+            width: flick.viewport-width;
+            height: flick.viewport-height;
+            mouse-cursor: MouseCursor.text;
+            clicked => { inp.focus(); }
+        }
+
+        inp := TextInput {
+            x: 8px;
+            y: 6px;
+            width: max(80px, flick.width - 20px);
+            height: max(flick.height - 12px, self.preferred-height + 4px);
+            text: root.text;
+            read-only: true;
+            font-size: 11px;
+            color: Theme.text-muted;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: #ffffff;
+            single-line: false;
+            wrap: word-wrap;
+        }
+    }
+
+    if flick.viewport-height > flick.height : Rectangle {
+        x: parent.width - 6px;
+        y: 3px + (-flick.viewport-y / max(1px, flick.viewport-height - flick.height)) * max(0px, (parent.height - 6px) - max(20px, (parent.height - 6px) * (flick.height / flick.viewport-height)));
+        width: 4px;
+        height: max(20px, (parent.height - 6px) * (flick.height / flick.viewport-height));
+        border-radius: 2px;
+        background: Theme.border-strong;
+    }
+}
+
 export component DiagnosticsTabPane inherits VerticalLayout {
     in property <string> diag-os-label: "";
     in property <string> diag-ram-label: "0.0 МБ";
@@ -134,8 +195,12 @@ export component DiagnosticsTabPane inherits VerticalLayout {
         VerticalLayout {
             padding: 12px;
             spacing: 6px;
-            Text { text: I18n.diag-events; font-size: 13px; font-weight: 600; color: Theme.text; }
-            Text { text: root.event-log-text; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.diag-events; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                FluentButton { label: I18n.btn-copy; has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; clicked => { ev-log-box.copy-all(); } }
+            }
+            ev-log-box := SelectableLogBox { text: root.event-log-text; box-height: 170px; }
         }
     }
 
@@ -150,9 +215,14 @@ export component DiagnosticsTabPane inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.diag-crash; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                FluentButton { label: I18n.diag-clear-crash; danger: true; compact: true; clicked => { root.clear-crash-log(); } }
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 5px;
+                    FluentButton { label: I18n.btn-copy; has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; clicked => { crash-log-box.copy-all(); } }
+                    FluentButton { label: I18n.diag-clear-crash; danger: true; compact: true; clicked => { root.clear-crash-log(); } }
+                }
             }
-            Text { text: root.crash-log-text; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
+            crash-log-box := SelectableLogBox { text: root.crash-log-text; box-height: 115px; }
         }
     }
 
@@ -164,8 +234,12 @@ export component DiagnosticsTabPane inherits VerticalLayout {
         VerticalLayout {
             padding: 12px;
             spacing: 6px;
-            Text { text: I18n.diag-about; font-size: 13px; font-weight: 600; color: Theme.text; }
-            Text { text: root.changelog-text; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.diag-about; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                FluentButton { label: I18n.btn-copy; has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; clicked => { about-box.copy-all(); } }
+            }
+            about-box := SelectableLogBox { text: root.changelog-text; box-height: 230px; }
         }
     }
 }

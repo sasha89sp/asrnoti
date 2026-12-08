@@ -174,7 +174,7 @@ export component MainWindow inherits Window {
     callback set-autostart-method(string); callback set-backup-interval-hours(int);
     callback set-sidebar-mode(string); callback save-panel-layout(int, float);
     callback save-settings(); callback schedule-settings-autosave(); callback flush-settings-autosave(); callback test-notification(); callback run-toast-undo(); callback dismiss-toast();
-    callback save-editor-view-state(float, bool); callback check-and-resync-integrity();
+    callback save-editor-view-state(float, bool, float, float, float, float, bool); callback check-and-resync-integrity();
     callback undo-app-action(); callback redo-app-action(); callback rollback-to-action-id(int);
     callback ai-set-include-note(bool); callback ai-clear-chat(); callback ai-toggle-draft-task(int);
     callback ai-select-all-drafts(bool); callback ai-parse-offline-list(string); callback ai-send-message(string); callback ai-apply-draft-tasks();
@@ -183,7 +183,7 @@ export component MainWindow inherits Window {
     callback download-local-llm-model(string); callback download-custom-gguf(string); callback select-local-llm-model(string); callback delete-local-llm-model(string); callback browse-custom-gguf();
 
     public function capture-editor-view() { notes-ws.capture-editor-view(); }
-    public function restore-editor-view(scroll-y: float, sel-start: int, sel-end: int) { notes-ws.restore-editor-view(scroll-y, sel-start, sel-end); }
+    public function restore-editor-view(scroll-y: float, sel-start: int, sel-end: int, focus-editor: bool) { notes-ws.restore-editor-view(scroll-y, sel-start, sel-end, focus-editor); }
     public function apply-editor-selection(sel-start: int, sel-end: int) { notes-ws.apply-editor-selection(sel-start, sel-end); }
 
     FocusScope {
@@ -336,7 +336,7 @@ export component MainWindow inherits Window {
                             open-internal-link(id) => { root.open-internal-link(id); } trash-summary-sources => { root.trash-summary-sources(); }
                             toggle-todo-line(idx) => { root.toggle-todo-line(idx); } add-note-tag(t) => { root.add-note-tag(t); }
                             remove-note-tag(t) => { root.remove-note-tag(t); } move-selected-note(fid) => { root.move-selected-note(fid); }
-                            save-editor-view-state(sy, probe) => { root.save-editor-view-state(sy, probe); }
+                            save-editor-view-state(sy, probe, cx, cy, tw, fsz, ct) => { root.save-editor-view-state(sy, probe, cx, cy, tw, fsz, ct); }
                             open-ai-assistant => { root.ai-assistant-open = true; } undo-app-action => { root.undo-app-action(); }
                             redo-app-action => { root.redo-app-action(); } open-action-history => { root.action-history-open = true; }
                             copy-dictation-item(id) => { root.copy-dictation-item(id); } promote-dictation-item(id) => { root.promote-dictation-item(id); }

@@ -6,6 +6,11 @@ export component NoteTextArea inherits Rectangle {
     in property <string> placeholder-text: "";
     out property <float> scroll-y-px: -flick.viewport-y / 1px;
     out property <bool> has-focus: inp.has-focus;
+    out property <float> cursor-x-px: 0.0;
+    out property <float> cursor-y-px: 0.0;
+    out property <float> text-area-width-px: max(80px, flick.width - 24px) / 1px;
+    out property <bool> cursor-touched: false;
+    property <bool> restoring-view: false;
 
     callback edited(string);
 
@@ -35,11 +40,19 @@ export component NoteTextArea inherits Rectangle {
         inp.set-selection-offsets(sel-start, sel-end);
     }
 
-    public function restore-view(scroll-y: float, sel-start: int, sel-end: int) {
+    public function restore-view(scroll-y: float, sel-start: int, sel-end: int, focus-editor: bool) {
+        root.restoring-view = true;
         flick.viewport-y = -max(0px, min(max(0px, flick.viewport-height - flick.height), scroll-y * 1px));
         if sel-end > sel-start || sel-start > 0 {
+            if focus-editor {
+                inp.focus();
+            }
             inp.set-selection-offsets(sel-start, sel-end);
+        } else {
+            inp.clear-selection();
         }
+        root.cursor-touched = false;
+        root.restoring-view = false;
     }
 
     border-radius: Theme.radius-sm;
@@ -89,10 +102,16 @@ export component NoteTextArea inherits Rectangle {
             wrap: word-wrap;
 
             edited => {
+                root.cursor-touched = true;
                 root.edited(self.text);
             }
 
             cursor-position-changed(pt) => {
+                if !root.restoring-view {
+                    root.cursor-x-px = pt.x / 1px;
+                    root.cursor-y-px = pt.y / 1px;
+                    root.cursor-touched = true;
+                }
                 if pt.y + flick.viewport-y < 8px {
                     flick.viewport-y = -max(0px, pt.y - 8px);
                 } else if pt.y + flick.viewport-y + 28px > flick.height {

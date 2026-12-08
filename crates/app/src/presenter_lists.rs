@@ -170,9 +170,16 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
                 (String::new(), false)
             };
 
+            let folder_name = notebooks
+                .iter()
+                .find(|f| f.id == n.folder_id)
+                .map(|f| f.title.clone())
+                .unwrap_or_default();
+
             NoteCardItem {
                 id: n.id.clone().into(),
                 title: n.title.clone().into(),
+                folder_name: folder_name.into(),
                 preview: n.preview_text().into(),
                 match_snippet: match_snippet.into(),
                 day_label: day_label.into(),

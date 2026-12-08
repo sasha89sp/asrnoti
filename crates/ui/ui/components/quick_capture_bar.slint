@@ -126,18 +126,13 @@ export component QuickCaptureBar inherits Rectangle {
                     clicked => { root.open-ai-assistant(); }
                 }
                 FluentButton { label: I18n.btn-new; has-icon: true; icon: @image-url("../icons/plus.svg"); accent: true; compact: true; clicked => { root.create-note(false); } }
-                if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; flat: true; clicked => { root.create-note(true); } }
-                if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.btn-template; compact: true; flat: true; clicked => { root.create-from-template(); } }
-                if !Theme.is-mobile && !root.narrow-desktop : FluentButton {
-                    label: I18n.lbl-walk;
-                    compact: true;
-                    flat: !root.walk-mode;
-                    active: root.walk-mode;
-                    tooltip: I18n.tt-walk;
-                    clicked => {
-                        root.walk-mode = !root.walk-mode;
-                        root.toggle-walk-mode(root.walk-mode);
-                    }
+                if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.create-note(true); } }
+                if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.btn-template; compact: true; clicked => { root.create-from-template(); } }
+                if !Theme.is-mobile && !root.narrow-desktop : HorizontalLayout {
+                    spacing: 5px;
+                    alignment: center;
+                    Text { text: I18n.lbl-walk; font-size: 11px; color: root.walk-mode ? Theme.text : Theme.text-muted; vertical-alignment: center; }
+                    ToggleSwitch { checked <=> root.walk-mode; toggled => { root.toggle-walk-mode(root.walk-mode); } }
                 }
             }
         }
@@ -152,10 +147,11 @@ export component QuickCaptureBar inherits Rectangle {
             }
             HorizontalLayout {
                 horizontal-stretch: 0;
-                spacing: 4px;
+                spacing: 5px;
                 alignment: center;
-                FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; flat: true; clicked => { root.create-note(true); } }
-                FluentButton { label: I18n.btn-template; compact: true; flat: true; clicked => { root.create-from-template(); } }
+                FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.create-note(true); } }
+                FluentButton { label: I18n.btn-template; compact: true; clicked => { root.create-from-template(); } }
+                Text { text: I18n.lbl-walk; font-size: 11px; color: root.walk-mode ? Theme.text : Theme.text-muted; vertical-alignment: center; }
                 ToggleSwitch { checked <=> root.walk-mode; toggled => { root.toggle-walk-mode(root.walk-mode); } }
             }
         }

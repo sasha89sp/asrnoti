@@ -1,6 +1,6 @@
 project: VoiceNote
 version: 0.7.0
-current_step: 20
+current_step: 21
 step_status: completed
 last_updated: "2026-12-08"
 
@@ -153,6 +153,14 @@ completed_milestones:
       - "Android / внешний LAN IP: подключение к Ollama / LM Studio / LAN IP по OpenAI-совместимому /v1/chat/completions с пресетами, опциональным Bearer-ключом и тестом связи"
       - "Гибридная маршрутизация: route_transcription_with_local_llm, refine_local_stt_with_llm, summarize_notes_hybrid и run_ai_assistant_hybrid для диктовки в заметки/буфер, извлечения задач, «Итогов дня» и «ИИ-помощника»"
 
+  - id: step_21_editor_fixes_diag_copy_and_ui_polish
+    title: "Фикс StyledInput, память обычного курсора и скролла, выделение/сортировка в Диагностике и визуальная очистка под симулятор"
+    deliverables:
+      - "form_controls.slint: исправлена геометрия StyledInput (заголовок заметки, поиск, теги и точная дата/время снова видимы и интерактивны)"
+      - "editor_state.rs / note_text_area.slint / editor_controller.rs / presenter_editor.rs: исправлен скролл (max(0.0)), добавлены estimate_byte_offset_from_cursor_px и трекинг cursor_x/cursor_y с авто-фокусом и захватом при выходе/создании/Ctrl+K"
+      - "diagnostics_view.slint / state.rs: Event Log отсортирован сверху вниз (новые первыми), добавлен SelectableLogBox (read-only TextInput + «Копировать») для Журнала событий, crash.log и CHANGELOG.md"
+      - "Визуальная полировка: подсказка пустого «Оглавления» (I18n.ed-toc-empty), кружок задачи и папка на карточках (note_card.slint), переключатель Прогулки и кнопки Задачи/Шаблон (quick_capture_bar.slint), объединённая строка заголовка с блокнотом и сжатый TodoMetaBar без дублей и лишней полосы буфера"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -161,5 +169,5 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все изменения Шага 20 выполнены; статический аудит всех 145 исходников (.slint/.rs/.kt) подтвердил: 0 файлов > 500 строк, 0 todo!/unimplemented!, 0 ОС-утечек в crates/core, 0 битых @image-url, 0 рассинхронов Rust <-> MainWindow <-> I18n/I18nLlm <-> Theme и сбалансированный синтаксис Slint."
+  - "Все изменения Шага 21 выполнены и проверены статическим аудитом (размеры файлов <= 500 строк, сигнатуры коллбэков Slint <-> Rust, существование ресурсов)."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

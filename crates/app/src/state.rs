@@ -203,6 +203,7 @@ impl AppState {
             diagnostics.data_dir_writable,
             local_integrity.hash6
         ));
+        event_log.reverse();
 
         let startup_sync_pending = config.webdav.auto_sync_triggers;
         Self {

@@ -5,9 +5,10 @@ use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use voicenote_core::{
-    apply_auto_list_continuation, apply_markdown_action_at, estimate_edit_cursor,
-    find_closest_occurrence, format_markdown_selection, generate_joplin_id, replace_all_in_note,
-    toggle_markdown_checkbox_at_line, MarkdownAction, NoteRevision, NoteVariant, Notebook,
+    apply_auto_list_continuation, apply_markdown_action_at, estimate_byte_offset_from_cursor_px,
+    estimate_edit_cursor, find_closest_occurrence, format_markdown_selection, generate_joplin_id,
+    replace_all_in_note, toggle_markdown_checkbox_at_line, MarkdownAction, NoteRevision,
+    NoteVariant, Notebook,
 };
 use voicenote_ui::MainWindow;
 
@@ -308,45 +309,70 @@ pub fn bind_md_selection_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>
     });
 }
 
-/// Persists per-note scroll offset and active selection snippet across note switches & app restarts.
+/// Persists per-note scroll offset and active selection/cursor offsets across note switches & app restarts.
 pub fn bind_editor_view_memory_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let st = state.clone();
-    ui.on_save_editor_view_state(move |scroll_y, has_clipboard_probe| {
-        let Ok(mut s) = st.lock() else { return };
-        let Some(note) = s.selected_note() else { return };
-        let body = match s.note_variant {
-            NoteVariant::Smart => note.body_smart.clone(),
-            NoteVariant::Verbatim => note.body_verbatim.clone(),
-        };
-        let mut snippet = String::new();
-        if has_clipboard_probe {
-            let clip = voicenote_platform::read_text_from_clipboard().unwrap_or_default();
-            if let Some(prev) = s.saved_clipboard_before_md.take() {
-                let _ = voicenote_platform::copy_text_to_clipboard(&prev);
+    ui.on_save_editor_view_state(
+        move |scroll_y, has_clipboard_probe, cursor_x, cursor_y, text_w, font_px, cursor_touched| {
+            let Ok(mut s) = st.lock() else { return };
+            let Some(note) = s.selected_note() else { return };
+            let body = match s.note_variant {
+                NoteVariant::Smart => note.body_smart.clone(),
+                NoteVariant::Verbatim => note.body_verbatim.clone(),
+            };
+            let mut snippet = String::new();
+            if has_clipboard_probe {
+                let clip = voicenote_platform::read_text_from_clipboard().unwrap_or_default();
+                if let Some(prev) = s.saved_clipboard_before_md.take() {
+                    let _ = voicenote_platform::copy_text_to_clipboard(&prev);
+                }
+                if !clip.is_empty() && clip != MD_SEL_SENTINEL {
+                    snippet = clip;
+                }
             }
-            if !clip.is_empty() && clip != MD_SEL_SENTINEL {
-                snippet = clip;
-            }
-        }
-        let hint = s
-            .editor_memory
-            .get(&note.id)
-            .map(|m| m.sel_start_byte.max(0) as usize)
-            .or_else(|| s.cursor_memory.get(&note.id).map(|(p, _)| p))
-            .unwrap_or(0);
-        let (sel_start, sel_end) = if !snippet.is_empty() {
-            if let Some(pos) = find_closest_occurrence(&body, &snippet, hint) {
-                (pos as i32, (pos + snippet.len()).min(body.len()) as i32)
+            let prev_entry = s.editor_memory.get(&note.id).cloned();
+            let hint = prev_entry
+                .as_ref()
+                .map(|m| m.sel_start_byte.max(0) as usize)
+                .or_else(|| s.cursor_memory.get(&note.id).map(|(p, _)| p))
+                .unwrap_or(0);
+            let (sel_start, sel_end) = if !snippet.is_empty() {
+                if let Some(pos) = find_closest_occurrence(&body, &snippet, hint) {
+                    s.cursor_memory.save(&note.id, pos, scroll_y);
+                    (pos as i32, (pos + snippet.len()).min(body.len()) as i32)
+                } else {
+                    (0, 0)
+                }
+            } else if cursor_touched {
+                let est = estimate_byte_offset_from_cursor_px(
+                    &body,
+                    cursor_x,
+                    cursor_y,
+                    text_w,
+                    font_px,
+                )
+                .min(body.len());
+                s.cursor_memory.save(&note.id, est, scroll_y);
+                (est as i32, est as i32)
+            } else if let Some(prev) = prev_entry {
+                snippet = prev.selected_snippet;
+                (
+                    prev.sel_start_byte.clamp(0, body.len() as i32),
+                    prev.sel_end_byte.clamp(0, body.len() as i32),
+                )
             } else {
-                (0, 0)
-            }
-        } else {
-            let cur = s.cursor_memory.get(&note.id).map(|(p, _)| p.min(body.len())).unwrap_or(0);
-            (cur as i32, cur as i32)
-        };
-        s.editor_memory.update(&note.id, scroll_y, sel_start, sel_end, snippet);
-        s.persist_editor_memory();
-    });
+                let cur = s
+                    .cursor_memory
+                    .get(&note.id)
+                    .map(|(p, _)| p.min(body.len()))
+                    .unwrap_or(0);
+                (cur as i32, cur as i32)
+            };
+            s.editor_memory
+                .update(&note.id, scroll_y, sel_start, sel_end, snippet);
+            s.persist_editor_memory();
+        },
+    );
 }
 
 pub fn apply_md(s: &mut AppState, action_key: &str) {

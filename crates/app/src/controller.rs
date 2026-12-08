@@ -202,6 +202,9 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_create_note(move |is_todo| {
+        if let Some(w) = weak.upgrade() {
+            w.invoke_capture_editor_view();
+        }
         if let Ok(mut s) = st.lock() {
             s.create_note(is_todo, false);
         }
@@ -211,6 +214,9 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_create_from_template(move || {
+        if let Some(w) = weak.upgrade() {
+            w.invoke_capture_editor_view();
+        }
         if let Ok(mut s) = st.lock() {
             s.create_note(false, true);
         }

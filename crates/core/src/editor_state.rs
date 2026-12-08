@@ -40,7 +40,7 @@ impl EditorViewMemory {
             return;
         }
         let clean_scroll = if scroll_y_px.is_finite() {
-            scroll_y_px.min(0.0)
+            scroll_y_px.max(0.0)
         } else {
             0.0
         };
@@ -104,6 +104,87 @@ impl EditorViewMemory {
     }
 }
 
+/// Estimates a UTF-8 byte offset inside `body` from Slint `TextInput` pixel coordinates `(x, y)`
+/// when the user clicks or moves the cursor without creating a text selection.
+pub fn estimate_byte_offset_from_cursor_px(
+    body: &str,
+    cursor_x_px: f32,
+    cursor_y_px: f32,
+    text_width_px: f32,
+    font_size_px: f32,
+) -> usize {
+    if body.is_empty() {
+        return 0;
+    }
+    let font_px = if font_size_px.is_finite() && font_size_px >= 8.0 {
+        font_size_px
+    } else {
+        12.5
+    };
+    let line_h = (font_px * 1.32).max(12.0);
+    let char_w = (font_px * 0.56).max(5.0);
+    let max_cols = ((text_width_px.max(80.0)) / char_w).floor().max(8.0) as usize;
+    let target_visual_line = (cursor_y_px.max(0.0) / line_h).floor() as usize;
+    let target_col = (cursor_x_px.max(0.0) / char_w).round() as usize;
+
+    let mut visual_lines: Vec<(usize, usize)> = Vec::new();
+    let mut offset = 0usize;
+    for raw_line in body.split('\n') {
+        let line_start = offset;
+        let line_end = line_start + raw_line.len();
+        if raw_line.is_empty() {
+            visual_lines.push((line_start, line_start));
+        } else {
+            let mut seg_start = line_start;
+            let mut col = 0usize;
+            let mut last_space: Option<(usize, usize)> = None;
+            for (rel_idx, ch) in raw_line.char_indices() {
+                let abs_idx = line_start + rel_idx;
+                if ch.is_whitespace() {
+                    last_space = Some((abs_idx + ch.len_utf8(), col + 1));
+                }
+                col += 1;
+                if col > max_cols {
+                    if let Some((wrap_at, _)) = last_space.filter(|(pos, _)| *pos > seg_start) {
+                        visual_lines.push((seg_start, wrap_at));
+                        seg_start = wrap_at;
+                        col = raw_line[seg_start - line_start..=rel_idx].chars().count();
+                        last_space = None;
+                    } else if abs_idx > seg_start {
+                        visual_lines.push((seg_start, abs_idx));
+                        seg_start = abs_idx;
+                        col = 1;
+                        last_space = None;
+                    }
+                }
+            }
+            visual_lines.push((seg_start, line_end));
+        }
+        offset = (line_end + 1).min(body.len());
+    }
+    if body.ends_with('\n') {
+        visual_lines.push((body.len(), body.len()));
+    }
+
+    if visual_lines.is_empty() {
+        return 0;
+    }
+    let chosen_idx = target_visual_line.min(visual_lines.len() - 1);
+    let (v_start, v_end) = visual_lines[chosen_idx];
+    if target_visual_line >= visual_lines.len() {
+        return body.len();
+    }
+    let slice = &body[v_start..v_end];
+    let mut col_idx = 0usize;
+    for (rel_byte, _) in slice.char_indices() {
+        if col_idx >= target_col {
+            return v_start + rel_byte;
+        }
+        col_idx += 1;
+    }
+    v_end.min(body.len())
+}
+
 /// Finds the byte index of `needle` inside `haystack` closest to `hint_byte`.
 pub fn find_closest_occurrence(haystack: &str, needle: &str, hint_byte: usize) -> Option<usize> {
     if needle.is_empty() {
@@ -139,8 +220,9 @@ mod tests {
         let mut mem = EditorViewMemory::default();
         let body = "Привет мир, привет снова!";
         let second = body.rfind("привет").unwrap();
-        mem.update("n1", -120.0, second as i32, (second + "привет".len()) as i32, "привет".into());
+        mem.update("n1", 120.0, second as i32, (second + "привет".len()) as i32, "привет".into());
 
+        assert_eq!(mem.get("n1").unwrap().scroll_y_px, 120.0);
         let (s, e) = mem.resolve_selection_in_text("n1", body).unwrap();
         assert_eq!(&body[s as usize..e as usize], "привет");
         assert_eq!(s as usize, second);
@@ -149,5 +231,14 @@ mod tests {
         let shifted = "Заголовок\nПривет мир, привет снова!";
         let (s2, e2) = mem.resolve_selection_in_text("n1", shifted).unwrap();
         assert_eq!(&shifted[s2 as usize..e2 as usize], "привет");
+    }
+
+    #[test]
+    fn estimates_cursor_offset_from_pixel_coordinates() {
+        let body = "Первая строка\nВторая строка текста\nТретья";
+        let pos = estimate_byte_offset_from_cursor_px(body, 28.0, 20.0, 500.0, 12.5);
+        let second_line = body.find("Вторая").unwrap();
+        assert!(pos >= second_line && pos <= body.find('\n').unwrap_or(body.len()) + 20);
+        assert!(body.is_char_boundary(pos));
     }
 }

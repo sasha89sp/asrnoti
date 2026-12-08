@@ -162,7 +162,10 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
             .editor_memory
             .resolve_selection_in_text(&note.id, body)
             .unwrap_or((0, 0));
-        ui.invoke_restore_editor_view(scroll_y, sel_start, sel_end);
+        let focus_editor = !state.platform.is_mobile()
+            && !matches!(state.view_mode, voicenote_core::EditorViewMode::Preview)
+            && (sel_end > sel_start || sel_start > 0);
+        ui.invoke_restore_editor_view(scroll_y, sel_start, sel_end, focus_editor);
     }
     ui.set_selected_starred(note.is_starred);
     ui.set_selected_is_todo(note.is_todo);

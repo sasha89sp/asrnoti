@@ -87,7 +87,14 @@ export component NoteCardRow inherits VerticalLayout {
                     alignment: start;
                     MiniCheckBox { checked: note.is_checked; toggled => { root.toggle-checked(note.id); } }
                     if note.is_starred : VerticalLayout { alignment: center; UiIcon { source: @image-url("../icons/star_filled.svg"); size: 11px; tint: Theme.warning; } }
-                    if note.is_todo : VerticalLayout { alignment: center; UiIcon { source: @image-url("../icons/tasks.svg"); size: 11px; tint: note.is_done ? Theme.success : Theme.accent; } }
+                    if note.is_todo : VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 9px; height: 9px; border-radius: 5px; border-width: 1.5px;
+                            border-color: note.is_done ? Theme.success : Theme.accent;
+                            background: note.is_done ? Theme.success : Colors.transparent;
+                        }
+                    }
                     Text {
                         horizontal-stretch: 1;
                         text: note.title;
@@ -197,7 +204,14 @@ export component NoteCardRow inherits VerticalLayout {
                     spacing: 5px;
                     alignment: start;
                     if note.is_starred : VerticalLayout { alignment: center; UiIcon { source: @image-url("../icons/star_filled.svg"); size: 12px; tint: Theme.warning; } }
-                    if note.is_todo : VerticalLayout { alignment: center; UiIcon { source: @image-url("../icons/tasks.svg"); size: 12px; tint: note.is_done ? Theme.success : Theme.accent; } }
+                    if note.is_todo : VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 9px; height: 9px; border-radius: 5px; border-width: 1.5px;
+                            border-color: note.is_done ? Theme.success : Theme.accent;
+                            background: note.is_done ? Theme.success : Colors.transparent;
+                        }
+                    }
                     Text {
                         horizontal-stretch: 1;
                         text: note.title;
@@ -209,6 +223,13 @@ export component NoteCardRow inherits VerticalLayout {
                 }
 
                 if note.preview != "" : Text { text: note.preview; font-size: 11px; color: Theme.text-muted; overflow: elide; }
+
+                if note.folder_name != "" : HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    VerticalLayout { alignment: center; UiIcon { source: @image-url("../icons/folder.svg"); size: 10px; tint: Theme.text-dim; } }
+                    Text { text: note.folder_name; font-size: 10px; color: Theme.text-dim; overflow: elide; }
+                }
 
                 if note.match_snippet != "" : Rectangle {
                     border-radius: 4px;
