@@ -7,11 +7,13 @@ import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 export component ConflictResolutionPane inherits Rectangle {
     in property <[ConflictItem]> conflicts;
     callback resolve-conflict(string, string); // (note_id, "local" | "remote" | "both")
+    callback trigger-sync();
+    callback open-all-notes();
 
     background: Theme.bg-card;
     border-radius: Theme.radius-md;
     border-width: 1px;
-    border-color: Theme.danger;
+    border-color: root.conflicts.length > 0 ? Theme.danger : Theme.border;
 
     VerticalLayout {
         padding: 12px;
@@ -23,7 +25,11 @@ export component ConflictResolutionPane inherits Rectangle {
                 horizontal-stretch: 1;
                 spacing: 6px;
                 alignment: start;
-                UiIcon { source: @image-url("../icons/warning.svg"); size: 15px; tint: Theme.danger; }
+                UiIcon {
+                    source: @image-url("../icons/warning.svg");
+                    size: 15px;
+                    tint: root.conflicts.length > 0 ? Theme.danger : Theme.text-muted;
+                }
                 Text {
                     horizontal-stretch: 1;
                     text: I18n.cf-title;
@@ -34,10 +40,75 @@ export component ConflictResolutionPane inherits Rectangle {
                     overflow: elide;
                 }
             }
-            StatusBadge { text: I18n.cf-badge; tone: 4; }
+            StatusBadge {
+                text: root.conflicts.length > 0 ? I18n.cf-badge : I18n.intg-ok-badge;
+                tone: root.conflicts.length > 0 ? 4 : 2;
+            }
         }
 
-        csv := ScrollView {
+        if root.conflicts.length == 0 : Rectangle {
+            vertical-stretch: 1;
+            background: Colors.transparent;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                padding: 24px;
+
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 48px;
+                        height: 48px;
+                        border-radius: 24px;
+                        border-width: 1px;
+                        border-color: Theme.success;
+                        background: Theme.success-bg;
+                        UiIcon {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            source: @image-url("../icons/check.svg");
+                            size: 22px;
+                            tint: Theme.success;
+                        }
+                    }
+                }
+
+                Text {
+                    text: I18n.cf-empty-title;
+                    font-size: 15px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: I18n.cf-empty-desc;
+                    font-size: 12px;
+                    color: Theme.text-muted;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    FluentButton {
+                        label: I18n.nav-sync;
+                        has-icon: true;
+                        icon: @image-url("../icons/sync.svg");
+                        accent: true;
+                        clicked => { root.trigger-sync(); }
+                    }
+                    FluentButton {
+                        label: I18n.cf-back-all;
+                        clicked => { root.open-all-notes(); }
+                    }
+                }
+            }
+        }
+
+        if root.conflicts.length > 0 : csv := ScrollView {
             vertical-stretch: 1;
             content-width: csv.visible-width;
             VerticalLayout {

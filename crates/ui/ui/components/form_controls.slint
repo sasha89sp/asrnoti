@@ -1,0 +1,252 @@
+import { Theme } from "../theme.slint";
+import { TooltipState } from "tooltip_overlay.slint";
+import { UiIcon } from "widgets.slint";
+
+export component StyledInput inherits Rectangle {
+    in-out property <string> text: "";
+    in property <string> placeholder-text: "";
+    in property <InputType> input-type: InputType.text;
+    in property <length> font-size: 12px;
+    in property <bool> compact: false;
+    in property <bool> has-icon: false;
+    in property <image> icon;
+
+    callback edited(string);
+    callback accepted(string);
+
+    height: compact ? 26px : 30px;
+    vertical-stretch: 0;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: inp.has-focus ? Theme.accent : Theme.border;
+    background: Theme.bg-input;
+    clip: true;
+
+    TouchArea {
+        mouse-cursor: text;
+        clicked => { inp.focus(); }
+    }
+
+    HorizontalLayout {
+        padding-left: compact ? 8px : 10px;
+        padding-right: compact ? 8px : 10px;
+        spacing: 6px;
+        alignment: start;
+
+        if root.has-icon : VerticalLayout {
+            alignment: center;
+            UiIcon {
+                source: root.icon;
+                size: 13px;
+                tint: inp.has-focus ? Theme.accent : Theme.text-dim;
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            background: Colors.transparent;
+            clip: true;
+
+            if root.text == "" && root.placeholder-text != "" : Text {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                text: root.placeholder-text;
+                font-size: root.font-size;
+                color: Theme.text-dim;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            inp := TextInput {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                text <=> root.text;
+                font-size: root.font-size;
+                color: Theme.text;
+                input-type: root.input-type;
+                single-line: true;
+                vertical-alignment: center;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: #ffffff;
+
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+            }
+        }
+    }
+}
+
+export component SegmentedBar inherits Rectangle {
+    in property <bool> compact: true;
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.bg-input;
+    height: inner.preferred-height;
+    clip: true;
+
+    inner := HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        @children
+    }
+}
+
+export component SegmentedBtn inherits Rectangle {
+    in property <string> label: "";
+    in property <string> tooltip: "";
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> active: false;
+    in property <bool> accent-active: false;
+    in property <bool> danger: false;
+    in property <bool> compact: true;
+    callback clicked();
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    height: compact ? 22px : 26px;
+    min-width: compact ? 24px : 28px;
+    border-radius: 4px;
+    border-width: active ? 1px : 0px;
+    border-color: danger ? Theme.danger : (accent-active ? Theme.accent : Theme.border-strong);
+    background: active
+        ? (danger ? Theme.danger-bg : (accent-active ? Theme.accent-soft : Theme.bg-card))
+        : (ta.has-hover ? Theme.bg-hover : Colors.transparent);
+
+    HorizontalLayout {
+        padding-left: (root.label == "" && root.has-icon) ? 6px : (compact ? 7px : 10px);
+        padding-right: (root.label == "" && root.has-icon) ? 6px : (compact ? 7px : 10px);
+        spacing: 4px;
+        alignment: center;
+
+        if root.has-icon : UiIcon {
+            source: root.icon;
+            size: 12px;
+            tint: root.danger ? Theme.danger
+                : (root.active && root.accent-active ? Theme.accent
+                : (root.active ? Theme.text : Theme.text-muted));
+        }
+
+        if root.label != "" : Text {
+            text: root.label;
+            font-size: compact ? 11px : 11.5px;
+            font-weight: root.active ? 600 : 500;
+            color: root.danger ? Theme.danger
+                : (root.active && root.accent-active ? Theme.accent
+                : (root.active || ta.has-hover ? Theme.text : Theme.text-muted));
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if self.has-hover && root.tooltip != "" {
+                TooltipState.text = root.tooltip;
+                TooltipState.anchor-x = root.absolute-position.x + self.mouse-x + 10px;
+                TooltipState.anchor-y = root.absolute-position.y + root.height + 6px;
+                TooltipState.visible = true;
+            } else if !self.has-hover && TooltipState.text == root.tooltip {
+                TooltipState.visible = false;
+            }
+        }
+        clicked => {
+            if root.tooltip != "" && TooltipState.text == root.tooltip {
+                TooltipState.visible = false;
+            }
+            root.clicked();
+        }
+    }
+}
+
+export component MiniCheckBox inherits Rectangle {
+    in-out property <bool> checked: false;
+    in property <string> label: "";
+    callback toggled(bool);
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    height: 22px;
+    background: Colors.transparent;
+
+    HorizontalLayout {
+        spacing: 5px;
+        alignment: center;
+
+        Rectangle {
+            width: 15px;
+            height: 15px;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: root.checked ? Theme.accent : (cta.has-hover ? Theme.accent : Theme.border-strong);
+            background: root.checked ? Theme.accent : Theme.bg-input;
+
+            if root.checked : UiIcon {
+                x: 2px;
+                y: 2px;
+                source: @image-url("../icons/check.svg");
+                size: 11px;
+                tint: #ffffff;
+            }
+        }
+
+        if root.label != "" : Text {
+            text: root.label;
+            font-size: 11px;
+            font-weight: 500;
+            color: root.checked ? Theme.text : Theme.text-muted;
+            vertical-alignment: center;
+        }
+    }
+
+    cta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+export component ToggleSwitch inherits Rectangle {
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    width: 36px;
+    height: 20px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: root.checked ? Theme.accent : Theme.border-strong;
+    background: root.checked ? Theme.accent : Theme.bg-input;
+
+    animate background { duration: 150ms; }
+
+    Rectangle {
+        x: root.checked ? 18px : 2px;
+        y: 2px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: #ffffff;
+        animate x { duration: 150ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}

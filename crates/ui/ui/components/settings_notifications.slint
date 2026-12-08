@@ -1,7 +1,7 @@
-import { Switch } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { FluentButton } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn, ToggleSwitch } from "form_controls.slint";
 
 export component SettingsNotificationsCard inherits Rectangle {
     in-out property <bool> notifications-enabled: true;
@@ -48,8 +48,7 @@ export component SettingsNotificationsCard inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             Text { horizontal-stretch: 1; text: I18n.notif-master; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-            Switch {
-                horizontal-stretch: 0;
+            ToggleSwitch {
                 checked <=> root.notifications-enabled;
                 toggled => { root.set-notifications-enabled(root.notifications-enabled); }
             }
@@ -61,67 +60,51 @@ export component SettingsNotificationsCard inherits Rectangle {
             if !Theme.is-mobile : HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.notif-mode-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    FluentButton {
-                        label: I18n.notif-mode-overlay; compact: true;
-                        active: root.notif-delivery-mode == "overlay";
-                        clicked => { root.notif-delivery-mode = "overlay"; root.flush-settings-autosave(); }
-                    }
-                    FluentButton {
-                        label: I18n.notif-mode-os; compact: true;
-                        active: root.notif-delivery-mode == "system";
-                        clicked => { root.notif-delivery-mode = "system"; root.flush-settings-autosave(); }
-                    }
-                    FluentButton {
-                        label: I18n.notif-mode-both; compact: true;
-                        active: root.notif-delivery-mode == "both";
-                        clicked => { root.notif-delivery-mode = "both"; root.flush-settings-autosave(); }
-                    }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.notif-mode-overlay; active: root.notif-delivery-mode == "overlay"; accent-active: true; clicked => { root.notif-delivery-mode = "overlay"; root.flush-settings-autosave(); } }
+                    SegmentedBtn { label: I18n.notif-mode-os; active: root.notif-delivery-mode == "system"; accent-active: true; clicked => { root.notif-delivery-mode = "system"; root.flush-settings-autosave(); } }
+                    SegmentedBtn { label: I18n.notif-mode-both; active: root.notif-delivery-mode == "both"; accent-active: true; clicked => { root.notif-delivery-mode = "both"; root.flush-settings-autosave(); } }
                 }
             }
 
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.notif-ev-tasks; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.notif-tasks; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.notif-tasks; toggled => { root.flush-settings-autosave(); } }
             }
 
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.notif-ev-stt; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.notif-transcription; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.notif-transcription; toggled => { root.flush-settings-autosave(); } }
             }
 
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.notif-ev-errors; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.notif-errors; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.notif-errors; toggled => { root.flush-settings-autosave(); } }
             }
 
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.notif-sound; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.notif-sound; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.notif-sound; toggled => { root.flush-settings-autosave(); } }
             }
 
             if !Theme.is-mobile : HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.notif-dur-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    FluentButton { label: "5s"; compact: true; active: root.notif-duration-secs == 5; clicked => { root.notif-duration-secs = 5; root.flush-settings-autosave(); } }
-                    FluentButton { label: "8s"; compact: true; active: root.notif-duration-secs == 8; clicked => { root.notif-duration-secs = 8; root.flush-settings-autosave(); } }
-                    FluentButton { label: "15s"; compact: true; active: root.notif-duration-secs == 15; clicked => { root.notif-duration-secs = 15; root.flush-settings-autosave(); } }
+                SegmentedBar {
+                    SegmentedBtn { label: "5s"; active: root.notif-duration-secs == 5; accent-active: true; clicked => { root.notif-duration-secs = 5; root.flush-settings-autosave(); } }
+                    SegmentedBtn { label: "8s"; active: root.notif-duration-secs == 8; accent-active: true; clicked => { root.notif-duration-secs = 8; root.flush-settings-autosave(); } }
+                    SegmentedBtn { label: "15s"; active: root.notif-duration-secs == 15; accent-active: true; clicked => { root.notif-duration-secs = 15; root.flush-settings-autosave(); } }
                 }
             }
 
             if !Theme.is-mobile : HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.notif-sticky; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.notif-sticky-tasks; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.notif-sticky-tasks; toggled => { root.flush-settings-autosave(); } }
             }
         }
     }

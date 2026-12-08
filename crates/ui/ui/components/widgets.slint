@@ -31,6 +31,7 @@ export component FluentButton inherits Rectangle {
     in property <bool> active: false;
     in property <bool> danger: false;
     in property <bool> compact: false;
+    in property <bool> flat: false;
     in property <bool> label-bold: false;
     in property <bool> label-italic: false;
     callback clicked();
@@ -40,14 +41,14 @@ export component FluentButton inherits Rectangle {
     height: compact ? 26px : 30px;
     min-width: compact ? 26px : 30px;
     border-radius: Theme.radius-sm;
-    border-width: 1px;
+    border-width: (flat && !danger && !accent && !active) ? 0px : 1px;
     border-color: danger ? Theme.danger
         : (accent ? Theme.accent
         : (active ? Theme.accent : Theme.border));
     background: danger ? Theme.danger-bg
         : (accent ? Theme.accent
         : (active ? Theme.accent-soft
-        : (ta.has-hover ? Theme.bg-hover : Theme.bg-card)));
+        : (ta.has-hover ? Theme.bg-hover : (flat ? Colors.transparent : Theme.bg-card))));
 
     HorizontalLayout {
         padding-left: (root.label == "" && root.has-icon) ? 6px : (compact ? 8px : 11px);
@@ -60,7 +61,7 @@ export component FluentButton inherits Rectangle {
             size: compact ? 13px : 14px;
             tint: root.danger ? Theme.danger
                 : (root.accent ? #ffffff
-                : (root.active ? Theme.accent : Theme.text));
+                : (root.active ? Theme.accent : (root.flat && !ta.has-hover ? Theme.text-muted : Theme.text)));
         }
 
         if root.label != "" : Text {
@@ -70,7 +71,7 @@ export component FluentButton inherits Rectangle {
             font-italic: root.label-italic;
             color: root.danger ? Theme.danger
                 : (root.accent ? #ffffff
-                : (root.active ? Theme.accent : Theme.text));
+                : (root.active ? Theme.accent : (root.flat && !ta.has-hover ? Theme.text-muted : Theme.text)));
             vertical-alignment: center;
             overflow: elide;
         }

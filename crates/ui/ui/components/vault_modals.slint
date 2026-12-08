@@ -1,7 +1,7 @@
-import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { StyledInput } from "form_controls.slint";
 
 export component VaultSetupModal inherits Rectangle {
     in-out property <string> master-password-input: "";
@@ -33,10 +33,10 @@ export component VaultSetupModal inherits Rectangle {
                     UiIcon { source: @image-url("../icons/lock.svg"); size: 15px; tint: Theme.accent; }
                     Text { horizontal-stretch: 1; text: I18n.vlt-setup; font-size: 13.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 }
-                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; clicked => { root.close(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } }
             }
             Text { text: I18n.vlt-desc; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
-            LineEdit {
+            StyledInput {
                 text <=> root.master-password-input;
                 input-type: InputType.password;
                 placeholder-text: I18n.ph-vlt-pw;
@@ -91,10 +91,10 @@ export component ChangePasswordModal inherits Rectangle {
                     UiIcon { source: @image-url("../icons/key.svg"); size: 15px; tint: Theme.accent; }
                     Text { horizontal-stretch: 1; text: I18n.chg-pw-title; font-size: 13.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 }
-                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; clicked => { root.close(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } }
             }
             Text { text: I18n.chg-pw-desc; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
-            LineEdit {
+            StyledInput {
                 text <=> root.password-input;
                 input-type: InputType.password;
                 placeholder-text: I18n.ph-vlt-pw;
@@ -152,7 +152,7 @@ export component VaultLockOverlay inherits Rectangle {
                 alignment: center;
                 StatusBadge { text: "SQLCipher + AES-256-GCM · Argon2id"; tone: 1; }
             }
-            LineEdit {
+            StyledInput {
                 text <=> root.password-input;
                 input-type: root.use-recovery-mode ? InputType.text : InputType.password;
                 placeholder-text: root.use-recovery-mode ? "VN26-XXXX-XXXX-..." : I18n.ph-pw;

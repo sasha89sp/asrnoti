@@ -3,7 +3,7 @@ import { I18n } from "i18n.slint";
 import {
     ActionHistoryItem, AiChatItem, BackupItem, CmdPaletteItem, ConflictItem, DraftTaskUiItem,
     FolderItem, InternalLinkItem, NoteCardItem, NoteTagChipItem, OfflineModelItem,
-    PreviewBlockItem, PreviewSpanItem, ResourceItem, RevisionItem, TagItem, TocItem,
+    PreviewBlockItem, PreviewSpanItem, ResourceItem, RevisionItem, TagItem, TagRowItem, TocItem,
 } from "types.slint";
 import { DesktopStatusBar, FluentButton, PanelSplitter } from "components/widgets.slint";
 import { SidebarPanel } from "components/sidebar.slint";
@@ -13,7 +13,7 @@ import { MobileAppStatusBar, MobileBottomNav, MobileDrawerOverlay, MobileSwipeEd
 import { WindowOverlaysHost } from "components/window_overlays.slint";
 
 export {
-    I18n, Theme, FolderItem, TagItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem,
+    I18n, Theme, FolderItem, TagItem, TagRowItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem,
     PreviewSpanItem, OfflineModelItem, RevisionItem, CmdPaletteItem, TocItem, ConflictItem,
     BackupItem, ResourceItem, InternalLinkItem, ActionHistoryItem, AiChatItem, DraftTaskUiItem
 }
@@ -42,7 +42,7 @@ export component MainWindow inherits Window {
     in-out property <int> conflict-count: 0; in-out property <int> urgent-todos-count: 0; in-out property <int> checked-count: 0; in-out property <int> interrupted-sessions-count: 0;
     in-out property <bool> global-search-active: false; in-out property <bool> compact-list-mode: false;
     in-out property <bool> folders-expanded: true; in-out property <bool> tags-expanded: true;
-    in-out property <[FolderItem]> folders; in-out property <[TagItem]> tags; in-out property <[NoteCardItem]> notes;
+    in-out property <[FolderItem]> folders; in-out property <[TagItem]> tags; in-out property <[TagRowItem]> tag-rows; in-out property <[NoteCardItem]> notes;
     in-out property <[ConflictItem]> conflicts; in-out property <[OfflineModelItem]> offline-models; in-out property <[BackupItem]> backups;
     in-out property <[RevisionItem]> revisions; in-out property <[CmdPaletteItem]> cmd-items; in-out property <[TocItem]> toc-items;
     in-out property <[ResourceItem]> resources; in-out property <[InternalLinkItem]> internal-links;
@@ -221,7 +221,7 @@ export component MainWindow inherits Window {
                     in-settings: root.in-settings; active-scope: root.active-scope; has-active-folder: root.has-active-folder;
                     conflict-count: root.conflict-count; urgent-todos-count: root.urgent-todos-count;
                     folders-expanded: root.folders-expanded; tags-expanded: root.tags-expanded;
-                    folders: root.folders; tags: root.tags;
+                    folders: root.folders; tags: root.tags; tag-rows: root.tag-rows;
                     select-scope(s) => { if root.in-settings { root.flush-settings-autosave(); } root.in-settings = false; root.select-scope(s); }
                     select-folder(id) => { if root.in-settings { root.flush-settings-autosave(); } root.in-settings = false; root.select-folder(id); }
                     edit-folder(id, name) => { root.open-edit-folder(id, name); }
@@ -302,6 +302,7 @@ export component MainWindow inherits Window {
                             trigger-sync => { root.trigger-sync(); } generate-daily-summary => { root.generate-daily-summary(); }
                             generate-day-summary(d) => { root.generate-day-summary(d); } recover-interrupted => { root.recover-interrupted(); }
                             resolve-conflict(id, mode) => { root.resolve-conflict(id, mode); }
+                            open-all-notes => { root.select-scope("all"); }
                             select-note(id) => { root.select-note(id); if Theme.is-mobile { root.mobile-showing-editor = true; } }
                             toggle-note-checked(id) => { root.toggle-note-checked(id); } note-quick-action(id, act) => { root.note-quick-action(id, act); }
                             batch-summarize => { root.batch-summarize(); } batch-merge => { root.batch-merge(); }
@@ -426,7 +427,7 @@ export component MainWindow inherits Window {
     if Theme.is-mobile && root.mobile-drawer-open : MobileDrawerOverlay {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         in-settings: root.in-settings; active-scope: root.active-scope; conflict-count: root.conflict-count; urgent-todos-count: root.urgent-todos-count;
-        folders-expanded <=> root.folders-expanded; tags-expanded <=> root.tags-expanded; folders: root.folders; tags: root.tags;
+        folders-expanded <=> root.folders-expanded; tags-expanded <=> root.tags-expanded; folders: root.folders; tags: root.tags; tag-rows: root.tag-rows;
         select-scope(s) => { root.in-settings = false; root.mobile-drawer-open = false; root.mobile-showing-editor = false; root.select-scope(s); }
         select-folder(id) => { root.in-settings = false; root.mobile-drawer-open = false; root.mobile-showing-editor = false; root.select-folder(id); }
         edit-folder(id, name) => { root.mobile-drawer-open = false; root.open-edit-folder(id, name); }

@@ -1,8 +1,8 @@
-import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { NoteTagChipItem } from "../types.slint";
 import { FluentButton, UiIcon } from "widgets.slint";
+import { StyledInput } from "form_controls.slint";
 
 export component EditorMetaBar inherits VerticalLayout {
     in property <string> selected-folder-name: "";
@@ -27,6 +27,7 @@ export component EditorMetaBar inherits VerticalLayout {
                 has-icon: true;
                 icon: @image-url("../icons/folder.svg");
                 compact: true;
+                flat: true;
                 clicked => { root.move-note-cycle(); }
             }
         }
@@ -34,9 +35,10 @@ export component EditorMetaBar inherits VerticalLayout {
         HorizontalLayout {
             horizontal-stretch: 0;
             spacing: 4px;
-            LineEdit {
-                width: 104px;
-                height: 26px;
+            StyledInput {
+                width: 108px;
+                compact: true;
+                font-size: 11px;
                 text <=> root.new-tag-input;
                 placeholder-text: I18n.ph-add-tag;
                 accepted => {
@@ -50,6 +52,7 @@ export component EditorMetaBar inherits VerticalLayout {
                 has-icon: true;
                 icon: @image-url("../icons/plus.svg");
                 compact: true;
+                flat: true;
                 clicked => {
                     if root.new-tag-input != "" {
                         root.add-tag(root.new-tag-input);

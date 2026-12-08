@@ -8,7 +8,9 @@ use voicenote_core::{
     filter_and_sort_notes, Language, MarkupLanguage, Note, Notebook, ScopeFilter, SortOrder,
     SttStatus, SyncState,
 };
-use voicenote_ui::{CmdPaletteItem, ConflictItem, FolderItem, MainWindow, NoteCardItem, TagItem};
+use voicenote_ui::{
+    CmdPaletteItem, ConflictItem, FolderItem, MainWindow, NoteCardItem, TagItem, TagRowItem,
+};
 
 pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
     let en = state.config.language == Language::En;
@@ -57,6 +59,26 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
             count,
         })
         .collect();
+    let mut tag_rows_vec: Vec<TagRowItem> = Vec::new();
+    let mut cur_row: Vec<TagItem> = Vec::new();
+    let mut cur_chars: usize = 0;
+    for tag in &tag_items {
+        let chip_chars = tag.name.chars().count() + 6;
+        if !cur_row.is_empty() && (cur_row.len() >= 3 || cur_chars + chip_chars > 24) {
+            tag_rows_vec.push(TagRowItem {
+                tags: ModelRc::from(Rc::new(VecModel::from(std::mem::take(&mut cur_row)))),
+            });
+            cur_chars = 0;
+        }
+        cur_chars += chip_chars;
+        cur_row.push(tag.clone());
+    }
+    if !cur_row.is_empty() {
+        tag_rows_vec.push(TagRowItem {
+            tags: ModelRc::from(Rc::new(VecModel::from(cur_row))),
+        });
+    }
+    ui.set_tag_rows(ModelRc::from(Rc::new(VecModel::from(tag_rows_vec))));
     ui.set_tags(ModelRc::from(Rc::new(VecModel::from(tag_items))));
 
     let fts_hits: Option<HashMap<String, String>> = if state.search_query.trim().is_empty() {
@@ -112,7 +134,8 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
             let show_day_header = day_label != prev_day_label;
             prev_day_label = day_label.clone();
 
-            let webdav_configured = !state.config.webdav.endpoint_url.trim().is_empty();
+            let webdav_configured = !state.config.webdav.endpoint_url.trim().is_empty()
+                && !state.config.webdav.username.trim().is_empty();
             let (status_badge, status_is_queue) = match n.stt_status {
                 SttStatus::Queued | SttStatus::Processing => {
                     (if en { "STT Queue" } else { "Очередь STT" }.into(), true)

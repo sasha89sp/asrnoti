@@ -1,8 +1,8 @@
-import { LineEdit, Switch } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { OfflineModelItem } from "../types.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn, StyledInput, ToggleSwitch } from "form_controls.slint";
 
 export component SettingsSttPane inherits VerticalLayout {
     in-out property <string> gemini-api-key: "";
@@ -104,7 +104,7 @@ export component SettingsSttPane inherits VerticalLayout {
 
             HorizontalLayout {
                 spacing: 6px;
-                LineEdit {
+                StyledInput {
                     horizontal-stretch: 1;
                     text <=> root.gemini-api-key;
                     input-type: root.reveal-gemini-key ? InputType.text : InputType.password;
@@ -119,97 +119,87 @@ export component SettingsSttPane inherits VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 3px;
                     Text { text: I18n.lbl-stt-model; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
-                    LineEdit { text <=> root.gemini-model; placeholder-text: "gemini-3.5-flash-lite"; edited => { root.schedule-settings-autosave(); } }
+                    StyledInput { text <=> root.gemini-model; placeholder-text: "gemini-3.5-flash-lite"; edited => { root.schedule-settings-autosave(); } }
                 }
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 3px;
                     Text { text: I18n.lbl-sum-model; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
-                    LineEdit { text <=> root.gemini-summary-model; placeholder-text: I18n.ph-gemini-sum; edited => { root.schedule-settings-autosave(); } }
+                    StyledInput { text <=> root.gemini-summary-model; placeholder-text: I18n.ph-gemini-sum; edited => { root.schedule-settings-autosave(); } }
                 }
             }
             HorizontalLayout {
                 alignment: start;
-                spacing: 5px;
+                spacing: 6px;
                 Text { text: I18n.lbl-quick-pick; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
-                FluentButton {
-                    label: "gemini-3.5-flash-lite"; compact: true;
-                    active: root.gemini-model == "gemini-3.5-flash-lite";
-                    clicked => { root.gemini-model = "gemini-3.5-flash-lite"; root.gemini-summary-model = "gemini-3.5-flash-lite"; root.flush-settings-autosave(); }
-                }
-                FluentButton {
-                    label: "gemini-3.5-flash"; compact: true;
-                    active: root.gemini-model == "gemini-3.5-flash";
-                    clicked => { root.gemini-model = "gemini-3.5-flash"; root.gemini-summary-model = "gemini-3.5-flash"; root.flush-settings-autosave(); }
+                SegmentedBar {
+                    SegmentedBtn { label: "gemini-3.5-flash-lite"; active: root.gemini-model == "gemini-3.5-flash-lite"; accent-active: true; clicked => { root.gemini-model = "gemini-3.5-flash-lite"; root.gemini-summary-model = "gemini-3.5-flash-lite"; root.flush-settings-autosave(); } }
+                    SegmentedBtn { label: "gemini-3.5-flash"; active: root.gemini-model == "gemini-3.5-flash"; accent-active: true; clicked => { root.gemini-model = "gemini-3.5-flash"; root.gemini-summary-model = "gemini-3.5-flash"; root.flush-settings-autosave(); } }
                 }
             }
             HorizontalLayout {
                 spacing: 6px;
-                LineEdit { horizontal-stretch: 1; text <=> root.proxy-url; placeholder-text: I18n.ph-proxy; edited => { root.schedule-settings-autosave(); } }
-                LineEdit { horizontal-stretch: 1; text <=> root.custom-base-url; placeholder-text: I18n.ph-base-url; edited => { root.schedule-settings-autosave(); } }
+                StyledInput { horizontal-stretch: 1; text <=> root.proxy-url; placeholder-text: I18n.ph-proxy; edited => { root.schedule-settings-autosave(); } }
+                StyledInput { horizontal-stretch: 1; text <=> root.custom-base-url; placeholder-text: I18n.ph-base-url; edited => { root.schedule-settings-autosave(); } }
             }
             VerticalLayout {
                 spacing: 3px;
                 Text { text: I18n.lbl-custom-dict; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
-                LineEdit { text <=> root.custom-dictionary; placeholder-text: I18n.ph-dict; edited => { root.schedule-settings-autosave(); } }
+                StyledInput { text <=> root.custom-dictionary; placeholder-text: I18n.ph-dict; edited => { root.schedule-settings-autosave(); } }
             }
 
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.stt-preset-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    FluentButton { label: I18n.mode-smart; compact: true; active: root.quick-mode == "smart"; tooltip: I18n.tt-mode-smart; clicked => { root.set-quick-mode("smart"); } }
-                    FluentButton { label: I18n.mode-verbatim; compact: true; active: root.quick-mode == "verbatim"; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-quick-mode("verbatim"); } }
-                    FluentButton { label: I18n.mode-tasks; compact: true; active: root.quick-mode == "tasks"; tooltip: I18n.tt-mode-tasks; clicked => { root.set-quick-mode("tasks"); } }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.mode-smart; active: root.quick-mode == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-quick-mode("smart"); } }
+                    SegmentedBtn { label: I18n.mode-verbatim; active: root.quick-mode == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-quick-mode("verbatim"); } }
+                    SegmentedBtn { label: I18n.mode-tasks; active: root.quick-mode == "tasks"; accent-active: true; tooltip: I18n.tt-mode-tasks; clicked => { root.set-quick-mode("tasks"); } }
                 }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.stt-max-dur; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    FluentButton { label: I18n.min-15; compact: true; active: root.max-duration-mins == 15; clicked => { root.max-duration-mins = 15; root.set-max-duration-mins(15); } }
-                    FluentButton { label: I18n.min-30; compact: true; active: root.max-duration-mins == 30; clicked => { root.max-duration-mins = 30; root.set-max-duration-mins(30); } }
-                    FluentButton { label: I18n.min-60; compact: true; active: root.max-duration-mins == 60; clicked => { root.max-duration-mins = 60; root.set-max-duration-mins(60); } }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.min-15; active: root.max-duration-mins == 15; accent-active: true; clicked => { root.max-duration-mins = 15; root.set-max-duration-mins(15); } }
+                    SegmentedBtn { label: I18n.min-30; active: root.max-duration-mins == 30; accent-active: true; clicked => { root.max-duration-mins = 30; root.set-max-duration-mins(30); } }
+                    SegmentedBtn { label: I18n.min-60; active: root.max-duration-mins == 60; accent-active: true; clicked => { root.max-duration-mins = 60; root.set-max-duration-mins(60); } }
                 }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.stt-auto-stop; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.auto-stop-silence; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.auto-stop-silence; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.stt-compress; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.compress-audio; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.compress-audio; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.stt-timestamps; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.include-timestamps; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.include-timestamps; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.lbl-codeword; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.stop-by-codeword; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.stop-by-codeword; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.lbl-stream-chunks; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.stream-audio-chunks; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.stream-audio-chunks; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.stt-smart-triggers; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.smart-task-triggers-enabled; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.smart-task-triggers-enabled; toggled => { root.flush-settings-autosave(); } }
             }
             if root.smart-task-triggers-enabled : VerticalLayout {
                 spacing: 3px;
                 Text { text: I18n.lbl-smart-triggers; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
-                LineEdit { text <=> root.smart-task-triggers; placeholder-text: I18n.ph-smart-triggers; edited => { root.schedule-settings-autosave(); } }
+                StyledInput { text <=> root.smart-task-triggers; placeholder-text: I18n.ph-smart-triggers; edited => { root.schedule-settings-autosave(); } }
             }
         }
     }
@@ -225,12 +215,10 @@ export component SettingsSttPane inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.stt-offline-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; wrap: word-wrap; }
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    FluentButton { label: I18n.stt-queue; compact: true; active: root.offline-stt-mode == "queue"; tooltip: I18n.tt-stt-queue; clicked => { root.set-offline-mode("queue"); } }
-                    FluentButton { label: I18n.stt-local; compact: true; active: root.offline-stt-mode == "local"; tooltip: I18n.tt-stt-local; clicked => { root.set-offline-mode("local"); } }
-                    FluentButton { label: I18n.stt-hybrid; compact: true; active: root.offline-stt-mode == "hybrid"; tooltip: I18n.tt-stt-hybrid; clicked => { root.set-offline-mode("hybrid"); } }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.stt-queue; active: root.offline-stt-mode == "queue"; accent-active: true; tooltip: I18n.tt-stt-queue; clicked => { root.set-offline-mode("queue"); } }
+                    SegmentedBtn { label: I18n.stt-local; active: root.offline-stt-mode == "local"; accent-active: true; tooltip: I18n.tt-stt-local; clicked => { root.set-offline-mode("local"); } }
+                    SegmentedBtn { label: I18n.stt-hybrid; active: root.offline-stt-mode == "hybrid"; accent-active: true; tooltip: I18n.tt-stt-hybrid; clicked => { root.set-offline-mode("hybrid"); } }
                 }
             }
             if root.model-download-error != "" : Rectangle {

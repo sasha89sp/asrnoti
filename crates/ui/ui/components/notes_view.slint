@@ -1,4 +1,4 @@
-import { LineEdit, ScrollView, Switch } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import {
@@ -6,6 +6,7 @@ import {
     ResourceItem, TocItem,
 } from "../types.slint";
 import { FluentButton, PanelSplitter, StatusBadge, UiIcon } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
 import { ConflictResolutionPane } from "conflict_view.slint";
 import { NoteCardRow } from "note_card.slint";
 import { NoteEditorPane } from "note_editor.slint";
@@ -93,6 +94,7 @@ export component NotesWorkspace inherits Rectangle {
     callback generate-day-summary(string);
     callback recover-interrupted();
     callback resolve-conflict(string, string);
+    callback open-all-notes();
     callback select-note(string);
     callback toggle-note-checked(string);
     callback note-quick-action(string, string);
@@ -227,14 +229,16 @@ export component NotesWorkspace inherits Rectangle {
             background: Colors.transparent;
             clip: true;
 
-            if root.active-scope == "conflicts" && root.conflicts.length > 0 : ConflictResolutionPane {
+            if root.active-scope == "conflicts" : ConflictResolutionPane {
                 x: 0px; y: 0px; width: parent.width; height: parent.height;
                 conflicts: root.conflicts;
                 resolve-conflict(id, mode) => { root.resolve-conflict(id, mode); }
+                trigger-sync => { root.trigger-sync(); }
+                open-all-notes => { root.open-all-notes(); }
             }
 
             Rectangle {
-                visible: !(root.active-scope == "conflicts" && root.conflicts.length > 0) && (!Theme.is-mobile || !root.mobile-showing-editor);
+                visible: root.active-scope != "conflicts" && (!Theme.is-mobile || !root.mobile-showing-editor);
                 x: 0px;
                 y: 0px;
                 width: Theme.is-mobile ? parent.width : root.list-pane-width;
@@ -251,13 +255,15 @@ export component NotesWorkspace inherits Rectangle {
 
                     HorizontalLayout {
                         spacing: 6px;
-                        LineEdit {
+                        StyledInput {
                             horizontal-stretch: 1;
+                            has-icon: true;
+                            icon: @image-url("../icons/search.svg");
                             text <=> root.search-query;
                             placeholder-text: I18n.ph-search;
                             edited(val) => { root.search-changed(val); }
                         }
-                        FluentButton { has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; clicked => { root.trigger-sync(); } }
+                        FluentButton { has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; flat: true; clicked => { root.trigger-sync(); } }
                     }
 
                     if !root.narrow-list : HorizontalLayout {
@@ -278,21 +284,15 @@ export component NotesWorkspace inherits Rectangle {
                         HorizontalLayout {
                             horizontal-stretch: 0;
                             spacing: 4px;
-                            FluentButton { label: I18n.btn-daily-summary; has-icon: true; icon: @image-url("../icons/sparkles.svg"); compact: true; active: true; tooltip: I18n.tt-daily-sum; clicked => { root.generate-daily-summary(); } }
+                            FluentButton { label: I18n.btn-daily-summary; has-icon: true; icon: @image-url("../icons/sparkles.svg"); compact: true; flat: true; tooltip: I18n.tt-daily-sum; clicked => { root.generate-daily-summary(); } }
                             FluentButton {
                                 label: root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha);
-                                compact: true;
+                                compact: true; flat: true;
                                 clicked => { root.cycle-sort(); }
                             }
-                            FluentButton {
-                                label: I18n.btn-compact-list;
-                                compact: true;
-                                active: root.compact-list-mode;
-                                tooltip: I18n.tt-compact;
-                                clicked => {
-                                    root.compact-list-mode = !root.compact-list-mode;
-                                    root.toggle-compact-list(root.compact-list-mode);
-                                }
+                            SegmentedBar {
+                                SegmentedBtn { label: I18n.btn-normal-list; active: !root.compact-list-mode; clicked => { if root.compact-list-mode { root.compact-list-mode = false; root.toggle-compact-list(false); } } }
+                                SegmentedBtn { label: I18n.btn-compact-list; active: root.compact-list-mode; tooltip: I18n.tt-compact; clicked => { if !root.compact-list-mode { root.compact-list-mode = true; root.toggle-compact-list(true); } } }
                             }
                         }
                     }
@@ -314,24 +314,18 @@ export component NotesWorkspace inherits Rectangle {
                         HorizontalLayout {
                             spacing: 4px;
                             alignment: space-between;
-                            FluentButton { label: I18n.btn-daily-summary; has-icon: true; icon: @image-url("../icons/sparkles.svg"); compact: true; active: true; tooltip: I18n.tt-daily-sum; clicked => { root.generate-daily-summary(); } }
+                            FluentButton { label: I18n.btn-daily-summary; has-icon: true; icon: @image-url("../icons/sparkles.svg"); compact: true; flat: true; tooltip: I18n.tt-daily-sum; clicked => { root.generate-daily-summary(); } }
                             HorizontalLayout {
                                 horizontal-stretch: 0;
                                 spacing: 4px;
                                 FluentButton {
                                     label: root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha);
-                                    compact: true;
+                                    compact: true; flat: true;
                                     clicked => { root.cycle-sort(); }
                                 }
-                                FluentButton {
-                                    label: I18n.btn-compact-list;
-                                    compact: true;
-                                    active: root.compact-list-mode;
-                                    tooltip: I18n.tt-compact;
-                                    clicked => {
-                                        root.compact-list-mode = !root.compact-list-mode;
-                                        root.toggle-compact-list(root.compact-list-mode);
-                                    }
+                                SegmentedBar {
+                                    SegmentedBtn { label: I18n.btn-normal-list; active: !root.compact-list-mode; clicked => { if root.compact-list-mode { root.compact-list-mode = false; root.toggle-compact-list(false); } } }
+                                    SegmentedBtn { label: I18n.btn-compact-list; active: root.compact-list-mode; tooltip: I18n.tt-compact; clicked => { if !root.compact-list-mode { root.compact-list-mode = true; root.toggle-compact-list(true); } } }
                                 }
                             }
                         }
@@ -389,7 +383,7 @@ export component NotesWorkspace inherits Rectangle {
                 }
             }
 
-            if !Theme.is-mobile && !(root.active-scope == "conflicts" && root.conflicts.length > 0) : PanelSplitter {
+            if !Theme.is-mobile && root.active-scope != "conflicts" : PanelSplitter {
                 x: root.list-pane-width;
                 y: 0px;
                 height: parent.height;
@@ -398,7 +392,7 @@ export component NotesWorkspace inherits Rectangle {
             }
 
             note-editor := NoteEditorPane {
-                visible: !(root.active-scope == "conflicts" && root.conflicts.length > 0) && (!Theme.is-mobile || root.mobile-showing-editor);
+                visible: root.active-scope != "conflicts" && (!Theme.is-mobile || root.mobile-showing-editor);
                 x: Theme.is-mobile ? 0px : (root.list-pane-width + 7px);
                 y: 0px;
                 width: Theme.is-mobile ? parent.width : max(240px, parent.width - root.list-pane-width - 7px);

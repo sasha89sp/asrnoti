@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
-import { FolderItem, TagItem } from "../types.slint";
+import { FolderItem, TagItem, TagRowItem } from "../types.slint";
 import { FluentButton, NavRow, UiIcon } from "widgets.slint";
 
 export component SidebarPanel inherits Rectangle {
@@ -16,6 +16,7 @@ export component SidebarPanel inherits Rectangle {
     in property <bool> tags-expanded: true;
     in property <[FolderItem]> folders;
     in property <[TagItem]> tags;
+    in property <[TagRowItem]> tag-rows;
 
     callback select-scope(string);
     callback select-folder(string);
@@ -66,6 +67,7 @@ export component SidebarPanel inherits Rectangle {
                     has-icon: true;
                     icon: root.icons-only ? @image-url("../icons/chevron_right.svg") : @image-url("../icons/menu.svg");
                     compact: true;
+                    flat: true;
                     tooltip: I18n.tt-sidebar-cycle;
                     clicked => { root.cycle-mode(); }
                 }
@@ -73,6 +75,7 @@ export component SidebarPanel inherits Rectangle {
                     has-icon: true;
                     icon: @image-url("../icons/close.svg");
                     compact: true;
+                    flat: true;
                     tooltip: I18n.tt-sidebar-hide;
                     clicked => { root.hide-sidebar(); }
                 }
@@ -188,6 +191,7 @@ export component SidebarPanel inherits Rectangle {
                         has-icon: true;
                         icon: @image-url("../icons/plus.svg");
                         compact: true;
+                        flat: true;
                         clicked => { root.create-folder(); }
                     }
                 }
@@ -296,39 +300,46 @@ export component SidebarPanel inherits Rectangle {
                 }
 
                 if root.tags-expanded : VerticalLayout {
-                    spacing: 3px;
-                    for tag in root.tags : Rectangle {
-                        height: 26px;
-                        border-radius: Theme.radius-sm;
-                        border-width: 1px;
-                        border-color: tag.is_active ? Theme.accent : Theme.border;
-                        background: tag.is_active ? Theme.accent-soft : Theme.bg-input;
+                    spacing: 5px;
+                    padding-left: 2px;
+                    padding-right: 2px;
+                    for row in root.tag-rows : HorizontalLayout {
+                        alignment: start;
+                        spacing: 5px;
+                        for tag in row.tags : Rectangle {
+                            horizontal-stretch: 0;
+                            height: 24px;
+                            border-radius: 12px;
+                            border-width: 1px;
+                            border-color: tag.is_active ? Theme.accent : Theme.border;
+                            background: tag.is_active ? Theme.accent-soft
+                                : (tta.has-hover ? Theme.bg-hover : Theme.bg-input);
 
-                        HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
-                            alignment: space-between;
+                            HorizontalLayout {
+                                padding-left: 9px;
+                                padding-right: 9px;
+                                spacing: 4px;
+                                alignment: center;
 
-                            Text {
-                                horizontal-stretch: 1;
-                                text: "#" + tag.name;
-                                font-size: 11px;
-                                font-weight: tag.is_active ? 600 : 400;
-                                color: tag.is_active ? Theme.accent : Theme.text-muted;
-                                vertical-alignment: center;
-                                overflow: elide;
+                                Text {
+                                    text: "#" + tag.name;
+                                    font-size: 11px;
+                                    font-weight: tag.is_active ? 600 : 500;
+                                    color: tag.is_active ? Theme.accent : Theme.text-muted;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: "\{tag.count}";
+                                    font-size: 9.5px;
+                                    color: tag.is_active ? Theme.accent : Theme.text-dim;
+                                    vertical-alignment: center;
+                                }
                             }
-                            Text {
-                                text: "\{tag.count}";
-                                font-size: 10px;
-                                color: Theme.text-dim;
-                                vertical-alignment: center;
-                            }
-                        }
 
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.select-tag(tag.name); }
+                            tta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.select-tag(tag.name); }
+                            }
                         }
                     }
                 }
@@ -339,17 +350,17 @@ export component SidebarPanel inherits Rectangle {
 
         Rectangle { height: 1px; background: Theme.border; }
 
-        // Zone 3: Pinned Utility (Conditional Conflicts, Trash, Settings, Manual Sync)
+        // Zone 3: Pinned Utility (Always-visible Conflicts, Trash, Settings, Manual Sync)
         VerticalLayout {
             spacing: 2px;
 
-            if root.conflict-count > 0 : NavRow {
+            NavRow {
                 icon: @image-url("../icons/warning.svg");
                 label: I18n.scope-conflicts;
                 icons-only: root.icons-only;
                 active: !root.in-settings && root.active-scope == "conflicts";
                 badge-text: "\{root.conflict-count}";
-                danger-badge: true;
+                danger-badge: root.conflict-count > 0;
                 clicked => { root.select-scope("conflicts"); }
             }
 

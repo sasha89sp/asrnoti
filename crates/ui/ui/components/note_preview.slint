@@ -1,7 +1,8 @@
-import { CheckBox, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { PreviewBlockItem, PreviewSpanItem } from "../types.slint";
 import { FluentButton } from "widgets.slint";
+import { MiniCheckBox } from "form_controls.slint";
 import { ContextMenuState } from "context_menu_overlay.slint";
 
 component RichBlockText inherits VerticalLayout {
@@ -166,10 +167,21 @@ export component NotePreviewPane inherits Rectangle {
                         base-weight: 600;
                     }
 
-                    if blk.kind == "todo" : CheckBox {
-                        text: blk.text;
-                        checked: blk.checked;
-                        toggled => { root.toggle-todo-line(blk.line_index); }
+                    if blk.kind == "todo" : HorizontalLayout {
+                        spacing: 7px;
+                        alignment: start;
+                        MiniCheckBox {
+                            checked: blk.checked;
+                            toggled(_) => { root.toggle-todo-line(blk.line_index); }
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: blk.text;
+                            font-size: Theme.editor-font-size;
+                            color: blk.checked ? Theme.text-dim : Theme.text;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
                     }
 
                     if blk.kind == "bullet" : HorizontalLayout {

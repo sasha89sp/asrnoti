@@ -1,15 +1,14 @@
-import { CheckBox } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { NoteCardItem } from "../types.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { MiniCheckBox } from "form_controls.slint";
 import { ContextMenuState } from "context_menu_overlay.slint";
 
 export component NoteCardRow inherits VerticalLayout {
     in property <NoteCardItem> note;
     in property <bool> compact-card: false;
     in property <bool> compact-list: false;
-    in-out property <bool> actions-open: false;
 
     callback select-note(string);
     callback toggle-checked(string);
@@ -36,6 +35,7 @@ export component NoteCardRow inherits VerticalLayout {
             has-icon: true;
             icon: @image-url("../icons/sparkles.svg");
             compact: true;
+            flat: true;
             tooltip: I18n.tt-day-sum;
             clicked => { root.generate-day-summary(note.day_label); }
         }
@@ -46,11 +46,11 @@ export component NoteCardRow inherits VerticalLayout {
         height: max(root.compact-list ? 38px : 62px, card-body.preferred-height);
         border-radius: Theme.radius-sm;
         border-width: 1px;
-        border-color: note.is_selected ? Theme.accent : Theme.border;
+        border-color: note.is_selected ? Theme.accent : (card-ta.has-hover ? Theme.border-strong : Theme.border);
         background: note.is_selected ? Theme.bg-hover : Theme.bg-panel;
         clip: true;
 
-        TouchArea {
+        card-ta := TouchArea {
             x: 0px;
             y: 0px;
             width: parent.width;
@@ -83,11 +83,11 @@ export component NoteCardRow inherits VerticalLayout {
 
                 HorizontalLayout {
                     horizontal-stretch: 1;
-                    spacing: 5px;
+                    spacing: 6px;
                     alignment: start;
-                    CheckBox { checked: note.is_checked; toggled => { root.toggle-checked(note.id); } }
-                    if note.is_starred : UiIcon { source: @image-url("../icons/star_filled.svg"); size: 11px; tint: Theme.warning; }
-                    if note.is_todo : UiIcon { source: @image-url("../icons/tasks.svg"); size: 11px; tint: note.is_done ? Theme.success : Theme.accent; }
+                    MiniCheckBox { checked: note.is_checked; toggled => { root.toggle-checked(note.id); } }
+                    if note.is_starred : VerticalLayout { alignment: center; UiIcon { source: @image-url("../icons/star_filled.svg"); size: 11px; tint: Theme.warning; } }
+                    if note.is_todo : VerticalLayout { alignment: center; UiIcon { source: @image-url("../icons/tasks.svg"); size: 11px; tint: note.is_done ? Theme.success : Theme.accent; } }
                     Text {
                         horizontal-stretch: 1;
                         text: note.title;
@@ -109,7 +109,22 @@ export component NoteCardRow inherits VerticalLayout {
                         compact: true;
                         clicked => { root.quick-action(note.id, "restore"); }
                     }
-                    FluentButton { has-icon: true; icon: @image-url("../icons/more.svg"); compact: true; active: root.actions-open; clicked => { root.actions-open = !root.actions-open; } }
+                    more-btn-c := FluentButton {
+                        has-icon: true;
+                        icon: @image-url("../icons/more.svg");
+                        compact: true;
+                        flat: true;
+                        clicked => {
+                            ContextMenuState.kind = "note";
+                            ContextMenuState.target-id = note.id;
+                            ContextMenuState.is-trashed = note.is_trashed;
+                            ContextMenuState.is-starred = note.is_starred;
+                            ContextMenuState.is-todo = note.is_todo;
+                            ContextMenuState.anchor-x = more-btn-c.absolute-position.x - 190px;
+                            ContextMenuState.anchor-y = more-btn-c.absolute-position.y + 26px;
+                            ContextMenuState.open = true;
+                        }
+                    }
                 }
             }
 
@@ -123,9 +138,9 @@ export component NoteCardRow inherits VerticalLayout {
 
                     HorizontalLayout {
                         horizontal-stretch: 1;
-                        spacing: 5px;
+                        spacing: 6px;
                         alignment: start;
-                        CheckBox { height: 20px; checked: note.is_checked; toggled => { root.toggle-checked(note.id); } }
+                        MiniCheckBox { checked: note.is_checked; toggled => { root.toggle-checked(note.id); } }
                         Text {
                             horizontal-stretch: 1;
                             text: root.compact-card ? note.time_label : (note.day_label + " · " + note.time_label);
@@ -159,12 +174,21 @@ export component NoteCardRow inherits VerticalLayout {
                             compact: true;
                             clicked => { root.quick-action(note.id, "restore"); }
                         }
-                        FluentButton {
+                        more-btn := FluentButton {
                             has-icon: true;
                             icon: @image-url("../icons/more.svg");
                             compact: true;
-                            active: root.actions-open;
-                            clicked => { root.actions-open = !root.actions-open; }
+                            flat: true;
+                            clicked => {
+                                ContextMenuState.kind = "note";
+                                ContextMenuState.target-id = note.id;
+                                ContextMenuState.is-trashed = note.is_trashed;
+                                ContextMenuState.is-starred = note.is_starred;
+                                ContextMenuState.is-todo = note.is_todo;
+                                ContextMenuState.anchor-x = more-btn.absolute-position.x - 190px;
+                                ContextMenuState.anchor-y = more-btn.absolute-position.y + 26px;
+                                ContextMenuState.open = true;
+                            }
                         }
                     }
                 }
@@ -172,8 +196,8 @@ export component NoteCardRow inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: 5px;
                     alignment: start;
-                    if note.is_starred : UiIcon { source: @image-url("../icons/star_filled.svg"); size: 12px; tint: Theme.warning; }
-                    if note.is_todo : UiIcon { source: @image-url("../icons/tasks.svg"); size: 12px; tint: note.is_done ? Theme.success : Theme.accent; }
+                    if note.is_starred : VerticalLayout { alignment: center; UiIcon { source: @image-url("../icons/star_filled.svg"); size: 12px; tint: Theme.warning; } }
+                    if note.is_todo : VerticalLayout { alignment: center; UiIcon { source: @image-url("../icons/tasks.svg"); size: 12px; tint: note.is_done ? Theme.success : Theme.accent; } }
                     Text {
                         horizontal-stretch: 1;
                         text: note.title;
@@ -192,34 +216,6 @@ export component NoteCardRow inherits VerticalLayout {
                     HorizontalLayout {
                         padding-left: 6px; padding-right: 6px; padding-top: 3px; padding-bottom: 3px;
                         Text { text: note.match_snippet; font-size: 10.5px; color: Theme.accent; overflow: elide; }
-                    }
-                }
-
-                if root.actions-open && !root.compact-card : HorizontalLayout {
-                    padding-top: 4px; alignment: start; spacing: 4px;
-                    FluentButton { has-icon: true; icon: note.is_starred ? @image-url("../icons/star_filled.svg") : @image-url("../icons/star.svg"); compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "star"); } }
-                    FluentButton { label: I18n.btn-move; compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "open_move"); } }
-                    FluentButton { label: ":/id"; compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "copy_link"); } }
-                    FluentButton { label: I18n.btn-duplicate; compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "duplicate"); } }
-                    FluentButton { label: I18n.btn-export-md; compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "export_md"); } }
-                    if note.is_trashed : FluentButton { label: I18n.btn-restore; has-icon: true; icon: @image-url("../icons/restore.svg"); active: true; compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "restore"); } }
-                    if !note.is_trashed : FluentButton { has-icon: true; icon: @image-url("../icons/trash.svg"); danger: true; compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "trash"); } }
-                }
-
-                if root.actions-open && root.compact-card : VerticalLayout {
-                    padding-top: 4px; spacing: 4px;
-                    HorizontalLayout {
-                        alignment: start; spacing: 4px;
-                        FluentButton { has-icon: true; icon: note.is_starred ? @image-url("../icons/star_filled.svg") : @image-url("../icons/star.svg"); compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "star"); } }
-                        FluentButton { label: I18n.btn-move; compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "open_move"); } }
-                        FluentButton { label: ":/id"; compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "copy_link"); } }
-                    }
-                    HorizontalLayout {
-                        alignment: start; spacing: 4px;
-                        FluentButton { label: I18n.btn-duplicate; compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "duplicate"); } }
-                        FluentButton { label: I18n.btn-export-md; compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "export_md"); } }
-                        if note.is_trashed : FluentButton { label: I18n.btn-restore; has-icon: true; icon: @image-url("../icons/restore.svg"); active: true; compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "restore"); } }
-                        if !note.is_trashed : FluentButton { has-icon: true; icon: @image-url("../icons/trash.svg"); danger: true; compact: true; clicked => { root.actions-open = false; root.quick-action(note.id, "trash"); } }
                     }
                 }
             }

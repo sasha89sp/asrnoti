@@ -1,10 +1,10 @@
-import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import {
     InternalLinkItem, NoteTagChipItem, PreviewBlockItem, ResourceItem, TocItem,
 } from "../types.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
 import { NotePreviewPane } from "note_preview.slint";
 import { NoteTextArea } from "note_text_area.slint";
 import { EditorAudioPlayerBar, EditorMetaBar } from "editor_bars.slint";
@@ -122,9 +122,10 @@ export component NoteEditorPane inherits Rectangle {
 
         HorizontalLayout {
             spacing: 6px;
-            if Theme.is-mobile : FluentButton { label: I18n.btn-back; compact: true; clicked => { root.close-mobile-editor(); } }
-            LineEdit {
+            if Theme.is-mobile : FluentButton { label: I18n.btn-back; compact: true; flat: true; clicked => { root.close-mobile-editor(); } }
+            StyledInput {
                 horizontal-stretch: 1;
+                font-size: 13.5px;
                 text <=> root.selected-title;
                 placeholder-text: I18n.ph-note-title;
                 edited(val) => { root.title-edited(val); }
@@ -134,6 +135,7 @@ export component NoteEditorPane inherits Rectangle {
                 has-icon: true;
                 icon: root.selected-starred ? @image-url("../icons/star_filled.svg") : @image-url("../icons/star.svg");
                 active: root.selected-starred;
+                flat: !root.selected-starred;
                 compact: true;
                 clicked => { root.toggle-star(); }
             }
@@ -167,21 +169,22 @@ export component NoteEditorPane inherits Rectangle {
         if !root.narrow-editor : HorizontalLayout {
             spacing: 6px;
             alignment: space-between;
-            HorizontalLayout {
-                horizontal-stretch: 0;
-                spacing: 4px;
-                FluentButton { label: I18n.ed-edit; compact: true; active: root.editor-view-mode == "edit"; clicked => { root.set-view-mode("edit"); } }
-                FluentButton { label: I18n.ed-preview; compact: true; active: root.editor-view-mode == "preview"; clicked => { root.set-view-mode("preview"); } }
-                if !Theme.is-mobile : FluentButton { label: I18n.ed-split; compact: true; active: root.editor-view-mode == "split"; clicked => { root.set-view-mode("split"); } }
+            SegmentedBar {
+                SegmentedBtn { label: I18n.ed-edit; active: root.editor-view-mode == "edit"; accent-active: true; clicked => { root.set-view-mode("edit"); } }
+                SegmentedBtn { label: I18n.ed-preview; active: root.editor-view-mode == "preview"; accent-active: true; clicked => { root.set-view-mode("preview"); } }
+                if !Theme.is-mobile : SegmentedBtn { label: I18n.ed-split; active: root.editor-view-mode == "split"; accent-active: true; clicked => { root.set-view-mode("split"); } }
             }
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 4px;
-                FluentButton { label: I18n.mode-smart; compact: true; active: root.note-variant == "smart"; tooltip: I18n.tt-mode-smart; clicked => { root.set-note-variant("smart"); } }
-                FluentButton { label: I18n.mode-verbatim; compact: true; active: root.note-variant == "verbatim"; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-note-variant("verbatim"); } }
-                FluentButton { label: I18n.ed-toc; compact: true; active: root.toc-open; clicked => { root.toc-open = !root.toc-open; } }
-                FluentButton { label: I18n.ed-find; compact: true; active: root.find-bar-open; clicked => { root.find-bar-open = !root.find-bar-open; } }
-                FluentButton { label: I18n.ed-revisions; compact: true; clicked => { root.open-revisions(); } }
+                alignment: center;
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.mode-smart; active: root.note-variant == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-note-variant("smart"); } }
+                    SegmentedBtn { label: I18n.mode-verbatim; active: root.note-variant == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-note-variant("verbatim"); } }
+                }
+                FluentButton { label: I18n.ed-toc; compact: true; flat: !root.toc-open; active: root.toc-open; clicked => { root.toc-open = !root.toc-open; } }
+                FluentButton { label: I18n.ed-find; compact: true; flat: !root.find-bar-open; active: root.find-bar-open; clicked => { root.find-bar-open = !root.find-bar-open; } }
+                FluentButton { label: I18n.ed-revisions; compact: true; flat: true; clicked => { root.open-revisions(); } }
             }
         }
 
@@ -190,26 +193,22 @@ export component NoteEditorPane inherits Rectangle {
             HorizontalLayout {
                 spacing: 4px;
                 alignment: space-between;
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 3px;
-                    FluentButton { label: I18n.ed-edit; compact: true; active: root.editor-view-mode == "edit"; clicked => { root.set-view-mode("edit"); } }
-                    FluentButton { label: I18n.ed-preview; compact: true; active: root.editor-view-mode == "preview"; clicked => { root.set-view-mode("preview"); } }
-                    if !Theme.is-mobile : FluentButton { label: I18n.ed-split; compact: true; active: root.editor-view-mode == "split"; clicked => { root.set-view-mode("split"); } }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.ed-edit; active: root.editor-view-mode == "edit"; accent-active: true; clicked => { root.set-view-mode("edit"); } }
+                    SegmentedBtn { label: I18n.ed-preview; active: root.editor-view-mode == "preview"; accent-active: true; clicked => { root.set-view-mode("preview"); } }
+                    if !Theme.is-mobile : SegmentedBtn { label: I18n.ed-split; active: root.editor-view-mode == "split"; accent-active: true; clicked => { root.set-view-mode("split"); } }
                 }
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 3px;
-                    FluentButton { label: I18n.mode-smart; compact: true; active: root.note-variant == "smart"; tooltip: I18n.tt-mode-smart; clicked => { root.set-note-variant("smart"); } }
-                    FluentButton { label: I18n.mode-verbatim; compact: true; active: root.note-variant == "verbatim"; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-note-variant("verbatim"); } }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.mode-smart; active: root.note-variant == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-note-variant("smart"); } }
+                    SegmentedBtn { label: I18n.mode-verbatim; active: root.note-variant == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-note-variant("verbatim"); } }
                 }
             }
             HorizontalLayout {
                 alignment: start;
                 spacing: 4px;
-                FluentButton { label: I18n.ed-toc; compact: true; active: root.toc-open; clicked => { root.toc-open = !root.toc-open; } }
-                FluentButton { label: I18n.ed-find; compact: true; active: root.find-bar-open; clicked => { root.find-bar-open = !root.find-bar-open; } }
-                FluentButton { label: I18n.ed-revisions; compact: true; clicked => { root.open-revisions(); } }
+                FluentButton { label: I18n.ed-toc; compact: true; flat: !root.toc-open; active: root.toc-open; clicked => { root.toc-open = !root.toc-open; } }
+                FluentButton { label: I18n.ed-find; compact: true; flat: !root.find-bar-open; active: root.find-bar-open; clicked => { root.find-bar-open = !root.find-bar-open; } }
+                FluentButton { label: I18n.ed-revisions; compact: true; flat: true; clicked => { root.open-revisions(); } }
             }
         }
 
@@ -254,16 +253,16 @@ export component NoteEditorPane inherits Rectangle {
 
         if root.find-bar-open && !root.narrow-editor : HorizontalLayout {
             spacing: 6px;
-            LineEdit { horizontal-stretch: 1; text <=> root.find-query; placeholder-text: I18n.ph-find; }
-            LineEdit { horizontal-stretch: 1; text <=> root.replace-query; placeholder-text: I18n.ph-replace; }
+            StyledInput { horizontal-stretch: 1; compact: true; text <=> root.find-query; placeholder-text: I18n.ph-find; }
+            StyledInput { horizontal-stretch: 1; compact: true; text <=> root.replace-query; placeholder-text: I18n.ph-replace; }
             FluentButton { label: I18n.btn-replace; accent: true; compact: true; clicked => { root.run-find-replace(); } }
         }
         if root.find-bar-open && root.narrow-editor : VerticalLayout {
             spacing: 5px;
-            LineEdit { text <=> root.find-query; placeholder-text: I18n.ph-find; }
+            StyledInput { compact: true; text <=> root.find-query; placeholder-text: I18n.ph-find; }
             HorizontalLayout {
                 spacing: 5px;
-                LineEdit { horizontal-stretch: 1; text <=> root.replace-query; placeholder-text: I18n.ph-replace; }
+                StyledInput { horizontal-stretch: 1; compact: true; text <=> root.replace-query; placeholder-text: I18n.ph-replace; }
                 FluentButton { label: I18n.btn-replace; accent: true; compact: true; clicked => { root.run-find-replace(); } }
             }
         }
@@ -314,11 +313,11 @@ export component NoteEditorPane inherits Rectangle {
                         spacing: 4px;
                         HorizontalLayout {
                             horizontal-stretch: 0;
-                            spacing: 4px;
-                            FluentButton { label: I18n.clip-cut; compact: true; clicked => { editor-input.cut(); root.body-edited(editor-input.text); } }
-                            FluentButton { label: I18n.clip-copy; compact: true; clicked => { editor-input.copy(); } }
-                            FluentButton { label: I18n.clip-paste; compact: true; clicked => { editor-input.paste(); root.body-edited(editor-input.text); } }
-                            FluentButton { label: I18n.clip-all; compact: true; clicked => { editor-input.select-all(); } }
+                            spacing: 2px;
+                            FluentButton { label: I18n.clip-cut; compact: true; flat: true; clicked => { editor-input.cut(); root.body-edited(editor-input.text); } }
+                            FluentButton { label: I18n.clip-copy; compact: true; flat: true; clicked => { editor-input.copy(); } }
+                            FluentButton { label: I18n.clip-paste; compact: true; flat: true; clicked => { editor-input.paste(); root.body-edited(editor-input.text); } }
+                            FluentButton { label: I18n.clip-all; compact: true; flat: true; clicked => { editor-input.select-all(); } }
                         }
                         if root.editor-view-mode == "edit" : FluentButton {
                             label: I18n.btn-done;
@@ -355,7 +354,33 @@ export component NoteEditorPane inherits Rectangle {
         if root.internal-links.length > 0 : HorizontalLayout {
             alignment: start; spacing: 5px;
             Text { text: I18n.lbl-links; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
-            for lnk in root.internal-links : FluentButton { label: lnk.label; compact: true; clicked => { root.open-internal-link(lnk.target_id); } }
+            for lnk in root.internal-links : FluentButton { label: lnk.label; compact: true; flat: true; clicked => { root.open-internal-link(lnk.target_id); } }
+        }
+
+        if root.resources.length == 0 : Rectangle {
+            height: 28px;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: ata.has-hover ? Theme.accent : Theme.border;
+            background: ata.has-hover ? Theme.accent-soft : Theme.bg-input;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 6px;
+                alignment: center;
+                UiIcon { source: @image-url("../icons/attach.svg"); size: 12px; tint: ata.has-hover ? Theme.accent : Theme.text-dim; }
+                Text {
+                    text: I18n.ed-attach-drop;
+                    font-size: 10.5px;
+                    color: ata.has-hover ? Theme.accent : Theme.text-dim;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            ata := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.attach-file(); }
+            }
         }
 
         if root.resources.length > 0 : HorizontalLayout {
@@ -368,16 +393,17 @@ export component NoteEditorPane inherits Rectangle {
                 compact: true;
                 clicked => { root.open-resource(res.id); }
             }
+            FluentButton { has-icon: true; icon: @image-url("../icons/plus.svg"); compact: true; flat: true; tooltip: I18n.tt-attach; clicked => { root.attach-file(); } }
         }
 
         HorizontalLayout {
             alignment: start;
-            spacing: 5px;
+            spacing: 4px;
             FluentButton { label: I18n.btn-append-voice; has-icon: true; icon: @image-url("../icons/mic.svg"); accent: true; compact: true; clicked => { root.append-voice(); } }
-            FluentButton { label: I18n.btn-copy; has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; clicked => { root.copy-note-body(); } }
-            FluentButton { label: I18n.btn-share; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; clicked => { root.share-note(); } }
-            if !root.narrow-editor : FluentButton { label: I18n.btn-duplicate; compact: true; clicked => { root.duplicate-note(); } }
-            if !root.narrow-editor : FluentButton { label: I18n.btn-export-md; has-icon: true; icon: @image-url("../icons/download.svg"); compact: true; clicked => { root.export-single-note-md(); } }
+            FluentButton { label: I18n.btn-copy; has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; flat: true; clicked => { root.copy-note-body(); } }
+            FluentButton { label: I18n.btn-share; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; flat: true; clicked => { root.share-note(); } }
+            if !root.narrow-editor : FluentButton { label: I18n.btn-duplicate; compact: true; flat: true; clicked => { root.duplicate-note(); } }
+            if !root.narrow-editor : FluentButton { label: I18n.btn-export-md; has-icon: true; icon: @image-url("../icons/download.svg"); compact: true; flat: true; clicked => { root.export-single-note-md(); } }
             FluentButton {
                 label: root.selected-is-trashed ? I18n.btn-restore : I18n.btn-to-trash;
                 has-icon: true;

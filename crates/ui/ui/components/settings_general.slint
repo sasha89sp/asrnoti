@@ -1,7 +1,7 @@
-import { LineEdit, Switch } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { AccentDot, FluentButton, StatusBadge } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn, StyledInput, ToggleSwitch } from "form_controls.slint";
 import { SettingsNotificationsCard } from "settings_notifications.slint";
 
 export component SettingsGeneralPane inherits VerticalLayout {
@@ -86,12 +86,10 @@ export component SettingsGeneralPane inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-theme; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    FluentButton { label: I18n.theme-sys; compact: true; active: root.theme-mode == "system"; clicked => { root.theme-mode = "system"; root.set-theme-mode("system"); } }
-                    FluentButton { label: I18n.theme-dark; compact: true; active: root.theme-mode == "dark"; clicked => { root.theme-mode = "dark"; root.set-theme-mode("dark"); } }
-                    FluentButton { label: I18n.theme-light; compact: true; active: root.theme-mode == "light"; clicked => { root.theme-mode = "light"; root.set-theme-mode("light"); } }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.theme-sys; active: root.theme-mode == "system"; accent-active: true; clicked => { root.theme-mode = "system"; root.set-theme-mode("system"); } }
+                    SegmentedBtn { label: I18n.theme-dark; active: root.theme-mode == "dark"; accent-active: true; clicked => { root.theme-mode = "dark"; root.set-theme-mode("dark"); } }
+                    SegmentedBtn { label: I18n.theme-light; active: root.theme-mode == "light"; accent-active: true; clicked => { root.theme-mode = "light"; root.set-theme-mode("light"); } }
                 }
             }
             HorizontalLayout {
@@ -111,33 +109,29 @@ export component SettingsGeneralPane inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-font-size; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    FluentButton { label: I18n.font-s; compact: true; active: Theme.editor-font-size == 11px; clicked => { root.set-font-size(11px); } }
-                    FluentButton { label: I18n.font-m; compact: true; active: Theme.editor-font-size == 12.5px; clicked => { root.set-font-size(12.5px); } }
-                    FluentButton { label: I18n.font-l; compact: true; active: Theme.editor-font-size == 14.5px; clicked => { root.set-font-size(14.5px); } }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.font-s; active: Theme.editor-font-size == 11px; accent-active: true; clicked => { root.set-font-size(11px); } }
+                    SegmentedBtn { label: I18n.font-m; active: Theme.editor-font-size == 12.5px; accent-active: true; clicked => { root.set-font-size(12.5px); } }
+                    SegmentedBtn { label: I18n.font-l; active: Theme.editor-font-size == 14.5px; accent-active: true; clicked => { root.set-font-size(14.5px); } }
                 }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-lang; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    FluentButton { label: "Русский (RU)"; compact: true; active: root.ui-language == "ru"; clicked => { root.ui-language = "ru"; root.set-language("ru"); } }
-                    FluentButton { label: "English (EN)"; compact: true; active: root.ui-language == "en"; clicked => { root.ui-language = "en"; root.set-language("en"); } }
+                SegmentedBar {
+                    SegmentedBtn { label: "Русский (RU)"; active: root.ui-language == "ru"; accent-active: true; clicked => { root.ui-language = "ru"; root.set-language("ru"); } }
+                    SegmentedBtn { label: "English (EN)"; active: root.ui-language == "en"; accent-active: true; clicked => { root.ui-language = "en"; root.set-language("en"); } }
                 }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-voice-tasks-split; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.voice-tasks-split; toggled => { root.set-voice-tasks-split(root.voice-tasks-split); } }
+                ToggleSwitch { checked <=> root.voice-tasks-split; toggled => { root.set-voice-tasks-split(root.voice-tasks-split); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-trash-on-merge; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.trash-originals-on-merge; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.trash-originals-on-merge; toggled => { root.flush-settings-autosave(); } }
             }
         }
     }
@@ -202,7 +196,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: 8px;
                     Text { horizontal-stretch: 1; text: I18n.hk-lbl-primary; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                    LineEdit { width: 175px; horizontal-stretch: 0; text <=> root.hotkey-primary; placeholder-text: I18n.ph-hk-primary; edited => { root.schedule-settings-autosave(); } }
+                    StyledInput { width: 175px; horizontal-stretch: 0; compact: true; text <=> root.hotkey-primary; placeholder-text: I18n.ph-hk-primary; edited => { root.schedule-settings-autosave(); } }
                     FluentButton {
                         label: (root.hotkey-capturing && root.hotkey-capture-target == "primary") ? I18n.btn-capturing : I18n.btn-capture;
                         active: root.hotkey-capturing && root.hotkey-capture-target == "primary";
@@ -213,7 +207,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: 8px;
                     Text { horizontal-stretch: 1; text: I18n.hk-lbl-secondary; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                    LineEdit { width: 175px; horizontal-stretch: 0; text <=> root.hotkey-secondary; placeholder-text: I18n.ph-hk-secondary; edited => { root.schedule-settings-autosave(); } }
+                    StyledInput { width: 175px; horizontal-stretch: 0; compact: true; text <=> root.hotkey-secondary; placeholder-text: I18n.ph-hk-secondary; edited => { root.schedule-settings-autosave(); } }
                     FluentButton {
                         label: (root.hotkey-capturing && root.hotkey-capture-target == "secondary") ? I18n.btn-capturing : I18n.btn-capture;
                         active: root.hotkey-capturing && root.hotkey-capture-target == "secondary";
@@ -224,7 +218,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: 8px;
                     Text { horizontal-stretch: 1; text: I18n.hk-lbl-paste; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                    LineEdit { width: 175px; horizontal-stretch: 0; text <=> root.hotkey-paste-last; placeholder-text: I18n.ph-hk-paste; edited => { root.schedule-settings-autosave(); } }
+                    StyledInput { width: 175px; horizontal-stretch: 0; compact: true; text <=> root.hotkey-paste-last; placeholder-text: I18n.ph-hk-paste; edited => { root.schedule-settings-autosave(); } }
                     FluentButton {
                         label: (root.hotkey-capturing && root.hotkey-capture-target == "paste") ? I18n.btn-capturing : I18n.btn-capture;
                         active: root.hotkey-capturing && root.hotkey-capture-target == "paste";
@@ -235,7 +229,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: 8px;
                     Text { horizontal-stretch: 1; text: I18n.hk-lbl-cancel; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                    LineEdit { width: 175px; horizontal-stretch: 0; text <=> root.hotkey-cancel; placeholder-text: I18n.ph-hk-cancel; edited => { root.schedule-settings-autosave(); } }
+                    StyledInput { width: 175px; horizontal-stretch: 0; compact: true; text <=> root.hotkey-cancel; placeholder-text: I18n.ph-hk-cancel; edited => { root.schedule-settings-autosave(); } }
                     FluentButton {
                         label: (root.hotkey-capturing && root.hotkey-capture-target == "cancel") ? I18n.btn-capturing : I18n.btn-capture;
                         active: root.hotkey-capturing && root.hotkey-capture-target == "cancel";
@@ -246,7 +240,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 HorizontalLayout {
                     spacing: 8px;
                     Text { horizontal-stretch: 1; text: I18n.gen-hk-ptt; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                    Switch { horizontal-stretch: 0; checked <=> root.hotkey-push-to-talk; toggled => { root.flush-settings-autosave(); } }
+                    ToggleSwitch { checked <=> root.hotkey-push-to-talk; toggled => { root.flush-settings-autosave(); } }
                 }
                 HorizontalLayout {
                     spacing: 8px;
@@ -304,36 +298,34 @@ export component SettingsGeneralPane inherits VerticalLayout {
             if Theme.has-windows-ops : HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-paste; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.win-paste-active; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.win-paste-active; toggled => { root.flush-settings-autosave(); } }
             }
             if Theme.has-windows-ops : HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-protect-clip; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.win-protect-clipboard; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.win-protect-clipboard; toggled => { root.flush-settings-autosave(); } }
             }
             if Theme.has-windows-ops : HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-duck; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.win-auto-ducking; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.win-auto-ducking; toggled => { root.flush-settings-autosave(); } }
             }
             if Theme.has-tray : HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-tray; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.win-minimize-tray; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.win-minimize-tray; toggled => { root.flush-settings-autosave(); } }
             }
             if Theme.has-autostart : HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-autostart; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.win-autostart; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.win-autostart; toggled => { root.flush-settings-autosave(); } }
             }
             if Theme.has-autostart : HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-autostart-method; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    FluentButton { label: I18n.gen-reg; compact: true; active: root.win-autostart-method == "registry"; clicked => { root.win-autostart-method = "registry"; root.set-autostart-method("registry"); } }
-                    FluentButton { label: I18n.gen-lnk; compact: true; active: root.win-autostart-method == "shortcut"; clicked => { root.win-autostart-method = "shortcut"; root.set-autostart-method("shortcut"); } }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.gen-reg; active: root.win-autostart-method == "registry"; accent-active: true; clicked => { root.win-autostart-method = "registry"; root.set-autostart-method("registry"); } }
+                    SegmentedBtn { label: I18n.gen-lnk; active: root.win-autostart-method == "shortcut"; accent-active: true; clicked => { root.win-autostart-method = "shortcut"; root.set-autostart-method("shortcut"); } }
                 }
             }
             HorizontalLayout {
@@ -360,43 +352,41 @@ export component SettingsGeneralPane inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-and-nav; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                Switch { horizontal-stretch: 0; checked <=> root.show-mobile-bottom-nav; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.show-mobile-bottom-nav; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-and-sb; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    FluentButton { label: I18n.pos-top; compact: true; active: root.mobile-statusbar-pos == "top"; clicked => { root.set-mobile-statusbar-pos("top"); } }
-                    FluentButton { label: I18n.pos-bot; compact: true; active: root.mobile-statusbar-pos == "bottom"; clicked => { root.set-mobile-statusbar-pos("bottom"); } }
-                    FluentButton { label: I18n.btn-hide; compact: true; active: root.mobile-statusbar-pos == "hidden"; clicked => { root.set-mobile-statusbar-pos("hidden"); } }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.pos-top; active: root.mobile-statusbar-pos == "top"; accent-active: true; clicked => { root.set-mobile-statusbar-pos("top"); } }
+                    SegmentedBtn { label: I18n.pos-bot; active: root.mobile-statusbar-pos == "bottom"; accent-active: true; clicked => { root.set-mobile-statusbar-pos("bottom"); } }
+                    SegmentedBtn { label: I18n.btn-hide; active: root.mobile-statusbar-pos == "hidden"; accent-active: true; clicked => { root.set-mobile-statusbar-pos("hidden"); } }
                 }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.and-side-btn; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                Switch { horizontal-stretch: 0; checked <=> root.android-side-button; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.android-side-button; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.and-wakelock-bt; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                Switch { horizontal-stretch: 0; checked <=> root.android-wakelock-bt; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.android-wakelock-bt; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.and-widget-tile; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                Switch { horizontal-stretch: 0; checked <=> root.android-widget-tile; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.android-widget-tile; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.and-proximity; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                Switch { horizontal-stretch: 0; checked <=> root.android-proximity-guard; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.android-proximity-guard; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.and-haptics; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                Switch { horizontal-stretch: 0; checked <=> root.android-haptics; toggled => { root.flush-settings-autosave(); } }
+                ToggleSwitch { checked <=> root.android-haptics; toggled => { root.flush-settings-autosave(); } }
             }
         }
     }

@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
-import { FolderItem, TagItem } from "../types.slint";
+import { FolderItem, TagItem, TagRowItem } from "../types.slint";
 import { SidebarPanel } from "sidebar.slint";
 import { FluentButton, UiIcon } from "widgets.slint";
 
@@ -24,7 +24,7 @@ export component MobileTopHeader inherits Rectangle {
                 horizontal-stretch: 1;
                 spacing: 8px;
                 alignment: start;
-                FluentButton { has-icon: true; icon: @image-url("../icons/menu.svg"); compact: true; clicked => { root.open-drawer(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/menu.svg"); compact: true; flat: true; clicked => { root.open-drawer(); } }
                 Image {
                     source: @image-url("../icons/app_icon.png");
                     width: 22px;
@@ -45,8 +45,8 @@ export component MobileTopHeader inherits Rectangle {
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 6px;
-                FluentButton { has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; clicked => { root.trigger-sync(); } }
-                FluentButton { has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; clicked => { root.lock-app(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; flat: true; clicked => { root.trigger-sync(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; flat: true; clicked => { root.lock-app(); } }
             }
         }
         Rectangle { height: 1px; background: Theme.border; }
@@ -234,6 +234,7 @@ export component MobileDrawerOverlay inherits Rectangle {
     in-out property <bool> tags-expanded: true;
     in property <[FolderItem]> folders;
     in property <[TagItem]> tags;
+    in property <[TagRowItem]> tag-rows;
 
     callback select-scope(string);
     callback select-folder(string);
@@ -268,6 +269,7 @@ export component MobileDrawerOverlay inherits Rectangle {
             tags-expanded: root.tags-expanded;
             folders: root.folders;
             tags: root.tags;
+            tag-rows: root.tag-rows;
             select-scope(s) => { root.select-scope(s); }
             select-folder(id) => { root.select-folder(id); }
             edit-folder(id, name) => { root.edit-folder(id, name); }

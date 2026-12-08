@@ -1,8 +1,9 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { CmdPaletteItem, FolderItem, RevisionItem } from "../types.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { StyledInput } from "form_controls.slint";
 
 export component CommandPaletteModal inherits Rectangle {
     in-out property <string> query: "";
@@ -27,8 +28,15 @@ export component CommandPaletteModal inherits Rectangle {
             spacing: 10px;
             HorizontalLayout {
                 spacing: 8px;
-                LineEdit { horizontal-stretch: 1; text <=> root.query; placeholder-text: I18n.ph-cmd; edited(v) => { root.query-changed(v); } }
-                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; clicked => { root.close(); } }
+                StyledInput {
+                    horizontal-stretch: 1;
+                    has-icon: true;
+                    icon: @image-url("../icons/search.svg");
+                    text <=> root.query;
+                    placeholder-text: I18n.ph-cmd;
+                    edited(v) => { root.query-changed(v); }
+                }
+                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } }
             }
             csv := ScrollView {
                 vertical-stretch: 1;
@@ -80,7 +88,7 @@ export component RevisionsModal inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.rev-title; font-size: 14px; font-weight: 700; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; clicked => { root.close(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } }
             }
             rsv := ScrollView {
                 vertical-stretch: 1;
@@ -140,9 +148,9 @@ export component FolderManageModal inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: root.is-editing-existing ? I18n.fld-edit : I18n.fld-new; font-size: 14px; font-weight: 700; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; clicked => { root.close(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } }
             }
-            LineEdit {
+            StyledInput {
                 text <=> root.folder-name;
                 placeholder-text: I18n.ph-fld-name;
                 accepted => { root.save-folder(root.folder-name, root.parent-id); }
@@ -204,7 +212,7 @@ export component QuickResultOverlay inherits Rectangle {
             spacing: 8px;
             alignment: space-between;
             StatusBadge { text: root.badge-text; tone: 1; }
-            FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; clicked => { root.close(); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } }
         }
         Text { text: root.preview-text; font-size: 12px; color: Theme.text; wrap: word-wrap; }
         HorizontalLayout {
@@ -242,7 +250,7 @@ export component BatchActionModal inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: root.mode == "move" ? I18n.batch-move : I18n.batch-tag; font-size: 13.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; clicked => { root.close(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } }
             }
             if root.mode == "move" : bsv := ScrollView {
                 vertical-stretch: 1;
@@ -263,7 +271,7 @@ export component BatchActionModal inherits Rectangle {
             }
             if root.mode == "tag" : VerticalLayout {
                 spacing: 10px;
-                LineEdit { text <=> root.tag-input; placeholder-text: I18n.ph-tag-name; accepted => { root.apply-tag(root.tag-input); } }
+                StyledInput { text <=> root.tag-input; placeholder-text: I18n.ph-tag-name; accepted => { root.apply-tag(root.tag-input); } }
                 HorizontalLayout {
                     alignment: end;
                     spacing: 6px;
@@ -298,7 +306,7 @@ export component ConfirmRestoreModal inherits Rectangle {
                 spacing: 8px;
                 UiIcon { source: @image-url("../icons/warning.svg"); size: 16px; tint: Theme.warning; }
                 Text { horizontal-stretch: 1; text: I18n.bak-confirm-title; font-size: 14px; font-weight: 700; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; clicked => { root.close(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } }
             }
             Text { text: I18n.bak-confirm-desc; font-size: 11.5px; color: Theme.text-muted; wrap: word-wrap; }
             Text { text: root.backup-name; font-size: 12px; font-weight: 700; color: Theme.accent; overflow: elide; }

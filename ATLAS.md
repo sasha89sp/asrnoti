@@ -85,12 +85,13 @@
 - `crates/ui/src/lib.rs` — экспорт сгенерированных Slint-компонентов и встроенного `CHANGELOG.md`.
 - `crates/ui/ui/theme.slint` — токены Windows 11 Fluent (тёмная/светлая тема, настраиваемый акцент, размеры шрифта S/M/L, флаги `PlatformCapabilities`).
 - `crates/ui/ui/i18n.slint` — реактивный словарь локализации `I18n` (`ru` / `en`) для всех экранов Slint.
-- `crates/ui/ui/types.slint` — общие структуры моделей данных Slint (`NoteCardItem`, `PreviewBlockItem`, `PreviewSpanItem`, `ConflictItem`, `BackupItem`, `ResourceItem`, `InternalLinkItem`, `RevisionItem`, `CmdPaletteItem`, `TocItem`, `OfflineModelItem`, `ActionHistoryItem`, `AiChatItem`, `DraftTaskUiItem`).
-- `crates/ui/ui/components/widgets.slint` — переиспользуемые Fluent-кнопки, бейджи, селектор акцента, адаптивный `DesktopStatusBar` (с индикатором целостности `✓/⚠ #HASH`) и перетаскиваемый `PanelSplitter`.
+- `crates/ui/ui/types.slint` — общие структуры моделей данных Slint (`NoteCardItem`, `PreviewBlockItem`, `PreviewSpanItem`, `TagItem`, `TagRowItem`, `ConflictItem`, `BackupItem`, `ResourceItem`, `InternalLinkItem`, `RevisionItem`, `CmdPaletteItem`, `TocItem`, `OfflineModelItem`, `ActionHistoryItem`, `AiChatItem`, `DraftTaskUiItem`).
+- `crates/ui/ui/components/widgets.slint` — переиспользуемые Fluent-кнопки (`flat: true` для второстепенных/иконочных кнопок), бейджи, селектор акцента, адаптивный `DesktopStatusBar` (с индикатором целостности `✓/⚠ #HASH`) и перетаскиваемый `PanelSplitter`.
+- `crates/ui/ui/components/form_controls.slint` — кастомные стилизованные контролы вместо `std-widgets` (`StyledInput`, `SegmentedBar`/`SegmentedBtn`, `MiniCheckBox`, `ToggleSwitch`).
 - `crates/ui/ui/components/tooltip_overlay.slint` — глобальное состояние `TooltipState` и верхний слой всплывающей подсказки `TooltipOverlay`.
 - `crates/ui/ui/components/context_menu_overlay.slint` — глобальное состояние `ContextMenuState` и ПКМ-меню `ContextMenuOverlay`.
-- `crates/ui/ui/components/sidebar.slint` — чистая 3-зонная боковая панель с режимами `Полная / Только значки / Скрыта`, срочными задачами и деревом блокнотов/тегов.
-- `crates/ui/ui/components/conflict_view.slint` — экран сравнения и разрешения конфликтов синхронизации WebDAV (`rev`/`seq`).
+- `crates/ui/ui/components/sidebar.slint` — чистая 3-зонная боковая панель с режимами `Полная / Только значки / Скрыта`, всегда видимым разделом «Конфликты» (`0` / `N`), компактной сеткой тегов (`TagRowItem`) и деревом блокнотов.
+- `crates/ui/ui/components/conflict_view.slint` — экран сравнения и разрешения конфликтов синхронизации WebDAV (`rev`/`seq`) с пустым состоянием и кнопками синхронизации / возврата ко всем заметкам.
 - `crates/ui/ui/components/vault_modals.slint` — модальная настройка и смена E2EE мастер-пароля + Recovery Key и экран разблокировки (пароль / Recovery Key / OS Keystore).
 - `crates/ui/ui/components/diagnostics_view.slint` — вкладка «Диагностика» (CPU%, RAM, аптайм, счётчик ошибок, статус хоткеев, проверка `UserData/`, `crash.log`, безопасный отчёт) и модальное окно разрешений Android.
 - `crates/ui/ui/components/note_card.slint` — адаптивная и компактная карточка заметки с заголовком дня, кнопкой `✨` сводки за день, сниппетом FTS5 и ПКМ/меню `⋮`.

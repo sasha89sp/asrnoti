@@ -1,4 +1,4 @@
-import { ScrollView, Switch } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { BackupItem, OfflineModelItem } from "../types.slint";
@@ -7,6 +7,7 @@ import { SettingsGeneralPane } from "settings_general.slint";
 import { SettingsSttPane } from "settings_stt.slint";
 import { SettingsSyncPane } from "settings_sync.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn, ToggleSwitch } from "form_controls.slint";
 
 export component SettingsWorkspace inherits Rectangle {
     in-out property <string> active-tab: "general";
@@ -172,12 +173,13 @@ export component SettingsWorkspace inherits Rectangle {
 
         HorizontalLayout {
             alignment: start;
-            spacing: 6px;
-            FluentButton { label: I18n.tab-general; compact: true; active: root.active-tab == "general"; clicked => { root.flush-settings-autosave(); root.active-tab = "general"; } }
-            FluentButton { label: I18n.tab-stt; compact: true; active: root.active-tab == "stt"; clicked => { root.flush-settings-autosave(); root.active-tab = "stt"; } }
-            FluentButton { label: I18n.tab-sync; compact: true; active: root.active-tab == "sync"; clicked => { root.flush-settings-autosave(); root.active-tab = "sync"; } }
-            FluentButton { label: I18n.tab-joplin; compact: true; active: root.active-tab == "joplin"; clicked => { root.flush-settings-autosave(); root.active-tab = "joplin"; } }
-            FluentButton { label: I18n.tab-diag; compact: true; active: root.active-tab == "diag"; clicked => { root.flush-settings-autosave(); root.active-tab = "diag"; root.refresh-diagnostics(); } }
+            SegmentedBar {
+                SegmentedBtn { label: I18n.tab-general; compact: false; active: root.active-tab == "general"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "general"; } }
+                SegmentedBtn { label: I18n.tab-stt; compact: false; active: root.active-tab == "stt"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "stt"; } }
+                SegmentedBtn { label: I18n.tab-sync; compact: false; active: root.active-tab == "sync"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "sync"; } }
+                SegmentedBtn { label: I18n.tab-joplin; compact: false; active: root.active-tab == "joplin"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "joplin"; } }
+                SegmentedBtn { label: I18n.tab-diag; compact: false; active: root.active-tab == "diag"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "diag"; root.refresh-diagnostics(); } }
+            }
         }
 
         sv := ScrollView {
@@ -336,12 +338,10 @@ export component SettingsWorkspace inherits Rectangle {
                         HorizontalLayout {
                             spacing: 8px;
                             Text { horizontal-stretch: 1; text: I18n.jpl-strategy; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                            HorizontalLayout {
-                                horizontal-stretch: 0;
-                                spacing: 4px;
-                                FluentButton { label: I18n.jpl-skip; compact: true; active: root.joplin-import-strategy == "skip"; clicked => { root.set-joplin-strategy("skip"); } }
-                                FluentButton { label: I18n.jpl-update; compact: true; active: root.joplin-import-strategy == "update"; clicked => { root.set-joplin-strategy("update"); } }
-                                FluentButton { label: I18n.jpl-folder; compact: true; active: root.joplin-import-strategy == "folder"; clicked => { root.set-joplin-strategy("folder"); } }
+                            SegmentedBar {
+                                SegmentedBtn { label: I18n.jpl-skip; active: root.joplin-import-strategy == "skip"; accent-active: true; clicked => { root.set-joplin-strategy("skip"); } }
+                                SegmentedBtn { label: I18n.jpl-update; active: root.joplin-import-strategy == "update"; accent-active: true; clicked => { root.set-joplin-strategy("update"); } }
+                                SegmentedBtn { label: I18n.jpl-folder; active: root.joplin-import-strategy == "folder"; accent-active: true; clicked => { root.set-joplin-strategy("folder"); } }
                             }
                         }
                         HorizontalLayout {
@@ -359,7 +359,7 @@ export component SettingsWorkspace inherits Rectangle {
                         HorizontalLayout {
                             spacing: 8px;
                             Text { horizontal-stretch: 1; text: I18n.jpl-plain-md; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                            Switch { horizontal-stretch: 0; checked <=> root.plain-md-export; toggled => { root.flush-settings-autosave(); } }
+                            ToggleSwitch { checked <=> root.plain-md-export; toggled => { root.flush-settings-autosave(); } }
                         }
                         if root.plain-md-export && root.e2ee-enabled : Rectangle {
                             border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.warning; background: Theme.warning-bg;
