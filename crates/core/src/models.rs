@@ -277,6 +277,90 @@ pub struct SttJob {
     pub created_at: i64,
 }
 
+/// Returns true if the note title is still an auto-generated voice/draft placeholder.
+pub fn is_placeholder_note_title(title: &str) -> bool {
+    let t = title.trim();
+    t.is_empty()
+        || t.starts_with("Голосовая заметка")
+        || t.starts_with("Voice note")
+        || t == "Восстановленная запись"
+        || t == "Recovered recording"
+        || t == "Новая заметка"
+        || t == "New note"
+}
+
+/// Derives a concise, meaningful single-line title from recognized voice transcription text.
+pub fn derive_voice_note_title(text: &str) -> Option<String> {
+    for raw in text.lines() {
+        let mut s = raw.trim();
+        if s.is_empty() || s == "---" || s.starts_with("```") {
+            continue;
+        }
+        loop {
+            let before = s;
+            for p in ["### ", "## ", "# ", "- [ ] ", "- [x] ", "- [X] ", "> ", "- ", "* "] {
+                if let Some(rest) = s.strip_prefix(p) {
+                    s = rest.trim_start();
+                    break;
+                }
+            }
+            if s.starts_with('[') {
+                if let Some(close) = s.find(']') {
+                    let inside = &s[1..close];
+                    if !inside.is_empty()
+                        && inside.len() <= 8
+                        && inside.bytes().all(|b| b.is_ascii_digit() || b == b':')
+                    {
+                        s = s[close + 1..].trim_start();
+                    }
+                }
+            }
+            if s == before {
+                break;
+            }
+        }
+        let cleaned = s
+            .replace("<u>", "")
+            .replace("</u>", "")
+            .replace("<b>", "")
+            .replace("</b>", "")
+            .replace("**", "")
+            .replace("~~", "")
+            .replace('*', "")
+            .replace('`', "");
+        let collapsed: String = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+        let trimmed = collapsed.trim_matches(|c: char| matches!(c, ' ' | ',' | ';' | ':'));
+        if trimmed.is_empty()
+            || trimmed.starts_with("Распознавание")
+            || trimmed.starts_with("Аудио сохранено")
+            || trimmed.starts_with("Ошибка распознавания")
+            || trimmed.starts_with("Не удалось выполнить")
+        {
+            continue;
+        }
+        let max_chars = 52;
+        if trimmed.chars().count() <= max_chars {
+            return Some(trimmed.to_string());
+        }
+        let cut_byte = trimmed
+            .char_indices()
+            .nth(max_chars)
+            .map(|(idx, _)| idx)
+            .unwrap_or(trimmed.len());
+        let slice = &trimmed[..cut_byte];
+        let best_end = slice
+            .rfind(' ')
+            .filter(|&pos| slice[..pos].chars().count() >= 20)
+            .unwrap_or(cut_byte);
+        let head = trimmed[..best_end]
+            .trim_end_matches(|c: char| matches!(c, ' ' | ',' | ';' | ':' | '-' | '—'));
+        if !head.is_empty() {
+            return Some(format!("{head}…"));
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -297,5 +381,20 @@ mod tests {
         let weekly = next_repeat_due_ms(Some(base), "weekly", base).unwrap();
         assert!(weekly > daily);
         assert!(next_repeat_due_ms(Some(base), "none", base).is_none());
+    }
+
+    #[test]
+    fn derives_meaningful_voice_note_titles() {
+        assert!(is_placeholder_note_title("Голосовая заметка 16:47"));
+        assert!(!is_placeholder_note_title("План на вторник"));
+        assert_eq!(
+            derive_voice_note_title("[00:02] ## Позвонить врачу завтра\nДетали"),
+            Some("Позвонить врачу завтра".to_string())
+        );
+        let long = "Привет. Что ты умеешь, как дела? Расскажи, пожалуйста, расставь запятые и точки";
+        let derived = derive_voice_note_title(long).unwrap();
+        assert!(derived.ends_with('…'));
+        assert!(derived.chars().count() <= 54);
+        assert_eq!(derive_voice_note_title("Аудио сохранено, нет ключа"), None);
     }
 }

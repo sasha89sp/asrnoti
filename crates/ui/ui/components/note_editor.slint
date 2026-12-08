@@ -57,6 +57,7 @@ export component NoteEditorPane inherits Rectangle {
     callback toggle-selected-todo-completed();
     callback set-todo-due-preset(string);
     callback set-todo-custom-due(string, string);
+    callback open-due-picker();
     callback set-todo-repeat(string);
     callback set-todo-priority(int);
     callback toggle-trash();
@@ -184,6 +185,7 @@ export component NoteEditorPane inherits Rectangle {
             toggle-completed => { root.toggle-selected-todo-completed(); }
             set-due-preset(p) => { root.set-todo-due-preset(p); }
             set-custom-due(d, t) => { root.set-todo-custom-due(d, t); }
+            open-due-picker => { root.open-due-picker(); }
             set-repeat(r) => { root.set-todo-repeat(r); }
             set-priority(pr) => { root.set-todo-priority(pr); }
         }

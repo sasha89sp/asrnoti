@@ -1,0 +1,199 @@
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { CalendarWeekItem } from "../types.slint";
+import { FluentButton, UiIcon } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
+
+export component DueDatePickerModal inherits Rectangle {
+    in property <string> month-label: "";
+    in-out property <string> selected-date: "";
+    in-out property <string> selected-time: "09:00";
+    in property <[CalendarWeekItem]> weeks;
+
+    callback shift-month(int);
+    callback select-day(string);
+    callback adjust-time(int);
+    callback apply-due(string, string);
+    callback clear-due();
+    callback close();
+
+    background: #09090bcc;
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: min(parent.width - 24px, 344px);
+        height: min(parent.height - 24px, card.preferred-height);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-lg;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+        clip: true;
+
+        TouchArea { }
+
+        card := VerticalLayout {
+            padding: 14px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 8px;
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 7px;
+                    alignment: start;
+                    UiIcon { source: @image-url("../icons/calendar.svg"); size: 15px; tint: Theme.accent; }
+                    Text {
+                        text: I18n.cal-pick-title;
+                        font-size: 13.5px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                FluentButton {
+                    has-icon: true;
+                    icon: @image-url("../icons/close.svg");
+                    compact: true;
+                    flat: true;
+                    clicked => { root.close(); }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: space-between;
+                FluentButton { label: "‹"; compact: true; clicked => { root.shift-month(-1); } }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.month-label;
+                    font-size: 12.5px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                FluentButton { label: I18n.cal-today; compact: true; flat: true; clicked => { root.shift-month(0); } }
+                FluentButton { label: "›"; compact: true; clicked => { root.shift-month(1); } }
+            }
+
+            HorizontalLayout {
+                spacing: 3px;
+                for wd in [
+                    I18n.en ? "Mo" : "Пн",
+                    I18n.en ? "Tu" : "Вт",
+                    I18n.en ? "We" : "Ср",
+                    I18n.en ? "Th" : "Чт",
+                    I18n.en ? "Fr" : "Пт",
+                    I18n.en ? "Sa" : "Сб",
+                    I18n.en ? "Su" : "Вс",
+                ] : Rectangle {
+                    horizontal-stretch: 1;
+                    height: 18px;
+                    Text {
+                        text: wd;
+                        font-size: 10.5px;
+                        font-weight: 600;
+                        color: Theme.text-dim;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 3px;
+                for week in root.weeks : HorizontalLayout {
+                    spacing: 3px;
+                    for cell in week.days : Rectangle {
+                        horizontal-stretch: 1;
+                        height: 28px;
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: cell.is_selected ? Theme.accent
+                            : (cell.is_today ? Theme.border-strong : Colors.transparent);
+                        background: cell.is_selected ? Theme.accent
+                            : (dta.has-hover ? Theme.bg-hover : (cell.is_today ? Theme.accent-soft : Colors.transparent));
+                        Text {
+                            text: cell.day;
+                            font-size: 11.5px;
+                            font-weight: (cell.is_selected || cell.is_today) ? 700 : 500;
+                            color: cell.is_selected ? #ffffff
+                                : (cell.in_month ? Theme.text : Theme.text-dim);
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        dta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.select-day(cell.date_str); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: space-between;
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 4px;
+                    StyledInput {
+                        width: 96px;
+                        compact: true;
+                        font-size: 11.5px;
+                        text <=> root.selected-date;
+                        placeholder-text: I18n.ph-due-date;
+                        accepted => { root.apply-due(root.selected-date, root.selected-time); }
+                    }
+                    StyledInput {
+                        width: 58px;
+                        compact: true;
+                        font-size: 11.5px;
+                        text <=> root.selected-time;
+                        placeholder-text: I18n.ph-due-time;
+                        accepted => { root.apply-due(root.selected-date, root.selected-time); }
+                    }
+                }
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 3px;
+                    FluentButton { label: I18n.en ? "-15m" : "-15м"; compact: true; flat: true; clicked => { root.adjust-time(-15); } }
+                    FluentButton { label: I18n.en ? "+15m" : "+15м"; compact: true; flat: true; clicked => { root.adjust-time(15); } }
+                }
+            }
+
+            SegmentedBar {
+                SegmentedBtn { label: "09:00"; active: root.selected-time == "09:00"; accent-active: true; clicked => { root.selected-time = "09:00"; } }
+                SegmentedBtn { label: "12:00"; active: root.selected-time == "12:00"; accent-active: true; clicked => { root.selected-time = "12:00"; } }
+                SegmentedBtn { label: "15:00"; active: root.selected-time == "15:00"; accent-active: true; clicked => { root.selected-time = "15:00"; } }
+                SegmentedBtn { label: "18:00"; active: root.selected-time == "18:00"; accent-active: true; clicked => { root.selected-time = "18:00"; } }
+                SegmentedBtn { label: "21:00"; active: root.selected-time == "21:00"; accent-active: true; clicked => { root.selected-time = "21:00"; } }
+            }
+
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 6px;
+                FluentButton { label: I18n.todo-due-clear; compact: true; flat: true; clicked => { root.clear-due(); } }
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 6px;
+                    FluentButton { label: I18n.btn-cancel; compact: true; clicked => { root.close(); } }
+                    FluentButton {
+                        label: I18n.btn-apply;
+                        has-icon: true;
+                        icon: @image-url("../icons/check.svg");
+                        accent: true;
+                        compact: true;
+                        clicked => { root.apply-due(root.selected-date, root.selected-time); }
+                    }
+                }
+            }
+        }
+    }
+}

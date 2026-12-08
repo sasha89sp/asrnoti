@@ -16,6 +16,7 @@ export component TodoMetaBar inherits Rectangle {
     callback toggle-completed();
     callback set-due-preset(string);
     callback set-custom-due(string, string);
+    callback open-due-picker();
     callback set-repeat(string);
     callback set-priority(int);
 
@@ -43,9 +44,18 @@ export component TodoMetaBar inherits Rectangle {
                     compact: true;
                     clicked => { root.toggle-completed(); }
                 }
-                if root.due-label != "" : StatusBadge {
-                    text: root.due-label;
-                    tone: root.completed ? 2 : (root.due-overdue ? 4 : 1);
+                if root.due-label != "" : Rectangle {
+                    horizontal-stretch: 0;
+                    height: 21px;
+                    background: Colors.transparent;
+                    StatusBadge {
+                        text: root.due-label;
+                        tone: root.completed ? 2 : (root.due-overdue ? 4 : 1);
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-due-picker(); }
+                    }
                 }
                 if !root.narrow : SegmentedBar {
                     SegmentedBtn { label: "—"; active: root.priority == 0; clicked => { root.set-priority(0); } }
@@ -86,6 +96,14 @@ export component TodoMetaBar inherits Rectangle {
                 horizontal-stretch: 0;
                 spacing: 4px;
                 Text { text: I18n.todo-custom-lbl; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
+                FluentButton {
+                    has-icon: true;
+                    icon: @image-url("../icons/calendar.svg");
+                    compact: true;
+                    flat: true;
+                    tooltip: I18n.tt-due-calendar;
+                    clicked => { root.open-due-picker(); }
+                }
                 StyledInput {
                     width: 88px;
                     compact: true;
@@ -136,6 +154,14 @@ export component TodoMetaBar inherits Rectangle {
                 alignment: start;
                 spacing: 5px;
                 Text { text: I18n.todo-custom-lbl; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+                FluentButton {
+                    has-icon: true;
+                    icon: @image-url("../icons/calendar.svg");
+                    compact: true;
+                    flat: true;
+                    tooltip: I18n.tt-due-calendar;
+                    clicked => { root.open-due-picker(); }
+                }
                 StyledInput {
                     width: 96px;
                     compact: true;

@@ -4,7 +4,10 @@ use crate::todo_scheduler::sync_note_alarm_to_os;
 use slint::Weak;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use voicenote_core::{AudioPolicyConfig, GeminiConfig, Note, PasteMode, SttStatus};
+use voicenote_core::{
+    derive_voice_note_title, is_placeholder_note_title, AudioPolicyConfig, GeminiConfig, Note,
+    PasteMode, SttStatus,
+};
 use voicenote_infra::{
     detect_and_strip_voice_task_trigger, format_tasks_markdown, parse_extracted_tasks,
     route_transcription_with_local_llm, summarize_notes_hybrid, GeminiClient, SttRequest,
@@ -249,6 +252,21 @@ pub fn spawn_audio_transcription(
                             }
                         }
                     } else {
+                        let got_real_transcript =
+                            routed.used_gemini || !routed.verbatim_text.trim().is_empty();
+                        if !append_mode
+                            && got_real_transcript
+                            && is_placeholder_note_title(&note.title)
+                        {
+                            let title_source = if routed.smart_text.trim().is_empty() {
+                                routed.verbatim_text.as_str()
+                            } else {
+                                routed.smart_text.as_str()
+                            };
+                            if let Some(smart_title) = derive_voice_note_title(title_source) {
+                                note.title = smart_title;
+                            }
+                        }
                         if append_mode && !note.body_smart.trim().is_empty() {
                             note.body_smart.push_str("\n\n");
                             note.body_smart.push_str(&routed.smart_text);

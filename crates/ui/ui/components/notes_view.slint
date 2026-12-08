@@ -113,6 +113,7 @@ export component NotesWorkspace inherits Rectangle {
     callback toggle-selected-todo-completed();
     callback set-todo-due-preset(string);
     callback set-todo-custom-due(string, string);
+    callback open-due-picker();
     callback set-todo-repeat(string);
     callback set-todo-priority(int);
     callback toggle-trash();
@@ -445,6 +446,7 @@ export component NotesWorkspace inherits Rectangle {
                 toggle-selected-todo-completed => { root.toggle-selected-todo-completed(); }
                 set-todo-due-preset(p) => { root.set-todo-due-preset(p); }
                 set-todo-custom-due(d, t) => { root.set-todo-custom-due(d, t); }
+                open-due-picker => { root.open-due-picker(); }
                 set-todo-repeat(r) => { root.set-todo-repeat(r); }
                 set-todo-priority(pr) => { root.set-todo-priority(pr); }
                 toggle-trash => { root.toggle-trash(); }

@@ -178,3 +178,15 @@ export struct LocalLlmStatusUi {
     error_text: string,
     active_model_label: string,
 }
+
+export struct CalendarDayItem {
+    day: int,
+    date_str: string,
+    in_month: bool,
+    is_today: bool,
+    is_selected: bool,
+}
+
+export struct CalendarWeekItem {
+    days: [CalendarDayItem],
+}

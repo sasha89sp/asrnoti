@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { I18n } from "i18n.slint";
 import { I18nLlm } from "i18n_llm.slint";
 import {
-    ActionHistoryItem, AiChatItem, BackupItem, CmdPaletteItem, ConflictItem, DictationHistoryItem, DraftTaskUiItem,
+    ActionHistoryItem, AiChatItem, BackupItem, CalendarDayItem, CalendarWeekItem, CmdPaletteItem, ConflictItem, DictationHistoryItem, DraftTaskUiItem,
     FolderItem, InternalLinkItem, LocalLlmModelUiItem, LocalLlmStatusUi, NoteCardItem, NoteTagChipItem,
     OfflineModelItem, PreviewBlockItem, PreviewSpanItem, ResourceItem, RevisionItem, TagItem, TagRowItem, TocItem,
 } from "types.slint";
@@ -16,7 +16,7 @@ import { WindowOverlaysHost } from "components/window_overlays.slint";
 export {
     I18n, I18nLlm, Theme, FolderItem, TagItem, TagRowItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem,
     PreviewSpanItem, OfflineModelItem, LocalLlmModelUiItem, LocalLlmStatusUi, RevisionItem, CmdPaletteItem, TocItem,
-    ConflictItem, BackupItem, ResourceItem, InternalLinkItem, ActionHistoryItem, AiChatItem, DraftTaskUiItem, DictationHistoryItem
+    ConflictItem, BackupItem, ResourceItem, InternalLinkItem, ActionHistoryItem, AiChatItem, DraftTaskUiItem, DictationHistoryItem, CalendarDayItem, CalendarWeekItem
 }
 
 export component MainWindow inherits Window {
@@ -125,7 +125,7 @@ export component MainWindow inherits Window {
     in-out property <string> integrity-local-hash: ""; in-out property <string> integrity-remote-hash: "";
     in-out property <bool> can-undo-action: false; in-out property <bool> can-redo-action: false; in-out property <int> action-undo-count: 0;
     in-out property <string> undo-action-tooltip: ""; in-out property <string> redo-action-tooltip: "";
-    in-out property <[ActionHistoryItem]> action-history-items; in-out property <bool> action-history-open: false;
+    in-out property <[ActionHistoryItem]> action-history-items; in-out property <bool> action-history-open: false; in-out property <bool> due-picker-open: false; in-out property <string> due-picker-month-label: ""; in-out property <string> due-picker-date: ""; in-out property <string> due-picker-time: "09:00"; in-out property <[CalendarWeekItem]> due-picker-weeks;
     in-out property <bool> ai-assistant-open: false; in-out property <bool> ai-busy: false; in-out property <string> ai-error-text: "";
     in-out property <bool> ai-include-current-note: false; in-out property <[AiChatItem]> ai-chat-messages;
     in-out property <[DraftTaskUiItem]> ai-draft-tasks; in-out property <int> ai-draft-selected-count: 0;
@@ -145,7 +145,7 @@ export component MainWindow inherits Window {
     callback batch-move-to-folder(string); callback batch-add-tag(string); callback batch-trash();
     callback title-edited(string); callback body-edited(string);
     callback toggle-star(); callback toggle-is-todo(bool);
-    callback toggle-selected-todo-completed(); callback set-todo-due-preset(string); callback set-todo-custom-due(string, string); callback set-todo-repeat(string); callback set-todo-priority(int);
+    callback toggle-selected-todo-completed(); callback set-todo-due-preset(string); callback set-todo-custom-due(string, string); callback open-due-picker(); callback due-picker-nav(int); callback due-picker-select-day(string); callback due-picker-adjust-time(int); callback set-todo-repeat(string); callback set-todo-priority(int);
     callback toggle-trash(); callback duplicate-note();
     callback set-view-mode(string); callback set-note-variant(string);
     callback undo-edit(); callback redo-edit(); callback apply-md(string); callback run-find-replace();
@@ -196,6 +196,7 @@ export component MainWindow inherits Window {
             if event.text == Key.Escape {
                 if root.hotkey-capturing { root.hotkey-capturing = false; root.hotkey-capture-target = ""; return accept; }
                 if root.ai-assistant-open { root.ai-assistant-open = false; return accept; }
+                if root.due-picker-open { root.due-picker-open = false; return accept; }
                 if root.action-history-open { root.action-history-open = false; return accept; }
                 if root.cmd-palette-open { root.cmd-palette-open = false; return accept; }
                 if root.revisions-modal-open { root.revisions-modal-open = false; return accept; }
@@ -322,7 +323,7 @@ export component MainWindow inherits Window {
                             title-edited(t) => { root.title-edited(t); } body-edited(b) => { root.body-edited(b); }
                             toggle-star => { root.toggle-star(); } toggle-is-todo(v) => { root.toggle-is-todo(v); }
                             toggle-selected-todo-completed => { root.toggle-selected-todo-completed(); } set-todo-due-preset(p) => { root.set-todo-due-preset(p); }
-                            set-todo-custom-due(d, t) => { root.set-todo-custom-due(d, t); } set-todo-repeat(r) => { root.set-todo-repeat(r); } set-todo-priority(pr) => { root.set-todo-priority(pr); }
+                            set-todo-custom-due(d, t) => { root.set-todo-custom-due(d, t); } open-due-picker => { root.open-due-picker(); } set-todo-repeat(r) => { root.set-todo-repeat(r); } set-todo-priority(pr) => { root.set-todo-priority(pr); }
                             toggle-trash => { root.toggle-trash(); } duplicate-note => { root.duplicate-note(); } set-view-mode(m) => { root.editor-view-mode = m; root.set-view-mode(m); }
                             set-note-variant(v) => { root.note-variant = v; root.set-note-variant(v); } set-font-size(sz) => { Theme.editor-font-size = sz; root.set-editor-font-size(sz / 1px); }
                             undo-edit => { root.undo-edit(); } redo-edit => { root.redo-edit(); } apply-md(a) => { root.apply-md(a); } run-find-replace => { root.run-find-replace(); }
@@ -473,7 +474,7 @@ export component MainWindow inherits Window {
         ai-include-current-note <=> root.ai-include-current-note; ai-chat-messages: root.ai-chat-messages;
         ai-draft-tasks: root.ai-draft-tasks; ai-draft-selected-count: root.ai-draft-selected-count;
         action-history-open <=> root.action-history-open; action-history-items: root.action-history-items;
-        can-undo-action: root.can-undo-action; can-redo-action: root.can-redo-action; action-undo-count: root.action-undo-count;
+        can-undo-action: root.can-undo-action; can-redo-action: root.can-redo-action; action-undo-count: root.action-undo-count; due-picker-open <=> root.due-picker-open; due-picker-month-label: root.due-picker-month-label; due-picker-date <=> root.due-picker-date; due-picker-time <=> root.due-picker-time; due-picker-weeks: root.due-picker-weeks;
 
         cmd-palette-query-changed(q) => { root.cmd-palette-query-changed(q); } cmd-palette-execute(k, id) => { root.cmd-palette-execute(k, id); }
         restore-revision(id) => { root.restore-revision(id); } save-folder-modal(name, pid) => { root.save-folder-modal(name, pid); }
@@ -492,6 +493,6 @@ export component MainWindow inherits Window {
         ai-send-message(m) => { root.ai-send-message(m); } ai-parse-offline-list(t) => { root.ai-parse-offline-list(t); }
         ai-toggle-draft-task(i) => { root.ai-toggle-draft-task(i); } ai-select-all-drafts(v) => { root.ai-select-all-drafts(v); }
         ai-apply-draft-tasks => { root.ai-apply-draft-tasks(); }
-        undo-app-action => { root.undo-app-action(); } redo-app-action => { root.redo-app-action(); } rollback-to-action-id(id) => { root.rollback-to-action-id(id); }
+        undo-app-action => { root.undo-app-action(); } redo-app-action => { root.redo-app-action(); } rollback-to-action-id(id) => { root.rollback-to-action-id(id); } due-picker-nav(d) => { root.due-picker-nav(d); } due-picker-select-day(ds) => { root.due-picker-select-day(ds); } due-picker-adjust-time(m) => { root.due-picker-adjust-time(m); } set-todo-custom-due(d, t) => { root.set-todo-custom-due(d, t); } clear-todo-due => { root.set-todo-due-preset("clear"); }
     }
 }

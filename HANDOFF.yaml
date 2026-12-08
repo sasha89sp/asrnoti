@@ -1,6 +1,6 @@
 project: VoiceNote
 version: 0.7.0
-current_step: 21
+current_step: 22
 step_status: completed
 last_updated: "2026-12-08"
 
@@ -161,6 +161,13 @@ completed_milestones:
       - "diagnostics_view.slint / state.rs: Event Log отсортирован сверху вниз (новые первыми), добавлен SelectableLogBox (read-only TextInput + «Копировать») для Журнала событий, crash.log и CHANGELOG.md"
       - "Визуальная полировка: подсказка пустого «Оглавления» (I18n.ed-toc-empty), кружок задачи и папка на карточках (note_card.slint), переключатель Прогулки и кнопки Задачи/Шаблон (quick_capture_bar.slint), объединённая строка заголовка с блокнотом и сжатый TodoMetaBar без дублей и лишней полосы буфера"
 
+  - id: step_22_voice_titles_and_due_calendar
+    title: "Осмысленные заголовки голосовых заметок, мини-календарь сроков задач и аудит приоритета офлайн-STT"
+    deliverables:
+      - "models.rs / workers.rs: функции is_placeholder_note_title и derive_voice_note_title автоматически подставляют осмысленный заголовок из распознанного текста вместо заглушки «Голосовая заметка ЧЧ:ММ» (без перезаписи ручных заголовков)"
+      - "due_picker_modal.slint / todo_meta_bar.slint / todo_controller.rs / window_overlays.slint: компактное окно DueDatePickerModal (сетка 6x7, навигация по месяцам, кнопка «Сегодня», быстрое время 09:00..21:00, шаги -15м/+15м, ручной ввод ДД.ММ.ГГГГ и ЧЧ:ММ, «Без срока»), вызываемое с бейджа срока или иконки календаря"
+      - "Проверен и зафиксирован фактический фиксированный порядок выбора офлайн-STT в local_stt.rs (GigaAM v2 -> Parakeet -> whisper.cpp -> Vosk -> системный STT ОС)"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -169,5 +176,5 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все изменения Шага 21 выполнены и проверены статическим аудитом (размеры файлов <= 500 строк, сигнатуры коллбэков Slint <-> Rust, существование ресурсов)."
+  - "Все изменения Шага 22 выполнены и проверены статическим аудитом (размеры файлов <= 500 строк, сигнатуры коллбэков Slint <-> Rust, существование ресурсов)."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

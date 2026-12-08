@@ -50,7 +50,8 @@ pub use markdown_preview::{
     PreviewBlockKind, PreviewSpan,
 };
 pub use models::{
-    generate_joplin_id, is_valid_joplin_id, next_repeat_due_ms, MarkupLanguage, Note, NoteRevision,
-    Notebook, Resource, SttJob, SttStatus, SyncState,
+    derive_voice_note_title, generate_joplin_id, is_placeholder_note_title, is_valid_joplin_id,
+    next_repeat_due_ms, MarkupLanguage, Note, NoteRevision, Notebook, Resource, SttJob, SttStatus,
+    SyncState,
 };
 pub use sync_merge::{merge_notes, plan_joplin_import, ImportAction, ImportReport, MergeOutcome};
