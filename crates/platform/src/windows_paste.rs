@@ -260,3 +260,48 @@ fn read_clipboard_text_windows() -> Option<String> {
         out
     }
 }
+
+/// Sends `Shift + Left` `count` times on Windows to visually re-select a freshly pasted formatted span.
+pub fn send_shift_left_keys(count: usize) {
+    if count == 0 {
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+            SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+            KEYEVENTF_KEYUP, VK_LEFT, VK_SHIFT,
+        };
+        let n = count.min(256);
+        let make_key = |vk: u16, flags: u32| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: vk,
+                    wScan: 0,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        };
+        let mut inputs = Vec::with_capacity(n * 2 + 2);
+        inputs.push(make_key(VK_SHIFT, 0));
+        for _ in 0..n {
+            inputs.push(make_key(VK_LEFT, KEYEVENTF_EXTENDEDKEY));
+            inputs.push(make_key(VK_LEFT, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP));
+        }
+        inputs.push(make_key(VK_SHIFT, KEYEVENTF_KEYUP));
+        unsafe {
+            let _ = SendInput(
+                inputs.len() as u32,
+                inputs.as_ptr(),
+                std::mem::size_of::<INPUT>() as i32,
+            );
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = count;
+    }
+}

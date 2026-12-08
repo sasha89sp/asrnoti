@@ -149,7 +149,17 @@ pub fn spawn_webdav_sync(
                     let msg = format!("Синхронизация WebDAV: {err}");
                     s.webdav_test_status = msg.clone();
                     s.push_log(msg.clone());
-                    s.set_toast(msg, None);
+                    s.set_toast(msg.clone(), None);
+                    if s.should_notify_event("error") {
+                        let opts = s.notification_options(false);
+                        voicenote_platform::show_os_notification_ex(
+                            "VoiceNote · Ошибка WebDAV",
+                            &msg,
+                            "",
+                            false,
+                            &opts,
+                        );
+                    }
                 }
             }
             if let Some(ui) = weak_ui.upgrade() {

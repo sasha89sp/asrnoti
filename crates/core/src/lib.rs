@@ -13,8 +13,9 @@ pub use audio_policy::{
 };
 pub use config::{
     AndroidConfig, AppConfig, AudioPolicyConfig, AutostartMethod, EditorFontSize, GeminiConfig,
-    HotkeyConfig, JoplinImportStrategy, Language, MobileStatusBarPos, OfflineSttMode, PasteMode,
-    SidebarMode, ThemeMode, UnlockMode, WebDavConfig, WindowsConfig,
+    HotkeyConfig, JoplinImportStrategy, Language, MobileStatusBarPos, NotificationConfig,
+    NotificationDeliveryMode, OfflineSttMode, PasteMode, SidebarMode, ThemeMode, UnlockMode,
+    WebDavConfig, WindowsConfig,
 };
 pub use config_sync::{merge_portable_configs, ConfigMergeOutcome, PortableSyncConfig};
 pub use events::{

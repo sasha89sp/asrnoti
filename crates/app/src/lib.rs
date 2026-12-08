@@ -121,17 +121,39 @@ pub fn android_main(app: slint::android::AndroidApp) {
         .as_ref()
         .map(|d| d.join("crash.log"))
         .unwrap_or_else(|| PathBuf::from("/data/user/0/app.voicenote/files/voicenote/crash.log"));
-    if let Err(err) = slint::android::init(app) {
+
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        if let Err(err) = slint::android::init(app) {
+            let err_txt = format!("{err}");
+            if !err_txt.contains("AlreadySet") && !err_txt.to_lowercase().contains("already") {
+                let msg = format!("Slint Android init failed: {err_txt}");
+                let _ = voicenote_platform::append_crash_entry(&crash_log, &msg);
+                android_jni::report_android_startup_error(&msg);
+                return;
+            }
+            android_jni::log_android_diagnostic(&format!("Slint platform already initialized: {err_txt}"));
+        }
+        if let Err(err) = run_app(data_dir, false) {
+            let msg = format!("VoiceNote Android run_app failed: {err}");
+            let _ = voicenote_platform::append_crash_entry(&crash_log, &msg);
+            android_jni::report_android_startup_error(&msg);
+        }
+    }));
+
+    if let Err(payload) = outcome {
+        let panic_msg = if let Some(s) = payload.downcast_ref::<&str>() {
+            (*s).to_string()
+        } else if let Some(s) = payload.downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "Unknown Rust panic in android_main".to_string()
+        };
+        let full = format!("VoiceNote Android panic: {panic_msg}");
         let _ = voicenote_platform::append_crash_entry(
-            &crash_log,
-            &format!("Slint Android init failed: {err}"),
+            &PathBuf::from("/data/user/0/app.voicenote/files/voicenote/crash.log"),
+            &full,
         );
-        return;
-    }
-    if let Err(err) = run_app(data_dir, false) {
-        let _ = voicenote_platform::append_crash_entry(
-            &crash_log,
-            &format!("VoiceNote Android run_app failed: {err}"),
-        );
+        android_jni::report_android_startup_error(&full);
     }
 }
+

@@ -102,6 +102,62 @@ impl Default for HotkeyConfig {
     }
 }
 
+fn default_voice_task_triggers() -> String {
+    "задача, создай задачу, поставь задачу, напомни".into()
+}
+
+fn default_notif_duration_secs() -> u16 {
+    8
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NotificationDeliveryMode {
+    Overlay,
+    SystemOs,
+    Both,
+}
+
+impl Default for NotificationDeliveryMode {
+    fn default() -> Self {
+        Self::Overlay
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotificationConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_true")]
+    pub notify_tasks: bool,
+    #[serde(default = "default_true")]
+    pub notify_transcription_done: bool,
+    #[serde(default = "default_true")]
+    pub notify_errors: bool,
+    #[serde(default)]
+    pub delivery_mode: NotificationDeliveryMode,
+    #[serde(default = "default_true")]
+    pub sound_enabled: bool,
+    #[serde(default = "default_notif_duration_secs")]
+    pub duration_secs: u16,
+    #[serde(default = "default_true")]
+    pub sticky_tasks: bool,
+}
+
+impl Default for NotificationConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            notify_tasks: true,
+            notify_transcription_done: true,
+            notify_errors: true,
+            delivery_mode: NotificationDeliveryMode::Overlay,
+            sound_enabled: true,
+            duration_secs: default_notif_duration_secs(),
+            sticky_tasks: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GeminiConfig {
     pub stt_model: String,
@@ -112,6 +168,10 @@ pub struct GeminiConfig {
     pub active_preset: String,
     pub compress_audio: bool,
     pub include_timestamps: bool,
+    #[serde(default = "default_true")]
+    pub smart_voice_task_triggers_enabled: bool,
+    #[serde(default = "default_voice_task_triggers")]
+    pub smart_voice_task_triggers: String,
 }
 
 impl Default for GeminiConfig {
@@ -125,6 +185,8 @@ impl Default for GeminiConfig {
             active_preset: "smart".into(),
             compress_audio: true,
             include_timestamps: false,
+            smart_voice_task_triggers_enabled: true,
+            smart_voice_task_triggers: default_voice_task_triggers(),
         }
     }
 }
@@ -317,7 +379,11 @@ pub struct AppConfig {
     #[serde(default = "default_true")]
     pub voice_tasks_as_separate_cards: bool,
     #[serde(default = "default_true")]
+    pub trash_originals_on_merge: bool,
+    #[serde(default = "default_true")]
     pub notifications_enabled: bool,
+    #[serde(default)]
+    pub notifications: NotificationConfig,
     pub gemini: GeminiConfig,
     pub audio: AudioPolicyConfig,
     pub webdav: WebDavConfig,
@@ -340,7 +406,9 @@ impl Default for AppConfig {
             trash_retention_days: 30,
             compact_list_mode: false,
             voice_tasks_as_separate_cards: true,
+            trash_originals_on_merge: true,
             notifications_enabled: true,
+            notifications: NotificationConfig::default(),
             gemini: GeminiConfig::default(),
             audio: AudioPolicyConfig::default(),
             webdav: WebDavConfig::default(),

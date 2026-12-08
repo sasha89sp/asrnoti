@@ -14,8 +14,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.core.content.ContextCompat
 import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
 
 /**
  * Thin Android host over Rust + Slint (`libvoicenote_app.so`).
@@ -37,9 +40,25 @@ class MainActivity : NativeActivity(), SensorEventListener {
     private var pendingExportSrcPath: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        NativeBridge.initHost(this)
+        installCrashLogger()
+        val nativeOk = NativeBridge.initHost(this)
         NativeBridge.attachActivity(this)
-        super.onCreate(savedInstanceState)
+        if (!nativeOk) {
+            NativeBridge.writeBootLog(
+                this,
+                "MainActivity.onCreate: native library failed before super.onCreate: ${NativeBridge.lastLoadError}"
+            )
+        }
+        try {
+            super.onCreate(savedInstanceState)
+        } catch (err: Throwable) {
+            val sw = StringWriter()
+            err.printStackTrace(PrintWriter(sw))
+            val trace = sw.toString()
+            Log.e("VoiceNote", "NativeActivity.onCreate crashed", err)
+            NativeBridge.writeBootLog(this, "NativeActivity.onCreate CRASH:\n$trace")
+            throw err
+        }
         TaskReminderScheduler.ensureChannels(this)
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -47,9 +66,27 @@ class MainActivity : NativeActivity(), SensorEventListener {
         syncSystemAppearanceToNative()
         intent?.let { handleIncomingIntent(it) }
 
-        window?.decorView?.post {
-            PermissionOnboardingHelper.requestMissingRuntimePermissions(this)
-            PermissionOnboardingHelper.syncPermissionsToNative(this)
+        window?.decorView?.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                PermissionOnboardingHelper.syncPermissionsToNative(this)
+                PermissionOnboardingHelper.requestMissingRuntimePermissions(this)
+            }
+        }, 900L)
+    }
+
+    private fun installCrashLogger() {
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                val sw = StringWriter()
+                throwable.printStackTrace(PrintWriter(sw))
+                NativeBridge.writeBootLog(
+                    applicationContext,
+                    "UNCAUGHT on thread ${thread.name}:\n$sw"
+                )
+            } catch (_: Exception) {
+            }
+            prev?.uncaughtException(thread, throwable)
         }
     }
 

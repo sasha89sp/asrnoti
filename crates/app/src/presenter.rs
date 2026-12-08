@@ -5,8 +5,8 @@ use chrono::{Local, TimeZone};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use voicenote_core::{
-    AutostartMethod, JoplinImportStrategy, Language, MobileStatusBarPos, OfflineSttMode, PasteMode,
-    ThemeMode, UnlockMode,
+    AutostartMethod, JoplinImportStrategy, Language, MobileStatusBarPos, NotificationDeliveryMode,
+    OfflineSttMode, PasteMode, ThemeMode, UnlockMode,
 };
 use voicenote_infra::list_vnbak_backups;
 use voicenote_ui::{BackupItem, I18n, MainWindow, OfflineModelItem, Theme, EMBEDDED_CHANGELOG};
@@ -94,7 +94,24 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     ui.set_urgent_todos_count(state.urgent_todos_count() as i32);
     ui.set_compact_list_mode(state.config.compact_list_mode);
     ui.set_voice_tasks_split(state.config.voice_tasks_as_separate_cards);
-    ui.set_notifications_enabled(state.config.notifications_enabled);
+    ui.set_trash_originals_on_merge(state.config.trash_originals_on_merge);
+    ui.set_notifications_enabled(
+        state.config.notifications_enabled && state.config.notifications.enabled,
+    );
+    ui.set_notif_tasks(state.config.notifications.notify_tasks);
+    ui.set_notif_transcription(state.config.notifications.notify_transcription_done);
+    ui.set_notif_errors(state.config.notifications.notify_errors);
+    ui.set_notif_delivery_mode(
+        match state.config.notifications.delivery_mode {
+            NotificationDeliveryMode::SystemOs => "system",
+            NotificationDeliveryMode::Both => "both",
+            NotificationDeliveryMode::Overlay => "overlay",
+        }
+        .into(),
+    );
+    ui.set_notif_sound(state.config.notifications.sound_enabled);
+    ui.set_notif_duration_secs(i32::from(state.config.notifications.duration_secs));
+    ui.set_notif_sticky_tasks(state.config.notifications.sticky_tasks);
     ui.set_data_dir_writable(state.diagnostics.data_dir_writable);
     ui.set_perm_mic_granted(state.android_permissions.record_audio_granted);
     ui.set_perm_notif_granted(state.android_permissions.notifications_granted);
@@ -107,6 +124,8 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     ui.set_custom_dictionary(state.config.gemini.custom_dictionary.clone().into());
     ui.set_compress_audio(state.config.gemini.compress_audio);
     ui.set_include_timestamps(state.config.gemini.include_timestamps);
+    ui.set_smart_task_triggers_enabled(state.config.gemini.smart_voice_task_triggers_enabled);
+    ui.set_smart_task_triggers(state.config.gemini.smart_voice_task_triggers.clone().into());
     ui.set_auto_stop_silence(state.config.audio.auto_stop_silence);
     ui.set_max_duration_mins(i32::from(state.config.audio.max_duration_minutes));
     ui.set_offline_stt_mode(offline_mode_key(state.config.audio.offline_mode).into());

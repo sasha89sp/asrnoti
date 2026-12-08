@@ -66,7 +66,10 @@ pub use stt::{
 pub use stt_manager::{
     route_transcription, DownloadProgress, OfflineModelManager, RoutedTranscript,
 };
-pub use task_extractor::{format_tasks_markdown, parse_extracted_tasks, ExtractedTask};
+pub use task_extractor::{
+    detect_and_strip_voice_task_trigger, format_tasks_markdown, parse_extracted_tasks,
+    ExtractedTask,
+};
 pub use vault_manager::{VaultError, VaultHeader, VaultManager};
 pub use webdav_client::{WebDavClient, WebDavError};
 pub use webdav_sync::{run_bidirectional_sync, ConflictRecord, SyncError, SyncOutcome};

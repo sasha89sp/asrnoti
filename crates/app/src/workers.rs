@@ -5,8 +5,11 @@ use slint::Weak;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use voicenote_core::{AudioPolicyConfig, GeminiConfig, Note, PasteMode, SttStatus};
-use voicenote_infra::{route_transcription, GeminiClient, OfflineModelManager, SttRequest};
-use voicenote_platform::show_os_notification;
+use voicenote_infra::{
+    detect_and_strip_voice_task_trigger, format_tasks_markdown, parse_extracted_tasks,
+    route_transcription, GeminiClient, OfflineModelManager, SttRequest,
+};
+use voicenote_platform::show_os_notification_ex;
 use voicenote_ui::MainWindow;
 
 /// Tests Gemini API connectivity on a background thread so the Slint UI never blocks.
@@ -142,21 +145,48 @@ pub fn spawn_audio_transcription(
                         s.gemini_key_state = 3;
                         s.gemini_test_status = format!("Ошибка Gemini API: {gerr}");
                     }
-                    let pasted_text = routed.smart_text.clone();
-                    let note_is_todo;
-                    let dur_secs = note.audio_duration_secs;
-                    if gemini_cfg.active_preset == "tasks"
+                    let smart_triggered_tasks = if gemini_cfg.active_preset == "smart"
+                        && gemini_cfg.smart_voice_task_triggers_enabled
+                        && !append_mode
+                    {
+                        detect_and_strip_voice_task_trigger(
+                            &routed.smart_text,
+                            &gemini_cfg.smart_voice_task_triggers,
+                        )
+                        .map(|cleaned| parse_extracted_tasks(&cleaned, chrono::Local::now()))
+                        .unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    };
+                    let effective_tasks = if gemini_cfg.active_preset == "tasks"
                         && s.config.voice_tasks_as_separate_cards
                         && !append_mode
                         && !routed.extracted_tasks.is_empty()
                     {
-                        let tasks = &routed.extracted_tasks;
+                        routed.extracted_tasks.clone()
+                    } else {
+                        smart_triggered_tasks
+                    };
+                    let triggered_from_smart =
+                        gemini_cfg.active_preset == "smart" && !effective_tasks.is_empty();
+
+                    let pasted_text = if triggered_from_smart {
+                        format_tasks_markdown(&effective_tasks)
+                    } else {
+                        routed.smart_text.clone()
+                    };
+                    let note_is_todo;
+                    let dur_secs = note.audio_duration_secs;
+                    if !effective_tasks.is_empty() {
+                        let tasks = &effective_tasks;
                         let first = &tasks[0];
                         note.folder_id = s.default_tasks_folder_id();
                         note.is_todo = true;
                         note.title = first.title.clone();
                         note.body_smart = if tasks.len() > 1 {
                             first.body.clone()
+                        } else if triggered_from_smart {
+                            pasted_text.clone()
                         } else {
                             routed.smart_text.clone()
                         };
@@ -222,14 +252,31 @@ pub fn spawn_audio_transcription(
                             protect,
                         );
                     }
-                    s.push_log(format!("Распознавание завершено ({})", routed.engine_label));
-                    s.set_toast(format!("Готово: {}", routed.engine_label), None);
+                    if triggered_from_smart {
+                        s.push_log(format!(
+                            "Умный режим → автосоздана задача по триггеру ({})",
+                            routed.engine_label
+                        ));
+                        s.set_toast(format!("Создана задача · {}", routed.engine_label), None);
+                    } else {
+                        s.push_log(format!("Распознавание завершено ({})", routed.engine_label));
+                        s.set_toast(format!("Готово: {}", routed.engine_label), None);
+                    }
                     let preview: String = pasted_text.chars().take(180).collect();
-                    if s.config.notifications_enabled
-                        && !walk
-                        && (s.window_hidden || s.platform.is_mobile())
-                    {
-                        show_os_notification("VoiceNote", &preview, &target_note_id, note_is_todo);
+                    if s.should_notify_event("transcription") && !walk {
+                        let opts = s.notification_options(note_is_todo);
+                        let notif_title = if triggered_from_smart {
+                            "VoiceNote · Новая задача"
+                        } else {
+                            "VoiceNote · Расшифровка готова"
+                        };
+                        show_os_notification_ex(
+                            notif_title,
+                            &preview,
+                            &target_note_id,
+                            note_is_todo,
+                            &opts,
+                        );
                     }
                     if routed.stt_status == SttStatus::Ready && !walk {
                         if let Some(ui) = weak_ui.upgrade() {
@@ -276,11 +323,15 @@ pub fn spawn_audio_transcription(
                     };
                     s.push_log(msg.clone());
                     s.set_toast(msg.clone(), None);
-                    if s.config.notifications_enabled
-                        && !s.config.audio.walk_mode
-                        && (s.window_hidden || s.platform.is_mobile())
-                    {
-                        show_os_notification("VoiceNote", &msg, &target_note_id, note_is_todo);
+                    if s.should_notify_event("error") && !s.config.audio.walk_mode {
+                        let opts = s.notification_options(false);
+                        show_os_notification_ex(
+                            "VoiceNote · Ошибка STT",
+                            &msg,
+                            &target_note_id,
+                            note_is_todo,
+                            &opts,
+                        );
                     }
                 }
             }

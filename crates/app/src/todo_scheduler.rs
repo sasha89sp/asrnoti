@@ -4,7 +4,7 @@ use chrono::{Local, TimeZone, Utc};
 use std::sync::{Arc, Mutex};
 use voicenote_core::{next_repeat_due_ms, Language, Note};
 use voicenote_platform::android::{cancel_android_task_alarm, schedule_android_task_alarm};
-use voicenote_platform::show_os_notification;
+use voicenote_platform::show_os_notification_ex;
 use voicenote_ui::MainWindow;
 
 pub fn sync_note_alarm_to_os(note: &Note) {
@@ -34,7 +34,7 @@ pub fn format_due_badge(due_ms: Option<i64>, now_ms: i64, en: bool) -> (String, 
     } else if d.signed_duration_since(today).num_days() == 1 {
         format!("{} {}", if en { "Tomorrow" } else { "Завтра" }, dt.format("%H:%M"))
     } else {
-        dt.format("%d.%m %H:%M").to_string()
+        dt.format("%d.%m.%Y %H:%M").to_string()
     };
     (label, ms <= now_ms)
 }
@@ -126,7 +126,7 @@ pub fn snooze_task_by_id(s: &mut AppState, note_id: &str, mins: u32) {
 pub fn pump_todo_reminders(state: &Arc<Mutex<AppState>>, window: &MainWindow) {
     let now_ms = Utc::now().timestamp_millis();
     let fired = if let Ok(mut s) = state.lock() {
-        if !s.config.notifications_enabled {
+        if !s.should_notify_event("task") {
             return;
         }
         let en = s.config.language == Language::En;
@@ -153,15 +153,16 @@ pub fn pump_todo_reminders(state: &Arc<Mutex<AppState>>, window: &MainWindow) {
             format!("Напоминание: {}", note.title)
         };
         let body = format!("{when_lbl} · {}", note.preview_text());
+        let opts = s.notification_options(true);
         s.push_log(format!("Напоминание по задаче: {}", note.title));
         s.set_toast(title.clone(), None);
         project_to_ui(&s, window);
-        Some((title, body, note.id))
+        Some((title, body, note.id, opts))
     } else {
         None
     };
 
-    if let Some((title, body, note_id)) = fired {
-        show_os_notification(&title, &body, &note_id, true);
+    if let Some((title, body, note_id, opts)) = fired {
+        show_os_notification_ex(&title, &body, &note_id, true, &opts);
     }
 }

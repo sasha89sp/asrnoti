@@ -1,6 +1,6 @@
 use crate::config::{
     AppConfig, AudioPolicyConfig, EditorFontSize, GeminiConfig, JoplinImportStrategy, Language,
-    ThemeMode,
+    NotificationConfig, ThemeMode,
 };
 use serde::{Deserialize, Serialize};
 
@@ -27,7 +27,11 @@ pub struct PortableSyncConfig {
     #[serde(default = "default_true")]
     pub voice_tasks_as_separate_cards: bool,
     #[serde(default = "default_true")]
+    pub trash_originals_on_merge: bool,
+    #[serde(default = "default_true")]
     pub notifications_enabled: bool,
+    #[serde(default)]
+    pub notifications: NotificationConfig,
     pub gemini: GeminiConfig,
     pub audio: AudioPolicyConfig,
     pub webdav_interval_minutes: u16,
@@ -63,7 +67,9 @@ impl AppConfig {
             trash_retention_days: self.trash_retention_days,
             compact_list_mode: self.compact_list_mode,
             voice_tasks_as_separate_cards: self.voice_tasks_as_separate_cards,
+            trash_originals_on_merge: self.trash_originals_on_merge,
             notifications_enabled: self.notifications_enabled,
+            notifications: self.notifications.clone(),
             gemini: self.gemini.clone(),
             audio: self.audio.clone(),
             webdav_interval_minutes: self.webdav.interval_minutes,
@@ -87,7 +93,9 @@ impl AppConfig {
         self.trash_retention_days = remote.trash_retention_days;
         self.compact_list_mode = remote.compact_list_mode;
         self.voice_tasks_as_separate_cards = remote.voice_tasks_as_separate_cards;
+        self.trash_originals_on_merge = remote.trash_originals_on_merge;
         self.notifications_enabled = remote.notifications_enabled;
+        self.notifications = remote.notifications.clone();
         self.gemini = remote.gemini.clone();
         self.audio = remote.audio.clone();
         self.webdav.interval_minutes = remote.webdav_interval_minutes;

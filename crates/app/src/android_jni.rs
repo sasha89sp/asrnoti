@@ -438,4 +438,42 @@ mod jni_exports {
     ) -> jboolean {
         u8::from(is_native_recording_active())
     }
+
+    #[link(name = "log")]
+    extern "C" {
+        fn __android_log_write(prio: i32, tag: *const u8, text: *const u8) -> i32;
+    }
+
+    pub fn log_android_error(msg: &str) {
+        if let (Ok(tag), Ok(text)) = (std::ffi::CString::new("VoiceNote"), std::ffi::CString::new(msg)) {
+            unsafe {
+                __android_log_write(6, tag.as_ptr() as *const u8, text.as_ptr() as *const u8);
+            }
+        }
+    }
+
+    pub fn report_startup_error_to_java(msg: &str) {
+        log_android_error(msg);
+        let _ = with_bridge_class(|env, cls| {
+            if let Ok(j_msg) = env.new_string(msg) {
+                let _ = env.call_static_method(
+                    cls,
+                    "reportStartupError",
+                    "(Ljava/lang/String;)V",
+                    &[JValue::Object(&j_msg)],
+                );
+            }
+        });
+    }
 }
+
+#[cfg(target_os = "android")]
+pub fn report_android_startup_error(msg: &str) {
+    jni_exports::report_startup_error_to_java(msg);
+}
+
+#[cfg(target_os = "android")]
+pub fn log_android_diagnostic(msg: &str) {
+    jni_exports::log_android_error(msg);
+}
+

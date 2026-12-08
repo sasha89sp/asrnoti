@@ -8,6 +8,7 @@ pub mod windows_drop;
 pub mod windows_ducking;
 pub mod windows_hotkeys;
 pub mod windows_notifications;
+pub mod windows_overlay_toast;
 pub mod windows_paste;
 pub mod windows_secrets;
 pub mod windows_sys_ops;
@@ -32,10 +33,10 @@ pub use windows_dialogs::{
 pub use windows_drop::install_windows_drop_target;
 pub use windows_ducking::WindowsAutoDucker;
 pub use windows_hotkeys::{parse_hotkey_chord, start_windows_hotkeys};
-pub use windows_notifications::show_windows_os_notification;
+pub use windows_notifications::{show_windows_notification_with_options, show_windows_os_notification};
 pub use windows_paste::{
     capture_foreground_window, copy_text_to_clipboard, paste_into_window,
-    paste_into_window_with_options, read_text_from_clipboard,
+    paste_into_window_with_options, read_text_from_clipboard, send_shift_left_keys,
 };
 pub use windows_secrets::{
     load_dpapi_secrets, register_external_secret_hooks, save_dpapi_secrets, ExternalSecretHooks,
@@ -48,20 +49,57 @@ pub use windows_sys_ops::{
 };
 pub use windows_tray::{show_tray_balloon, start_windows_tray};
 
-/// Displays an OS-level notification overlay/toast above other applications (Windows & Android).
-pub fn show_os_notification(title: &str, body: &str, note_id: &str, is_todo: bool) {
+/// Delivery options for OS-level and always-on-top notifications.
+#[derive(Debug, Clone)]
+pub struct NotificationOptions {
+    pub delivery_mode: String, // "overlay" | "system" | "both"
+    pub sound_enabled: bool,
+    pub duration_secs: u16,
+    pub sticky: bool,
+    pub dark_theme: bool,
+    pub accent_hex: String,
+}
+
+impl Default for NotificationOptions {
+    fn default() -> Self {
+        Self {
+            delivery_mode: "overlay".into(),
+            sound_enabled: true,
+            duration_secs: 8,
+            sticky: true,
+            dark_theme: true,
+            accent_hex: "#2563eb".into(),
+        }
+    }
+}
+
+/// Displays an OS-level / always-on-top notification respecting user delivery, sound, and timeout options.
+pub fn show_os_notification_ex(
+    title: &str,
+    body: &str,
+    note_id: &str,
+    is_todo: bool,
+    opts: &NotificationOptions,
+) {
     #[cfg(target_os = "windows")]
     {
-        show_windows_os_notification(title, body, note_id, is_todo);
+        show_windows_notification_with_options(title, body, note_id, is_todo, opts);
     }
     #[cfg(target_os = "android")]
     {
+        let _ = opts;
         android::trigger_android_notification(title, body, note_id, is_todo);
     }
     #[cfg(not(any(target_os = "windows", target_os = "android")))]
     {
-        let _ = (title, body, note_id, is_todo);
+        let _ = (title, body, note_id, is_todo, opts);
     }
+}
+
+/// Displays an OS-level notification overlay/toast above other applications (Windows & Android).
+pub fn show_os_notification(title: &str, body: &str, note_id: &str, is_todo: bool) {
+    let opts = NotificationOptions::default();
+    show_os_notification_ex(title, body, note_id, is_todo, &opts);
 }
 
 /// Shares text via native OS share sheet on Android, or copies formatted text to clipboard on desktop.
@@ -136,6 +174,7 @@ pub enum PlatformEvent {
     StopRecording,
     CancelRecording,
     FocusMainWindow,
+    FocusNote(String),
     RepasteLastTranscript,
     TriggerSync,
     RequestExit,

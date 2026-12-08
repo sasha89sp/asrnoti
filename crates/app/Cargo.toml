@@ -21,7 +21,7 @@ chrono.workspace = true
 slint.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
-slint = { version = "1.9", features = ["backend-android-activity-06"] }
+slint = { version = "1.9", features = ["backend-android-activity-06", "renderer-femtovg", "renderer-software"] }
 jni.workspace = true
 
 [target.'cfg(target_os = "windows")'.build-dependencies]

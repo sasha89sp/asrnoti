@@ -30,6 +30,8 @@ export component SettingsSyncPane inherits VerticalLayout {
     callback create-backup();
     callback request-restore-backup(string);
     callback set-backup-interval-hours(int);
+    callback schedule-settings-autosave();
+    callback flush-settings-autosave();
 
     spacing: 10px;
 
@@ -49,15 +51,15 @@ export component SettingsSyncPane inherits VerticalLayout {
             HorizontalLayout {
                 alignment: start;
                 spacing: 6px;
-                FluentButton { label: I18n.sync-yandex; compact: true; active: root.webdav-url == "https://webdav.yandex.ru"; clicked => { root.set-webdav-preset("https://webdav.yandex.ru"); } }
-                FluentButton { label: "Mail.ru"; compact: true; active: root.webdav-url == "https://webdav.cloud.mail.ru"; clicked => { root.set-webdav-preset("https://webdav.cloud.mail.ru"); } }
-                FluentButton { label: I18n.sync-custom; compact: true; clicked => { root.set-webdav-preset("https://dav.example.com"); } }
+                FluentButton { label: I18n.sync-yandex; compact: true; active: root.webdav-url == "https://webdav.yandex.ru"; clicked => { root.set-webdav-preset("https://webdav.yandex.ru"); root.flush-settings-autosave(); } }
+                FluentButton { label: "Mail.ru"; compact: true; active: root.webdav-url == "https://webdav.cloud.mail.ru"; clicked => { root.set-webdav-preset("https://webdav.cloud.mail.ru"); root.flush-settings-autosave(); } }
+                FluentButton { label: I18n.sync-custom; compact: true; clicked => { root.set-webdav-preset("https://dav.example.com"); root.flush-settings-autosave(); } }
             }
-            LineEdit { text <=> root.webdav-url; placeholder-text: I18n.ph-dav-url; }
+            LineEdit { text <=> root.webdav-url; placeholder-text: I18n.ph-dav-url; edited => { root.schedule-settings-autosave(); } }
             HorizontalLayout {
                 spacing: 6px;
-                LineEdit { horizontal-stretch: 1; text <=> root.webdav-user; placeholder-text: I18n.ph-dav-user; }
-                LineEdit { horizontal-stretch: 1; text <=> root.webdav-password; input-type: root.reveal-webdav-pass ? InputType.text : InputType.password; placeholder-text: I18n.ph-dav-pass; }
+                LineEdit { horizontal-stretch: 1; text <=> root.webdav-user; placeholder-text: I18n.ph-dav-user; edited => { root.schedule-settings-autosave(); } }
+                LineEdit { horizontal-stretch: 1; text <=> root.webdav-password; input-type: root.reveal-webdav-pass ? InputType.text : InputType.password; placeholder-text: I18n.ph-dav-pass; edited => { root.schedule-settings-autosave(); } }
                 FluentButton { label: root.reveal-webdav-pass ? I18n.btn-hide : I18n.btn-show; compact: true; clicked => { root.reveal-webdav-pass = !root.reveal-webdav-pass; } }
             }
             if root.webdav-test-status != "" : Text { text: root.webdav-test-status; font-size: 11px; color: Theme.accent; wrap: word-wrap; }
@@ -67,20 +69,20 @@ export component SettingsSyncPane inherits VerticalLayout {
                 HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 4px;
-                    FluentButton { label: I18n.min-5; compact: true; active: root.webdav-interval-mins == 5; clicked => { root.webdav-interval-mins = 5; } }
-                    FluentButton { label: I18n.min-15; compact: true; active: root.webdav-interval-mins == 15; clicked => { root.webdav-interval-mins = 15; } }
-                    FluentButton { label: I18n.min-30; compact: true; active: root.webdav-interval-mins == 30; clicked => { root.webdav-interval-mins = 30; } }
+                    FluentButton { label: I18n.min-5; compact: true; active: root.webdav-interval-mins == 5; clicked => { root.webdav-interval-mins = 5; root.flush-settings-autosave(); } }
+                    FluentButton { label: I18n.min-15; compact: true; active: root.webdav-interval-mins == 15; clicked => { root.webdav-interval-mins = 15; root.flush-settings-autosave(); } }
+                    FluentButton { label: I18n.min-30; compact: true; active: root.webdav-interval-mins == 30; clicked => { root.webdav-interval-mins = 30; root.flush-settings-autosave(); } }
                 }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.sync-auto-triggers; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                Switch { horizontal-stretch: 0; checked <=> root.auto-sync-triggers; }
+                Switch { horizontal-stretch: 0; checked <=> root.auto-sync-triggers; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.sync-e2ee-toggle; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                Switch { horizontal-stretch: 0; checked <=> root.e2ee-enabled; }
+                Switch { horizontal-stretch: 0; checked <=> root.e2ee-enabled; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
@@ -136,7 +138,7 @@ export component SettingsSyncPane inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.bak-upload; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                Switch { horizontal-stretch: 0; checked <=> root.backup-auto-upload; }
+                Switch { horizontal-stretch: 0; checked <=> root.backup-auto-upload; toggled => { root.flush-settings-autosave(); } }
             }
             if root.backups.length == 0 : Text { text: I18n.bak-empty; font-size: 11.5px; color: Theme.text-dim; }
             for b in root.backups : HorizontalLayout {

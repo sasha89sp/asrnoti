@@ -20,6 +20,8 @@ export component SettingsSttPane inherits VerticalLayout {
     in-out property <int> max-duration-mins: 30;
     in-out property <bool> compress-audio: true;
     in-out property <bool> include-timestamps: false;
+    in-out property <bool> smart-task-triggers-enabled: true;
+    in-out property <string> smart-task-triggers: "задача, создай задачу, поставь задачу, напомни";
     in property <string> gemini-test-status: "";
     in property <int> gemini-key-state: 0;
     in property <[OfflineModelItem]> offline-models;
@@ -33,6 +35,8 @@ export component SettingsSttPane inherits VerticalLayout {
     callback download-offline-model(string);
     callback download-offline-runtime(string);
     callback delete-offline-model(string);
+    callback schedule-settings-autosave();
+    callback flush-settings-autosave();
 
     spacing: 10px;
 
@@ -115,13 +119,13 @@ export component SettingsSttPane inherits VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 3px;
                     Text { text: I18n.lbl-stt-model; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
-                    LineEdit { text <=> root.gemini-model; placeholder-text: "gemini-3.5-flash-lite"; }
+                    LineEdit { text <=> root.gemini-model; placeholder-text: "gemini-3.5-flash-lite"; edited => { root.schedule-settings-autosave(); } }
                 }
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 3px;
                     Text { text: I18n.lbl-sum-model; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
-                    LineEdit { text <=> root.gemini-summary-model; placeholder-text: I18n.ph-gemini-sum; }
+                    LineEdit { text <=> root.gemini-summary-model; placeholder-text: I18n.ph-gemini-sum; edited => { root.schedule-settings-autosave(); } }
                 }
             }
             HorizontalLayout {
@@ -131,23 +135,23 @@ export component SettingsSttPane inherits VerticalLayout {
                 FluentButton {
                     label: "gemini-3.5-flash-lite"; compact: true;
                     active: root.gemini-model == "gemini-3.5-flash-lite";
-                    clicked => { root.gemini-model = "gemini-3.5-flash-lite"; root.gemini-summary-model = "gemini-3.5-flash-lite"; }
+                    clicked => { root.gemini-model = "gemini-3.5-flash-lite"; root.gemini-summary-model = "gemini-3.5-flash-lite"; root.flush-settings-autosave(); }
                 }
                 FluentButton {
                     label: "gemini-3.5-flash"; compact: true;
                     active: root.gemini-model == "gemini-3.5-flash";
-                    clicked => { root.gemini-model = "gemini-3.5-flash"; root.gemini-summary-model = "gemini-3.5-flash"; }
+                    clicked => { root.gemini-model = "gemini-3.5-flash"; root.gemini-summary-model = "gemini-3.5-flash"; root.flush-settings-autosave(); }
                 }
             }
             HorizontalLayout {
                 spacing: 6px;
-                LineEdit { horizontal-stretch: 1; text <=> root.proxy-url; placeholder-text: I18n.ph-proxy; }
-                LineEdit { horizontal-stretch: 1; text <=> root.custom-base-url; placeholder-text: I18n.ph-base-url; }
+                LineEdit { horizontal-stretch: 1; text <=> root.proxy-url; placeholder-text: I18n.ph-proxy; edited => { root.schedule-settings-autosave(); } }
+                LineEdit { horizontal-stretch: 1; text <=> root.custom-base-url; placeholder-text: I18n.ph-base-url; edited => { root.schedule-settings-autosave(); } }
             }
             VerticalLayout {
                 spacing: 3px;
                 Text { text: I18n.lbl-custom-dict; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
-                LineEdit { text <=> root.custom-dictionary; placeholder-text: I18n.ph-dict; }
+                LineEdit { text <=> root.custom-dictionary; placeholder-text: I18n.ph-dict; edited => { root.schedule-settings-autosave(); } }
             }
 
             HorizontalLayout {
@@ -175,27 +179,37 @@ export component SettingsSttPane inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.stt-auto-stop; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.auto-stop-silence; }
+                Switch { horizontal-stretch: 0; checked <=> root.auto-stop-silence; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.stt-compress; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.compress-audio; }
+                Switch { horizontal-stretch: 0; checked <=> root.compress-audio; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.stt-timestamps; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.include-timestamps; }
+                Switch { horizontal-stretch: 0; checked <=> root.include-timestamps; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.lbl-codeword; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.stop-by-codeword; }
+                Switch { horizontal-stretch: 0; checked <=> root.stop-by-codeword; toggled => { root.flush-settings-autosave(); } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.lbl-stream-chunks; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                Switch { horizontal-stretch: 0; checked <=> root.stream-audio-chunks; }
+                Switch { horizontal-stretch: 0; checked <=> root.stream-audio-chunks; toggled => { root.flush-settings-autosave(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.stt-smart-triggers; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                Switch { horizontal-stretch: 0; checked <=> root.smart-task-triggers-enabled; toggled => { root.flush-settings-autosave(); } }
+            }
+            if root.smart-task-triggers-enabled : VerticalLayout {
+                spacing: 3px;
+                Text { text: I18n.lbl-smart-triggers; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
+                LineEdit { text <=> root.smart-task-triggers; placeholder-text: I18n.ph-smart-triggers; edited => { root.schedule-settings-autosave(); } }
             }
         }
     }

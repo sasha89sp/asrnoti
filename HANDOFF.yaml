@@ -1,8 +1,8 @@
 project: VoiceNote
 version: 0.7.0
-current_step: 15
+current_step: 16
 step_status: completed
-last_updated: "2026-12-07"
+last_updated: "2026-12-08"
 
 completed_milestones:
   - id: step_1_foundation
@@ -110,6 +110,14 @@ completed_milestones:
       - "Android: нативный BiometricPrompt (AndroidBiometricHelper.kt), исходящее «Поделиться» (ACTION_SEND), реальная системная тема и Material You акцент, PROXIMITY_SCREEN_OFF_WAKE_LOCK, SAF-диалоги и AndroidOsStt.kt"
       - "Редактор и Joplin RAW: автопродолжение списков по Enter, форматирование по курсору (CursorMemory), открытие вложений по клику (включая :/<id>), улучшенный HTML-предпросмотр и импорт/экспорт папок Joplin RAW (joplin_raw.rs)"
 
+  - id: step_16_tasks_notifications_autosave_android_fix
+    title: "Win32-уведомления поверх окон, задачи с годом и кастомной датой, голосовой триггер задач, автосохранение Настроек и стабильный старт Android"
+    deliverables:
+      - "Windows поверх всех окон: windows_overlay_toast.rs (HWND_TOPMOST + WS_EX_NOACTIVATE, интерактивные кнопки «Выполнить / +15 мин / Открыть / ×») + settings_notifications.slint (режимы, фильтры событий, звук, 5с/8с/15с, липкие задачи, тест)"
+      - "Задачи и голос: кнопки +1 нед. / +1 мес., произвольная дата и время (ДД.ММ.ГГГГ + ЧЧ:ММ), год во всех датах (%d.%m.%Y %H:%M) и опциональное распознавание голосовых триггеров задач в «Умном» режиме (task_extractor.rs)"
+      - "UX редактора и Настроек: сохранение выделения после B/I/U/S (send_shift_left_keys), автосохранение Настроек без кнопки «Сохранить» (мгновенно на тумблерах + 450мс дебаунс + сброс при выходе) и опция переноса оригиналов в Корзину при объединении заметок (trash_originals_on_merge)"
+      - "Android стабильный запуск: явные рендереры Slint (renderer-femtovg + renderer-software), выравнивание ELF 16 КБ (-Wl,-z,max-page-size=16384 + useLegacyPackaging=false), проверки readelf в CI, strip=debuginfo, catch_unwind + AlreadySet, отложенные разрешения и диалог/лог voicenote_boot.log"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -118,5 +126,5 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все пункты 1–4 реализованы без заглушек и TODO; каждый файл .rs/.slint/.kt строго <= 500 строк, 0 несоответствий привязок Rust <-> Slint <-> Kotlin JNI, 0 битых @image-url."
+  - "Все 9 доработок Шага 16 реализованы без заглушек; статический аудит подтвердил: 0 файлов > 500 строк, 0 todo!/unimplemented!, 0 рассинхронов Rust <-> Slint <-> I18n <-> Kotlin JNI, 0 битых @image-url и сбалансированный синтаксис Slint."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

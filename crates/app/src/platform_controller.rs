@@ -210,6 +210,13 @@ pub fn start_platform_event_pump(
                 window.set_audio_play_progress(progress);
             }
 
+            if let Some(dirty_at) = s.settings_dirty_at {
+                if dirty_at.elapsed() >= Duration::from_millis(450) {
+                    crate::settings_controller::save_config_from_ui_silent(&mut s, &window);
+                    window.set_config_rev(s.config.config_rev as i32);
+                }
+            }
+
             if let Some(deadline) = s.toast_expires_at {
                 if Instant::now() >= deadline {
                     s.toast_message.clear();
@@ -275,19 +282,20 @@ fn handle_platform_event(
             }
         }
         PlatformEvent::FocusMainWindow => {
-            let cfg_snap = if let Ok(mut s) = state.lock() {
+            let cfg_snap = state.lock().ok().map(|mut s| {
                 s.window_hidden = false;
-                Some(s.config.clone())
-            } else {
-                None
-            };
-            let _ = window.show();
-            if let Some(cfg) = cfg_snap {
-                crate::appearance_controller::restore_window_geometry(window, &cfg);
-            }
-            voicenote_platform::focus_existing_voicenote_window();
-            voicenote_platform::install_windows_drop_target();
-            window.set_in_settings(false);
+                s.config.clone()
+            });
+            reveal_main_window(window, cfg_snap.as_ref());
+        }
+        PlatformEvent::FocusNote(note_id) => {
+            let cfg_snap = state.lock().ok().map(|mut s| {
+                s.window_hidden = false;
+                crate::editor_controller::select_note(&mut s, &note_id);
+                project_to_ui(&s, window);
+                s.config.clone()
+            });
+            reveal_main_window(window, cfg_snap.as_ref());
         }
         PlatformEvent::RepasteLastTranscript => {
             if let Ok(mut s) = state.lock() {
@@ -417,27 +425,28 @@ fn handle_platform_event(
     }
 }
 
+fn reveal_main_window(window: &MainWindow, cfg: Option<&voicenote_core::AppConfig>) {
+    let _ = window.show();
+    if let Some(c) = cfg {
+        crate::appearance_controller::restore_window_geometry(window, c);
+    }
+    voicenote_platform::focus_existing_voicenote_window();
+    voicenote_platform::install_windows_drop_target();
+    window.set_in_settings(false);
+}
+
 fn handle_incoming_audio_file(
     path: PathBuf,
     state: &Arc<Mutex<AppState>>,
     weak: &Weak<MainWindow>,
 ) {
-    let Ok(meta) = fs::metadata(&path) else {
-        return;
-    };
+    let Ok(meta) = fs::metadata(&path) else { return };
     if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_INCOMING_AUDIO_BYTES {
         return;
     }
-    let Ok(bytes) = fs::read(&path) else {
-        return;
-    };
-    let mime = match path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_lowercase()
-        .as_str()
-    {
+    let Ok(bytes) = fs::read(&path) else { return };
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let mime = match ext.as_str() {
         "ogg" => "audio/ogg",
         "mp3" => "audio/mpeg",
         "m4a" => "audio/mp4",
@@ -445,44 +454,34 @@ fn handle_incoming_audio_file(
         _ => "audio/wav",
     };
 
-    let payload = if let Ok(mut s) = state.lock() {
-        let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("audio");
-        let mut note = Note::new_text(s.default_folder_id(), format!("Аудио: {fname}"), false);
-        note.stt_status = SttStatus::Processing;
-        note.body_smart = "⏳ Распознавание импортированного аудиофайла…".into();
-        let nid = note.id.clone();
-        let _ = s.store.upsert_note(note);
-        s.selected_note_id = Some(nid.clone());
-        s.mark_note_mutated();
-        s.push_log(format!("Импортирован аудиофайл (Share-in / Drop): {fname}"));
-        s.set_toast(format!("Распознавание {fname}…"), None);
-        (
-            s.gemini_api_key.clone(),
-            s.config.gemini.clone(),
-            s.config.audio.clone(),
-            s.platform.paths().models_dir.clone(),
-            nid,
-        )
-    } else {
-        return;
-    };
+    let Ok(mut s) = state.lock() else { return };
+    let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("audio");
+    let mut note = Note::new_text(s.default_folder_id(), format!("Аудио: {fname}"), false);
+    note.stt_status = SttStatus::Processing;
+    note.body_smart = "⏳ Распознавание импортированного аудиофайла…".into();
+    let nid = note.id.clone();
+    let _ = s.store.upsert_note(note);
+    s.selected_note_id = Some(nid.clone());
+    s.mark_note_mutated();
+    s.push_log(format!("Импортирован аудиофайл (Share-in / Drop): {fname}"));
+    s.set_toast(format!("Распознавание {fname}…"), None);
+    let (key, gem, aud, models_dir) = (
+        s.gemini_api_key.clone(),
+        s.config.gemini.clone(),
+        s.config.audio.clone(),
+        s.platform.paths().models_dir.clone(),
+    );
+    drop(s);
+
     refresh(state, weak);
     let req = SttRequest {
         audio_bytes: bytes,
         mime_type: mime.into(),
-        mode: payload.1.active_preset.clone(),
-        custom_dictionary: payload.1.custom_dictionary.clone(),
-        include_timestamps: payload.1.include_timestamps,
+        mode: gem.active_preset.clone(),
+        custom_dictionary: gem.custom_dictionary.clone(),
+        include_timestamps: gem.include_timestamps,
     };
     spawn_audio_transcription(
-        payload.0,
-        payload.1,
-        payload.2,
-        payload.3,
-        req,
-        payload.4,
-        false,
-        state.clone(),
-        weak.clone(),
+        key, gem, aud, models_dir, req, nid, false, state.clone(), weak.clone(),
     );
 }

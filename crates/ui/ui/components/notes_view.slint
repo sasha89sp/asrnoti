@@ -46,6 +46,8 @@ export component NotesWorkspace inherits Rectangle {
     in-out property <bool> selected-is-todo: false;
     in property <bool> selected-todo-completed: false;
     in property <string> selected-due-label: "";
+    in-out property <string> selected-due-date-input: "";
+    in-out property <string> selected-due-time-input: "";
     in property <bool> selected-due-overdue: false;
     in property <string> selected-repeat: "";
     in property <int> selected-priority: 0;
@@ -101,6 +103,7 @@ export component NotesWorkspace inherits Rectangle {
     callback toggle-is-todo(bool);
     callback toggle-selected-todo-completed();
     callback set-todo-due-preset(string);
+    callback set-todo-custom-due(string, string);
     callback set-todo-repeat(string);
     callback set-todo-priority(int);
     callback toggle-trash();
@@ -370,6 +373,8 @@ export component NotesWorkspace inherits Rectangle {
                 selected-is-todo <=> root.selected-is-todo;
                 selected-todo-completed: root.selected-todo-completed;
                 selected-due-label: root.selected-due-label;
+                selected-due-date-input <=> root.selected-due-date-input;
+                selected-due-time-input <=> root.selected-due-time-input;
                 selected-due-overdue: root.selected-due-overdue;
                 selected-repeat: root.selected-repeat;
                 selected-priority: root.selected-priority;
@@ -400,6 +405,7 @@ export component NotesWorkspace inherits Rectangle {
                 toggle-is-todo(v) => { root.toggle-is-todo(v); }
                 toggle-selected-todo-completed => { root.toggle-selected-todo-completed(); }
                 set-todo-due-preset(p) => { root.set-todo-due-preset(p); }
+                set-todo-custom-due(d, t) => { root.set-todo-custom-due(d, t); }
                 set-todo-repeat(r) => { root.set-todo-repeat(r); }
                 set-todo-priority(pr) => { root.set-todo-priority(pr); }
                 toggle-trash => { root.toggle-trash(); }

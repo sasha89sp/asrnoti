@@ -1,7 +1,7 @@
 use crate::controller::refresh;
 use crate::state::AppState;
 use crate::todo_scheduler::{complete_task_by_id, format_due_badge, sync_note_alarm_to_os};
-use chrono::{Days, Local, NaiveTime, TimeZone, Utc};
+use chrono::{Datelike, Days, Local, Months, NaiveDate, NaiveTime, TimeZone, Utc};
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 use voicenote_core::Language;
@@ -41,6 +41,28 @@ pub fn bind_todo_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                             .map(|d| d.timestamp_millis())
                     }
                     "plus_1h" => Some(Utc::now().timestamp_millis() + 3_600_000),
+                    "plus_1w" => {
+                        let next_w = now_local
+                            .date_naive()
+                            .checked_add_days(Days::new(7))
+                            .unwrap_or(now_local.date_naive());
+                        let t = NaiveTime::from_hms_opt(9, 0, 0).unwrap();
+                        Local
+                            .from_local_datetime(&next_w.and_time(t))
+                            .earliest()
+                            .map(|d| d.timestamp_millis())
+                    }
+                    "plus_1m" => {
+                        let next_m = now_local
+                            .date_naive()
+                            .checked_add_months(Months::new(1))
+                            .unwrap_or(now_local.date_naive());
+                        let t = NaiveTime::from_hms_opt(9, 0, 0).unwrap();
+                        Local
+                            .from_local_datetime(&next_m.and_time(t))
+                            .earliest()
+                            .map(|d| d.timestamp_millis())
+                    }
                     _ => None,
                 };
                 note.is_todo = true;
@@ -60,6 +82,41 @@ pub fn bind_todo_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                     format!("Срок: {lbl}")
                 };
                 s.set_toast(toast, None);
+            }
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_set_todo_custom_due(move |date_raw, time_raw| {
+        if let Ok(mut s) = st.lock() {
+            let en = s.config.language == Language::En;
+            match parse_custom_date_time(date_raw.as_str(), time_raw.as_str()) {
+                Ok(due_ms) => {
+                    if let Some(mut note) = s.selected_note() {
+                        note.is_todo = true;
+                        note.todo_due = Some(due_ms);
+                        note.touch();
+                        s.reminded_task_ids.remove(&note.id);
+                        sync_note_alarm_to_os(&note);
+                        let (lbl, _) =
+                            format_due_badge(Some(due_ms), Utc::now().timestamp_millis(), en);
+                        let _ = s.store.upsert_note(note);
+                        s.mark_note_mutated();
+                        s.set_toast(
+                            if en {
+                                format!("Reminder set: {lbl}")
+                            } else {
+                                format!("Напоминание: {lbl}")
+                            },
+                            None,
+                        );
+                    }
+                }
+                Err(msg) => {
+                    s.set_toast(msg, None);
+                }
             }
         }
         refresh(&st, &weak);
@@ -139,9 +196,64 @@ pub fn bind_todo_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_set_notifications_enabled(move |enabled| {
         if let Ok(mut s) = st.lock() {
             s.config.notifications_enabled = enabled;
+            s.config.notifications.enabled = enabled;
             s.bump_config_rev();
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
         }
         refresh(&st, &weak);
     });
+}
+
+fn parse_custom_date_time(date_raw: &str, time_raw: &str) -> Result<i64, String> {
+    let now = Local::now();
+    let d_str = date_raw.trim();
+    let t_str = time_raw.trim();
+
+    let date = if d_str.is_empty() {
+        now.date_naive()
+    } else if let Ok(nd) = NaiveDate::parse_from_str(d_str, "%d.%m.%Y") {
+        nd
+    } else if let Ok(nd) = NaiveDate::parse_from_str(d_str, "%Y-%m-%d") {
+        nd
+    } else if let Ok(nd) = NaiveDate::parse_from_str(d_str, "%d/%m/%Y") {
+        nd
+    } else {
+        let parts: Vec<&str> = d_str.split('.').collect();
+        if parts.len() == 2 {
+            let d = parts[0]
+                .parse::<u32>()
+                .map_err(|_| "Неверный формат даты (пример: 25.12.2026)".to_string())?;
+            let m = parts[1]
+                .parse::<u32>()
+                .map_err(|_| "Неверный формат даты (пример: 25.12.2026)".to_string())?;
+            let mut y = now.year();
+            let mut nd = NaiveDate::from_ymd_opt(y, m, d)
+                .ok_or_else(|| "Такой даты не существует".to_string())?;
+            if nd < now.date_naive() {
+                y += 1;
+                if let Some(next) = NaiveDate::from_ymd_opt(y, m, d) {
+                    nd = next;
+                }
+            }
+            nd
+        } else {
+            return Err("Формат даты: ДД.ММ.ГГГГ (например, 08.01.2027)".into());
+        }
+    };
+
+    let time = if t_str.is_empty() {
+        NaiveTime::from_hms_opt(9, 0, 0).unwrap()
+    } else if let Ok(nt) = NaiveTime::parse_from_str(t_str, "%H:%M") {
+        nt
+    } else if let Ok(nt) = NaiveTime::parse_from_str(t_str, "%H.%M") {
+        nt
+    } else {
+        return Err("Формат времени: ЧЧ:ММ (например, 14:30)".into());
+    };
+
+    Local
+        .from_local_datetime(&date.and_time(time))
+        .earliest()
+        .map(|dt| dt.timestamp_millis())
+        .ok_or_else(|| "Не удалось преобразовать локальную дату и время".into())
 }

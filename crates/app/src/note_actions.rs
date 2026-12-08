@@ -21,6 +21,7 @@ pub fn batch_merge_checked(s: &mut AppState) {
         s.set_toast("Выберите минимум 2 заметки для объединения", None);
         return;
     }
+    let source_ids: Vec<String> = selected.iter().map(|n| n.id.clone()).collect();
     let mut combined = Note::new_text(
         s.default_folder_id(),
         format!("Объединённая заметка ({} шт.)", selected.len()),
@@ -31,12 +32,37 @@ pub fn batch_merge_checked(s: &mut AppState) {
         body.push_str(&format!("## {}\n{}\n\n", n.title, n.body_smart.trim()));
     }
     combined.body_smart = body;
+    combined.source_note_ids = source_ids.clone();
     let id = combined.id.clone();
     let _ = s.store.upsert_note(combined);
+
+    let trash_originals = s.config.trash_originals_on_merge;
+    if trash_originals {
+        let now = Utc::now().timestamp_millis();
+        for mut src in selected {
+            src.is_trashed = true;
+            src.trashed_at = Some(now);
+            src.touch();
+            sync_note_alarm_to_os(&src);
+            let _ = s.store.upsert_note(src);
+        }
+    }
+
     s.selected_note_id = Some(id);
     s.checked_ids.clear();
     s.mark_note_mutated();
-    s.set_toast("Заметки объединены", None);
+    if trash_originals {
+        let count = source_ids.len();
+        s.push_log(format!(
+            "Заметки объединены; исходники ({count} шт.) перенесены в корзину"
+        ));
+        s.set_toast(
+            format!("Заметки объединены · исходники ({count}) в корзине"),
+            Some(PendingUndo::RestoreTrash(source_ids)),
+        );
+    } else {
+        s.set_toast("Заметки объединены", None);
+    }
 }
 
 pub fn batch_trash_checked(s: &mut AppState) {

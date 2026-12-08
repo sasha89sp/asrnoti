@@ -3,16 +3,27 @@ use crate::state::AppState;
 use crate::workers::{spawn_gemini_test, spawn_model_download, spawn_runtime_binary_download};
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use voicenote_core::{
-    AutostartMethod, HotkeyConfig, Language, MobileStatusBarPos, OfflineSttMode, PasteMode,
+    AutostartMethod, HotkeyConfig, Language, MobileStatusBarPos, NotificationDeliveryMode,
+    OfflineSttMode, PasteMode,
 };
 use voicenote_infra::{save_json_atomic, validate_proxy_url, AudioCaptureController};
 use voicenote_platform::{
-    open_directory_in_shell, parse_hotkey_chord, start_windows_hotkeys, sync_windows_autostart,
+    open_directory_in_shell, parse_hotkey_chord, show_os_notification_ex, start_windows_hotkeys,
+    sync_windows_autostart,
 };
 use voicenote_ui::MainWindow;
 
 pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
+    save_config_from_ui_inner(state, ui, true);
+}
+
+pub fn save_config_from_ui_silent(state: &mut AppState, ui: &MainWindow) {
+    save_config_from_ui_inner(state, ui, false);
+}
+
+fn save_config_from_ui_inner(state: &mut AppState, ui: &MainWindow, show_toast: bool) {
     let proxy = ui.get_proxy_url().to_string();
     if let Err(err) = validate_proxy_url(&proxy) {
         state.set_toast(err.to_string(), None);
@@ -28,13 +39,29 @@ pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
     state.config.gemini.custom_dictionary = ui.get_custom_dictionary().to_string();
     state.config.gemini.compress_audio = ui.get_compress_audio();
     state.config.gemini.include_timestamps = ui.get_include_timestamps();
+    state.config.gemini.smart_voice_task_triggers_enabled = ui.get_smart_task_triggers_enabled();
+    state.config.gemini.smart_voice_task_triggers = ui.get_smart_task_triggers().to_string();
     state.config.audio.auto_stop_silence = ui.get_auto_stop_silence();
     state.config.audio.max_duration_minutes = ui.get_max_duration_mins().clamp(1, 240) as u16;
     state.config.audio.stop_by_codeword = ui.get_stop_by_codeword();
     state.config.audio.stream_chunks_to_disk = ui.get_stream_audio_chunks();
     state.config.compact_list_mode = ui.get_compact_list_mode();
     state.config.voice_tasks_as_separate_cards = ui.get_voice_tasks_split();
-    state.config.notifications_enabled = ui.get_notifications_enabled();
+    state.config.trash_originals_on_merge = ui.get_trash_originals_on_merge();
+    let notif_enabled = ui.get_notifications_enabled();
+    state.config.notifications_enabled = notif_enabled;
+    state.config.notifications.enabled = notif_enabled;
+    state.config.notifications.notify_tasks = ui.get_notif_tasks();
+    state.config.notifications.notify_transcription_done = ui.get_notif_transcription();
+    state.config.notifications.notify_errors = ui.get_notif_errors();
+    state.config.notifications.delivery_mode = match ui.get_notif_delivery_mode().as_str() {
+        "system" => NotificationDeliveryMode::SystemOs,
+        "both" => NotificationDeliveryMode::Both,
+        _ => NotificationDeliveryMode::Overlay,
+    };
+    state.config.notifications.sound_enabled = ui.get_notif_sound();
+    state.config.notifications.duration_secs = ui.get_notif_duration_secs().clamp(3, 60) as u16;
+    state.config.notifications.sticky_tasks = ui.get_notif_sticky_tasks();
     state.config.audio.offline_mode = match ui.get_offline_stt_mode().as_str() {
         "queue" => OfflineSttMode::QueueOnly,
         "local" => OfflineSttMode::LocalEngine,
@@ -91,8 +118,11 @@ pub fn save_config_from_ui(state: &mut AppState, ui: &MainWindow) {
 
     match save_json_atomic(&state.platform.paths().config_path, &state.config) {
         Ok(()) => {
-            state.push_log("Настройки сохранены атомарно (config.json + DPAPI/Keystore)");
-            state.set_toast("Настройки сохранены", None);
+            state.settings_dirty_at = None;
+            if show_toast {
+                state.push_log("Настройки сохранены атомарно (config.json + DPAPI/Keystore)");
+                state.set_toast("Настройки сохранены", None);
+            }
         }
         Err(err) => {
             state.push_log(format!("Ошибка сохранения настроек: {err}"));
@@ -111,6 +141,7 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             .map(|mut s| {
                 s.gemini_api_key = trimmed.clone();
                 s.gemini_key_state = 0;
+                s.settings_dirty_at = Some(Instant::now());
                 if trimmed.is_empty() {
                     s.gemini_test_status.clear();
                 }
@@ -369,6 +400,52 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             refresh(&st, &weak);
             if let Some((key, cfg)) = auto_test {
                 spawn_gemini_test(key, cfg, st.clone(), weak.clone());
+            }
+        }
+    });
+
+    let st = state.clone();
+    ui.on_schedule_settings_autosave(move || {
+        if let Ok(mut s) = st.lock() {
+            s.settings_dirty_at = Some(Instant::now());
+        }
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_flush_settings_autosave(move || {
+        if let Some(w) = weak.upgrade() {
+            if let Ok(mut s) = st.lock() {
+                save_config_from_ui_silent(&mut s, &w);
+                w.set_config_rev(s.config.config_rev as i32);
+            }
+        }
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_test_notification(move || {
+        if let Some(w) = weak.upgrade() {
+            let payload = if let Ok(mut s) = st.lock() {
+                save_config_from_ui_silent(&mut s, &w);
+                let en = s.config.language == Language::En;
+                let opts = s.notification_options(true);
+                let title = if en {
+                    "VoiceNote · Test reminder"
+                } else {
+                    "VoiceNote · Тестовое уведомление"
+                };
+                let body = if en {
+                    "Always-on-top alert works over all windows."
+                } else {
+                    "Уведомление поверх всех окон работает корректно."
+                };
+                Some((title.to_string(), body.to_string(), opts))
+            } else {
+                None
+            };
+            if let Some((title, body, opts)) = payload {
+                show_os_notification_ex(&title, &body, "", false, &opts);
             }
         }
     });

@@ -22,6 +22,8 @@ export component NoteEditorPane inherits Rectangle {
     in-out property <bool> selected-is-todo: false;
     in property <bool> selected-todo-completed: false;
     in property <string> selected-due-label: "";
+    in-out property <string> selected-due-date-input: "";
+    in-out property <string> selected-due-time-input: "";
     in property <bool> selected-due-overdue: false;
     in property <string> selected-repeat: "";
     in property <int> selected-priority: 0;
@@ -53,6 +55,7 @@ export component NoteEditorPane inherits Rectangle {
     callback toggle-is-todo(bool);
     callback toggle-selected-todo-completed();
     callback set-todo-due-preset(string);
+    callback set-todo-custom-due(string, string);
     callback set-todo-repeat(string);
     callback set-todo-priority(int);
     callback toggle-trash();
@@ -131,8 +134,11 @@ export component NoteEditorPane inherits Rectangle {
             due-overdue: root.selected-due-overdue;
             repeat-mode: root.selected-repeat;
             priority: root.selected-priority;
+            custom-date <=> root.selected-due-date-input;
+            custom-time <=> root.selected-due-time-input;
             toggle-completed => { root.toggle-selected-todo-completed(); }
             set-due-preset(p) => { root.set-todo-due-preset(p); }
+            set-custom-due(d, t) => { root.set-todo-custom-due(d, t); }
             set-repeat(r) => { root.set-todo-repeat(r); }
             set-priority(pr) => { root.set-todo-priority(pr); }
         }

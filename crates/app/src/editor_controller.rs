@@ -243,18 +243,30 @@ pub fn bind_md_selection_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>
             Some(clip.as_str())
         };
         let formatted = format_markdown_selection(selected, action);
+        let pasted_chars = if selected.is_some() {
+            formatted.chars().count()
+        } else {
+            0
+        };
         if let Ok(mut s) = st.lock() {
             s.last_undo_snapshot_at = None;
+            s.last_md_pasted_chars = pasted_chars;
         }
         voicenote_platform::copy_text_to_clipboard(&formatted).is_ok()
     });
 
     let st = state.clone();
     ui.on_finish_md_selection_paste(move || {
-        if let Ok(mut s) = st.lock() {
+        let chars_to_reselect = if let Ok(mut s) = st.lock() {
             if let Some(prev) = s.saved_clipboard_before_md.take() {
                 let _ = voicenote_platform::copy_text_to_clipboard(&prev);
             }
+            std::mem::take(&mut s.last_md_pasted_chars)
+        } else {
+            0
+        };
+        if chars_to_reselect > 0 {
+            voicenote_platform::send_shift_left_keys(chars_to_reselect);
         }
     });
 }

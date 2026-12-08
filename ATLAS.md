@@ -66,9 +66,10 @@
 - `crates/platform/src/windows_secrets.rs` — шифрование секретов (`gemini_api_key`, `webdav_password`) через Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`) с затиранием в памяти.
 - `crates/platform/src/windows_hotkeys.rs` — настраиваемые глобальные хоткеи и настоящий Push-to-Talk (`GetAsyncKeyState`, горячая перерегистрация через `PostThreadMessageW`) с диагностикой конфликтов ОС.
 - `crates/platform/src/windows_dialogs.rs` — нативные диалоги открытия/сохранения файлов (`GetOpenFileNameW`/`GetSaveFileNameW`), выбора папок (`SHBrowseForFolderW`) и открытия файлов/папок в оболочке ОС.
-- `crates/platform/src/windows_notifications.rs` — локальные уведомления задач Windows (системный трей-баллун / PowerShell Toast fallback).
+- `crates/platform/src/windows_notifications.rs` — маршрутизация уведомлений Windows (поверх окон / системный трей / оба) с настройками звука, длительности и липкости.
+- `crates/platform/src/windows_overlay_toast.rs` — нативные Win32-уведомления поверх всех окон (`HWND_TOPMOST` + `WS_EX_NOACTIVATE`, GDI) с интерактивными кнопками «Выполнить / +15 мин / Открыть / ×».
 - `crates/platform/src/windows_tray.rs` — нативная иконка системного трея (`Shell_NotifyIconW`) с контекстным меню и уведомлениями.
-- `crates/platform/src/windows_paste.rs` — запоминание активного `HWND`, системный буфер обмена `CF_UNICODETEXT` и автовставка `Ctrl+V` (`SendInput`) без потери фокуса.
+- `crates/platform/src/windows_paste.rs` — запоминание активного `HWND`, системный буфер обмена `CF_UNICODETEXT`, автовставка `Ctrl+V` и `send_shift_left_keys` (`SendInput`) для сохранения выделения после форматирования.
 - `crates/platform/src/android.rs` — адаптер Android, атомарный статус записи для Quick Settings Tile и диспетчер JNI-действий.
 - `crates/platform/src/unix_desktop.rs` — адаптер Linux (`XDG_DATA_HOME`) и macOS (`Application Support`).
 - `crates/platform/src/fallback.rs` — модульный резервный адаптер для прочих платформ (iOS/тесты).
@@ -91,15 +92,16 @@
 - `crates/ui/ui/components/note_preview.slint` — многосегментный нативный рендерер предпросмотра (`PreviewSpanItem`, клик для редактирования, кликабельные чекбоксы и ссылки `:/<id>`).
 - `crates/ui/ui/components/editor_bars.slint` — адаптивная мета-панель блокнота/тегов (`EditorMetaBar`) и компактный аудиоплеер со скраббером (`EditorAudioPlayerBar`).
 - `crates/ui/ui/components/editor_toolbar.slint` — панель форматирования (`B`/`I`/`U`/`S`, заголовки, списки, цитаты) и действий буфера обмена.
-- `crates/ui/ui/components/todo_meta_bar.slint` — панель управления To-Do задачей (статус, пресеты срока, повтор и приоритет).
+- `crates/ui/ui/components/todo_meta_bar.slint` — панель управления To-Do задачей (статус, пресеты «Сегодня / Завтра / +1 нед. / +1 мес.», произвольная дата/время `ДД.ММ.ГГГГ` + `ЧЧ:ММ`, повтор и приоритет).
 - `crates/ui/ui/components/quick_capture_bar.slint` — верхняя панель быстрой голосовой записи, `Walk Mode` и создания заметок/задач.
 - `crates/ui/ui/components/notes_view.slint` — адаптивная центральная/правая рабочая область (глобальный/компактный режимы, разделитель и лента заметок).
 - `crates/ui/ui/components/note_editor.slint` — адаптивный Markdown/HTML-редактор и предпросмотр, оглавление (TOC), поиск/замена, кнопка «Готово», Undo/Redo, ссылки `:/<id>`, экспорт `.md` и вложения.
 - `crates/ui/ui/components/modals.slint` — модальные окна: Палитра команд (`Ctrl+K` с глобальным поиском), История версий, Управление блокнотом («Для задач» / родительская папка), Восстановление `.vnbak`, Пакетные действия.
-- `crates/ui/ui/components/settings_general.slint` — вкладка «Общие и ОС»: тема, акцент ОС, шрифт, язык `RU / EN`, понятные карточки хоткеев + Push-to-Talk, рабочий тест микрофона (`%`), буфер обмена, задачи и уведомления ОС.
-- `crates/ui/ui/components/settings_stt.slint` — вкладка «Запись / STT»: Gemini API, пресеты, длительность/тишина, словарь, офлайн-модели и кнопка автоскачивания бинарника `.exe`.
+- `crates/ui/ui/components/settings_notifications.slint` — карточка детальных настроек уведомлений (режим «Поверх окон / ОС / Оба», события задач/расшифровки/ошибок, звук, длительность, липкие задачи и кнопка «Тест»).
+- `crates/ui/ui/components/settings_general.slint` — вкладка «Общие и ОС»: тема, акцент ОС, шрифт, язык `RU / EN`, понятные карточки хоткеев + Push-to-Talk, тест микрофона (`%`), буфер обмена, объединение заметок в Корзину и встроенная `SettingsNotificationsCard`.
+- `crates/ui/ui/components/settings_stt.slint` — вкладка «Запись / STT»: Gemini API, пресеты, триггер задач в «Умном» режиме, длительность/тишина, словарь, офлайн-модели и автоскачивание бинарника `.exe`.
 - `crates/ui/ui/components/settings_sync.slint` — вкладка «WebDAV и E2EE»: настройка сервера/интервала/автосинхронизации, режим разблокировки, смена мастер-пароля и бэкапы `.vnbak`.
-- `crates/ui/ui/components/settings_view.slint` — корневой экран 5 вкладок Настроек (Общие/ОС, Запись/STT, WebDAV/E2EE/Бэкапы, Joplin `.jex`/`.md`, Диагностика).
+- `crates/ui/ui/components/settings_view.slint` — корневой экран 5 вкладок Настроек с автосохранением (`✓ Автосохранение`, без кнопки «Сохранить»).
 - `crates/ui/ui/components/mobile_chrome.slint` — мобильный заголовок, выдвижное 3-зонное меню со свайпом (`MobileSwipeEdge` + `MobileDrawerOverlay`), нижняя панель из 5 действий и мобильный статус-бар.
 - `crates/ui/ui/components/window_overlays.slint` — хост модальных окон, блокировки, `QuickResultOverlay`, `ContextMenuOverlay`, `TooltipOverlay` и тостов с отменой.
 - `crates/ui/ui/app_window.slint` — корневое окно `MainWindow` (`min-width: 640px`, авто-свёртывание меню `< 980px`, нисходящие ширины панелей, `Ctrl+K`/`Ctrl+F`/`Esc`, Desktop + Mobile).
@@ -138,12 +140,12 @@
 - `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties` — корневая конфигурация Gradle.
 - `android/app/build.gradle.kts` — сборка `.apk` (`arm64-v8a`, `v0.7.0`) с подключением `jniLibs`.
 - `android/app/src/main/AndroidManifest.xml` — манифест с `MainActivity`, `voicenote://toggle`, `voicenote://record`, Share-in, `Foreground Service`, `Quick Settings Tile`, `AppWidget`, `TaskReminderReceiver` и `BootCompletedReceiver`.
-- `android/app/src/main/kotlin/app/voicenote/NativeBridge.kt` — JNI-мост из Kotlin-сервисов в Rust `libvoicenote_app.so`.
+- `android/app/src/main/kotlin/app/voicenote/NativeBridge.kt` — JNI-мост из Kotlin-сервисов в Rust `libvoicenote_app.so`, журнал старта `voicenote_boot.log` и диалог критических ошибок `reportStartupError`.
 - `android/app/src/main/kotlin/app/voicenote/AndroidKeystoreVault.kt` — аппаратное AES-256-GCM хранилище секретов поверх `AndroidKeyStore`.
 - `android/app/src/main/kotlin/app/voicenote/AndroidBiometricHelper.kt` — нативная биометрическая разблокировка (`BiometricPrompt`, API 28+, совместима напрямую с `NativeActivity`).
 - `android/app/src/main/kotlin/app/voicenote/AndroidOsStt.kt` — офлайн-распознавание аудиофайлов через встроенный `SpeechRecognizer` (Android 13+ API 33 `EXTRA_AUDIO_SOURCE` PCM-pipe).
 - `android/app/src/main/kotlin/app/voicenote/PermissionOnboardingHelper.kt` — проверка и запрос разрешений (`RECORD_AUDIO`, `POST_NOTIFICATIONS`, `BLUETOOTH_CONNECT`, исключение батареи) и виброотклик (Haptics).
-- `android/app/src/main/kotlin/app/voicenote/MainActivity.kt` — тонкий наследник `NativeActivity` (deep links, Share-in/Share-out, SAF-пикеры, `PROXIMITY_SCREEN_OFF_WAKE_LOCK`, тёмная тема и акцент Material You, Haptics и синхронизация разрешений).
+- `android/app/src/main/kotlin/app/voicenote/MainActivity.kt` — тонкий наследник `NativeActivity` (перехват необработанных исключений в `voicenote_boot.log`, отложенный запрос разрешений, deep links, Share-in/Share-out, SAF-пикеры, `PROXIMITY_SCREEN_OFF_WAKE_LOCK`, тёмная тема и акцент Material You, Haptics).
 - `android/app/src/main/kotlin/app/voicenote/RecordingForegroundService.kt` — фоновая служба записи с `WakeLock`, Bluetooth-микрофоном, Haptics и уведомлением «Стоп/Отмена».
 - `android/app/src/main/kotlin/app/voicenote/QuickRecordTileService.kt` — плитка шторки Quick Settings с отображением активной записи из Rust.
 - `android/app/src/main/kotlin/app/voicenote/VoiceNoteWidgetProvider.kt` — виджет рабочего стола.

@@ -56,6 +56,8 @@ pub struct AppState {
     pub recording_started_at: Option<Instant>,
     pub last_undo_snapshot_at: Option<Instant>,
     pub saved_clipboard_before_md: Option<String>,
+    pub last_md_pasted_chars: usize,
+    pub settings_dirty_at: Option<Instant>,
     pub last_note_mutation_at: Option<Instant>,
     pub startup_sync_pending: bool,
     pub last_sync_error_at: Option<Instant>,
@@ -250,6 +252,8 @@ impl AppState {
             recording_started_at: None,
             last_undo_snapshot_at: None,
             saved_clipboard_before_md: None,
+            last_md_pasted_chars: 0,
+            settings_dirty_at: None,
             last_note_mutation_at: None,
             startup_sync_pending,
             last_sync_error_at: None,
@@ -289,6 +293,44 @@ impl AppState {
 
     pub fn mark_note_mutated(&mut self) {
         self.last_note_mutation_at = Some(Instant::now());
+    }
+
+    pub fn should_notify_event(&self, kind: &str) -> bool {
+        if !self.config.notifications_enabled || !self.config.notifications.enabled {
+            return false;
+        }
+        match kind {
+            "task" => self.config.notifications.notify_tasks,
+            "transcription" => self.config.notifications.notify_transcription_done,
+            "error" => self.config.notifications.notify_errors,
+            _ => true,
+        }
+    }
+
+    pub fn notification_options(&self, is_todo: bool) -> voicenote_platform::NotificationOptions {
+        let dark = match self.config.theme {
+            voicenote_core::ThemeMode::Dark => true,
+            voicenote_core::ThemeMode::Light => false,
+            voicenote_core::ThemeMode::System => self.platform.os_prefers_dark(),
+        };
+        let accent = if self.config.use_os_accent {
+            self.platform.os_accent_hex()
+        } else {
+            self.config.accent_hex.clone()
+        };
+        let delivery = match self.config.notifications.delivery_mode {
+            voicenote_core::NotificationDeliveryMode::Overlay => "overlay",
+            voicenote_core::NotificationDeliveryMode::SystemOs => "system",
+            voicenote_core::NotificationDeliveryMode::Both => "both",
+        };
+        voicenote_platform::NotificationOptions {
+            delivery_mode: delivery.into(),
+            sound_enabled: self.config.notifications.sound_enabled,
+            duration_secs: self.config.notifications.duration_secs.clamp(3, 60),
+            sticky: is_todo && self.config.notifications.sticky_tasks,
+            dark_theme: dark,
+            accent_hex: accent,
+        }
     }
 
     pub fn bump_config_rev(&mut self) {

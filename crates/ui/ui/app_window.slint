@@ -51,12 +51,15 @@ export component MainWindow inherits Window {
     in-out property <bool> is-recording: false; in-out property <string> rec-timer: "00:00"; in-out property <float> audio-level: 0.0;
     in-out property <bool> mic-testing: false; in-out property <float> mic-test-level: 0.0; in-out property <int> mic-test-pct: 0; in-out property <string> mic-test-status-text: "Нажмите «Проверка уровня»";
     in-out property <string> quick-mode: "smart"; in-out property <bool> walk-mode: false;
-    in-out property <bool> voice-tasks-split: true; in-out property <bool> notifications-enabled: true;
+    in-out property <bool> voice-tasks-split: true; in-out property <bool> trash-originals-on-merge: true; in-out property <bool> notifications-enabled: true;
+    in-out property <bool> notif-tasks: true; in-out property <bool> notif-transcription: true; in-out property <bool> notif-errors: true;
+    in-out property <string> notif-delivery-mode: "overlay"; in-out property <bool> notif-sound: true; in-out property <int> notif-duration-secs: 8; in-out property <bool> notif-sticky-tasks: true;
     in-out property <string> search-query: ""; in-out property <string> sort-mode: "updated";
-    in-out property <string> selected-title: ""; in-out property <string> selected-body: "";
+    in-out property <string> selected-note-id: ""; in-out property <string> selected-title: ""; in-out property <string> selected-body: "";
     in-out property <string> selected-folder-name: ""; in-out property <string> selected-folder-id: ""; in-out property <string> new-tag-input: "";
     in-out property <bool> selected-starred: false; in-out property <bool> selected-is-todo: false;
-    in-out property <bool> selected-todo-completed: false; in-out property <string> selected-due-label: ""; in-out property <bool> selected-due-overdue: false;
+    in-out property <bool> selected-todo-completed: false; in-out property <string> selected-due-label: "";
+    in-out property <string> selected-due-date-input: ""; in-out property <string> selected-due-time-input: ""; in-out property <bool> selected-due-overdue: false;
     in-out property <string> selected-repeat: ""; in-out property <int> selected-priority: 0;
     in-out property <bool> selected-is-trashed: false;
     in-out property <bool> selected-is-html: false; in-out property <bool> selected-is-conflict: false; in-out property <bool> selected-has-audio: false;
@@ -82,6 +85,7 @@ export component MainWindow inherits Window {
     in-out property <string> offline-stt-mode: "hybrid"; in-out property <bool> stop-by-codeword: true; in-out property <bool> stream-audio-chunks: true;
     in-out property <bool> auto-stop-silence: false; in-out property <int> max-duration-mins: 30;
     in-out property <bool> compress-audio: true; in-out property <bool> include-timestamps: false;
+    in-out property <bool> smart-task-triggers-enabled: true; in-out property <string> smart-task-triggers: "задача, создай задачу, поставь задачу, напомни";
     in-out property <string> gemini-test-status: ""; in-out property <int> gemini-key-state: 0;
     in-out property <string> gemini-status-short: "Gemini: нет ключа"; in-out property <string> model-download-error: "";
     in-out property <string> webdav-url: "https://webdav.yandex.ru"; in-out property <string> webdav-user: ""; in-out property <string> webdav-password: "";
@@ -125,7 +129,7 @@ export component MainWindow inherits Window {
     callback batch-move-to-folder(string); callback batch-add-tag(string); callback batch-trash();
     callback title-edited(string); callback body-edited(string);
     callback toggle-star(); callback toggle-is-todo(bool);
-    callback toggle-selected-todo-completed(); callback set-todo-due-preset(string); callback set-todo-repeat(string); callback set-todo-priority(int);
+    callback toggle-selected-todo-completed(); callback set-todo-due-preset(string); callback set-todo-custom-due(string, string); callback set-todo-repeat(string); callback set-todo-priority(int);
     callback toggle-trash(); callback duplicate-note();
     callback set-view-mode(string); callback set-note-variant(string);
     callback undo-edit(); callback redo-edit(); callback apply-md(string); callback run-find-replace();
@@ -153,7 +157,7 @@ export component MainWindow inherits Window {
     callback set-editor-font-size(float); callback set-mobile-statusbar-pos(string);
     callback set-autostart-method(string); callback set-backup-interval-hours(int);
     callback set-sidebar-mode(string); callback save-panel-layout(int, float);
-    callback save-settings(); callback run-toast-undo(); callback dismiss-toast();
+    callback save-settings(); callback schedule-settings-autosave(); callback flush-settings-autosave(); callback test-notification(); callback run-toast-undo(); callback dismiss-toast();
 
     FocusScope {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
@@ -203,13 +207,13 @@ export component MainWindow inherits Window {
                     conflict-count: root.conflict-count; urgent-todos-count: root.urgent-todos-count;
                     folders-expanded: root.folders-expanded; tags-expanded: root.tags-expanded;
                     folders: root.folders; tags: root.tags;
-                    select-scope(s) => { root.in-settings = false; root.select-scope(s); }
-                    select-folder(id) => { root.in-settings = false; root.select-folder(id); }
+                    select-scope(s) => { if root.in-settings { root.flush-settings-autosave(); } root.in-settings = false; root.select-scope(s); }
+                    select-folder(id) => { if root.in-settings { root.flush-settings-autosave(); } root.in-settings = false; root.select-folder(id); }
                     edit-folder(id, name) => { root.open-edit-folder(id, name); }
                     create-folder => { root.open-create-folder(); }
                     toggle-folders => { root.folders-expanded = !root.folders-expanded; }
                     toggle-tags => { root.tags-expanded = !root.tags-expanded; }
-                    select-tag(t) => { root.in-settings = false; root.select-tag(t); }
+                    select-tag(t) => { if root.in-settings { root.flush-settings-autosave(); } root.in-settings = false; root.select-tag(t); }
                     open-settings => { root.in-settings = true; }
                     trigger-sync => { root.trigger-sync(); }
                     cycle-mode => {
@@ -263,6 +267,7 @@ export component MainWindow inherits Window {
                             selected-folder-name: root.selected-folder-name; selected-tags: root.selected-tags; new-tag-input <=> root.new-tag-input;
                             preview-blocks: root.preview-blocks; selected-starred: root.selected-starred; selected-is-todo <=> root.selected-is-todo;
                             selected-todo-completed: root.selected-todo-completed; selected-due-label: root.selected-due-label;
+                            selected-due-date-input <=> root.selected-due-date-input; selected-due-time-input <=> root.selected-due-time-input;
                             selected-due-overdue: root.selected-due-overdue; selected-repeat: root.selected-repeat; selected-priority: root.selected-priority;
                             selected-is-trashed: root.selected-is-trashed; selected-is-html: root.selected-is-html;
                             selected-is-conflict: root.selected-is-conflict; selected-has-audio: root.selected-has-audio;
@@ -291,6 +296,7 @@ export component MainWindow inherits Window {
                             toggle-star => { root.toggle-star(); } toggle-is-todo(v) => { root.toggle-is-todo(v); }
                             toggle-selected-todo-completed => { root.toggle-selected-todo-completed(); }
                             set-todo-due-preset(p) => { root.set-todo-due-preset(p); }
+                            set-todo-custom-due(d, t) => { root.set-todo-custom-due(d, t); }
                             set-todo-repeat(r) => { root.set-todo-repeat(r); }
                             set-todo-priority(pr) => { root.set-todo-priority(pr); }
                             toggle-trash => { root.toggle-trash(); } duplicate-note => { root.duplicate-note(); }
@@ -322,7 +328,11 @@ export component MainWindow inherits Window {
                             diag-error-count: root.diag-error-count; hotkey-status-text: root.hotkey-status-text; hotkey-ok: root.hotkey-ok;
                             data-dir-writable: root.data-dir-writable; selected-mic-name: root.mic-status-text; mic-testing: root.mic-testing;
                             mic-test-level: root.mic-test-level; mic-test-pct: root.mic-test-pct; mic-test-status-text: root.mic-test-status-text;
-                            voice-tasks-split <=> root.voice-tasks-split; notifications-enabled <=> root.notifications-enabled;
+                            voice-tasks-split <=> root.voice-tasks-split; trash-originals-on-merge <=> root.trash-originals-on-merge;
+                            notifications-enabled <=> root.notifications-enabled; notif-tasks <=> root.notif-tasks;
+                            notif-transcription <=> root.notif-transcription; notif-errors <=> root.notif-errors;
+                            notif-delivery-mode <=> root.notif-delivery-mode; notif-sound <=> root.notif-sound;
+                            notif-duration-secs <=> root.notif-duration-secs; notif-sticky-tasks <=> root.notif-sticky-tasks;
                             hotkey-primary <=> root.hotkey-primary; hotkey-secondary <=> root.hotkey-secondary;
                             hotkey-paste-last <=> root.hotkey-paste-last; hotkey-cancel <=> root.hotkey-cancel;
                             hotkey-push-to-talk <=> root.hotkey-push-to-talk; hotkey-capturing <=> root.hotkey-capturing;
@@ -339,7 +349,8 @@ export component MainWindow inherits Window {
                             quick-mode: root.quick-mode; offline-stt-mode <=> root.offline-stt-mode; stop-by-codeword <=> root.stop-by-codeword;
                             stream-audio-chunks <=> root.stream-audio-chunks; auto-stop-silence <=> root.auto-stop-silence;
                             max-duration-mins <=> root.max-duration-mins; compress-audio <=> root.compress-audio;
-                            include-timestamps <=> root.include-timestamps; gemini-test-status: root.gemini-test-status;
+                            include-timestamps <=> root.include-timestamps; smart-task-triggers-enabled <=> root.smart-task-triggers-enabled;
+                            smart-task-triggers <=> root.smart-task-triggers; gemini-test-status: root.gemini-test-status;
                             gemini-key-state: root.gemini-key-state; model-download-error: root.model-download-error;
                             webdav-url <=> root.webdav-url; webdav-user <=> root.webdav-user; webdav-password <=> root.webdav-password;
                             webdav-interval-mins <=> root.webdav-interval-mins; auto-sync-triggers <=> root.auto-sync-triggers;
@@ -376,7 +387,9 @@ export component MainWindow inherits Window {
                             export-joplin-raw => { root.export-joplin-raw(); } import-joplin-raw => { root.import-joplin-raw(); }
                             export-plain-md => { root.export-plain-md(); } refresh-diagnostics => { root.refresh-diagnostics(); }
                             copy-diagnostic-report => { root.copy-diagnostic-report(); } clear-crash-log => { root.clear-crash-log(); }
-                            save-settings => { root.save-settings(); }
+                            schedule-settings-autosave => { root.schedule-settings-autosave(); }
+                            flush-settings-autosave => { root.flush-settings-autosave(); }
+                            test-notification => { root.test-notification(); }
                         }
                     }
                 }

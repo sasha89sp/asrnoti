@@ -30,7 +30,10 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
         ui.set_internal_links(ModelRc::from(Rc::new(VecModel::<InternalLinkItem>::default())));
         ui.set_selected_has_audio(false);
         ui.set_selected_todo_completed(false);
+        ui.set_selected_note_id("".into());
         ui.set_selected_due_label("".into());
+        ui.set_selected_due_date_input("".into());
+        ui.set_selected_due_time_input("".into());
         ui.set_selected_due_overdue(false);
         ui.set_selected_repeat("".into());
         ui.set_selected_priority(0);
@@ -147,13 +150,32 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
     if ui.get_selected_body().as_str() != body.as_str() {
         ui.set_selected_body(body.clone().into());
     }
+    let switched_note = ui.get_selected_note_id().as_str() != note.id.as_str();
+    if switched_note {
+        ui.set_selected_note_id(note.id.clone().into());
+    }
     ui.set_selected_starred(note.is_starred);
     ui.set_selected_is_todo(note.is_todo);
     ui.set_selected_todo_completed(note.todo_completed.is_some());
     let (due_lbl, due_overdue) =
         format_due_badge(note.todo_due, Utc::now().timestamp_millis(), en);
+    let due_changed = ui.get_selected_due_label().as_str() != due_lbl.as_str();
     ui.set_selected_due_label(due_lbl.into());
     ui.set_selected_due_overdue(due_overdue);
+    if switched_note || due_changed {
+        if let Some(due_ms) = note.todo_due {
+            let dt = Local
+                .timestamp_millis_opt(due_ms)
+                .single()
+                .unwrap_or_else(Local::now);
+            ui.set_selected_due_date_input(dt.format("%d.%m.%Y").to_string().into());
+            ui.set_selected_due_time_input(dt.format("%H:%M").to_string().into());
+        } else {
+            let default_dt = Local::now();
+            ui.set_selected_due_date_input(default_dt.format("%d.%m.%Y").to_string().into());
+            ui.set_selected_due_time_input("09:00".into());
+        }
+    }
     ui.set_selected_repeat(note.todo_repeat.clone().unwrap_or_default().into());
     ui.set_selected_priority(i32::from(note.todo_priority));
     ui.set_selected_is_trashed(note.is_trashed);

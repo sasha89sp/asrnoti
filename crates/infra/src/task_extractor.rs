@@ -1,4 +1,7 @@
-use chrono::{DateTime, Datelike, Days, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
+use chrono::{
+    DateTime, Datelike, Days, Duration, Local, Months, NaiveDate, NaiveDateTime, NaiveTime,
+    TimeZone,
+};
 use serde::Deserialize;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +76,69 @@ pub fn parse_extracted_tasks(raw: &str, now_local: DateTime<Local>) -> Vec<Extra
     out
 }
 
+/// Detects if a Smart-mode voice transcript starts with one of the configured comma/semicolon-separated
+/// trigger phrases (e.g., "задача", "создай задачу", "напомни") and returns the cleaned task text.
+pub fn detect_and_strip_voice_task_trigger(raw: &str, triggers_csv: &str) -> Option<String> {
+    let trimmed = raw
+        .trim()
+        .trim_start_matches(|c: char| matches!(c, '—' | '-' | '•' | '*' | '"' | '\'' | '«' | '»'))
+        .trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut triggers: Vec<String> = triggers_csv
+        .split([',', ';', '\n'])
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if triggers.is_empty() {
+        return None;
+    }
+    triggers.sort_by_key(|b| std::cmp::Reverse(b.chars().count()));
+
+    let lower_chars: Vec<char> = trimmed.to_lowercase().chars().collect();
+    let orig_chars: Vec<char> = trimmed.chars().collect();
+
+    for trig in &triggers {
+        let t_chars: Vec<char> = trig.chars().collect();
+        if t_chars.len() > lower_chars.len() {
+            continue;
+        }
+        if lower_chars[..t_chars.len()] != t_chars[..] {
+            continue;
+        }
+        // Ensure match ends on word boundary / punctuation
+        let boundary_ok = match lower_chars.get(t_chars.len()) {
+            None => true,
+            Some(&ch) => !ch.is_alphanumeric(),
+        };
+        if !boundary_ok {
+            continue;
+        }
+        let rest_raw: String = orig_chars[t_chars.len()..].iter().collect();
+        let rest = rest_raw
+            .trim_start_matches(|c: char| {
+                c.is_whitespace() || matches!(c, ':' | ',' | '.' | '-' | '—' | ';' | '!' | '?')
+            })
+            .trim();
+        let final_text = if rest.is_empty() {
+            trimmed.to_string()
+        } else {
+            capitalize_first(rest)
+        };
+        return Some(final_text);
+    }
+    None
+}
+
+fn capitalize_first(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        None => String::new(),
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+    }
+}
+
 pub fn format_tasks_markdown(tasks: &[ExtractedTask]) -> String {
     if tasks.is_empty() {
         return String::new();
@@ -86,7 +152,7 @@ pub fn format_tasks_markdown(tasks: &[ExtractedTask]) -> String {
                     .timestamp_millis_opt(due)
                     .single()
                     .unwrap_or_else(Local::now);
-                line.push_str(&format!(" ({})", dt.format("%d.%m %H:%M")));
+                line.push_str(&format!(" ({})", dt.format("%d.%m.%Y %H:%M")));
             }
             if !t.body.trim().is_empty() && t.body.trim() != format!("- [ ] {}", t.title.trim()) {
                 line.push_str(&format!("\n  {}", t.body.trim()));
@@ -206,30 +272,42 @@ fn infer_priority(lower: &str) -> u8 {
 }
 
 fn infer_due_ms(lower: &str, now_local: DateTime<Local>) -> Option<i64> {
-    let mut target_date = None;
-    if lower.contains("послезавтра") || lower.contains("day after tomorrow") {
-        target_date = now_local.date_naive().checked_add_days(Days::new(2));
-    } else if lower.contains("завтра") || lower.contains("tomorrow") {
-        target_date = now_local.date_naive().checked_add_days(Days::new(1));
-    } else if lower.contains("сегодня") || lower.contains("today") {
-        target_date = Some(now_local.date_naive());
-    } else {
-        let weekdays = [
-            ("понедельник", chrono::Weekday::Mon),
-            ("вторник", chrono::Weekday::Tue),
-            ("сред", chrono::Weekday::Wed),
-            ("четверг", chrono::Weekday::Thu),
-            ("пятниц", chrono::Weekday::Fri),
-            ("суббот", chrono::Weekday::Sat),
-            ("воскресен", chrono::Weekday::Sun),
-        ];
-        for (kw, wd) in weekdays {
-            if lower.contains(kw) {
-                let cur = now_local.weekday().num_days_from_monday();
-                let tgt = wd.num_days_from_monday();
-                let delta = if tgt > cur { tgt - cur } else { 7 + tgt - cur };
-                target_date = now_local.date_naive().checked_add_days(Days::new(delta as u64));
-                break;
+    if let Some(hours) = parse_relative_hours(lower) {
+        return Some((now_local + Duration::hours(i64::from(hours))).timestamp_millis());
+    }
+
+    let mut target_date = extract_explicit_date(lower, now_local);
+    if target_date.is_none() {
+        if lower.contains("через месяц") || lower.contains("in a month") || lower.contains("next month") {
+            target_date = now_local.date_naive().checked_add_months(Months::new(1));
+        } else if lower.contains("через неделю") || lower.contains("in a week") || lower.contains("next week") {
+            target_date = now_local.date_naive().checked_add_days(Days::new(7));
+        } else if let Some(days) = parse_relative_days(lower) {
+            target_date = now_local.date_naive().checked_add_days(Days::new(u64::from(days)));
+        } else if lower.contains("послезавтра") || lower.contains("day after tomorrow") {
+            target_date = now_local.date_naive().checked_add_days(Days::new(2));
+        } else if lower.contains("завтра") || lower.contains("tomorrow") {
+            target_date = now_local.date_naive().checked_add_days(Days::new(1));
+        } else if lower.contains("сегодня") || lower.contains("today") {
+            target_date = Some(now_local.date_naive());
+        } else {
+            let weekdays = [
+                ("понедельник", chrono::Weekday::Mon),
+                ("вторник", chrono::Weekday::Tue),
+                ("сред", chrono::Weekday::Wed),
+                ("четверг", chrono::Weekday::Thu),
+                ("пятниц", chrono::Weekday::Fri),
+                ("суббот", chrono::Weekday::Sat),
+                ("воскресен", chrono::Weekday::Sun),
+            ];
+            for (kw, wd) in weekdays {
+                if lower.contains(kw) {
+                    let cur = now_local.weekday().num_days_from_monday();
+                    let tgt = wd.num_days_from_monday();
+                    let delta = if tgt > cur { tgt - cur } else { 7 + tgt - cur };
+                    target_date = now_local.date_naive().checked_add_days(Days::new(delta as u64));
+                    break;
+                }
             }
         }
     }
@@ -251,6 +329,77 @@ fn infer_due_ms(lower: &str, now_local: DateTime<Local>) -> Option<i64> {
         .from_local_datetime(&date.and_time(time))
         .earliest()
         .map(|dt| dt.timestamp_millis())
+}
+
+fn parse_relative_hours(lower: &str) -> Option<u32> {
+    if lower.contains("через час") || lower.contains("in an hour") || lower.contains("in 1 hour") {
+        return Some(1);
+    }
+    let tokens: Vec<&str> = lower.split_whitespace().collect();
+    for w in tokens.windows(3) {
+        if w[0] == "через" || w[0] == "in" {
+            if let Ok(n) = w[1].parse::<u32>() {
+                if n > 0 && n <= 168 && (w[2].starts_with("час") || w[2].starts_with("hour")) {
+                    return Some(n);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn parse_relative_days(lower: &str) -> Option<u32> {
+    let tokens: Vec<&str> = lower.split_whitespace().collect();
+    for w in tokens.windows(3) {
+        if w[0] == "через" || w[0] == "in" {
+            if let Ok(n) = w[1].parse::<u32>() {
+                if n > 0 && n <= 3650 {
+                    if w[2].starts_with("дн") || w[2].starts_with("ден") || w[2].starts_with("day") {
+                        return Some(n);
+                    }
+                    if w[2].starts_with("недел") || w[2].starts_with("week") {
+                        return Some(n.saturating_mul(7));
+                    }
+                    if w[2].starts_with("месяц") || w[2].starts_with("month") {
+                        return Some(n.saturating_mul(30));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn extract_explicit_date(lower: &str, now_local: DateTime<Local>) -> Option<NaiveDate> {
+    for tok in lower.split_whitespace() {
+        let clean = tok.trim_matches(|c: char| !c.is_ascii_digit() && c != '.' && c != '-');
+        let parts: Vec<&str> = clean.split('.').collect();
+        if parts.len() == 3 {
+            if let (Ok(d), Ok(m), Ok(y)) = (
+                parts[0].parse::<u32>(),
+                parts[1].parse::<u32>(),
+                parts[2].parse::<i32>(),
+            ) {
+                let full_y = if y < 100 { 2000 + y } else { y };
+                if let Some(nd) = NaiveDate::from_ymd_opt(full_y, m, d) {
+                    return Some(nd);
+                }
+            }
+        } else if parts.len() == 2 {
+            if let (Ok(d), Ok(m)) = (parts[0].parse::<u32>(), parts[1].parse::<u32>()) {
+                let cur_y = now_local.year();
+                if let Some(nd) = NaiveDate::from_ymd_opt(cur_y, m, d) {
+                    if nd < now_local.date_naive() {
+                        if let Some(next_y) = NaiveDate::from_ymd_opt(cur_y + 1, m, d) {
+                            return Some(next_y);
+                        }
+                    }
+                    return Some(nd);
+                }
+            }
+        }
+    }
+    None
 }
 
 fn extract_hh_mm(lower: &str) -> Option<NaiveTime> {
@@ -299,5 +448,34 @@ mod tests {
         assert_eq!(fallback.len(), 1);
         assert!(fallback[0].due_ms.is_some());
         assert_eq!(fallback[0].priority, 3);
+
+        let md = format_tasks_markdown(&parsed);
+        assert!(md.contains("08.12.2026 10:00"));
+
+        let next_week = parse_extracted_tasks("Позвонить клиенту через неделю в 14:00", now);
+        assert!(next_week[0].due_ms.is_some());
+        let next_month = parse_extracted_tasks("Оплатить аренду через месяц", now);
+        assert!(next_month[0].due_ms.is_some());
+    }
+
+    #[test]
+    fn detects_and_strips_smart_mode_voice_task_triggers() {
+        let triggers = "задача, создай задачу, поставь задачу, напомни";
+        assert_eq!(
+            detect_and_strip_voice_task_trigger("Создай задачу купить молоко завтра в 10:00", triggers),
+            Some("Купить молоко завтра в 10:00".into())
+        );
+        assert_eq!(
+            detect_and_strip_voice_task_trigger("Задача: позвонить врачу через неделю", triggers),
+            Some("Позвонить врачу через неделю".into())
+        );
+        assert_eq!(
+            detect_and_strip_voice_task_trigger("Напомни оплатить счёт через месяц", triggers),
+            Some("Оплатить счёт через месяц".into())
+        );
+        assert_eq!(
+            detect_and_strip_voice_task_trigger("Просто обычная заметка о задаче", triggers),
+            None
+        );
     }
 }

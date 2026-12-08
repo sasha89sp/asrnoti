@@ -1,7 +1,13 @@
 package app.voicenote
 
+import android.app.AlertDialog
 import android.content.Context
+import android.util.Log
+import java.io.File
 import java.lang.ref.WeakReference
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * JNI bridge connecting Kotlin Android components (MainActivity, ForegroundService,
@@ -18,23 +24,67 @@ object NativeBridge {
     @Volatile
     private var activityRef: WeakReference<MainActivity>? = null
 
+    @Volatile
+    var lastLoadError: String? = null
+        private set
+
     private fun ensureLoaded(): Boolean {
         if (loaded) return true
         return try {
             System.loadLibrary("voicenote_app")
             loaded = true
+            lastLoadError = null
             true
-        } catch (_: UnsatisfiedLinkError) {
+        } catch (err: Throwable) {
+            val detail = "${err.javaClass.simpleName}: ${err.message}"
+            lastLoadError = detail
+            Log.e("VoiceNote", "Failed to load libvoicenote_app.so: $detail", err)
+            appContext?.let { writeBootLog(it, "loadLibrary failed: $detail") }
             false
         }
     }
 
-    fun initHost(context: Context) {
+    fun initHost(context: Context): Boolean {
         appContext = context.applicationContext
         if (ensureLoaded()) {
-            try {
+            return try {
                 nativeInitHost()
-            } catch (_: UnsatisfiedLinkError) {
+                true
+            } catch (err: Throwable) {
+                val detail = "nativeInitHost failed: ${err.javaClass.simpleName}: ${err.message}"
+                lastLoadError = detail
+                Log.e("VoiceNote", detail, err)
+                writeBootLog(context, detail)
+                false
+            }
+        }
+        return false
+    }
+
+    fun writeBootLog(context: Context, message: String) {
+        try {
+            val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+            val dir = context.getExternalFilesDir(null) ?: context.filesDir
+            val logFile = File(dir, "voicenote_boot.log")
+            logFile.appendText("[$ts] $message\n")
+        } catch (_: Exception) {
+        }
+    }
+
+    @JvmStatic
+    fun reportStartupError(message: String) {
+        Log.e("VoiceNote", "Startup error: $message")
+        appContext?.let { writeBootLog(it, "STARTUP ERROR: $message") }
+        val act = activityRef?.get() ?: return
+        act.runOnUiThread {
+            if (act.isFinishing || act.isDestroyed) return@runOnUiThread
+            try {
+                AlertDialog.Builder(act)
+                    .setTitle("VoiceNote — ошибка запуска")
+                    .setMessage("$message\n\nЛог: Android/data/app.voicenote/files/voicenote_boot.log")
+                    .setPositiveButton("OK", null)
+                    .show()
+            } catch (_: Exception) {
             }
         }
     }

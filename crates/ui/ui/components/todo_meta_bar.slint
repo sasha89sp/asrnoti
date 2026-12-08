@@ -1,3 +1,4 @@
+import { LineEdit } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
@@ -9,9 +10,12 @@ export component TodoMetaBar inherits Rectangle {
     in property <bool> due-overdue: false;
     in property <string> repeat-mode: "";
     in property <int> priority: 0;
+    in-out property <string> custom-date: "";
+    in-out property <string> custom-time: "";
 
     callback toggle-completed();
     callback set-due-preset(string);
+    callback set-custom-due(string, string);
     callback set-repeat(string);
     callback set-priority(int);
 
@@ -63,6 +67,8 @@ export component TodoMetaBar inherits Rectangle {
                 FluentButton { label: I18n.todo-due-today; compact: true; clicked => { root.set-due-preset("today_evening"); } }
                 FluentButton { label: I18n.todo-due-tomorrow; compact: true; clicked => { root.set-due-preset("tomorrow_morning"); } }
                 FluentButton { label: I18n.todo-due-1h; compact: true; clicked => { root.set-due-preset("plus_1h"); } }
+                FluentButton { label: I18n.todo-due-1w; compact: true; clicked => { root.set-due-preset("plus_1w"); } }
+                FluentButton { label: I18n.todo-due-1m; compact: true; clicked => { root.set-due-preset("plus_1m"); } }
                 if root.due-label != "" : FluentButton { label: I18n.todo-due-clear; compact: true; clicked => { root.set-due-preset("clear"); } }
             }
             HorizontalLayout {
@@ -83,6 +89,12 @@ export component TodoMetaBar inherits Rectangle {
                 FluentButton { label: I18n.todo-due-today; compact: true; clicked => { root.set-due-preset("today_evening"); } }
                 FluentButton { label: I18n.todo-due-tomorrow; compact: true; clicked => { root.set-due-preset("tomorrow_morning"); } }
                 FluentButton { label: I18n.todo-due-1h; compact: true; clicked => { root.set-due-preset("plus_1h"); } }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 3px;
+                FluentButton { label: I18n.todo-due-1w; compact: true; clicked => { root.set-due-preset("plus_1w"); } }
+                FluentButton { label: I18n.todo-due-1m; compact: true; clicked => { root.set-due-preset("plus_1m"); } }
                 if root.due-label != "" : FluentButton { label: I18n.todo-due-clear; compact: true; clicked => { root.set-due-preset("clear"); } }
             }
             HorizontalLayout {
@@ -92,6 +104,42 @@ export component TodoMetaBar inherits Rectangle {
                 FluentButton { label: I18n.todo-rep-daily; compact: true; active: root.repeat-mode == "daily"; clicked => { root.set-repeat("daily"); } }
                 FluentButton { label: I18n.todo-rep-weekly; compact: true; active: root.repeat-mode == "weekly"; clicked => { root.set-repeat("weekly"); } }
                 FluentButton { label: I18n.todo-rep-monthly; compact: true; active: root.repeat-mode == "monthly"; clicked => { root.set-repeat("monthly"); } }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            spacing: 5px;
+            Text {
+                text: I18n.todo-custom-lbl;
+                font-size: 11px;
+                color: Theme.text-dim;
+                vertical-alignment: center;
+            }
+            LineEdit {
+                width: 108px;
+                height: 26px;
+                font-size: 11.5px;
+                text <=> root.custom-date;
+                placeholder-text: I18n.ph-due-date;
+                accepted => { root.set-custom-due(root.custom-date, root.custom-time); }
+            }
+            LineEdit {
+                width: 68px;
+                height: 26px;
+                font-size: 11.5px;
+                text <=> root.custom-time;
+                placeholder-text: I18n.ph-due-time;
+                accepted => { root.set-custom-due(root.custom-date, root.custom-time); }
+            }
+            FluentButton {
+                label: I18n.btn-apply;
+                has-icon: true;
+                icon: @image-url("../icons/check.svg");
+                accent: true;
+                compact: true;
+                tooltip: I18n.tt-due-apply;
+                clicked => { root.set-custom-due(root.custom-date, root.custom-time); }
             }
         }
     }
