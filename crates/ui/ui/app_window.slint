@@ -277,7 +277,7 @@ export component MainWindow inherits Window {
                             notes-ws := NotesWorkspace {
                                 visible: !root.in-settings; x: 0px; y: 0px; width: parent.width; height: parent.height;
                                 sidebar-is-hidden: root.effective-sidebar-mode == "hidden"; narrow-desktop: !Theme.is-mobile && root.approx-workspace-w < 740px;
-                                narrow-list: !Theme.is-mobile && root.approx-list-w < 540px; narrow-editor: Theme.is-mobile || root.approx-editor-w < 540px;
+                                narrow-list: !Theme.is-mobile && root.approx-list-w < 310px; narrow-editor: Theme.is-mobile || root.approx-editor-w < 430px;
                                 workspace-width: root.approx-workspace-w; list-pane-width: root.approx-list-w;
                                 can-undo-action: root.can-undo-action; can-redo-action: root.can-redo-action; action-undo-count: root.action-undo-count;
                                 undo-action-tooltip: root.undo-action-tooltip; redo-action-tooltip: root.redo-action-tooltip;

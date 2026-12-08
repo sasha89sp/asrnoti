@@ -91,11 +91,15 @@ export component SidebarPanel inherits Rectangle {
                 padding-right: 2px;
                 HorizontalLayout {
                     spacing: 8px;
-                    Image {
-                        source: @image-url("../icons/app_icon.png");
-                        width: 22px;
-                        height: 22px;
-                        image-fit: contain;
+                    VerticalLayout {
+                        horizontal-stretch: 0;
+                        alignment: center;
+                        Image {
+                            source: @image-url("../icons/app_icon.png");
+                            width: 22px;
+                            height: 22px;
+                            image-fit: contain;
+                        }
                     }
                     Text {
                         text: "VoiceNote";
@@ -162,17 +166,21 @@ export component SidebarPanel inherits Rectangle {
 
                     Rectangle {
                         horizontal-stretch: 1;
-                        height: 24px;
+                        height: 26px;
                         background: Colors.transparent;
                         HorizontalLayout {
                             spacing: 5px;
                             alignment: start;
-                            UiIcon {
-                                source: root.folders-expanded
-                                    ? @image-url("../icons/chevron_down.svg")
-                                    : @image-url("../icons/chevron_right.svg");
-                                size: 12px;
-                                tint: Theme.text-dim;
+                            VerticalLayout {
+                                horizontal-stretch: 0;
+                                alignment: center;
+                                UiIcon {
+                                    source: root.folders-expanded
+                                        ? @image-url("../icons/chevron_down.svg")
+                                        : @image-url("../icons/chevron_right.svg");
+                                    size: 12px;
+                                    tint: Theme.text-dim;
+                                }
                             }
                             Text {
                                 text: I18n.sec-notebooks;
@@ -220,12 +228,16 @@ export component SidebarPanel inherits Rectangle {
                                 horizontal-stretch: 1;
                                 spacing: 6px;
                                 alignment: start;
-                                UiIcon {
-                                    source: folder.is_default_voice
-                                        ? @image-url("../icons/mic.svg")
-                                        : (folder.is_default_tasks ? @image-url("../icons/tasks.svg") : @image-url("../icons/folder.svg"));
-                                    size: 13px;
-                                    tint: folder.is_active ? Theme.accent : Theme.text-muted;
+                                VerticalLayout {
+                                    horizontal-stretch: 0;
+                                    alignment: center;
+                                    UiIcon {
+                                        source: folder.is_default_voice
+                                            ? @image-url("../icons/mic.svg")
+                                            : (folder.is_default_tasks ? @image-url("../icons/tasks.svg") : @image-url("../icons/folder.svg"));
+                                        size: 13px;
+                                        tint: folder.is_active ? Theme.accent : Theme.text-muted;
+                                    }
                                 }
                                 Text {
                                     horizontal-stretch: 1;
@@ -247,22 +259,25 @@ export component SidebarPanel inherits Rectangle {
                                     color: folder.is_active ? Theme.accent : Theme.text-dim;
                                     vertical-alignment: center;
                                 }
-                                Rectangle {
+                                VerticalLayout {
                                     horizontal-stretch: 0;
-                                    width: 22px;
-                                    height: 22px;
-                                    border-radius: 4px;
-                                    background: mta.has-hover ? Theme.bg-card : Colors.transparent;
-                                    UiIcon {
-                                        x: (parent.width - self.width) / 2;
-                                        y: (parent.height - self.height) / 2;
-                                        source: @image-url("../icons/more.svg");
-                                        size: 13px;
-                                        tint: Theme.text-dim;
-                                    }
-                                    mta := TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.edit-folder(folder.id, folder.name); }
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 22px;
+                                        height: 22px;
+                                        border-radius: 4px;
+                                        background: mta.has-hover ? Theme.bg-card : Colors.transparent;
+                                        UiIcon {
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                            source: @image-url("../icons/more.svg");
+                                            size: 13px;
+                                            tint: Theme.text-dim;
+                                        }
+                                        mta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.edit-folder(folder.id, folder.name); }
+                                        }
                                     }
                                 }
                             }
@@ -273,18 +288,22 @@ export component SidebarPanel inherits Rectangle {
                 Rectangle { height: 6px; background: Colors.transparent; }
 
                 Rectangle {
-                    height: 24px;
+                    height: 26px;
                     background: Colors.transparent;
                     HorizontalLayout {
                         padding-left: 4px;
                         spacing: 5px;
                         alignment: start;
-                        UiIcon {
-                            source: root.tags-expanded
-                                ? @image-url("../icons/chevron_down.svg")
-                                : @image-url("../icons/chevron_right.svg");
-                            size: 12px;
-                            tint: Theme.text-dim;
+                        VerticalLayout {
+                            horizontal-stretch: 0;
+                            alignment: center;
+                            UiIcon {
+                                source: root.tags-expanded
+                                    ? @image-url("../icons/chevron_down.svg")
+                                    : @image-url("../icons/chevron_right.svg");
+                                size: 12px;
+                                tint: Theme.text-dim;
+                            }
                         }
                         Text {
                             text: I18n.sec-tags;

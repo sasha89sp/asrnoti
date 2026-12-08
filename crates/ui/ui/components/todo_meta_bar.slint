@@ -44,17 +44,20 @@ export component TodoMetaBar inherits Rectangle {
                     compact: true;
                     clicked => { root.toggle-completed(); }
                 }
-                if root.due-label != "" : Rectangle {
+                if root.due-label != "" : VerticalLayout {
                     horizontal-stretch: 0;
-                    height: 21px;
-                    background: Colors.transparent;
-                    StatusBadge {
-                        text: root.due-label;
-                        tone: root.completed ? 2 : (root.due-overdue ? 4 : 1);
-                    }
-                    TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.open-due-picker(); }
+                    alignment: center;
+                    Rectangle {
+                        height: 21px;
+                        background: Colors.transparent;
+                        StatusBadge {
+                            text: root.due-label;
+                            tone: root.completed ? 2 : (root.due-overdue ? 4 : 1);
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.open-due-picker(); }
+                        }
                     }
                 }
                 if !root.narrow : SegmentedBar {

@@ -30,7 +30,7 @@ export component VaultSetupModal inherits Rectangle {
                     horizontal-stretch: 1;
                     spacing: 6px;
                     alignment: start;
-                    UiIcon { source: @image-url("../icons/lock.svg"); size: 15px; tint: Theme.accent; }
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon { source: @image-url("../icons/lock.svg"); size: 15px; tint: Theme.accent; } }
                     Text { horizontal-stretch: 1; text: I18n.vlt-setup; font-size: 13.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 }
                 FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } }
@@ -88,7 +88,7 @@ export component ChangePasswordModal inherits Rectangle {
                     horizontal-stretch: 1;
                     spacing: 6px;
                     alignment: start;
-                    UiIcon { source: @image-url("../icons/key.svg"); size: 15px; tint: Theme.accent; }
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon { source: @image-url("../icons/key.svg"); size: 15px; tint: Theme.accent; } }
                     Text { horizontal-stretch: 1; text: I18n.chg-pw-title; font-size: 13.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 }
                 FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } }
@@ -145,7 +145,7 @@ export component VaultLockOverlay inherits Rectangle {
             HorizontalLayout {
                 alignment: center;
                 spacing: 8px;
-                UiIcon { source: @image-url("../icons/lock.svg"); size: 17px; tint: Theme.accent; }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon { source: @image-url("../icons/lock.svg"); size: 17px; tint: Theme.accent; } }
                 Text { text: I18n.vlt-locked; font-size: 15px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
             }
             HorizontalLayout {

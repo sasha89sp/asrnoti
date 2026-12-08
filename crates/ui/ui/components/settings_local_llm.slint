@@ -51,7 +51,7 @@ export component SettingsLocalLlmCard inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
                 Text { text: I18nLlm.title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                StatusBadge {
+                VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
                     text: root.usage-mode == "off" ? I18nLlm.st-off
                         : (root.status.state == 2 ? I18nLlm.st-ok
                         : (root.status.state == 3 ? I18nLlm.st-err
@@ -60,16 +60,16 @@ export component SettingsLocalLlmCard inherits Rectangle {
                         : (root.status.state == 2 ? 2
                         : (root.status.state == 3 ? 4
                         : (root.status.state == 1 ? 1 : 3)));
-                }
+                } }
             }
-            if root.usage-mode != "off" : FluentButton {
+            if root.usage-mode != "off" : VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
                 label: root.status.state == 1 ? I18nLlm.st-checking : I18nLlm.btn-test;
                 has-icon: true;
                 icon: @image-url("../icons/sparkles.svg");
                 accent: true;
                 compact: true;
                 clicked => { root.test-local-llm(); }
-            }
+            } }
         }
 
         if root.status.test_status != "" : Rectangle {
@@ -80,12 +80,12 @@ export component SettingsLocalLlmCard inherits Rectangle {
             HorizontalLayout {
                 padding: 8px;
                 spacing: 6px;
-                UiIcon {
+                VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon {
                     source: root.status.state == 2 ? @image-url("../icons/check.svg")
                         : (root.status.state == 3 ? @image-url("../icons/warning.svg") : @image-url("../icons/sparkles.svg"));
                     size: 14px;
                     tint: root.status.state == 2 ? Theme.success : (root.status.state == 3 ? Theme.danger : Theme.accent);
-                }
+                } }
                 Text {
                     horizontal-stretch: 1;
                     text: root.status.test_status;
@@ -96,11 +96,11 @@ export component SettingsLocalLlmCard inherits Rectangle {
             }
         }
 
-        if root.status.error_text != "" : Rectangle {
+        if root.status.error_text != "" && root.status.test_status == "" : Rectangle {
             border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.danger; background: Theme.danger-bg;
             HorizontalLayout {
                 padding: 8px; spacing: 6px;
-                UiIcon { source: @image-url("../icons/warning.svg"); size: 14px; tint: Theme.danger; }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon { source: @image-url("../icons/warning.svg"); size: 14px; tint: Theme.danger; } }
                 Text { horizontal-stretch: 1; text: root.status.error_text; font-size: 11.5px; color: Theme.danger; wrap: word-wrap; }
             }
         }
@@ -199,11 +199,11 @@ export component SettingsLocalLlmCard inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     Text { horizontal-stretch: 1; text: I18nLlm.srv-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                    StatusBadge {
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
                         text: root.status.server_running ? (I18nLlm.srv-running + " · " + root.status.server_info)
                             : (root.status.server_installed ? I18nLlm.srv-ok : I18nLlm.srv-miss);
                         tone: root.status.server_running ? 2 : (root.status.server_installed ? 1 : 3);
-                    }
+                    } }
                     if !root.status.server_installed : FluentButton {
                         label: root.status.runtime_downloading ? (I18n.mdl-loading + "\{root.status.runtime_progress}%") : I18nLlm.btn-dl-srv;
                         has-icon: !root.status.runtime_downloading;
@@ -249,10 +249,10 @@ export component SettingsLocalLlmCard inherits Rectangle {
                         HorizontalLayout {
                             horizontal-stretch: 0;
                             spacing: 5px;
-                            StatusBadge {
+                            VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
                                 text: m.is_active ? I18nLlm.badge-active : (m.is_downloading ? I18n.mdl-loading + "\{m.progress_pct}%" : (m.installed ? I18n.mdl-ready : m.recommended_badge));
                                 tone: m.is_active ? 2 : (m.is_downloading ? 1 : (m.installed ? 3 : 0));
-                            }
+                            } }
                             if !m.installed && !m.is_downloading : FluentButton {
                                 label: I18n.btn-download; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true;
                                 clicked => { root.download-model(m.id); }
@@ -283,24 +283,24 @@ export component SettingsLocalLlmCard inherits Rectangle {
                 HorizontalLayout {
                     spacing: 6px;
                     StyledInput { horizontal-stretch: 1; text <=> root.custom-dl-url; placeholder-text: I18nLlm.custom-url-ph; }
-                    FluentButton {
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
                         label: I18nLlm.btn-dl-url;
                         has-icon: true;
                         icon: @image-url("../icons/download.svg");
                         compact: true;
                         clicked => { root.download-custom-gguf(root.custom-dl-url); }
-                    }
+                    } }
                 }
                 HorizontalLayout {
                     spacing: 6px;
                     StyledInput { horizontal-stretch: 1; text <=> root.custom-gguf-path; placeholder-text: I18nLlm.ph-custom-path; edited => { root.schedule-settings-autosave(); } }
-                    FluentButton {
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
                         label: I18nLlm.btn-browse-gguf;
                         has-icon: true;
                         icon: @image-url("../icons/folder.svg");
                         compact: true;
                         clicked => { root.browse-custom-gguf(); }
-                    }
+                    } }
                 }
             }
         }

@@ -60,14 +60,27 @@ pub fn project_local_llm_to_ui(state: &AppState, ui: &MainWindow) {
     ui.set_llm_ai_summary(cfg.use_for_ai_assistant_and_summary);
 
     let disk_models = list_local_llm_models(models_dir, &cfg.custom_gguf_path);
+    let selected_installed = disk_models
+        .iter()
+        .any(|m| m.installed && m.id == cfg.active_model_id);
+    let fallback_installed_id = if selected_installed {
+        None
+    } else {
+        disk_models.iter().find(|m| m.installed).map(|m| m.id.clone())
+    };
     let mut seen_ids = HashSet::new();
-    let mut active_label = cfg.active_model_id.clone();
+    let mut active_label = String::new();
 
     let mut ui_models: Vec<LocalLlmModelUiItem> = disk_models
         .into_iter()
         .map(|m| {
             seen_ids.insert(m.id.clone());
-            let is_active = !cfg.active_model_id.is_empty() && cfg.active_model_id == m.id;
+            let is_active = m.installed
+                && if selected_installed {
+                    m.id == cfg.active_model_id
+                } else {
+                    fallback_installed_id.as_deref() == Some(m.id.as_str())
+                };
             if is_active {
                 active_label = m.display_name.clone();
             }
@@ -194,6 +207,10 @@ pub fn bind_local_llm_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         if let Ok(mut s) = st.lock() {
             s.config.local_llm.usage_mode = mode;
             s.local_llm_ui.error.clear();
+            if s.local_llm_ui.state == 3 {
+                s.local_llm_ui.state = 0;
+                s.local_llm_ui.test_status.clear();
+            }
             s.bump_config_rev();
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
         }
@@ -210,6 +227,10 @@ pub fn bind_local_llm_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         if let Ok(mut s) = st.lock() {
             s.config.local_llm.provider = prov;
             s.local_llm_ui.error.clear();
+            if s.local_llm_ui.state == 3 {
+                s.local_llm_ui.state = 0;
+                s.local_llm_ui.test_status.clear();
+            }
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
         }
         refresh(&st, &weak);
@@ -367,6 +388,8 @@ pub fn bind_local_llm_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         if let Ok(mut s) = st.lock() {
             s.config.local_llm.active_model_id = id.to_string();
             s.local_llm_ui.error.clear();
+            s.local_llm_ui.state = 0;
+            s.local_llm_ui.test_status.clear();
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
             s.set_toast(format!("Выбрана LLM-модель: {id}"), None);
         }

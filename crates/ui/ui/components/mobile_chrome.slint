@@ -24,12 +24,16 @@ export component MobileTopHeader inherits Rectangle {
                 horizontal-stretch: 1;
                 spacing: 8px;
                 alignment: start;
-                FluentButton { has-icon: true; icon: @image-url("../icons/menu.svg"); compact: true; flat: true; clicked => { root.open-drawer(); } }
-                Image {
-                    source: @image-url("../icons/app_icon.png");
-                    width: 22px;
-                    height: 22px;
-                    image-fit: contain;
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/menu.svg"); compact: true; flat: true; clicked => { root.open-drawer(); } } }
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/app_icon.png");
+                        width: 22px;
+                        height: 22px;
+                        image-fit: contain;
+                    }
                 }
                 Text {
                     horizontal-stretch: 1;
@@ -45,8 +49,8 @@ export component MobileTopHeader inherits Rectangle {
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 6px;
-                FluentButton { has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; flat: true; clicked => { root.trigger-sync(); } }
-                FluentButton { has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; flat: true; clicked => { root.lock-app(); } }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; flat: true; clicked => { root.trigger-sync(); } } }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; flat: true; clicked => { root.lock-app(); } } }
             }
         }
         Rectangle { height: 1px; background: Theme.border; }
@@ -74,7 +78,7 @@ export component MobileAppStatusBar inherits Rectangle {
                 HorizontalLayout {
                     spacing: 4px;
                     alignment: center;
-                    UiIcon { source: @image-url("../icons/sync.svg"); size: 11px; tint: Theme.text-muted; }
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon { source: @image-url("../icons/sync.svg"); size: 11px; tint: Theme.text-muted; } }
                     Text {
                         text: root.sync-text;
                         font-size: 10.5px;
@@ -169,26 +173,29 @@ export component MobileBottomNav inherits Rectangle {
             }
 
             // Large Central Accent Microphone Button (50px circular FAB)
-            Rectangle {
+            VerticalLayout {
                 horizontal-stretch: 0;
-                width: 50px;
-                height: 50px;
-                border-radius: 25px;
-                background: root.is-recording ? Theme.danger : Theme.accent;
-                border-width: 3px;
-                border-color: Theme.bg-panel;
+                alignment: center;
+                Rectangle {
+                    width: 50px;
+                    height: 50px;
+                    border-radius: 25px;
+                    background: root.is-recording ? Theme.danger : Theme.accent;
+                    border-width: 3px;
+                    border-color: Theme.bg-panel;
 
-                UiIcon {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    source: root.is-recording ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
-                    size: 20px;
-                    tint: #ffffff;
-                }
+                    UiIcon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: root.is-recording ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
+                        size: 20px;
+                        tint: #ffffff;
+                    }
 
-                TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.toggle-record(); }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.toggle-record(); }
+                    }
                 }
             }
 

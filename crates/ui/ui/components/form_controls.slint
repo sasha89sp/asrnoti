@@ -35,9 +35,9 @@ export component StyledInput inherits Rectangle {
         padding-left: compact ? 8px : 10px;
         padding-right: compact ? 8px : 10px;
         spacing: 6px;
-        alignment: start;
 
         if root.has-icon : VerticalLayout {
+            horizontal-stretch: 0;
             alignment: center;
             UiIcon {
                 source: root.icon;
@@ -49,7 +49,7 @@ export component StyledInput inherits Rectangle {
         Rectangle {
             horizontal-stretch: 1;
             vertical-stretch: 1;
-            height: root.height;
+            min-width: 0px;
             background: Colors.transparent;
             clip: true;
 
@@ -99,7 +99,7 @@ export component SegmentedBar inherits Rectangle {
     clip: true;
 
     inner := HorizontalLayout {
-        padding: 2px;
+        padding: 3px;
         spacing: 2px;
         @children
     }
@@ -118,7 +118,7 @@ export component SegmentedBtn inherits Rectangle {
 
     horizontal-stretch: 0;
     vertical-stretch: 0;
-    height: compact ? 22px : 26px;
+    height: compact ? 20px : 24px;
     min-width: compact ? 24px : 28px;
     border-radius: 4px;
     border-width: active ? 1px : 0px;
@@ -133,12 +133,16 @@ export component SegmentedBtn inherits Rectangle {
         spacing: 4px;
         alignment: center;
 
-        if root.has-icon : UiIcon {
-            source: root.icon;
-            size: 12px;
-            tint: root.danger ? Theme.danger
-                : (root.active && root.accent-active ? Theme.accent
-                : (root.active ? Theme.text : Theme.text-muted));
+        if root.has-icon : VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
+            UiIcon {
+                source: root.icon;
+                size: 12px;
+                tint: root.danger ? Theme.danger
+                    : (root.active && root.accent-active ? Theme.accent
+                    : (root.active ? Theme.text : Theme.text-muted));
+            }
         }
 
         if root.label != "" : Text {
@@ -181,27 +185,31 @@ export component MiniCheckBox inherits Rectangle {
 
     horizontal-stretch: 0;
     vertical-stretch: 0;
-    height: 22px;
+    height: 26px;
     background: Colors.transparent;
 
     HorizontalLayout {
         spacing: 5px;
         alignment: center;
 
-        Rectangle {
-            width: 15px;
-            height: 15px;
-            border-radius: 4px;
-            border-width: 1px;
-            border-color: root.checked ? Theme.accent : (cta.has-hover ? Theme.accent : Theme.border-strong);
-            background: root.checked ? Theme.accent : Theme.bg-input;
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
+            Rectangle {
+                width: 15px;
+                height: 15px;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: root.checked ? Theme.accent : (cta.has-hover ? Theme.accent : Theme.border-strong);
+                background: root.checked ? Theme.accent : Theme.bg-input;
 
-            if root.checked : UiIcon {
-                x: 2px;
-                y: 2px;
-                source: @image-url("../icons/check.svg");
-                size: 11px;
-                tint: #ffffff;
+                if root.checked : UiIcon {
+                    x: 2px;
+                    y: 2px;
+                    source: @image-url("../icons/check.svg");
+                    size: 11px;
+                    tint: #ffffff;
+                }
             }
         }
 
@@ -230,22 +238,30 @@ export component ToggleSwitch inherits Rectangle {
     horizontal-stretch: 0;
     vertical-stretch: 0;
     width: 36px;
-    height: 20px;
-    border-radius: 10px;
-    border-width: 1px;
-    border-color: root.checked ? Theme.accent : Theme.border-strong;
-    background: root.checked ? Theme.accent : Theme.bg-input;
-
-    animate background { duration: 150ms; }
+    height: 24px;
+    background: Colors.transparent;
 
     Rectangle {
-        x: root.checked ? 18px : 2px;
+        x: 0px;
         y: 2px;
-        width: 14px;
-        height: 14px;
-        border-radius: 7px;
-        background: #ffffff;
-        animate x { duration: 150ms; easing: ease-out; }
+        width: 36px;
+        height: 20px;
+        border-radius: 10px;
+        border-width: 1px;
+        border-color: root.checked ? Theme.accent : Theme.border-strong;
+        background: root.checked ? Theme.accent : Theme.bg-input;
+
+        animate background { duration: 150ms; }
+
+        Rectangle {
+            x: root.checked ? 19px : 3px;
+            y: 3px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            background: #ffffff;
+            animate x { duration: 150ms; easing: ease-out; }
+        }
     }
 
     TouchArea {

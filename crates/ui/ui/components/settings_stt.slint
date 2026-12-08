@@ -85,7 +85,7 @@ export component SettingsSttPane inherits VerticalLayout {
                     spacing: 8px;
                     alignment: start;
                     Text { text: I18n.stt-gemini-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                    StatusBadge {
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
                         text: root.gemini-key-state == 2 ? I18n.gem-ok
                             : (root.gemini-key-state == 3 ? I18n.gem-err
                             : (root.gemini-key-state == 1 ? I18n.gem-checking
@@ -94,16 +94,16 @@ export component SettingsSttPane inherits VerticalLayout {
                             : (root.gemini-key-state == 3 ? 4
                             : (root.gemini-key-state == 1 ? 1
                             : (root.gemini-api-key != "" ? 3 : 0)));
-                    }
+                    } }
                 }
-                FluentButton {
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
                     label: root.gemini-key-state == 1 ? I18n.gem-checking : I18n.btn-test-api;
                     has-icon: true;
                     icon: @image-url("../icons/sparkles.svg");
                     accent: true;
                     compact: true;
                     clicked => { root.test-gemini-api(); }
-                }
+                } }
             }
 
             if root.gemini-test-status != "" : Rectangle {
@@ -114,12 +114,12 @@ export component SettingsSttPane inherits VerticalLayout {
                 HorizontalLayout {
                     padding: 8px;
                     spacing: 6px;
-                    UiIcon {
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon {
                         source: root.gemini-key-state == 2 ? @image-url("../icons/check.svg")
                             : (root.gemini-key-state == 3 ? @image-url("../icons/warning.svg") : @image-url("../icons/sparkles.svg"));
                         size: 14px;
                         tint: root.gemini-key-state == 2 ? Theme.success : (root.gemini-key-state == 3 ? Theme.danger : Theme.accent);
-                    }
+                    } }
                     Text {
                         horizontal-stretch: 1;
                         text: root.gemini-test-status;
@@ -139,7 +139,7 @@ export component SettingsSttPane inherits VerticalLayout {
                     placeholder-text: I18n.ph-gemini-key;
                     edited(val) => { root.gemini-key-edited(val); }
                 }
-                FluentButton { label: root.reveal-gemini-key ? I18n.btn-hide : I18n.btn-show; compact: true; clicked => { root.reveal-gemini-key = !root.reveal-gemini-key; } }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: root.reveal-gemini-key ? I18n.btn-hide : I18n.btn-show; compact: true; clicked => { root.reveal-gemini-key = !root.reveal-gemini-key; } } }
             }
             HorizontalLayout {
                 spacing: 8px;
@@ -268,7 +268,7 @@ export component SettingsSttPane inherits VerticalLayout {
                 border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.danger; background: Theme.danger-bg;
                 HorizontalLayout {
                     padding: 8px; spacing: 6px;
-                    UiIcon { source: @image-url("../icons/warning.svg"); size: 14px; tint: Theme.danger; }
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon { source: @image-url("../icons/warning.svg"); size: 14px; tint: Theme.danger; } }
                     Text { horizontal-stretch: 1; text: root.model-download-error; font-size: 11.5px; color: Theme.danger; wrap: word-wrap; }
                 }
             }
@@ -280,10 +280,10 @@ export component SettingsSttPane inherits VerticalLayout {
                     HorizontalLayout {
                         horizontal-stretch: 0;
                         spacing: 6px;
-                        StatusBadge {
+                        VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
                             text: m.is_downloading ? I18n.mdl-loading + "\{m.progress_pct}%" : (m.is_active ? I18nLlm.badge-active : (m.installed ? I18n.mdl-ready : I18n.mdl-missing));
                             tone: m.is_downloading ? 1 : (m.is_active ? 2 : (m.installed ? 3 : 0));
-                        }
+                        } }
                         if !m.installed && !m.is_downloading : FluentButton {
                             label: I18n.btn-download; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true;
                             clicked => { root.download-offline-model(m.id); }
@@ -301,10 +301,10 @@ export component SettingsSttPane inherits VerticalLayout {
                 if !m.is_downloading : HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
-                    StatusBadge {
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
                         text: m.runner_ok ? I18n.mdl-engine-ready : I18n.mdl-weights-only;
                         tone: m.runner_ok ? 2 : (m.installed ? 3 : 0);
-                    }
+                    } }
                     Text {
                         horizontal-stretch: 1;
                         text: m.runner_hint;

@@ -191,7 +191,13 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 spacing: 8px;
                 HorizontalLayout {
                     spacing: 8px;
-                    Text { horizontal-stretch: 1; text: I18n.gen-hotkeys-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; wrap: word-wrap; }
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 8px;
+                        alignment: start;
+                        Text { text: I18n.gen-hotkeys-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                        VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: root.hotkey-status-text; tone: root.hotkey-ok ? 2 : 3; } }
+                    }
                     HorizontalLayout {
                         horizontal-stretch: 0;
                         spacing: 4px;
@@ -264,11 +270,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
                     Text { horizontal-stretch: 1; text: I18n.gen-hk-clip-ptt; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                     ToggleSwitch { checked <=> root.hotkey-clip-push-to-talk; toggled => { root.flush-settings-autosave(); } }
                 }
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text { horizontal-stretch: 1; text: I18n.gen-hk-hint; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; wrap: word-wrap; }
-                    StatusBadge { text: root.hotkey-status-text; tone: root.hotkey-ok ? 2 : 3; }
-                }
+                Text { text: I18n.gen-hk-hint; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; }
             }
         }
     }
@@ -290,18 +292,20 @@ export component SettingsGeneralPane inherits VerticalLayout {
             }
             HorizontalLayout {
                 spacing: 8px;
-                alignment: start;
-                FluentButton {
+                VerticalLayout {
                     horizontal-stretch: 0;
-                    label: root.mic-testing ? I18n.gen-mic-stop : I18n.gen-mic-test;
-                    has-icon: true;
-                    icon: root.mic-testing ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
-                    active: root.mic-testing;
-                    compact: true;
-                    clicked => { root.toggle-mic-test(); }
+                    alignment: center;
+                    FluentButton {
+                        label: root.mic-testing ? I18n.gen-mic-stop : I18n.gen-mic-test;
+                        has-icon: true;
+                        icon: root.mic-testing ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
+                        active: root.mic-testing;
+                        compact: true;
+                        clicked => { root.toggle-mic-test(); }
+                    }
                 }
                 Rectangle {
-                    horizontal-stretch: 1; height: 28px; background: Colors.transparent;
+                    horizontal-stretch: 1; min-width: 60px; height: 28px; background: Colors.transparent;
                     Rectangle {
                         x: 0px; y: (parent.height - 8px) / 2; width: parent.width; height: 8px; border-radius: 4px; background: Theme.border;
                         Rectangle {
@@ -311,10 +315,13 @@ export component SettingsGeneralPane inherits VerticalLayout {
                         }
                     }
                 }
-                StatusBadge {
+                VerticalLayout {
                     horizontal-stretch: 0;
-                    text: "\{root.mic-test-pct}% · " + root.mic-test-status-text;
-                    tone: root.mic-testing ? (root.mic-test-pct >= 8 ? 2 : 1) : 0;
+                    alignment: center;
+                    StatusBadge {
+                        text: "\{root.mic-test-pct}% · " + root.mic-test-status-text;
+                        tone: root.mic-testing ? (root.mic-test-pct >= 8 ? 2 : 1) : 0;
+                    }
                 }
             }
             if Theme.has-windows-ops : HorizontalLayout {

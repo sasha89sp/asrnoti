@@ -42,8 +42,8 @@ export component EditorToolbar inherits Rectangle {
                 VerticalLayout { alignment: center; Rectangle { width: 1px; height: 15px; background: Theme.border; } }
                 FluentButton { label: "B"; label-bold: true; compact: true; flat: true; tooltip: I18n.tt-bold; clicked => { root.apply-md("bold"); } }
                 FluentButton { label: "I"; label-italic: true; compact: true; flat: true; tooltip: I18n.tt-italic; clicked => { root.apply-md("italic"); } }
-                FluentButton { label: "U"; compact: true; flat: true; tooltip: I18n.tt-underline; clicked => { root.apply-md("underline"); } }
-                FluentButton { label: "S"; compact: true; flat: true; tooltip: I18n.tt-strike; clicked => { root.apply-md("strike"); } }
+                FluentButton { label: "U"; label-underline: true; compact: true; flat: true; tooltip: I18n.tt-underline; clicked => { root.apply-md("underline"); } }
+                FluentButton { label: "S"; label-strike: true; compact: true; flat: true; tooltip: I18n.tt-strike; clicked => { root.apply-md("strike"); } }
                 VerticalLayout { alignment: center; Rectangle { width: 1px; height: 15px; background: Theme.border; } }
                 FluentButton { label: "H2"; label-bold: true; compact: true; flat: true; tooltip: I18n.tt-h2; clicked => { root.apply-md("h2"); } }
                 FluentButton { label: ">"; compact: true; flat: true; tooltip: I18n.tt-quote; clicked => { root.apply-md("quote"); } }
@@ -75,8 +75,8 @@ export component EditorToolbar inherits Rectangle {
                 FluentButton { has-icon: true; icon: @image-url("../icons/redo.svg"); compact: true; flat: true; tooltip: I18n.tt-redo; clicked => { root.redo-edit(); } }
                 FluentButton { label: "B"; label-bold: true; compact: true; flat: true; tooltip: I18n.tt-bold; clicked => { root.apply-md("bold"); } }
                 FluentButton { label: "I"; label-italic: true; compact: true; flat: true; tooltip: I18n.tt-italic; clicked => { root.apply-md("italic"); } }
-                FluentButton { label: "U"; compact: true; flat: true; tooltip: I18n.tt-underline; clicked => { root.apply-md("underline"); } }
-                FluentButton { label: "S"; compact: true; flat: true; tooltip: I18n.tt-strike; clicked => { root.apply-md("strike"); } }
+                FluentButton { label: "U"; label-underline: true; compact: true; flat: true; tooltip: I18n.tt-underline; clicked => { root.apply-md("underline"); } }
+                FluentButton { label: "S"; label-strike: true; compact: true; flat: true; tooltip: I18n.tt-strike; clicked => { root.apply-md("strike"); } }
                 FluentButton { label: "H2"; label-bold: true; compact: true; flat: true; tooltip: I18n.tt-h2; clicked => { root.apply-md("h2"); } }
                 FluentButton { label: ">"; compact: true; flat: true; tooltip: I18n.tt-quote; clicked => { root.apply-md("quote"); } }
                 FluentButton { label: "---"; compact: true; flat: true; tooltip: I18n.tt-hr; clicked => { root.apply-md("hr"); } }

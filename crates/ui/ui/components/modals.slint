@@ -36,7 +36,7 @@ export component CommandPaletteModal inherits Rectangle {
                     placeholder-text: I18n.ph-cmd;
                     edited(v) => { root.query-changed(v); }
                 }
-                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } } }
             }
             csv := ScrollView {
                 vertical-stretch: 1;
@@ -56,7 +56,7 @@ export component CommandPaletteModal inherits Rectangle {
                             padding-right: 10px;
                             spacing: 8px;
                             Text { horizontal-stretch: 1; text: item.label; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                            StatusBadge { text: item.hint; tone: 0; }
+                            VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: item.hint; tone: 0; } }
                         }
                         cta := TouchArea { mouse-cursor: pointer; clicked => { root.execute-item(item.kind, item.id); } }
                     }
@@ -211,7 +211,7 @@ export component QuickResultOverlay inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             alignment: space-between;
-            StatusBadge { text: root.badge-text; tone: 1; }
+            VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: root.badge-text; tone: 1; } }
             FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } }
         }
         Text { text: root.preview-text; font-size: 12px; color: Theme.text; wrap: word-wrap; }
@@ -304,7 +304,7 @@ export component ConfirmRestoreModal inherits Rectangle {
             spacing: 10px;
             HorizontalLayout {
                 spacing: 8px;
-                UiIcon { source: @image-url("../icons/warning.svg"); size: 16px; tint: Theme.warning; }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon { source: @image-url("../icons/warning.svg"); size: 16px; tint: Theme.warning; } }
                 Text { horizontal-stretch: 1; text: I18n.bak-confirm-title; font-size: 14px; font-weight: 700; color: Theme.text; vertical-alignment: center; overflow: elide; }
                 FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.close(); } }
             }

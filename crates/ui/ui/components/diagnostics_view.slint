@@ -167,7 +167,7 @@ export component DiagnosticsTabPane inherits VerticalLayout {
             if Theme.has-hotkeys : HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.diag-hotkeys; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                StatusBadge { text: root.hotkey-status-text; tone: root.hotkey-ok ? 2 : 3; }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: root.hotkey-status-text; tone: root.hotkey-ok ? 2 : 3; } }
             }
             if !root.data-dir-writable : Rectangle {
                 border-radius: Theme.radius-sm;
@@ -276,17 +276,17 @@ export component AndroidPermissionsModal inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.perm-mic; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                StatusBadge { text: root.mic-granted ? I18n.perm-ok : I18n.perm-req; tone: root.mic-granted ? 2 : 3; }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: root.mic-granted ? I18n.perm-ok : I18n.perm-req; tone: root.mic-granted ? 2 : 3; } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.perm-notif; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                StatusBadge { text: root.notif-granted ? I18n.perm-ok : I18n.perm-req; tone: root.notif-granted ? 2 : 3; }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: root.notif-granted ? I18n.perm-ok : I18n.perm-req; tone: root.notif-granted ? 2 : 3; } }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.perm-bat; font-size: 12px; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                StatusBadge { text: root.battery-ok ? I18n.perm-bat-ok : I18n.perm-bat-rec; tone: root.battery-ok ? 2 : 3; }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: root.battery-ok ? I18n.perm-bat-ok : I18n.perm-bat-rec; tone: root.battery-ok ? 2 : 3; } }
             }
             HorizontalLayout {
                 alignment: end;

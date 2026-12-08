@@ -1,6 +1,6 @@
 project: VoiceNote
 version: 0.7.0
-current_step: 23
+current_step: 24
 step_status: completed
 last_updated: "2026-12-08"
 
@@ -174,6 +174,15 @@ completed_milestones:
       - "config.rs / stt.rs / local_stt.rs / stt_manager.rs: поле preferred_offline_model_id в AudioPolicyConfig, функция resolve_active_offline_model_id и приоритетный запуск выбранного офлайн-движка (включая os-system-stt) в run_local_offline_stt с автофоллбэком"
       - "types.slint / settings_stt.slint / settings_view.slint / app_window.slint / presenter.rs / settings_controller.rs: бейдж «Активна» и кнопка «Выбрать» в списке офлайн-STT, коллбэк select-offline-model и автосброс выбора при удалении активной модели"
 
+  - id: step_24_ui_alignment_inputs_and_local_llm_fix
+    title: "Глобальная починка StyledInput, вертикального выравнивания UI, порогов панелей и статусов Local LLM"
+    deliverables:
+      - "form_controls.slint: убрано alignment: start и фиксированная height в StyledInput (возвращена видимость и ввод во всех однострочных полях приложения), выровнены SegmentedBar (26px), MiniCheckBox и ToggleSwitch"
+      - "widgets.slint / editor_toolbar.slint: центрация иконок, StatusBadge и кнопок через VerticalLayout { alignment: center }, добавлены 1px линии label-underline (U) и label-strike (S)"
+      - "app_window.slint + компоненты рабочего пространства: скорректированы пороги narrow-list (<310px) и narrow-editor (<430px), выровнены карточки, теги, плеер, модальные окна, сайдбар, статус-бар и FAB Android"
+      - "settings_general.slint: перенос StatusBadge хоткеев в шапку карточки и фикс 0px шкалы теста микрофона (убран alignment: start, min-width: 60px)"
+      - "local_llm_controller.rs / model_download_workers.rs / settings_local_llm.slint: запрет «Активна» для неустановленных моделей с авто-фоллбэком на скачанный GGUF, сброс старых ошибок state=3 при смене режима/провайдера/скачивании и дедупликация красного баннера ошибки"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -182,5 +191,5 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все изменения Шага 23 выполнены и проверены статическим аудитом (размеры файлов <= 500 строк, сигнатуры коллбэков Slint <-> Rust, существование ресурсов)."
+  - "Все изменения Шага 24 выполнены и проверены статическим аудитом (размеры файлов < 500 строк, баланс скобок, валидность I18n/иконок, сигнатуры коллбэков Slint <-> Rust)."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

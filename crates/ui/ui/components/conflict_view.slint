@@ -25,10 +25,14 @@ export component ConflictResolutionPane inherits Rectangle {
                 horizontal-stretch: 1;
                 spacing: 6px;
                 alignment: start;
-                UiIcon {
-                    source: @image-url("../icons/warning.svg");
-                    size: 15px;
-                    tint: root.conflicts.length > 0 ? Theme.danger : Theme.text-muted;
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    UiIcon {
+                        source: @image-url("../icons/warning.svg");
+                        size: 15px;
+                        tint: root.conflicts.length > 0 ? Theme.danger : Theme.text-muted;
+                    }
                 }
                 Text {
                     horizontal-stretch: 1;
@@ -40,9 +44,13 @@ export component ConflictResolutionPane inherits Rectangle {
                     overflow: elide;
                 }
             }
-            StatusBadge {
-                text: root.conflicts.length > 0 ? I18n.cf-badge : I18n.intg-ok-badge;
-                tone: root.conflicts.length > 0 ? 4 : 2;
+            VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                StatusBadge {
+                    text: root.conflicts.length > 0 ? I18n.cf-badge : I18n.intg-ok-badge;
+                    tone: root.conflicts.length > 0 ? 4 : 2;
+                }
             }
         }
 

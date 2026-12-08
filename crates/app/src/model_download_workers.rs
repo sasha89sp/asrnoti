@@ -184,6 +184,10 @@ pub fn spawn_llama_server_install(
             match outcome {
                 Ok(_) => {
                     s.local_llm_ui.error.clear();
+                    if s.local_llm_ui.state == 3 {
+                        s.local_llm_ui.state = 0;
+                        s.local_llm_ui.test_status.clear();
+                    }
                     let msg = "llama-server.exe установлен в UserData/models/bin/".to_string();
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
@@ -266,7 +270,16 @@ pub fn spawn_gguf_download(
                 Ok((_path, bytes)) => {
                     let mb = bytes as f64 / (1024.0 * 1024.0);
                     s.local_llm_ui.error.clear();
-                    if auto_select || s.config.local_llm.active_model_id.trim().is_empty() {
+                    if s.local_llm_ui.state == 3 {
+                        s.local_llm_ui.state = 0;
+                        s.local_llm_ui.test_status.clear();
+                    }
+                    let active_installed = voicenote_infra::resolve_active_gguf_path(
+                        &s.platform.paths().models_dir,
+                        &s.config.local_llm,
+                    )
+                    .is_some();
+                    if auto_select || !active_installed {
                         s.config.local_llm.active_model_id = model_id.clone();
                         let _ = voicenote_infra::save_json_atomic(&s.platform.paths().config_path, &s.config);
                     }

@@ -47,14 +47,17 @@ export component QuickCaptureBar inherits Rectangle {
                 spacing: 6px;
                 alignment: center;
 
-                if root.sidebar-is-hidden && !Theme.is-mobile : FluentButton {
-                    label: root.narrow-desktop ? "" : I18n.sb-show;
-                    has-icon: true;
-                    icon: @image-url("../icons/menu.svg");
-                    compact: true;
-                    flat: true;
-                    tooltip: I18n.tt-sidebar-cycle;
-                    clicked => { root.show-sidebar(); }
+                if root.sidebar-is-hidden && !Theme.is-mobile : VerticalLayout {
+                    horizontal-stretch: 0; alignment: center;
+                    FluentButton {
+                        label: root.narrow-desktop ? "" : I18n.sb-show;
+                        has-icon: true;
+                        icon: @image-url("../icons/menu.svg");
+                        compact: true;
+                        flat: true;
+                        tooltip: I18n.tt-sidebar-cycle;
+                        clicked => { root.show-sidebar(); }
+                    }
                 }
                 FluentButton {
                     label: root.is-recording ? (I18n.rec-stop + root.rec-timer) : (I18n.rec-start + root.rec-timer);
@@ -64,26 +67,30 @@ export component QuickCaptureBar inherits Rectangle {
                     danger: root.is-recording;
                     clicked => { root.toggle-record(); }
                 }
-                Rectangle {
-                    horizontal-stretch: 0;
-                    vertical-stretch: 0;
-                    width: 38px;
-                    height: 28px;
-                    background: Colors.transparent;
-                    for lvl[idx] in [0.45, 0.85, 0.65, 1.0, 0.72, 0.90, 0.50] : Rectangle {
-                        x: idx * 5px + 2px;
-                        width: 3px;
-                        height: root.is-recording ? max(4px, 22px * root.audio-level * lvl) : 4px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 2px;
-                        background: root.is-recording ? Theme.accent : Theme.border-strong;
-                        animate height { duration: 75ms; easing: ease-out; }
+                VerticalLayout {
+                    horizontal-stretch: 0; alignment: center;
+                    Rectangle {
+                        width: 38px;
+                        height: 28px;
+                        background: Colors.transparent;
+                        for lvl[idx] in [0.45, 0.85, 0.65, 1.0, 0.72, 0.90, 0.50] : Rectangle {
+                            x: idx * 5px + 2px;
+                            width: 3px;
+                            height: root.is-recording ? max(4px, 22px * root.audio-level * lvl) : 4px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 2px;
+                            background: root.is-recording ? Theme.accent : Theme.border-strong;
+                            animate height { duration: 75ms; easing: ease-out; }
+                        }
                     }
                 }
-                if !Theme.is-mobile && !root.narrow-desktop : SegmentedBar {
-                    SegmentedBtn { label: I18n.mode-smart; active: root.quick-mode == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-quick-mode("smart"); } }
-                    SegmentedBtn { label: I18n.mode-verbatim; active: root.quick-mode == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-quick-mode("verbatim"); } }
-                    SegmentedBtn { label: I18n.mode-tasks; active: root.quick-mode == "tasks"; accent-active: true; tooltip: I18n.tt-mode-tasks; clicked => { root.set-quick-mode("tasks"); } }
+                if !Theme.is-mobile && !root.narrow-desktop : VerticalLayout {
+                    horizontal-stretch: 0; alignment: center;
+                    SegmentedBar {
+                        SegmentedBtn { label: I18n.mode-smart; active: root.quick-mode == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-quick-mode("smart"); } }
+                        SegmentedBtn { label: I18n.mode-verbatim; active: root.quick-mode == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-quick-mode("verbatim"); } }
+                        SegmentedBtn { label: I18n.mode-tasks; active: root.quick-mode == "tasks"; accent-active: true; tooltip: I18n.tt-mode-tasks; clicked => { root.set-quick-mode("tasks"); } }
+                    }
                 }
             }
 
@@ -92,31 +99,34 @@ export component QuickCaptureBar inherits Rectangle {
                 spacing: 5px;
                 alignment: center;
 
-                SegmentedBar {
-                    SegmentedBtn {
-                        has-icon: true;
-                        icon: @image-url("../icons/undo.svg");
-                        active: root.can-undo-action;
-                        tooltip: root.undo-action-tooltip;
-                        clicked => { if root.can-undo-action { root.undo-app-action(); } }
-                    }
-                    if !Theme.is-mobile : SegmentedBtn {
-                        has-icon: true;
-                        icon: @image-url("../icons/redo.svg");
-                        active: root.can-redo-action;
-                        tooltip: root.redo-action-tooltip;
-                        clicked => { if root.can-redo-action { root.redo-app-action(); } }
-                    }
-                    if !Theme.is-mobile : SegmentedBtn {
-                        label: root.action-undo-count > 0 ? "\{root.action-undo-count}" : "";
-                        has-icon: true;
-                        icon: @image-url("../icons/restore.svg");
-                        active: root.action-undo-count > 0;
-                        tooltip: I18n.tt-action-history;
-                        clicked => { root.open-action-history(); }
+                VerticalLayout {
+                    horizontal-stretch: 0; alignment: center;
+                    SegmentedBar {
+                        SegmentedBtn {
+                            has-icon: true;
+                            icon: @image-url("../icons/undo.svg");
+                            active: root.can-undo-action;
+                            tooltip: root.undo-action-tooltip;
+                            clicked => { if root.can-undo-action { root.undo-app-action(); } }
+                        }
+                        if !Theme.is-mobile : SegmentedBtn {
+                            has-icon: true;
+                            icon: @image-url("../icons/redo.svg");
+                            active: root.can-redo-action;
+                            tooltip: root.redo-action-tooltip;
+                            clicked => { if root.can-redo-action { root.redo-app-action(); } }
+                        }
+                        if !Theme.is-mobile : SegmentedBtn {
+                            label: root.action-undo-count > 0 ? "\{root.action-undo-count}" : "";
+                            has-icon: true;
+                            icon: @image-url("../icons/restore.svg");
+                            active: root.action-undo-count > 0;
+                            tooltip: I18n.tt-action-history;
+                            clicked => { root.open-action-history(); }
+                        }
                     }
                 }
-                FluentButton {
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
                     label: Theme.is-mobile ? "" : I18n.btn-ai-tasks;
                     has-icon: true;
                     icon: @image-url("../icons/sparkles.svg");
@@ -124,15 +134,15 @@ export component QuickCaptureBar inherits Rectangle {
                     active: true;
                     tooltip: I18n.tt-ai-tasks;
                     clicked => { root.open-ai-assistant(); }
-                }
-                FluentButton { label: I18n.btn-new; has-icon: true; icon: @image-url("../icons/plus.svg"); accent: true; compact: true; clicked => { root.create-note(false); } }
-                if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.create-note(true); } }
-                if !Theme.is-mobile && !root.narrow-desktop : FluentButton { label: I18n.btn-template; compact: true; clicked => { root.create-from-template(); } }
+                } }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: I18n.btn-new; has-icon: true; icon: @image-url("../icons/plus.svg"); accent: true; compact: true; clicked => { root.create-note(false); } } }
+                if !Theme.is-mobile && !root.narrow-desktop : VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.create-note(true); } } }
+                if !Theme.is-mobile && !root.narrow-desktop : VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: I18n.btn-template; compact: true; clicked => { root.create-from-template(); } } }
                 if !Theme.is-mobile && !root.narrow-desktop : HorizontalLayout {
                     spacing: 5px;
                     alignment: center;
                     Text { text: I18n.lbl-walk; font-size: 11px; color: root.walk-mode ? Theme.text : Theme.text-muted; vertical-alignment: center; }
-                    ToggleSwitch { checked <=> root.walk-mode; toggled => { root.toggle-walk-mode(root.walk-mode); } }
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; ToggleSwitch { checked <=> root.walk-mode; toggled => { root.toggle-walk-mode(root.walk-mode); } } }
                 }
             }
         }
@@ -140,10 +150,13 @@ export component QuickCaptureBar inherits Rectangle {
         if root.narrow-desktop : HorizontalLayout {
             spacing: 6px;
             alignment: space-between;
-            SegmentedBar {
-                SegmentedBtn { label: I18n.mode-smart; active: root.quick-mode == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-quick-mode("smart"); } }
-                SegmentedBtn { label: I18n.mode-verbatim; active: root.quick-mode == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-quick-mode("verbatim"); } }
-                SegmentedBtn { label: I18n.mode-tasks; active: root.quick-mode == "tasks"; accent-active: true; tooltip: I18n.tt-mode-tasks; clicked => { root.set-quick-mode("tasks"); } }
+            VerticalLayout {
+                horizontal-stretch: 0; alignment: center;
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.mode-smart; active: root.quick-mode == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-quick-mode("smart"); } }
+                    SegmentedBtn { label: I18n.mode-verbatim; active: root.quick-mode == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-quick-mode("verbatim"); } }
+                    SegmentedBtn { label: I18n.mode-tasks; active: root.quick-mode == "tasks"; accent-active: true; tooltip: I18n.tt-mode-tasks; clicked => { root.set-quick-mode("tasks"); } }
+                }
             }
             HorizontalLayout {
                 horizontal-stretch: 0;
@@ -152,7 +165,7 @@ export component QuickCaptureBar inherits Rectangle {
                 FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.create-note(true); } }
                 FluentButton { label: I18n.btn-template; compact: true; clicked => { root.create-from-template(); } }
                 Text { text: I18n.lbl-walk; font-size: 11px; color: root.walk-mode ? Theme.text : Theme.text-muted; vertical-alignment: center; }
-                ToggleSwitch { checked <=> root.walk-mode; toggled => { root.toggle-walk-mode(root.walk-mode); } }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; ToggleSwitch { checked <=> root.walk-mode; toggled => { root.toggle-walk-mode(root.walk-mode); } } }
             }
         }
     }

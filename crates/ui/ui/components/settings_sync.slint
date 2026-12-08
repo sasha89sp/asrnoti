@@ -52,7 +52,7 @@ export component SettingsSyncPane inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.sync-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                StatusBadge { text: root.vault-initialized ? I18n.sync-key-ok : I18n.sync-key-none; tone: root.vault-initialized ? 2 : 3; }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: root.vault-initialized ? I18n.sync-key-ok : I18n.sync-key-none; tone: root.vault-initialized ? 2 : 3; } }
             }
             HorizontalLayout {
                 alignment: start;
@@ -67,7 +67,7 @@ export component SettingsSyncPane inherits VerticalLayout {
                 spacing: 6px;
                 StyledInput { horizontal-stretch: 1; text <=> root.webdav-user; placeholder-text: I18n.ph-dav-user; edited => { root.schedule-settings-autosave(); } }
                 StyledInput { horizontal-stretch: 1; text <=> root.webdav-password; input-type: root.reveal-webdav-pass ? InputType.text : InputType.password; placeholder-text: I18n.ph-dav-pass; edited => { root.schedule-settings-autosave(); } }
-                FluentButton { label: root.reveal-webdav-pass ? I18n.btn-hide : I18n.btn-show; compact: true; clicked => { root.reveal-webdav-pass = !root.reveal-webdav-pass; } }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: root.reveal-webdav-pass ? I18n.btn-hide : I18n.btn-show; compact: true; clicked => { root.reveal-webdav-pass = !root.reveal-webdav-pass; } } }
             }
             if root.webdav-test-status != "" : Text { text: root.webdav-test-status; font-size: 11px; color: Theme.accent; wrap: word-wrap; }
             HorizontalLayout {
@@ -100,7 +100,7 @@ export component SettingsSyncPane inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.sync-cfg-rev; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                StatusBadge { text: "#\{root.config-rev}"; tone: 1; }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: "#\{root.config-rev}"; tone: 1; } }
             }
             HorizontalLayout {
                 alignment: start;
@@ -126,11 +126,11 @@ export component SettingsSyncPane inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.intg-card-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                StatusBadge {
+                VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
                     text: root.integrity-status-tone == 1 ? I18n.intg-ok-badge
                         : (root.integrity-status-tone == 2 ? I18n.intg-warn-badge : I18n.intg-local-badge);
                     tone: root.integrity-status-tone == 1 ? 2 : (root.integrity-status-tone == 2 ? 3 : 0);
-                }
+                } }
             }
             HorizontalLayout {
                 spacing: 8px;
@@ -145,8 +145,8 @@ export component SettingsSyncPane inherits VerticalLayout {
                         spacing: 3px;
                         HorizontalLayout {
                             alignment: space-between;
-                            Text { text: I18n.intg-local-lbl; font-size: 11px; font-weight: 700; color: Theme.text; }
-                            StatusBadge { text: root.integrity-local-hash; tone: 1; }
+                            Text { text: I18n.intg-local-lbl; font-size: 11px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                            VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: root.integrity-local-hash; tone: 1; } }
                         }
                         Text { text: root.integrity-local-summary; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
                     }
@@ -162,8 +162,8 @@ export component SettingsSyncPane inherits VerticalLayout {
                         spacing: 3px;
                         HorizontalLayout {
                             alignment: space-between;
-                            Text { text: I18n.intg-remote-lbl; font-size: 11px; font-weight: 700; color: Theme.text; }
-                            StatusBadge { text: root.integrity-remote-hash; tone: root.integrity-status-tone == 1 ? 2 : (root.integrity-status-tone == 2 ? 3 : 0); }
+                            Text { text: I18n.intg-remote-lbl; font-size: 11px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                            VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: root.integrity-remote-hash; tone: root.integrity-status-tone == 1 ? 2 : (root.integrity-status-tone == 2 ? 3 : 0); } }
                         }
                         Text { text: root.integrity-remote-summary; font-size: 11px; color: Theme.text-muted; wrap: word-wrap; }
                     }
@@ -225,7 +225,7 @@ export component SettingsSyncPane inherits VerticalLayout {
                         Text { text: b.file_name; font-size: 12px; font-weight: 600; color: Theme.text; overflow: elide; }
                         Text { text: b.size_label + " · " + b.date_label; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
                     }
-                    FluentButton { label: I18n.btn-restore; compact: true; clicked => { root.request-restore-backup(b.file_name); } }
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: I18n.btn-restore; compact: true; clicked => { root.request-restore-backup(b.file_name); } } }
                 }
             }
         }

@@ -19,41 +19,48 @@ export component EditorMetaBar inherits HorizontalLayout {
         spacing: 4px;
         alignment: start;
 
-        for t in root.selected-tags : Rectangle {
+        for t in root.selected-tags : VerticalLayout {
             horizontal-stretch: 0;
-            height: 22px;
-            border-radius: 11px;
-            border-width: 1px;
-            border-color: Theme.accent;
-            background: Theme.accent-soft;
+            alignment: center;
+            Rectangle {
+                height: 22px;
+                border-radius: 11px;
+                border-width: 1px;
+                border-color: Theme.accent;
+                background: Theme.accent-soft;
 
-            HorizontalLayout {
-                padding-left: 7px;
-                padding-right: 5px;
-                spacing: 4px;
-                alignment: center;
-                Text {
-                    text: "#" + t.name;
-                    font-size: 10.5px;
-                    font-weight: 600;
-                    color: Theme.accent;
-                    vertical-alignment: center;
-                }
-                Rectangle {
-                    width: 14px;
-                    height: 14px;
-                    border-radius: 7px;
-                    background: rta.has-hover ? Theme.bg-panel : Colors.transparent;
-                    UiIcon {
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        source: @image-url("../icons/close.svg");
-                        size: 9px;
-                        tint: Theme.accent;
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 5px;
+                    spacing: 4px;
+                    alignment: center;
+                    Text {
+                        text: "#" + t.name;
+                        font-size: 10.5px;
+                        font-weight: 600;
+                        color: Theme.accent;
+                        vertical-alignment: center;
                     }
-                    rta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.remove-tag(t.name); }
+                    VerticalLayout {
+                        horizontal-stretch: 0;
+                        alignment: center;
+                        Rectangle {
+                            width: 14px;
+                            height: 14px;
+                            border-radius: 7px;
+                            background: rta.has-hover ? Theme.bg-panel : Colors.transparent;
+                            UiIcon {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                source: @image-url("../icons/close.svg");
+                                size: 9px;
+                                tint: Theme.accent;
+                            }
+                            rta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.remove-tag(t.name); }
+                            }
+                        }
                     }
                 }
             }
@@ -114,12 +121,16 @@ export component EditorAudioPlayerBar inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
 
-            FluentButton {
-                has-icon: true;
-                icon: root.is-audio-playing ? @image-url("../icons/pause.svg") : @image-url("../icons/play.svg");
-                active: root.is-audio-playing;
-                compact: true;
-                clicked => { root.toggle-audio-play(); }
+            VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                FluentButton {
+                    has-icon: true;
+                    icon: root.is-audio-playing ? @image-url("../icons/pause.svg") : @image-url("../icons/play.svg");
+                    active: root.is-audio-playing;
+                    compact: true;
+                    clicked => { root.toggle-audio-play(); }
+                }
             }
 
             VerticalLayout {

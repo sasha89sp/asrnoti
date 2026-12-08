@@ -183,7 +183,7 @@ export component SettingsWorkspace inherits Rectangle {
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 6px;
-                StatusBadge { text: I18n.lbl-autosave-on; tone: 2; }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: I18n.lbl-autosave-on; tone: 2; } }
                 FluentButton { label: I18n.btn-to-notes; compact: true; clicked => { root.flush-settings-autosave(); root.close-settings(); } }
             }
         }
@@ -374,7 +374,7 @@ export component SettingsWorkspace inherits Rectangle {
                         HorizontalLayout {
                             spacing: 8px;
                             Text { horizontal-stretch: 1; text: I18n.jpl-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                            StatusBadge { text: I18n.jpl-badge; tone: 1; }
+                            VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: I18n.jpl-badge; tone: 1; } }
                         }
                         HorizontalLayout {
                             spacing: 8px;

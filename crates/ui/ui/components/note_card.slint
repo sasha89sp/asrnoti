@@ -108,7 +108,7 @@ export component NoteCardRow inherits VerticalLayout {
                 HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 4px;
-                    if note.due_badge != "" : StatusBadge { text: note.due_badge; tone: note.is_overdue ? 4 : 1; }
+                    if note.due_badge != "" : VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: note.due_badge; tone: note.is_overdue ? 4 : 1; } }
                     if note.is_trashed : FluentButton {
                         has-icon: true;
                         icon: @image-url("../icons/restore.svg");
@@ -161,18 +161,18 @@ export component NoteCardRow inherits VerticalLayout {
                     HorizontalLayout {
                         horizontal-stretch: 0;
                         spacing: 4px;
-                        if note.todo_priority > 0 : StatusBadge {
+                        if note.todo_priority > 0 : VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
                             text: note.todo_priority == 3 ? "!!!" : (note.todo_priority == 2 ? "!!" : "!");
                             tone: note.todo_priority == 3 ? 4 : 3;
-                        }
-                        if note.due_badge != "" : StatusBadge {
+                        } }
+                        if note.due_badge != "" : VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
                             text: (note.todo_repeat != "" ? "↻ " : "") + note.due_badge;
                             tone: note.is_overdue ? 4 : 1;
-                        }
-                        if note.is_html && !root.compact-card : StatusBadge { text: "HTML"; tone: 3; }
-                        if note.audio_label != "" : StatusBadge { text: note.audio_label; has-icon: true; icon: @image-url("../icons/mic.svg"); tone: 0; }
-                        if note.status_badge != "" : StatusBadge { text: note.status_badge; tone: note.status_is_queue ? 1 : 3; }
-                        if note.is_conflict : StatusBadge { text: I18n.badge-conflict; tone: 4; }
+                        } }
+                        if note.is_html && !root.compact-card : VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: "HTML"; tone: 3; } }
+                        if note.audio_label != "" : VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: note.audio_label; has-icon: true; icon: @image-url("../icons/mic.svg"); tone: 0; } }
+                        if note.status_badge != "" : VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: note.status_badge; tone: note.status_is_queue ? 1 : 3; } }
+                        if note.is_conflict : VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: I18n.badge-conflict; tone: 4; } }
                         if note.is_trashed : FluentButton {
                             label: root.compact-card ? "" : I18n.btn-restore;
                             has-icon: true;
