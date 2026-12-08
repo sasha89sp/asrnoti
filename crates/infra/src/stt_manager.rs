@@ -368,7 +368,8 @@ pub fn route_transcription_with_local_llm(
     }
 
     if audio_policy.offline_mode != OfflineSttMode::QueueOnly {
-        match run_local_offline_stt(models_dir, request, codeword) {
+        let pref = Some(audio_policy.preferred_offline_model_id.as_str()).filter(|id| !id.trim().is_empty());
+        match run_local_offline_stt(models_dir, request, codeword, pref) {
             Ok(Some(local)) => {
                 let raw_verbatim = local.text.clone();
                 let gemini_failed_or_missing = gemini_err.is_some() || api_key.trim().is_empty();

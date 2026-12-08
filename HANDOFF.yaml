@@ -1,6 +1,6 @@
 project: VoiceNote
 version: 0.7.0
-current_step: 22
+current_step: 23
 step_status: completed
 last_updated: "2026-12-08"
 
@@ -168,6 +168,12 @@ completed_milestones:
       - "due_picker_modal.slint / todo_meta_bar.slint / todo_controller.rs / window_overlays.slint: компактное окно DueDatePickerModal (сетка 6x7, навигация по месяцам, кнопка «Сегодня», быстрое время 09:00..21:00, шаги -15м/+15м, ручной ввод ДД.ММ.ГГГГ и ЧЧ:ММ, «Без срока»), вызываемое с бейджа срока или иконки календаря"
       - "Проверен и зафиксирован фактический фиксированный порядок выбора офлайн-STT в local_stt.rs (GigaAM v2 -> Parakeet -> whisper.cpp -> Vosk -> системный STT ОС)"
 
+  - id: step_23_offline_stt_selection
+    title: "Явный выбор активного офлайн-движка STT («Выбрать / Активна»)"
+    deliverables:
+      - "config.rs / stt.rs / local_stt.rs / stt_manager.rs: поле preferred_offline_model_id в AudioPolicyConfig, функция resolve_active_offline_model_id и приоритетный запуск выбранного офлайн-движка (включая os-system-stt) в run_local_offline_stt с автофоллбэком"
+      - "types.slint / settings_stt.slint / settings_view.slint / app_window.slint / presenter.rs / settings_controller.rs: бейдж «Активна» и кнопка «Выбрать» в списке офлайн-STT, коллбэк select-offline-model и автосброс выбора при удалении активной модели"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -176,5 +182,5 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все изменения Шага 22 выполнены и проверены статическим аудитом (размеры файлов <= 500 строк, сигнатуры коллбэков Slint <-> Rust, существование ресурсов)."
+  - "Все изменения Шага 23 выполнены и проверены статическим аудитом (размеры файлов <= 500 строк, сигнатуры коллбэков Slint <-> Rust, существование ресурсов)."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

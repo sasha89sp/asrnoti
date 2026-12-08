@@ -352,11 +352,43 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
 
     let st = state.clone();
     let weak = ui.as_weak();
+    ui.on_select_offline_model(move |id| {
+        if let Ok(mut s) = st.lock() {
+            let id_str = id.to_string();
+            let en = s.config.language == Language::En;
+            if let Some(info) = s.model_manager.list_models().into_iter().find(|m| m.id == id_str) {
+                s.config.audio.preferred_offline_model_id = id_str.clone();
+                s.bump_config_rev();
+                let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+                let msg = if info.runner_installed {
+                    if en { format!("Active offline STT: {}", info.display_name) } else { format!("Активный офлайн-STT: {}", info.display_name) }
+                } else if en {
+                    format!("Selected {} — click «Download engine» ({}) to run", info.display_name, info.expected_binary)
+                } else {
+                    format!("Выбрана {} — нажмите «Скачать движок» ({})", info.display_name, info.expected_binary)
+                };
+                s.push_log(msg.clone());
+                s.set_toast(msg, None);
+            }
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
     ui.on_delete_offline_model(move |id| {
         if let Ok(mut s) = st.lock() {
             s.model_download_error.clear();
-            match s.model_manager.delete_model(id.as_str()) {
-                Ok(()) => s.set_toast(format!("Модель {id} удалена"), None),
+            let id_str = id.to_string();
+            match s.model_manager.delete_model(&id_str) {
+                Ok(()) => {
+                    if s.config.audio.preferred_offline_model_id == id_str {
+                        s.config.audio.preferred_offline_model_id.clear();
+                        s.bump_config_rev();
+                        let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+                    }
+                    s.set_toast(format!("Модель {id_str} удалена"), None);
+                }
                 Err(err) => s.set_toast(err.to_string(), None),
             }
         }
@@ -444,16 +476,8 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 save_config_from_ui_silent(&mut s, &w);
                 let en = s.config.language == Language::En;
                 let opts = s.notification_options(true);
-                let title = if en {
-                    "VoiceNote · Test reminder"
-                } else {
-                    "VoiceNote · Тестовое уведомление"
-                };
-                let body = if en {
-                    "Always-on-top alert works over all windows."
-                } else {
-                    "Уведомление поверх всех окон работает корректно."
-                };
+                let title = if en { "VoiceNote · Test reminder" } else { "VoiceNote · Тестовое уведомление" };
+                let body = if en { "Always-on-top alert works over all windows." } else { "Уведомление поверх всех окон работает корректно." };
                 Some((title.to_string(), body.to_string(), opts))
             } else {
                 None

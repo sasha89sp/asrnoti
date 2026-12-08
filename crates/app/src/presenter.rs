@@ -246,9 +246,12 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     ui.set_backups(ModelRc::from(Rc::new(VecModel::from(backups))));
 
     ui.set_model_download_error(state.model_download_error.clone().into());
-    let models: Vec<OfflineModelItem> = state
-        .model_manager
-        .list_models()
+    let raw_models = state.model_manager.list_models();
+    let active_stt_id = voicenote_infra::resolve_active_offline_model_id(
+        &raw_models,
+        &state.config.audio.preferred_offline_model_id,
+    );
+    let models: Vec<OfflineModelItem> = raw_models
         .into_iter()
         .map(|m| {
             let active = state.model_download_progress.get(&m.id);
@@ -296,12 +299,14 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
             } else {
                 format!("Нужен {} в UserData/models/bin/", m.expected_binary)
             };
+            let is_active = m.id == active_stt_id;
             OfflineModelItem {
                 id: m.id.into(),
                 display_name: m.display_name.into(),
                 language_hint: m.language_hint.into(),
                 size_label: size_label.into(),
                 installed: m.installed,
+                is_active,
                 runner_ok: m.runner_installed,
                 runner_hint: runner_hint.into(),
                 is_downloading,

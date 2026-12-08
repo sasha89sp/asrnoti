@@ -142,6 +142,7 @@ export component SettingsWorkspace inherits Rectangle {
     callback test-gemini-api();
     callback download-offline-model(string);
     callback download-offline-runtime(string);
+    callback select-offline-model(string);
     callback delete-offline-model(string);
     callback set-webdav-preset(string);
     callback test-webdav();
@@ -313,6 +314,7 @@ export component SettingsWorkspace inherits Rectangle {
                     set-max-duration-mins(m) => { root.set-max-duration-mins(m); }
                     download-offline-model(id) => { root.download-offline-model(id); }
                     download-offline-runtime(id) => { root.download-offline-runtime(id); }
+                    select-offline-model(id) => { root.select-offline-model(id); }
                     delete-offline-model(id) => { root.delete-offline-model(id); }
                     test-local-llm => { root.test-local-llm(); }
                     set-local-llm-usage-mode(m) => { root.set-local-llm-usage-mode(m); }

@@ -181,6 +181,23 @@ pub fn validate_proxy_url(proxy_url: &str) -> Result<(), SttError> {
     }
 }
 
+/// Resolves which offline STT model ID is currently active (user-selected if installed,
+/// otherwise the first ready engine in priority order).
+pub fn resolve_active_offline_model_id(models: &[OfflineModelInfo], preferred_id: &str) -> String {
+    let pref = preferred_id.trim();
+    if !pref.is_empty() {
+        if let Some(m) = models.iter().find(|m| m.id == pref && m.installed) {
+            return m.id.clone();
+        }
+    }
+    models
+        .iter()
+        .find(|m| m.installed && m.runner_installed)
+        .or_else(|| models.iter().find(|m| m.installed))
+        .map(|m| m.id.clone())
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,5 +210,23 @@ mod tests {
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-transcribe:generateContent"
         );
         assert!(build_gemini_endpoint_url("file:///etc/passwd", "gemini-4-hydrogen").is_err());
+    }
+
+    #[test]
+    fn resolves_preferred_or_priority_offline_stt_model() {
+        let mut cat = default_offline_models_catalog();
+        cat[0].installed = true;
+        cat[0].runner_installed = true;
+        cat[2].installed = true;
+        cat[2].runner_installed = true;
+        assert_eq!(resolve_active_offline_model_id(&cat, ""), "sherpa-gigaam-v2-ru");
+        assert_eq!(
+            resolve_active_offline_model_id(&cat, "whisper-large-v3-turbo-q5"),
+            "whisper-large-v3-turbo-q5"
+        );
+        assert_eq!(
+            resolve_active_offline_model_id(&cat, "missing-id"),
+            "sherpa-gigaam-v2-ru"
+        );
     }
 }

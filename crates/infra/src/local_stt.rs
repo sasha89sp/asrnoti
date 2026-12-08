@@ -68,55 +68,53 @@ pub fn has_installed_weights(model_dir: &Path, engine: SttEngineKind) -> bool {
 }
 
 /// Runs installed offline STT runtimes stored under `UserData/models/`.
-/// Returns `Ok(None)` if no local models are downloaded yet, or `Err(...)` with actionable
-/// diagnostics when weights exist but a runner binary or inference step fails.
+/// When `preferred_model_id` is provided, tries that engine first, then falls back through
+/// remaining installed engines by priority. Returns `Ok(None)` if no models are installed.
 pub fn run_local_offline_stt(
     models_dir: &Path,
     request: &SttRequest,
     codeword: Option<&str>,
+    preferred_model_id: Option<&str>,
 ) -> Result<Option<LocalTranscript>, SttError> {
     let mut installed_any = false;
     let mut diagnostics: Vec<String> = Vec::new();
     let models_exist = models_dir.exists();
+    let pref = preferred_model_id.map(str::trim).filter(|s| !s.is_empty());
 
-    let candidates = [
+    if pref == Some("os-system-stt") {
+        if let Some(res) = try_os_system_stt(request, codeword, &mut diagnostics) {
+            return Ok(Some(res));
+        }
+    }
+
+    let mut candidates = vec![
         ("sherpa-gigaam-v2-ru", SttEngineKind::SherpaOnnxGigaAm, &["sherpa-onnx-offline"][..], "Sherpa-ONNX GigaAM"),
         ("sherpa-parakeet-zipformer", SttEngineKind::SherpaOnnxParakeet, &["sherpa-onnx-offline"][..], "Sherpa-ONNX Parakeet"),
         ("whisper-large-v3-turbo-q5", SttEngineKind::WhisperLargeV3Turbo, &["whisper-cli", "main"][..], "whisper.cpp"),
         ("vosk-model-small-ru", SttEngineKind::Vosk, &["vosk-transcriber"][..], "Vosk"),
     ];
+    if let Some(pref_id) = pref {
+        if let Some(idx) = candidates.iter().position(|(id, _, _, _)| *id == pref_id) {
+            let chosen = candidates.remove(idx);
+            candidates.insert(0, chosen);
+        }
+    }
 
     for (model_id, kind, bin_bases, label) in candidates {
-        if !models_exist {
-            break;
-        }
+        if !models_exist { break; }
         let model_dir = models_dir.join(model_id);
-        if !has_installed_weights(&model_dir, kind) {
-            continue;
-        }
+        if !has_installed_weights(&model_dir, kind) { continue; }
         installed_any = true;
 
-        if matches!(
-            kind,
-            SttEngineKind::SherpaOnnxGigaAm
-                | SttEngineKind::SherpaOnnxParakeet
-                | SttEngineKind::Vosk
-        ) {
+        if matches!(kind, SttEngineKind::SherpaOnnxGigaAm | SttEngineKind::SherpaOnnxParakeet | SttEngineKind::Vosk) {
             if let Err(err) = repair_unextracted_model_bin(&model_dir) {
                 diagnostics.push(format!("{label}: {err}"));
                 continue;
             }
         }
-
         let Some(runner) = find_runtime_binary(&model_dir, models_dir, bin_bases) else {
-            let expected = if cfg!(target_os = "windows") {
-                format!("{}.exe", bin_bases[0])
-            } else {
-                bin_bases[0].to_string()
-            };
-            diagnostics.push(format!(
-                "{label}: веса скачаны, но не установлен движок {expected} (нажмите «Скачать движок» в Настройки → Запись и STT)"
-            ));
+            let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
+            diagnostics.push(format!("{label}: веса скачаны, но не установлен движок {}{ext} (нажмите «Скачать движок» в Настройки → Запись и STT)", bin_bases[0]));
             continue;
         };
 
@@ -126,47 +124,24 @@ pub fn run_local_offline_stt(
 
         let run_res = match kind {
             SttEngineKind::WhisperLargeV3Turbo => run_whisper(&runner, &model_dir, &tmp_wav),
-            SttEngineKind::SherpaOnnxGigaAm | SttEngineKind::SherpaOnnxParakeet => {
-                run_sherpa(&runner, &model_dir, &tmp_wav, kind)
-            }
+            SttEngineKind::SherpaOnnxGigaAm | SttEngineKind::SherpaOnnxParakeet => run_sherpa(&runner, &model_dir, &tmp_wav, kind),
             SttEngineKind::Vosk => run_vosk(&runner, &model_dir, &tmp_wav),
             _ => Err("Неподдерживаемый тип локального движка".into()),
         };
-
         let _ = fs::remove_file(&tmp_wav);
 
         match run_res {
             Ok(raw_text) => {
-                let clean = match codeword {
-                    Some(cw) => strip_codeword_suffix(&raw_text, cw).0,
-                    None => raw_text,
-                };
-                return Ok(Some(LocalTranscript {
-                    text: clean,
-                    engine_name: label.to_string(),
-                }));
+                let text = codeword.map(|cw| strip_codeword_suffix(&raw_text, cw).0).unwrap_or(raw_text);
+                return Ok(Some(LocalTranscript { text, engine_name: label.to_string() }));
             }
             Err(reason) => diagnostics.push(format!("{label}: {reason}")),
         }
     }
 
-    if crate::os_stt::has_os_system_stt() {
-        match crate::os_stt::run_os_system_stt(&request.audio_bytes, "ru") {
-            Ok(raw_text) => {
-                let clean = match codeword {
-                    Some(cw) => strip_codeword_suffix(&raw_text, cw).0,
-                    None => raw_text,
-                };
-                return Ok(Some(LocalTranscript {
-                    text: clean,
-                    engine_name: if cfg!(target_os = "android") {
-                        "Android Speech".to_string()
-                    } else {
-                        "Windows SAPI".to_string()
-                    },
-                }));
-            }
-            Err(os_err) => diagnostics.push(os_err),
+    if pref != Some("os-system-stt") {
+        if let Some(res) = try_os_system_stt(request, codeword, &mut diagnostics) {
+            return Ok(Some(res));
         }
     }
 
@@ -174,6 +149,18 @@ pub fn run_local_offline_stt(
         return Err(SttError::EngineFailure(diagnostics.join("; ")));
     }
     Ok(None)
+}
+
+fn try_os_system_stt(request: &SttRequest, codeword: Option<&str>, diagnostics: &mut Vec<String>) -> Option<LocalTranscript> {
+    if !crate::os_stt::has_os_system_stt() { return None; }
+    match crate::os_stt::run_os_system_stt(&request.audio_bytes, "ru") {
+        Ok(raw_text) => {
+            let text = codeword.map(|cw| strip_codeword_suffix(&raw_text, cw).0).unwrap_or(raw_text);
+            let engine_name = if cfg!(target_os = "android") { "Android Speech" } else { "Windows SAPI" };
+            Some(LocalTranscript { text, engine_name: engine_name.to_string() })
+        }
+        Err(os_err) => { diagnostics.push(os_err); None }
+    }
 }
 
 fn rel_arg(base_dir: &Path, path: &Path) -> String {

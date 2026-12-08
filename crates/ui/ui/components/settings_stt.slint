@@ -50,6 +50,7 @@ export component SettingsSttPane inherits VerticalLayout {
     callback set-max-duration-mins(int);
     callback download-offline-model(string);
     callback download-offline-runtime(string);
+    callback select-offline-model(string);
     callback delete-offline-model(string);
     callback test-local-llm();
     callback set-local-llm-usage-mode(string);
@@ -280,12 +281,16 @@ export component SettingsSttPane inherits VerticalLayout {
                         horizontal-stretch: 0;
                         spacing: 6px;
                         StatusBadge {
-                            text: m.is_downloading ? I18n.mdl-loading + "\{m.progress_pct}%" : (m.installed ? I18n.mdl-ready : I18n.mdl-missing);
-                            tone: m.is_downloading ? 1 : (m.installed ? 2 : 0);
+                            text: m.is_downloading ? I18n.mdl-loading + "\{m.progress_pct}%" : (m.is_active ? I18nLlm.badge-active : (m.installed ? I18n.mdl-ready : I18n.mdl-missing));
+                            tone: m.is_downloading ? 1 : (m.is_active ? 2 : (m.installed ? 3 : 0));
                         }
                         if !m.installed && !m.is_downloading : FluentButton {
                             label: I18n.btn-download; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true;
                             clicked => { root.download-offline-model(m.id); }
+                        }
+                        if m.installed && !m.is_active && !m.is_downloading : FluentButton {
+                            label: I18nLlm.btn-select; compact: true;
+                            clicked => { root.select-offline-model(m.id); }
                         }
                         if m.installed && !m.is_downloading && m.id != "os-system-stt" : FluentButton {
                             label: I18n.btn-delete; danger: true; compact: true;

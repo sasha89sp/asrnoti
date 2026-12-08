@@ -213,6 +213,8 @@ pub struct AudioPolicyConfig {
     pub min_press_ms: u32,
     pub stream_chunks_to_disk: bool,
     pub offline_mode: OfflineSttMode,
+    #[serde(default)]
+    pub preferred_offline_model_id: String,
 }
 
 impl Default for AudioPolicyConfig {
@@ -227,6 +229,7 @@ impl Default for AudioPolicyConfig {
             min_press_ms: 800,
             stream_chunks_to_disk: true,
             offline_mode: OfflineSttMode::Hybrid,
+            preferred_offline_model_id: String::new(),
         }
     }
 }

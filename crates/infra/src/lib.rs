@@ -85,8 +85,9 @@ pub use storage::{
     VaultMeta, CURRENT_SCHEMA_VERSION,
 };
 pub use stt::{
-    build_gemini_endpoint_url, default_offline_models_catalog, validate_proxy_url,
-    OfflineModelInfo, SttEngine, SttEngineKind, SttError, SttRequest, SttResult,
+    build_gemini_endpoint_url, default_offline_models_catalog, resolve_active_offline_model_id,
+    validate_proxy_url, OfflineModelInfo, SttEngine, SttEngineKind, SttError, SttRequest,
+    SttResult,
 };
 pub use stt_manager::{
     route_transcription, route_transcription_with_local_llm, DownloadProgress,
