@@ -56,6 +56,7 @@ pub fn bind_callbacks(
     bind_action_history_callbacks(ui, &state);
     bind_ai_assistant_callbacks(ui, &state);
     bind_editor_view_memory_callbacks(ui, &state);
+    crate::dictation_controller::bind_dictation_history_callbacks(ui, &state);
 }
 
 fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
@@ -67,6 +68,7 @@ fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             s.active_scope = match scope_str.as_str() {
                 "starred" => ScopeFilter::Starred,
                 "todo" => ScopeFilter::Todo,
+                "dictation-history" => ScopeFilter::DictationHistory,
                 "conflicts" => ScopeFilter::Conflicts,
                 "trash" => ScopeFilter::Trash,
                 _ => ScopeFilter::All,

@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { I18n } from "i18n.slint";
 import {
-    ActionHistoryItem, AiChatItem, BackupItem, CmdPaletteItem, ConflictItem, DraftTaskUiItem,
+    ActionHistoryItem, AiChatItem, BackupItem, CmdPaletteItem, ConflictItem, DictationHistoryItem, DraftTaskUiItem,
     FolderItem, InternalLinkItem, NoteCardItem, NoteTagChipItem, OfflineModelItem,
     PreviewBlockItem, PreviewSpanItem, ResourceItem, RevisionItem, TagItem, TagRowItem, TocItem,
 } from "types.slint";
@@ -15,7 +15,7 @@ import { WindowOverlaysHost } from "components/window_overlays.slint";
 export {
     I18n, Theme, FolderItem, TagItem, TagRowItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem,
     PreviewSpanItem, OfflineModelItem, RevisionItem, CmdPaletteItem, TocItem, ConflictItem,
-    BackupItem, ResourceItem, InternalLinkItem, ActionHistoryItem, AiChatItem, DraftTaskUiItem
+    BackupItem, ResourceItem, InternalLinkItem, ActionHistoryItem, AiChatItem, DraftTaskUiItem, DictationHistoryItem
 }
 
 export component MainWindow inherits Window {
@@ -39,11 +39,11 @@ export component MainWindow inherits Window {
     in-out property <bool> show-mobile-bottom-nav: true; in-out property <string> mobile-statusbar-pos: "top";
 
     in-out property <string> active-scope: "all"; in-out property <bool> has-active-folder: false; in-out property <string> active-scope-label: "Все заметки"; in-out property <string> active-tag-label: "";
-    in-out property <int> conflict-count: 0; in-out property <int> urgent-todos-count: 0; in-out property <int> checked-count: 0; in-out property <int> interrupted-sessions-count: 0;
+    in-out property <int> conflict-count: 0; in-out property <int> urgent-todos-count: 0; in-out property <int> dictation-count: 0; in-out property <int> checked-count: 0; in-out property <int> interrupted-sessions-count: 0;
     in-out property <bool> global-search-active: false; in-out property <bool> compact-list-mode: false;
     in-out property <bool> folders-expanded: true; in-out property <bool> tags-expanded: true;
     in-out property <[FolderItem]> folders; in-out property <[TagItem]> tags; in-out property <[TagRowItem]> tag-rows; in-out property <[NoteCardItem]> notes;
-    in-out property <[ConflictItem]> conflicts; in-out property <[OfflineModelItem]> offline-models; in-out property <[BackupItem]> backups;
+    in-out property <[ConflictItem]> conflicts; in-out property <[DictationHistoryItem]> dictation-items; in-out property <[OfflineModelItem]> offline-models; in-out property <[BackupItem]> backups;
     in-out property <[RevisionItem]> revisions; in-out property <[CmdPaletteItem]> cmd-items; in-out property <[TocItem]> toc-items;
     in-out property <[ResourceItem]> resources; in-out property <[InternalLinkItem]> internal-links;
     in-out property <[PreviewBlockItem]> preview-blocks; in-out property <[NoteTagChipItem]> selected-tags;
@@ -77,8 +77,8 @@ export component MainWindow inherits Window {
     in-out property <string> theme-mode: "system"; in-out property <bool> use-os-accent: false;
     in-out property <string> hotkey-status-text: "Ctrl+Alt+Space"; in-out property <bool> hotkey-ok: true;
     in-out property <string> hotkey-primary: "Ctrl + Alt + Space"; in-out property <string> hotkey-secondary: "Ctrl + Alt + H";
-    in-out property <string> hotkey-paste-last: "Ctrl + Alt + V"; in-out property <string> hotkey-cancel: "Esc";
-    in-out property <bool> hotkey-push-to-talk: true; in-out property <bool> hotkey-capturing: false; in-out property <string> hotkey-capture-target: "";
+    in-out property <string> hotkey-paste-last: "Ctrl + Alt + V"; in-out property <string> hotkey-cancel: "Esc"; in-out property <string> hotkey-dictate-clip: "Ctrl + Alt + D";
+    in-out property <bool> hotkey-push-to-talk: true; in-out property <bool> hotkey-clip-push-to-talk: true; in-out property <bool> hotkey-capturing: false; in-out property <string> hotkey-capture-target: "";
     in-out property <bool> data-dir-writable: true; in-out property <string> gemini-api-key: "";
     in-out property <string> gemini-model: "gemini-3.5-flash-lite"; in-out property <string> gemini-summary-model: "gemini-3.5-flash-lite";
     in-out property <string> proxy-url: ""; in-out property <string> custom-base-url: ""; in-out property <string> custom-dictionary: "";
@@ -96,6 +96,8 @@ export component MainWindow inherits Window {
     in-out property <bool> win-minimize-tray: true; in-out property <bool> win-autostart: false; in-out property <string> win-autostart-method: "registry";
     in-out property <bool> backup-auto-upload: true; in-out property <int> backup-interval-hours: 24;
     in-out property <bool> win-auto-ducking: true; in-out property <bool> win-paste-active: true; in-out property <bool> win-protect-clipboard: true;
+    in-out property <bool> clipboard-dictation-auto-paste: false; in-out property <int> clipboard-history-retention-days: 30;
+    in-out property <string> dictation-hotkey-label: "Ctrl + Alt + D"; in-out property <string> dictation-retention-label: "30 дн";
     in-out property <bool> android-side-button: true; in-out property <bool> android-wakelock-bt: true;
     in-out property <bool> android-widget-tile: true; in-out property <bool> android-proximity-guard: true; in-out property <bool> android-haptics: true;
 
@@ -171,6 +173,8 @@ export component MainWindow inherits Window {
     callback undo-app-action(); callback redo-app-action(); callback rollback-to-action-id(int);
     callback ai-set-include-note(bool); callback ai-clear-chat(); callback ai-toggle-draft-task(int);
     callback ai-select-all-drafts(bool); callback ai-parse-offline-list(string); callback ai-send-message(string); callback ai-apply-draft-tasks();
+    callback copy-dictation-item(string); callback promote-dictation-item(string); callback delete-dictation-item(string);
+    callback clear-dictation-history(); callback set-clipboard-history-retention(int);
 
     public function capture-editor-view() { notes-ws.capture-editor-view(); }
     public function restore-editor-view(scroll-y: float, sel-start: int, sel-end: int) { notes-ws.restore-editor-view(scroll-y, sel-start, sel-end); }
@@ -219,7 +223,7 @@ export component MainWindow inherits Window {
                     width: root.effective-sidebar-mode == "icons" ? 58px : root.sidebar-width * 1px;
                     icons-only: root.effective-sidebar-mode == "icons";
                     in-settings: root.in-settings; active-scope: root.active-scope; has-active-folder: root.has-active-folder;
-                    conflict-count: root.conflict-count; urgent-todos-count: root.urgent-todos-count;
+                    conflict-count: root.conflict-count; urgent-todos-count: root.urgent-todos-count; dictation-count: root.dictation-count;
                     folders-expanded: root.folders-expanded; tags-expanded: root.tags-expanded;
                     folders: root.folders; tags: root.tags; tag-rows: root.tag-rows;
                     select-scope(s) => { if root.in-settings { root.flush-settings-autosave(); } root.in-settings = false; root.select-scope(s); }
@@ -277,7 +281,7 @@ export component MainWindow inherits Window {
                             walk-mode <=> root.walk-mode; search-query <=> root.search-query; active-scope: root.active-scope;
                             active-scope-label: root.active-scope-label; active-tag-label: root.active-tag-label;
                             global-search-active: root.global-search-active; compact-list-mode <=> root.compact-list-mode; sort-mode: root.sort-mode;
-                            notes: root.notes; conflicts: root.conflicts; checked-count: root.checked-count;
+                            notes: root.notes; conflicts: root.conflicts; dictation-items: root.dictation-items; dictation-hotkey-label: root.dictation-hotkey-label; dictation-retention-label: root.dictation-retention-label; checked-count: root.checked-count;
                             interrupted-sessions-count: root.interrupted-sessions-count; mobile-showing-editor: root.mobile-showing-editor;
                             selected-title <=> root.selected-title; selected-body <=> root.selected-body;
                             selected-folder-name: root.selected-folder-name; selected-tags: root.selected-tags; new-tag-input <=> root.new-tag-input;
@@ -329,6 +333,9 @@ export component MainWindow inherits Window {
                             save-editor-view-state(sy, probe) => { root.save-editor-view-state(sy, probe); }
                             open-ai-assistant => { root.ai-assistant-open = true; } undo-app-action => { root.undo-app-action(); }
                             redo-app-action => { root.redo-app-action(); } open-action-history => { root.action-history-open = true; }
+                            copy-dictation-item(id) => { root.copy-dictation-item(id); } promote-dictation-item(id) => { root.promote-dictation-item(id); }
+                            delete-dictation-item(id) => { root.delete-dictation-item(id); } clear-dictation-history => { root.clear-dictation-history(); }
+                            open-hotkey-settings => { root.in-settings = true; root.settings-tab = "general"; }
                         }
 
                         if root.in-settings : SettingsWorkspace {
@@ -347,8 +354,8 @@ export component MainWindow inherits Window {
                             notif-delivery-mode <=> root.notif-delivery-mode; notif-sound <=> root.notif-sound;
                             notif-duration-secs <=> root.notif-duration-secs; notif-sticky-tasks <=> root.notif-sticky-tasks;
                             hotkey-primary <=> root.hotkey-primary; hotkey-secondary <=> root.hotkey-secondary;
-                            hotkey-paste-last <=> root.hotkey-paste-last; hotkey-cancel <=> root.hotkey-cancel;
-                            hotkey-push-to-talk <=> root.hotkey-push-to-talk; hotkey-capturing <=> root.hotkey-capturing;
+                            hotkey-paste-last <=> root.hotkey-paste-last; hotkey-cancel <=> root.hotkey-cancel; hotkey-dictate-clip <=> root.hotkey-dictate-clip;
+                            hotkey-push-to-talk <=> root.hotkey-push-to-talk; hotkey-clip-push-to-talk <=> root.hotkey-clip-push-to-talk; hotkey-capturing <=> root.hotkey-capturing;
                             hotkey-capture-target <=> root.hotkey-capture-target; offline-models: root.offline-models; backups: root.backups;
                             show-mobile-bottom-nav <=> root.show-mobile-bottom-nav; mobile-statusbar-pos <=> root.mobile-statusbar-pos;
                             android-side-button <=> root.android-side-button; android-wakelock-bt <=> root.android-wakelock-bt;
@@ -357,6 +364,7 @@ export component MainWindow inherits Window {
                             win-autostart <=> root.win-autostart; win-autostart-method <=> root.win-autostart-method;
                             backup-auto-upload <=> root.backup-auto-upload; backup-interval-hours <=> root.backup-interval-hours;
                             win-auto-ducking <=> root.win-auto-ducking; win-paste-active <=> root.win-paste-active; win-protect-clipboard <=> root.win-protect-clipboard;
+                            clipboard-dictation-auto-paste <=> root.clipboard-dictation-auto-paste; clipboard-history-retention-days <=> root.clipboard-history-retention-days;
                             gemini-api-key <=> root.gemini-api-key; gemini-model <=> root.gemini-model; gemini-summary-model <=> root.gemini-summary-model;
                             proxy-url <=> root.proxy-url; custom-base-url <=> root.custom-base-url; custom-dictionary <=> root.custom-dictionary;
                             quick-mode: root.quick-mode; offline-stt-mode <=> root.offline-stt-mode; stop-by-codeword <=> root.stop-by-codeword;
@@ -389,7 +397,7 @@ export component MainWindow inherits Window {
                             set-joplin-strategy(s) => { root.joplin-import-strategy = s; root.set-joplin-strategy(s); } export-jex => { root.export-jex(); } import-jex => { root.import-jex(); }
                             export-joplin-raw => { root.export-joplin-raw(); } import-joplin-raw => { root.import-joplin-raw(); } export-plain-md => { root.export-plain-md(); } refresh-diagnostics => { root.refresh-diagnostics(); }
                             copy-diagnostic-report => { root.copy-diagnostic-report(); } clear-crash-log => { root.clear-crash-log(); } schedule-settings-autosave => { root.schedule-settings-autosave(); }
-                            flush-settings-autosave => { root.flush-settings-autosave(); } test-notification => { root.test-notification(); } check-and-resync-integrity => { root.check-and-resync-integrity(); }
+                            flush-settings-autosave => { root.flush-settings-autosave(); } test-notification => { root.test-notification(); } check-and-resync-integrity => { root.check-and-resync-integrity(); } set-clipboard-history-retention(d) => { root.set-clipboard-history-retention(d); }
                         }
                         }
                     }
@@ -426,7 +434,7 @@ export component MainWindow inherits Window {
     }
     if Theme.is-mobile && root.mobile-drawer-open : MobileDrawerOverlay {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
-        in-settings: root.in-settings; active-scope: root.active-scope; conflict-count: root.conflict-count; urgent-todos-count: root.urgent-todos-count;
+        in-settings: root.in-settings; active-scope: root.active-scope; conflict-count: root.conflict-count; urgent-todos-count: root.urgent-todos-count; dictation-count: root.dictation-count;
         folders-expanded <=> root.folders-expanded; tags-expanded <=> root.tags-expanded; folders: root.folders; tags: root.tags; tag-rows: root.tag-rows;
         select-scope(s) => { root.in-settings = false; root.mobile-drawer-open = false; root.mobile-showing-editor = false; root.select-scope(s); }
         select-folder(id) => { root.in-settings = false; root.mobile-drawer-open = false; root.mobile-showing-editor = false; root.select-folder(id); }

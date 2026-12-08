@@ -230,6 +230,7 @@ export component MobileDrawerOverlay inherits Rectangle {
     in property <string> active-scope: "all";
     in property <int> conflict-count: 0;
     in property <int> urgent-todos-count: 0;
+    in property <int> dictation-count: 0;
     in-out property <bool> folders-expanded: true;
     in-out property <bool> tags-expanded: true;
     in property <[FolderItem]> folders;
@@ -265,6 +266,7 @@ export component MobileDrawerOverlay inherits Rectangle {
             active-scope: root.active-scope;
             conflict-count: root.conflict-count;
             urgent-todos-count: root.urgent-todos-count;
+            dictation-count: root.dictation-count;
             folders-expanded: root.folders-expanded;
             tags-expanded: root.tags-expanded;
             folders: root.folders;

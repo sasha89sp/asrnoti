@@ -1,9 +1,8 @@
 use crate::appearance_controller::capture_and_save_window_geometry;
-use crate::audio_controller::{
-    finish_active_recording, RecordingStopContext, RecordingStopReason,
-};
+use crate::audio_controller::{finish_active_recording, RecordingStopContext, RecordingStopReason};
 use crate::audio_policy_pump::{pump_policies_and_triggers, PolicyPumpTracker};
 use crate::controller::refresh;
+use crate::dictation_controller::{finish_clipboard_dictation, handle_clipboard_dictation_event};
 use crate::presenter::project_to_ui;
 use crate::state::AppState;
 use crate::vault_controller::trigger_webdav_sync;
@@ -260,26 +259,29 @@ fn handle_platform_event(
     match ev {
         PlatformEvent::ToggleRecording => window.invoke_toggle_record(),
         PlatformEvent::StartRecording => {
-            if !state.lock().map(|s| s.is_recording).unwrap_or(false) {
-                window.invoke_toggle_record();
-            }
+            if !state.lock().map(|s| s.is_recording).unwrap_or(false) { window.invoke_toggle_record(); }
         }
         PlatformEvent::StopRecording => {
-            if state.lock().map(|s| s.is_recording).unwrap_or(false) {
-                window.invoke_toggle_record();
-            }
+            if state.lock().map(|s| s.is_recording).unwrap_or(false) { window.invoke_toggle_record(); }
         }
         PlatformEvent::CancelRecording => {
-            if state.lock().map(|s| s.is_recording).unwrap_or(false) {
-                let ctx = RecordingStopContext {
-                    state,
-                    weak,
-                    capture,
-                    recorder,
-                    ducker,
-                };
-                finish_active_recording(&ctx, RecordingStopReason::Cancel);
+            let (rec_on, clip_on) = state.lock().map(|s| (s.is_recording, s.clipboard_dictation_mode)).unwrap_or((false, false));
+            if rec_on {
+                let ctx = RecordingStopContext { state, weak, capture, recorder, ducker };
+                if clip_on { finish_clipboard_dictation(&ctx, true); } else { finish_active_recording(&ctx, RecordingStopReason::Cancel); }
             }
+        }
+        PlatformEvent::StartClipboardDictation => {
+            let ctx = RecordingStopContext { state, weak, capture, recorder, ducker };
+            handle_clipboard_dictation_event(&ctx, window, true, false, false);
+        }
+        PlatformEvent::StopClipboardDictation => {
+            let ctx = RecordingStopContext { state, weak, capture, recorder, ducker };
+            handle_clipboard_dictation_event(&ctx, window, false, true, false);
+        }
+        PlatformEvent::ToggleClipboardDictation => {
+            let ctx = RecordingStopContext { state, weak, capture, recorder, ducker };
+            handle_clipboard_dictation_event(&ctx, window, false, false, true);
         }
         PlatformEvent::FocusMainWindow => {
             let cfg_snap = state.lock().ok().map(|mut s| {

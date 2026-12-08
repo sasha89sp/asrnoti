@@ -2,6 +2,7 @@ pub mod action_history;
 pub mod audio_policy;
 pub mod config;
 pub mod config_sync;
+pub mod dictation_history;
 pub mod editor_state;
 pub mod events;
 pub mod integrity;
@@ -22,6 +23,10 @@ pub use config::{
     WebDavConfig, WindowsConfig,
 };
 pub use config_sync::{merge_portable_configs, ConfigMergeOutcome, PortableSyncConfig};
+pub use dictation_history::{
+    format_retention_label, prune_dictation_history, push_and_prune_dictation_history,
+    ClipboardDictationEntry,
+};
 pub use editor_state::{
     find_closest_occurrence, EditorViewMemory, PersistedEditorSelection,
 };

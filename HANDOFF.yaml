@@ -1,6 +1,6 @@
 project: VoiceNote
 version: 0.7.0
-current_step: 18
+current_step: 19
 step_status: completed
 last_updated: "2026-12-08"
 
@@ -135,6 +135,15 @@ completed_milestones:
       - "Очистка note_card.slint (удалены инлайн-подменю, кнопка ⋮ сразу открывает ContextMenuOverlay, убраны ложные бейджи «Не синхр.» при пустом username WebDAV)"
       - "Полировка редактора (плоская панель буфера, кликабельная зона вложений), вкладок Настроек (высококонтрастные карточки .vnbak) и всех модальных окон"
 
+  - id: step_19_clipboard_dictation_and_cursor_fix
+    title: "Исправление Slint MouseCursor.text, диктовка в буфер обмена по отдельному хоткею и изолированная «История диктовок»"
+    deliverables:
+      - "Фикс ошибки сборки CI в form_controls.slint и note_text_area.slint (mouse-cursor: MouseCursor.text)"
+      - "Отдельный глобальный хоткей Windows (dictate_clipboard, по умолчанию Ctrl+Alt+D) + Push-to-Talk (HK_DICTATE_CLIPBOARD = 4) в windows_hotkeys.rs и platform/src/lib.rs"
+      - "Запись и расшифровка без создания заметки в SQLite и без сохранения .enc-аудио (finish_with_blob_option(..., false)) в dictation_controller.rs"
+      - "Копирование в буфер обмена с управляемой опцией автовставки (clipboard_dictation_auto_paste) при сохранении текста в буфере (protect_clipboard = false)"
+      - "Изолированная «История диктовок» (UserData/dictation_history.json, ScopeFilter::DictationHistory, DictationHistoryPane): Копировать, В заметку (с ActionHistory), Удалить, Очистить и автоочистка (7 / 30 / 90 / 365 дней / ∞)"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -143,5 +152,5 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все визуальные доработки Шага 18 выполнены; статический аудит 31 .slint и всех .rs/.kt файлов подтвердил: 0 файлов > 500 строк, 0 todo!/unimplemented!, 0 оставшихся std-widgets LineEdit/CheckBox/Switch, 0 битых @image-url, 0 рассинхронов Rust <-> MainWindow <-> I18n <-> Theme и сбалансированный синтаксис Slint."
+  - "Все изменения Шага 19 выполнены; статический аудит всех .slint/.rs/.kt файлов подтвердил: 0 файлов > 500 строк, 0 голых mouse-cursor: text;, 0 todo!/unimplemented!, 0 битых @image-url, 0 рассинхронов Rust <-> MainWindow <-> I18n <-> Theme и сбалансированный синтаксис Slint."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

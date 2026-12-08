@@ -221,7 +221,8 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
     ui.set_checked_count(state.checked_ids.len() as i32);
     ui.set_interrupted_sessions_count(state.interrupted_sessions.len() as i32);
     ui.set_global_search_active(
-        !state.search_query.trim().is_empty() && state.active_scope != ScopeFilter::Trash,
+        !state.search_query.trim().is_empty()
+            && !matches!(state.active_scope, ScopeFilter::Trash | ScopeFilter::DictationHistory),
     );
     ui.set_active_scope(scope_to_key(state.active_scope).into());
     ui.set_has_active_folder(state.active_folder.is_some());
@@ -283,6 +284,7 @@ fn resolve_scope_label(state: &AppState, notebooks: &[Notebook]) -> String {
         ScopeFilter::All => if en { "All Notes" } else { "Все заметки" }.into(),
         ScopeFilter::Starred => if en { "Starred" } else { "Избранное" }.into(),
         ScopeFilter::Todo => if en { "Tasks" } else { "Задачи" }.into(),
+        ScopeFilter::DictationHistory => if en { "Dictation History" } else { "История диктовок" }.into(),
         ScopeFilter::Conflicts => if en { "Conflicts" } else { "Конфликты" }.into(),
         ScopeFilter::Trash => if en { "Trash" } else { "Корзина" }.into(),
     }
@@ -293,6 +295,7 @@ fn scope_to_key(scope: ScopeFilter) -> &'static str {
         ScopeFilter::All => "all",
         ScopeFilter::Starred => "starred",
         ScopeFilter::Todo => "todo",
+        ScopeFilter::DictationHistory => "dictation-history",
         ScopeFilter::Conflicts => "conflicts",
         ScopeFilter::Trash => "trash",
     }

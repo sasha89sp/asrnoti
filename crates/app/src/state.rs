@@ -4,9 +4,10 @@ use chrono::{Local, Utc};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::{Duration, Instant};
 use voicenote_core::{
-    compute_integrity_summary, generate_joplin_id, ActionHistory, AppConfig, AutostartMethod,
-    CursorMemory, EditorViewMemory, EditorViewMode, IntegritySummary, Note, NoteVariant,
-    ScopeFilter, SortOrder, StreamingSessionMeta, UndoRedoHistory, UnlockMode,
+    compute_integrity_summary, generate_joplin_id, prune_dictation_history, ActionHistory,
+    AppConfig, AutostartMethod, ClipboardDictationEntry, CursorMemory, EditorViewMemory,
+    EditorViewMode, IntegritySummary, Note, NoteVariant, ScopeFilter, SortOrder,
+    StreamingSessionMeta, UndoRedoHistory, UnlockMode,
 };
 use voicenote_infra::{
     cleanup_orphan_blobs, load_json_or_default, save_json_atomic, scan_interrupted_sessions,
@@ -48,9 +49,8 @@ pub struct AppState {
     pub pending_note_move_id: Option<String>,
     pub note_variant: NoteVariant,
     pub view_mode: EditorViewMode,
-    pub is_recording: bool,
-    pub is_audio_playing: bool,
-    pub mic_testing: bool,
+    pub is_recording: bool, pub clipboard_dictation_mode: bool,
+    pub is_audio_playing: bool, pub mic_testing: bool,
     pub available_mics: Vec<String>,
     pub playback: AudioPlaybackController,
     pub model_download_progress: HashMap<String, (u8, String)>,
@@ -59,8 +59,8 @@ pub struct AppState {
     pub stt_retry_in_flight: HashSet<String>,
     pub stt_last_retry_at: HashMap<String, Instant>,
     pub reminded_task_ids: HashMap<String, i64>,
-    pub window_hidden: bool,
-    pub append_recording: bool,
+    pub window_hidden: bool, pub append_recording: bool,
+    pub dictation_history: Vec<ClipboardDictationEntry>,
     pub recording_started_at: Option<Instant>,
     pub last_undo_snapshot_at: Option<Instant>,
     pub saved_clipboard_before_md: Option<String>,
@@ -176,6 +176,10 @@ impl AppState {
         let remote_integrity = vault_manager.decoded_integrity();
         let editor_memory: EditorViewMemory =
             load_json_or_default(&paths.data_root.join("editor_state.json")).unwrap_or_default();
+        let mut dictation_history: Vec<ClipboardDictationEntry> =
+            load_json_or_default(&paths.data_root.join(crate::dictation_controller::DICTATION_HISTORY_FILE))
+                .unwrap_or_default();
+        prune_dictation_history(&mut dictation_history, config.windows.clipboard_history_retention_days, Utc::now().timestamp_millis());
         let selected_note_id = init_notes.first().map(|n| n.id.clone());
         let model_manager = OfflineModelManager::new(paths.models_dir.clone());
         let error_count = event_log.iter().filter(|l| l.contains("[ERR]")).count();
@@ -221,9 +225,8 @@ impl AppState {
             pending_note_move_id: None,
             note_variant: NoteVariant::Smart,
             view_mode: EditorViewMode::Edit,
-            is_recording: false,
-            is_audio_playing: false,
-            mic_testing: false,
+            is_recording: false, clipboard_dictation_mode: false,
+            is_audio_playing: false, mic_testing: false,
             available_mics: AudioCaptureController::list_input_devices(),
             playback: AudioPlaybackController::new(),
             model_download_progress: HashMap::new(),
@@ -232,8 +235,7 @@ impl AppState {
             stt_retry_in_flight: HashSet::new(),
             stt_last_retry_at: HashMap::new(),
             reminded_task_ids: HashMap::new(),
-            window_hidden: false,
-            append_recording: false,
+            window_hidden: false, append_recording: false, dictation_history,
             recording_started_at: None,
             last_undo_snapshot_at: None,
             saved_clipboard_before_md: None,

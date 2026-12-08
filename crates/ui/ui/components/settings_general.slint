@@ -30,7 +30,9 @@ export component SettingsGeneralPane inherits VerticalLayout {
     in-out property <string> hotkey-secondary: "Ctrl + Alt + H";
     in-out property <string> hotkey-paste-last: "Ctrl + Alt + V";
     in-out property <string> hotkey-cancel: "Esc";
+    in-out property <string> hotkey-dictate-clip: "Ctrl + Alt + D";
     in-out property <bool> hotkey-push-to-talk: true;
+    in-out property <bool> hotkey-clip-push-to-talk: true;
     in-out property <bool> hotkey-capturing: false;
     in-out property <string> hotkey-capture-target: "";
 
@@ -42,6 +44,8 @@ export component SettingsGeneralPane inherits VerticalLayout {
     in-out property <bool> win-auto-ducking: true;
     in-out property <bool> win-paste-active: true;
     in-out property <bool> win-protect-clipboard: true;
+    in-out property <bool> clipboard-dictation-auto-paste: false;
+    in-out property <int> clipboard-history-retention-days: 30;
     in-out property <bool> show-mobile-bottom-nav: true;
     in-out property <string> mobile-statusbar-pos: "top";
     in-out property <bool> android-side-button: true;
@@ -67,6 +71,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
     callback schedule-settings-autosave();
     callback flush-settings-autosave();
     callback test-notification();
+    callback set-clipboard-history-retention(int);
 
     property <string> cap-prefix: "";
     property <string> cap-key: "";
@@ -169,6 +174,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 else if root.hotkey-capture-target == "secondary" { root.hotkey-secondary = root.cap-full; }
                 else if root.hotkey-capture-target == "paste" { root.hotkey-paste-last = root.cap-full; }
                 else if root.hotkey-capture-target == "cancel" { root.hotkey-cancel = root.cap-full; }
+                else if root.hotkey-capture-target == "dictate-clip" { root.hotkey-dictate-clip = root.cap-full; }
                 root.hotkey-capturing = false;
                 root.hotkey-capture-target = "";
             }
@@ -239,8 +245,24 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 }
                 HorizontalLayout {
                     spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.hk-lbl-dictate-clip; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    StyledInput { width: 175px; horizontal-stretch: 0; compact: true; text <=> root.hotkey-dictate-clip; placeholder-text: I18n.ph-hk-dictate-clip; edited => { root.schedule-settings-autosave(); } }
+                    FluentButton {
+                        label: (root.hotkey-capturing && root.hotkey-capture-target == "dictate-clip") ? I18n.btn-capturing : I18n.btn-capture;
+                        active: root.hotkey-capturing && root.hotkey-capture-target == "dictate-clip";
+                        compact: true;
+                        clicked => { root.hotkey-capture-target = "dictate-clip"; root.hotkey-capturing = true; hk-scope.focus(); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
                     Text { horizontal-stretch: 1; text: I18n.gen-hk-ptt; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                     ToggleSwitch { checked <=> root.hotkey-push-to-talk; toggled => { root.flush-settings-autosave(); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.gen-hk-clip-ptt; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    ToggleSwitch { checked <=> root.hotkey-clip-push-to-talk; toggled => { root.flush-settings-autosave(); } }
                 }
                 HorizontalLayout {
                     spacing: 8px;
@@ -304,6 +326,22 @@ export component SettingsGeneralPane inherits VerticalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.gen-protect-clip; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
                 ToggleSwitch { checked <=> root.win-protect-clipboard; toggled => { root.flush-settings-autosave(); } }
+            }
+            if Theme.has-windows-ops : HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-clip-auto-paste; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.clipboard-dictation-auto-paste; toggled => { root.flush-settings-autosave(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-clip-ret-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.ret-7d; active: root.clipboard-history-retention-days == 7; accent-active: true; clicked => { root.clipboard-history-retention-days = 7; root.set-clipboard-history-retention(7); } }
+                    SegmentedBtn { label: I18n.ret-30d; active: root.clipboard-history-retention-days == 30; accent-active: true; clicked => { root.clipboard-history-retention-days = 30; root.set-clipboard-history-retention(30); } }
+                    SegmentedBtn { label: I18n.ret-90d; active: root.clipboard-history-retention-days == 90; accent-active: true; clicked => { root.clipboard-history-retention-days = 90; root.set-clipboard-history-retention(90); } }
+                    SegmentedBtn { label: I18n.ret-365d; active: root.clipboard-history-retention-days == 365; accent-active: true; clicked => { root.clipboard-history-retention-days = 365; root.set-clipboard-history-retention(365); } }
+                    SegmentedBtn { label: I18n.ret-inf; active: root.clipboard-history-retention-days == 0; accent-active: true; clicked => { root.clipboard-history-retention-days = 0; root.set-clipboard-history-retention(0); } }
+                }
             }
             if Theme.has-windows-ops : HorizontalLayout {
                 spacing: 8px;

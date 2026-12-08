@@ -9,6 +9,8 @@ use voicenote_core::HotkeyConfig;
 static HOTKEY_THREAD_ID: AtomicU32 = AtomicU32::new(0);
 #[cfg(target_os = "windows")]
 static PTT_ACTIVE: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "windows")]
+static PTT_CLIP_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 /// Parses a human-readable Windows hotkey string (e.g. `"Ctrl + Alt + Space"`, `"Ctrl+Shift+R"`, `"Alt+F9"`)
 /// into `(modifiers_mask, virtual_key_code)`.
@@ -69,6 +71,7 @@ pub fn start_windows_hotkeys(cfg: &HotkeyConfig) -> HotkeyStatus {
         const HK_TOGGLE_REC: i32 = 1;
         const HK_FOCUS_HISTORY: i32 = 2;
         const HK_REPASTE: i32 = 3;
+        const HK_DICTATE_CLIPBOARD: i32 = 4;
 
         // Cleanly stop any previous hotkey listener thread before re-registering.
         let prev_tid = HOTKEY_THREAD_ID.swap(0, Ordering::SeqCst);
@@ -80,11 +83,14 @@ pub fn start_windows_hotkeys(cfg: &HotkeyConfig) -> HotkeyStatus {
         }
 
         let primary = parse_hotkey_chord(&cfg.primary).unwrap_or((0x4003, 0x20));
+        let dictate_clip = parse_hotkey_chord(&cfg.dictate_clipboard).unwrap_or((0x4003, 0x44));
         let secondary = parse_hotkey_chord(&cfg.secondary_history).unwrap_or((0x4003, 0x48));
         let paste = parse_hotkey_chord(&cfg.paste_last).unwrap_or((0x4003, 0x56));
         let push_to_talk = cfg.primary_push_to_talk;
+        let clip_push_to_talk = cfg.dictate_clipboard_push_to_talk;
         let labels = (
             cfg.primary.clone(),
+            cfg.dictate_clipboard.clone(),
             cfg.secondary_history.clone(),
             cfg.paste_last.clone(),
         );
@@ -98,6 +104,14 @@ pub fn start_windows_hotkeys(cfg: &HotkeyConfig) -> HotkeyStatus {
 
                 let ok_rec = unsafe {
                     RegisterHotKey(std::ptr::null_mut(), HK_TOGGLE_REC, primary.0, primary.1) != 0
+                };
+                let ok_clip = unsafe {
+                    RegisterHotKey(
+                        std::ptr::null_mut(),
+                        HK_DICTATE_CLIPBOARD,
+                        dictate_clip.0,
+                        dictate_clip.1,
+                    ) != 0
                 };
                 let ok_hist = unsafe {
                     RegisterHotKey(
@@ -115,17 +129,23 @@ pub fn start_windows_hotkeys(cfg: &HotkeyConfig) -> HotkeyStatus {
                 if !ok_rec {
                     conflicts.push(labels.0.as_str());
                 }
-                if !ok_hist {
+                if !ok_clip {
                     conflicts.push(labels.1.as_str());
                 }
-                if !ok_paste {
+                if !ok_hist {
                     conflicts.push(labels.2.as_str());
+                }
+                if !ok_paste {
+                    conflicts.push(labels.3.as_str());
                 }
 
                 let status = if conflicts.is_empty() {
                     HotkeyStatus {
                         registered: true,
-                        summary: format!("{} · {} · {} активны", labels.0, labels.1, labels.2),
+                        summary: format!(
+                            "{} · {} · {} · {} активны",
+                            labels.0, labels.1, labels.2, labels.3
+                        ),
                     }
                 } else {
                     HotkeyStatus {
@@ -160,6 +180,24 @@ pub fn start_windows_hotkeys(cfg: &HotkeyConfig) -> HotkeyStatus {
                                     push_platform_event(PlatformEvent::ToggleRecording);
                                 }
                             }
+                            HK_DICTATE_CLIPBOARD => {
+                                if clip_push_to_talk {
+                                    if !PTT_CLIP_ACTIVE.swap(true, Ordering::SeqCst) {
+                                        push_platform_event(PlatformEvent::StartClipboardDictation);
+                                        let vk = dictate_clip.1 as i32;
+                                        std::thread::spawn(move || {
+                                            std::thread::sleep(std::time::Duration::from_millis(120));
+                                            while unsafe { GetAsyncKeyState(vk) } < 0 {
+                                                std::thread::sleep(std::time::Duration::from_millis(30));
+                                            }
+                                            PTT_CLIP_ACTIVE.store(false, Ordering::SeqCst);
+                                            push_platform_event(PlatformEvent::StopClipboardDictation);
+                                        });
+                                    }
+                                } else {
+                                    push_platform_event(PlatformEvent::ToggleClipboardDictation);
+                                }
+                            }
                             HK_FOCUS_HISTORY => {
                                 push_platform_event(PlatformEvent::FocusMainWindow)
                             }
@@ -174,6 +212,9 @@ pub fn start_windows_hotkeys(cfg: &HotkeyConfig) -> HotkeyStatus {
                 unsafe {
                     if ok_rec {
                         UnregisterHotKey(std::ptr::null_mut(), HK_TOGGLE_REC);
+                    }
+                    if ok_clip {
+                        UnregisterHotKey(std::ptr::null_mut(), HK_DICTATE_CLIPBOARD);
                     }
                     if ok_hist {
                         UnregisterHotKey(std::ptr::null_mut(), HK_FOCUS_HISTORY);

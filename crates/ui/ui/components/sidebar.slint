@@ -12,6 +12,7 @@ export component SidebarPanel inherits Rectangle {
     in property <bool> has-active-folder: false;
     in property <int> conflict-count: 0;
     in property <int> urgent-todos-count: 0;
+    in property <int> dictation-count: 0;
     in property <bool> folders-expanded: true;
     in property <bool> tags-expanded: true;
     in property <[FolderItem]> folders;
@@ -350,9 +351,18 @@ export component SidebarPanel inherits Rectangle {
 
         Rectangle { height: 1px; background: Theme.border; }
 
-        // Zone 3: Pinned Utility (Always-visible Conflicts, Trash, Settings, Manual Sync)
+        // Zone 3: Pinned Utility (Always-visible Dictation History, Conflicts, Trash, Settings, Manual Sync)
         VerticalLayout {
             spacing: 2px;
+
+            NavRow {
+                icon: @image-url("../icons/mic.svg");
+                label: I18n.scope-dictations;
+                icons-only: root.icons-only;
+                active: !root.in-settings && root.active-scope == "dictation-history";
+                badge-text: root.dictation-count > 0 ? "\{root.dictation-count}" : "";
+                clicked => { root.select-scope("dictation-history"); }
+            }
 
             NavRow {
                 icon: @image-url("../icons/warning.svg");

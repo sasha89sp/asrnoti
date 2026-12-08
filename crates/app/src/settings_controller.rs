@@ -78,6 +78,11 @@ fn save_config_from_ui_inner(state: &mut AppState, ui: &MainWindow, show_toast: 
     state.config.windows.autostart_enabled = ui.get_win_autostart();
     state.config.windows.auto_ducking = ui.get_win_auto_ducking();
     state.config.windows.protect_clipboard = ui.get_win_protect_clipboard();
+    state.config.windows.clipboard_dictation_auto_paste = ui.get_clipboard_dictation_auto_paste();
+    state.config.windows.clipboard_history_retention_days = {
+        let d = ui.get_clipboard_history_retention_days();
+        if d <= 0 { 0 } else { (d as u32).max(7) }
+    };
     state.config.windows.paste_mode = if ui.get_win_paste_active() {
         PasteMode::ClipboardCtrlV
     } else {
@@ -88,6 +93,8 @@ fn save_config_from_ui_inner(state: &mut AppState, ui: &MainWindow, show_toast: 
     state.config.windows.hotkeys.secondary_history = ui.get_hotkey_secondary().to_string();
     state.config.windows.hotkeys.paste_last = ui.get_hotkey_paste_last().to_string();
     state.config.windows.hotkeys.cancel = ui.get_hotkey_cancel().to_string();
+    state.config.windows.hotkeys.dictate_clipboard = ui.get_hotkey_dictate_clip().to_string();
+    state.config.windows.hotkeys.dictate_clipboard_push_to_talk = ui.get_hotkey_clip_push_to_talk();
     state.config.language = if ui.get_ui_language().as_str() == "en" {
         Language::En
     } else {
@@ -253,10 +260,12 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 let h = w.get_hotkey_secondary().to_string();
                 let v = w.get_hotkey_paste_last().to_string();
                 let c = w.get_hotkey_cancel().to_string();
+                let d = w.get_hotkey_dictate_clip().to_string();
                 if parse_hotkey_chord(&p).is_none()
                     || parse_hotkey_chord(&h).is_none()
                     || parse_hotkey_chord(&v).is_none()
                     || (!c.trim().is_empty() && parse_hotkey_chord(&c).is_none())
+                    || (!d.trim().is_empty() && parse_hotkey_chord(&d).is_none())
                 {
                     s.set_toast("Неверный формат комбинации (пример: Ctrl + Alt + Space)", None);
                 } else {
@@ -265,6 +274,9 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                     s.config.windows.hotkeys.secondary_history = h;
                     s.config.windows.hotkeys.paste_last = v;
                     s.config.windows.hotkeys.cancel = c;
+                    s.config.windows.hotkeys.dictate_clipboard = d;
+                    s.config.windows.hotkeys.dictate_clipboard_push_to_talk =
+                        w.get_hotkey_clip_push_to_talk();
                     let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
                     if !s.platform.is_mobile() {
                         s.hotkey_status = start_windows_hotkeys(&s.config.windows.hotkeys);

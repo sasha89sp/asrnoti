@@ -277,7 +277,10 @@ pub fn bind_audio_and_ai_callbacks(
         let rec = recorder.clone();
         let duck = ducker.clone();
         move |append: bool| {
-            let currently_recording = st.lock().map(|s| s.is_recording).unwrap_or(false);
+            let (currently_recording, clip_mode) = st
+                .lock()
+                .map(|s| (s.is_recording, s.clipboard_dictation_mode))
+                .unwrap_or((false, false));
             let ctx = RecordingStopContext {
                 state: &st,
                 weak: &weak,
@@ -287,6 +290,8 @@ pub fn bind_audio_and_ai_callbacks(
             };
             if !currently_recording {
                 start_recording_session(&ctx, append);
+            } else if clip_mode {
+                crate::dictation_controller::finish_clipboard_dictation(&ctx, false);
             } else {
                 finish_active_recording(&ctx, RecordingStopReason::Manual);
             }

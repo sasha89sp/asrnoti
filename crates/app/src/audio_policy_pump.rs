@@ -94,6 +94,7 @@ pub fn pump_policies_and_triggers(
 
     if let Some(reason) = stop_reason {
         tracker.silence_started_at = None;
+        let clip_mode = state.lock().map(|s| s.clipboard_dictation_mode).unwrap_or(false);
         let ctx = RecordingStopContext {
             state,
             weak,
@@ -101,7 +102,11 @@ pub fn pump_policies_and_triggers(
             recorder,
             ducker,
         };
-        finish_active_recording(&ctx, reason);
+        if clip_mode {
+            crate::dictation_controller::finish_clipboard_dictation(&ctx, false);
+        } else {
+            finish_active_recording(&ctx, reason);
+        }
     }
 
     // 2. Live CPU%, RAM & error counter updates (~1.5s) only while Diagnostics tab is open

@@ -81,10 +81,18 @@ pub enum UnlockMode {
     StrictPassword,
 }
 
+fn default_dictate_clipboard_hk() -> String {
+    "Ctrl + Alt + D".into()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HotkeyConfig {
     pub primary: String,
     pub primary_push_to_talk: bool,
+    #[serde(default = "default_dictate_clipboard_hk")]
+    pub dictate_clipboard: String,
+    #[serde(default = "default_true")]
+    pub dictate_clipboard_push_to_talk: bool,
     pub secondary_history: String,
     pub paste_last: String,
     pub cancel: String,
@@ -95,6 +103,8 @@ impl Default for HotkeyConfig {
         Self {
             primary: "Ctrl + Alt + Space".into(),
             primary_push_to_talk: true,
+            dictate_clipboard: default_dictate_clipboard_hk(),
+            dictate_clipboard_push_to_talk: true,
             secondary_history: "Ctrl + Alt + H".into(),
             paste_last: "Ctrl + Alt + V".into(),
             cancel: "Esc".into(),
@@ -281,6 +291,10 @@ fn default_notes_list_ratio_pct() -> u16 {
     42
 }
 
+fn default_clipboard_history_retention_days() -> u32 {
+    30
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowsConfig {
     pub sidebar_mode: SidebarMode,
@@ -291,6 +305,10 @@ pub struct WindowsConfig {
     pub selected_microphone: String,
     pub paste_mode: PasteMode,
     pub protect_clipboard: bool,
+    #[serde(default)]
+    pub clipboard_dictation_auto_paste: bool,
+    #[serde(default = "default_clipboard_history_retention_days")]
+    pub clipboard_history_retention_days: u32,
     pub auto_ducking: bool,
     pub minimize_to_tray_on_close: bool,
     pub autostart_enabled: bool,
@@ -317,6 +335,8 @@ impl Default for WindowsConfig {
             selected_microphone: "System Default Microphone".into(),
             paste_mode: PasteMode::ClipboardCtrlV,
             protect_clipboard: true,
+            clipboard_dictation_auto_paste: false,
+            clipboard_history_retention_days: default_clipboard_history_retention_days(),
             auto_ducking: true,
             minimize_to_tray_on_close: true,
             autostart_enabled: false,

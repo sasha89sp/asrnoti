@@ -6,6 +6,7 @@ pub mod audio_controller;
 pub mod audio_policy_pump;
 pub mod boot_guard;
 pub mod controller;
+pub mod dictation_controller;
 pub mod editor_controller;
 pub mod joplin_controller;
 pub mod modal_controller;

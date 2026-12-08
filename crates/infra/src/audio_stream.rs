@@ -100,11 +100,22 @@ impl StreamingRecorder {
     }
 
     pub fn finish(
+        self,
+        blobs_dir: &Path,
+        policy: &AudioPolicyConfig,
+        compress_audio: bool,
+        vault: Option<&CryptoVault>,
+    ) -> Result<FinalizedAudio, AudioStreamError> {
+        self.finish_with_blob_option(blobs_dir, policy, compress_audio, vault, true)
+    }
+
+    pub fn finish_with_blob_option(
         mut self,
         blobs_dir: &Path,
         policy: &AudioPolicyConfig,
         compress_audio: bool,
         vault: Option<&CryptoVault>,
+        save_blob: bool,
     ) -> Result<FinalizedAudio, AudioStreamError> {
         let pcm_samples = read_session_pcm(&self.session_dir, &self.meta)?;
         let duration_ms = ((pcm_samples.len() as u64) * 1000) / u64::from(self.sample_rate);
@@ -116,10 +127,11 @@ impl StreamingRecorder {
         };
         let wav_bytes = encode_pcm16_to_wav(&out_pcm, out_rate);
 
-        let encrypted_blob_name = if matches!(
-            eval,
-            RecordingEvaluation::Valid | RecordingEvaluation::ReachedDurationLimit
-        ) {
+        let encrypted_blob_name = if save_blob
+            && matches!(
+                eval,
+                RecordingEvaluation::Valid | RecordingEvaluation::ReachedDurationLimit
+            ) {
             let blob_name = format!("{}.enc", generate_joplin_id());
             let dest = resolve_confined_path(blobs_dir, Path::new(&blob_name))?;
             let payload = match vault {

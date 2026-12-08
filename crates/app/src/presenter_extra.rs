@@ -2,8 +2,10 @@ use crate::state::AppState;
 use chrono::{Local, TimeZone};
 use slint::{ModelRc, VecModel};
 use std::rc::Rc;
-use voicenote_core::{IntegritySummary, Language};
-use voicenote_ui::{ActionHistoryItem, AiChatItem, DraftTaskUiItem, MainWindow};
+use voicenote_core::{format_retention_label, IntegritySummary, Language};
+use voicenote_ui::{
+    ActionHistoryItem, AiChatItem, DictationHistoryItem, DraftTaskUiItem, MainWindow,
+};
 
 /// Projects integrity verification status, global action history, and AI assistant state into Slint UI.
 pub fn project_integrity_history_and_ai(state: &AppState, ui: &MainWindow) {
@@ -181,6 +183,47 @@ pub fn project_integrity_history_and_ai(state: &AppState, ui: &MainWindow) {
         })
         .collect();
     ui.set_ai_draft_tasks(ModelRc::from(Rc::new(VecModel::from(draft_items))));
+
+    // 4. Isolated Clipboard Dictation History & Settings
+    ui.set_dictation_count(state.dictation_history.len() as i32);
+    ui.set_hotkey_dictate_clip(state.config.windows.hotkeys.dictate_clipboard.clone().into());
+    ui.set_hotkey_clip_push_to_talk(state.config.windows.hotkeys.dictate_clipboard_push_to_talk);
+    ui.set_clipboard_dictation_auto_paste(state.config.windows.clipboard_dictation_auto_paste);
+    ui.set_clipboard_history_retention_days(
+        state.config.windows.clipboard_history_retention_days as i32,
+    );
+    ui.set_dictation_hotkey_label(state.config.windows.hotkeys.dictate_clipboard.clone().into());
+    ui.set_dictation_retention_label(
+        format_retention_label(state.config.windows.clipboard_history_retention_days, en).into(),
+    );
+    let dict_items: Vec<DictationHistoryItem> = state
+        .dictation_history
+        .iter()
+        .map(|entry| {
+            let dt = Local
+                .timestamp_millis_opt(entry.created_at_ms)
+                .single()
+                .unwrap_or_else(Local::now);
+            let dur = if entry.duration_secs > 0 {
+                format!("{:02}:{:02}", entry.duration_secs / 60, entry.duration_secs % 60)
+            } else {
+                String::new()
+            };
+            let meta = [entry.engine_label.as_str(), dur.as_str()]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            DictationHistoryItem {
+                id: entry.id.clone().into(),
+                text: entry.text.clone().into(),
+                time_label: dt.format("%d.%m.%Y %H:%M").to_string().into(),
+                meta_label: meta.into(),
+                auto_pasted: entry.auto_pasted,
+            }
+        })
+        .collect();
+    ui.set_dictation_items(ModelRc::from(Rc::new(VecModel::from(dict_items))));
 }
 
 fn format_integrity_detail(s: &IntegritySummary, en: bool) -> String {

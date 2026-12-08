@@ -2,12 +2,13 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import {
-    ConflictItem, InternalLinkItem, NoteCardItem, NoteTagChipItem, PreviewBlockItem,
+    ConflictItem, DictationHistoryItem, InternalLinkItem, NoteCardItem, NoteTagChipItem, PreviewBlockItem,
     ResourceItem, TocItem,
 } from "../types.slint";
 import { FluentButton, PanelSplitter, StatusBadge, UiIcon } from "widgets.slint";
 import { SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
 import { ConflictResolutionPane } from "conflict_view.slint";
+import { DictationHistoryPane } from "dictation_history_view.slint";
 import { NoteCardRow } from "note_card.slint";
 import { NoteEditorPane } from "note_editor.slint";
 import { QuickCaptureBar } from "quick_capture_bar.slint";
@@ -25,8 +26,8 @@ export component NotesWorkspace inherits Rectangle {
     in property <bool> global-search-active: false;
     in-out property <bool> compact-list-mode: false;
     in property <string> sort-mode: "updated";
-    in property <[NoteCardItem]> notes;
-    in property <[ConflictItem]> conflicts;
+    in property <[NoteCardItem]> notes; in property <[ConflictItem]> conflicts;
+    in property <[DictationHistoryItem]> dictation-items; in property <string> dictation-hotkey-label: ""; in property <string> dictation-retention-label: "";
     in property <int> checked-count: 0;
     in property <int> interrupted-sessions-count: 0;
     in property <bool> mobile-showing-editor: false;
@@ -93,8 +94,9 @@ export component NotesWorkspace inherits Rectangle {
     callback generate-daily-summary();
     callback generate-day-summary(string);
     callback recover-interrupted();
-    callback resolve-conflict(string, string);
-    callback open-all-notes();
+    callback resolve-conflict(string, string); callback open-all-notes();
+    callback copy-dictation-item(string); callback promote-dictation-item(string); callback delete-dictation-item(string);
+    callback clear-dictation-history(); callback open-hotkey-settings();
     callback select-note(string);
     callback toggle-note-checked(string);
     callback note-quick-action(string, string);
@@ -237,8 +239,16 @@ export component NotesWorkspace inherits Rectangle {
                 open-all-notes => { root.open-all-notes(); }
             }
 
+            if root.active-scope == "dictation-history" : DictationHistoryPane {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                items: root.dictation-items; hotkey-label: root.dictation-hotkey-label; retention-label: root.dictation-retention-label;
+                copy-item(id) => { root.copy-dictation-item(id); } promote-to-note(id) => { root.promote-dictation-item(id); }
+                delete-item(id) => { root.delete-dictation-item(id); } clear-all => { root.clear-dictation-history(); }
+                open-hotkey-settings => { root.open-hotkey-settings(); } open-all-notes => { root.open-all-notes(); }
+            }
+
             Rectangle {
-                visible: root.active-scope != "conflicts" && (!Theme.is-mobile || !root.mobile-showing-editor);
+                visible: root.active-scope != "conflicts" && root.active-scope != "dictation-history" && (!Theme.is-mobile || !root.mobile-showing-editor);
                 x: 0px;
                 y: 0px;
                 width: Theme.is-mobile ? parent.width : root.list-pane-width;
@@ -383,7 +393,7 @@ export component NotesWorkspace inherits Rectangle {
                 }
             }
 
-            if !Theme.is-mobile && root.active-scope != "conflicts" : PanelSplitter {
+            if !Theme.is-mobile && root.active-scope != "conflicts" && root.active-scope != "dictation-history" : PanelSplitter {
                 x: root.list-pane-width;
                 y: 0px;
                 height: parent.height;
@@ -392,7 +402,7 @@ export component NotesWorkspace inherits Rectangle {
             }
 
             note-editor := NoteEditorPane {
-                visible: root.active-scope != "conflicts" && (!Theme.is-mobile || root.mobile-showing-editor);
+                visible: root.active-scope != "conflicts" && root.active-scope != "dictation-history" && (!Theme.is-mobile || root.mobile-showing-editor);
                 x: Theme.is-mobile ? 0px : (root.list-pane-width + 7px);
                 y: 0px;
                 width: Theme.is-mobile ? parent.width : max(240px, parent.width - root.list-pane-width - 7px);
