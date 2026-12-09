@@ -136,6 +136,10 @@ pub fn upsert_workbook_sql(conn: &Connection, wb: &Workbook) -> Result<(), Stora
 pub fn delete_workbook_permanently_sql(conn: &Connection, workbook_id: &str) -> Result<(), StorageError> {
     conn.execute("DELETE FROM table_cells_fts WHERE workbook_id = ?1", params![workbook_id])?;
     conn.execute("DELETE FROM table_revisions WHERE workbook_id = ?1", params![workbook_id])?;
+    conn.execute(
+        "DELETE FROM table_undo_history WHERE sheet_id IN (SELECT id FROM table_sheets WHERE workbook_id = ?1)",
+        params![workbook_id],
+    )?;
     conn.execute("DELETE FROM table_sheets WHERE workbook_id = ?1", params![workbook_id])?;
     conn.execute("DELETE FROM table_workbooks WHERE id = ?1", params![workbook_id])?;
     Ok(())

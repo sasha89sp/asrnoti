@@ -287,7 +287,8 @@ fn apply_transcribed_cell(
                 s.set_toast(format!("Лист для ячейки {cell_ref} не найден"), None);
                 return;
             };
-            s.tables.push_undo_snapshot(&sheet);
+            let before_sh = sheet.clone();
+            crate::history_sync::push_sheet_local_snapshot(s, &before_sh);
             let mut cell = sheet.get_cell(row, col).cloned().unwrap_or_default();
             let existing = cell.raw.trim();
             let appended = !existing.is_empty() && !existing.starts_with('=');
@@ -303,7 +304,19 @@ fn apply_transcribed_cell(
             sheet.set_cell(row, col, cell);
             sheet.rev = sheet.rev.saturating_add(1);
             sheet.updated_at = Utc::now().to_rfc3339();
+            let after_sh = sheet.clone();
             let _ = s.store.upsert_sheet(sheet, &wb_title, wb_trashed);
+            crate::history_sync::record_tables_action(
+                s,
+                format!("Диктовка в {cell_ref} ({})", after_sh.name),
+                vec![],
+                vec![],
+                vec![],
+                vec![before_sh],
+                vec![after_sh],
+                vec![],
+                None,
+            );
             s.mark_note_mutated();
             if s.tables.active_workbook_id == wb_id
                 && s.tables.active_sheet_id == sheet_id

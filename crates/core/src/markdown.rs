@@ -393,52 +393,7 @@ pub fn replace_all_in_note(body: &str, find: &str, replace_with: &str) -> (Strin
     (body.replace(find, replace_with), count)
 }
 
-#[derive(Debug, Default)]
-pub struct UndoRedoHistory {
-    undo_stacks: HashMap<String, Vec<String>>,
-    redo_stacks: HashMap<String, Vec<String>>,
-    max_depth: usize,
-}
-
-impl UndoRedoHistory {
-    pub fn new(max_depth: usize) -> Self {
-        Self {
-            undo_stacks: HashMap::new(),
-            redo_stacks: HashMap::new(),
-            max_depth: max_depth.max(10),
-        }
-    }
-
-    pub fn push_snapshot(&mut self, note_id: &str, previous_body: String) {
-        let stack = self.undo_stacks.entry(note_id.to_string()).or_default();
-        if stack.last().map(String::as_str) == Some(previous_body.as_str()) {
-            return;
-        }
-        stack.push(previous_body);
-        if stack.len() > self.max_depth {
-            stack.remove(0);
-        }
-        self.redo_stacks.remove(note_id);
-    }
-
-    pub fn undo(&mut self, note_id: &str, current_body: String) -> Option<String> {
-        let prev = self.undo_stacks.get_mut(note_id)?.pop()?;
-        self.redo_stacks
-            .entry(note_id.to_string())
-            .or_default()
-            .push(current_body);
-        Some(prev)
-    }
-
-    pub fn redo(&mut self, note_id: &str, current_body: String) -> Option<String> {
-        let next = self.redo_stacks.get_mut(note_id)?.pop()?;
-        self.undo_stacks
-            .entry(note_id.to_string())
-            .or_default()
-            .push(current_body);
-        Some(next)
-    }
-}
+pub use crate::note_undo::{NoteLocalSnapshot, NoteUndoEntry, UndoRedoHistory};
 
 #[derive(Debug, Default)]
 pub struct CursorMemory {

@@ -177,3 +177,28 @@ pub fn fts5_search_sql(conn: &Connection, query: &str) -> Result<Vec<FtsHit>, St
         .collect();
     Ok(hits)
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::sqlite_store::SqliteNoteStore;
+    use crate::storage::NoteStore;
+    use voicenote_core::Note;
+
+    #[test]
+    fn persists_notes_and_runs_fts5_search() {
+        let mut store = SqliteNoteStore::open_in_memory().unwrap();
+        let nb = store.list_notebooks().remove(0);
+        let mut note = Note::new_text(nb.id, "Квантовая заметка", false);
+        note.body_smart = "Исследование алгоритма Argon2id и FTS5 индексации".into();
+        note.todo_repeat = Some("weekly".into());
+        note.todo_priority = 2;
+        let note_id = note.id.clone();
+        store.upsert_note(note).unwrap();
+
+        let hits = store.fts5_search("Argon2id").unwrap();
+        assert!(hits.iter().any(|h| h.note_id == note_id));
+        let loaded = store.list_notes().into_iter().find(|n| n.id == note_id).unwrap();
+        assert_eq!(loaded.todo_repeat.as_deref(), Some("weekly"));
+        assert_eq!(loaded.todo_priority, 2);
+    }
+}

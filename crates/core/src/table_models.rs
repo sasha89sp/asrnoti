@@ -6,7 +6,7 @@ pub const MAX_TABLE_ROWS: u32 = 5_000;
 pub const MAX_TABLE_COLS: u16 = 64;
 pub const DEFAULT_TABLE_ROWS: u32 = 100;
 pub const DEFAULT_TABLE_COLS: u16 = 16;
-pub const MAX_UNDO_STEPS: usize = 50;
+pub const MAX_UNDO_STEPS: usize = 80;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -310,6 +310,12 @@ impl Sheet {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SheetSnapshot {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub frozen_rows: u32,
+    #[serde(default)]
+    pub frozen_cols: u16,
     pub row_count: u32,
     pub col_count: u16,
     pub col_widths: BTreeMap<u16, u16>,
@@ -324,6 +330,9 @@ pub struct SheetSnapshot {
 impl SheetSnapshot {
     pub fn from_sheet(sheet: &Sheet) -> Self {
         Self {
+            name: sheet.name.clone(),
+            frozen_rows: sheet.frozen_rows,
+            frozen_cols: sheet.frozen_cols,
             row_count: sheet.row_count,
             col_count: sheet.col_count,
             col_widths: sheet.col_widths.clone(),
@@ -336,6 +345,11 @@ impl SheetSnapshot {
         }
     }
     pub fn apply_to(&self, sheet: &mut Sheet) {
+        if !self.name.is_empty() {
+            sheet.name = self.name.clone();
+        }
+        sheet.frozen_rows = self.frozen_rows;
+        sheet.frozen_cols = self.frozen_cols;
         sheet.row_count = self.row_count;
         sheet.col_count = self.col_count;
         sheet.col_widths = self.col_widths.clone();
@@ -348,9 +362,11 @@ impl SheetSnapshot {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SheetUndoStack {
+    #[serde(default)]
     pub undo: Vec<SheetSnapshot>,
+    #[serde(default)]
     pub redo: Vec<SheetSnapshot>,
 }
 
@@ -358,18 +374,27 @@ impl SheetUndoStack {
     pub fn push(&mut self, before: SheetSnapshot) {
         self.undo.push(before);
         if self.undo.len() > MAX_UNDO_STEPS {
-            self.undo.remove(0);
+            let excess = self.undo.len() - MAX_UNDO_STEPS;
+            self.undo.drain(0..excess);
         }
         self.redo.clear();
     }
     pub fn undo(&mut self, current: SheetSnapshot) -> Option<SheetSnapshot> {
         let prev = self.undo.pop()?;
         self.redo.push(current);
+        if self.redo.len() > MAX_UNDO_STEPS {
+            let excess = self.redo.len() - MAX_UNDO_STEPS;
+            self.redo.drain(0..excess);
+        }
         Some(prev)
     }
     pub fn redo(&mut self, current: SheetSnapshot) -> Option<SheetSnapshot> {
         let next = self.redo.pop()?;
         self.undo.push(current);
+        if self.undo.len() > MAX_UNDO_STEPS {
+            let excess = self.undo.len() - MAX_UNDO_STEPS;
+            self.undo.drain(0..excess);
+        }
         Some(next)
     }
     pub fn can_undo(&self) -> bool { !self.undo.is_empty() }

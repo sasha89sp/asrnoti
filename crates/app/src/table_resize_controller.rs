@@ -118,8 +118,9 @@ pub fn bind_table_resize_cbs(
                 .into_iter()
                 .find(|x| x.id == s.tables.active_sheet_id);
             if let Some(sh) = sheet_opt {
-                s.tables.push_undo_snapshot(&sh);
+                crate::history_sync::push_sheet_local_snapshot(&mut s, &sh);
                 s.tables.resizing_col_start = Some((c, sh.col_width_px(c)));
+                s.tables.pre_resize_sheet = Some(sh);
             }
         }
     });
@@ -152,6 +153,14 @@ pub fn bind_table_resize_cbs(
     ts.on_end_col_resize(move || {
         if let Ok(mut s) = st.lock() {
             s.tables.resizing_col_start = None;
+            if let Some(before) = s.tables.pre_resize_sheet.take() {
+                if let Some(after) = s.store.list_sheets(Some(&before.workbook_id)).into_iter().find(|x| x.id == before.id) {
+                    if before.col_widths != after.col_widths {
+                        let lbl = format!("Ширина столбца ({})", after.name);
+                        crate::history_sync::record_tables_action(&mut s, lbl, vec![], vec![], vec![], vec![before], vec![after], vec![], None);
+                    }
+                }
+            }
         }
         refresh(&st, &w);
     });
@@ -201,8 +210,9 @@ pub fn bind_table_resize_cbs(
                 let eval_map = evaluate_sheet(&sheets, &sh.id);
                 let is_frozen = sh.frozen_rows > 0 && r == 0;
                 let cur_h = compute_row_height_px(&sh, r, is_frozen, &vis_cols, &eval_map, 100) as u16;
-                s.tables.push_undo_snapshot(&sh);
+                crate::history_sync::push_sheet_local_snapshot(&mut s, &sh);
                 s.tables.resizing_row_start = Some((r, cur_h));
+                s.tables.pre_resize_sheet = Some(sh);
             }
         }
     });
@@ -235,6 +245,14 @@ pub fn bind_table_resize_cbs(
     ts.on_end_row_resize(move || {
         if let Ok(mut s) = st.lock() {
             s.tables.resizing_row_start = None;
+            if let Some(before) = s.tables.pre_resize_sheet.take() {
+                if let Some(after) = s.store.list_sheets(Some(&before.workbook_id)).into_iter().find(|x| x.id == before.id) {
+                    if before.row_heights != after.row_heights {
+                        let lbl = format!("Высота строки ({})", after.name);
+                        crate::history_sync::record_tables_action(&mut s, lbl, vec![], vec![], vec![], vec![before], vec![after], vec![], None);
+                    }
+                }
+            }
         }
         refresh(&st, &w);
     });

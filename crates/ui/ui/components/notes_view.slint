@@ -67,6 +67,8 @@ export component NotesWorkspace inherits Rectangle {
     in property <bool> selected-has-summary-sources: false;
     in property <int> selected-summary-source-count: 0;
     in property <string> editor-view-mode: "edit";
+    in property <bool> can-undo-edit: false;
+    in property <bool> can-redo-edit: false;
     in property <string> note-variant: "smart";
     in property <string> word-char-stats: "0 слов · 0 симв.";
     in property <string> audio-duration-label: "Аудио: 00:00";
@@ -417,6 +419,8 @@ export component NotesWorkspace inherits Rectangle {
                 selected-has-summary-sources: root.selected-has-summary-sources;
                 selected-summary-source-count: root.selected-summary-source-count;
                 editor-view-mode: root.editor-view-mode;
+                can-undo-edit: root.can-undo-edit;
+                can-redo-edit: root.can-redo-edit;
                 note-variant: root.note-variant;
                 word-char-stats: root.word-char-stats;
                 audio-duration-label: root.audio-duration-label;

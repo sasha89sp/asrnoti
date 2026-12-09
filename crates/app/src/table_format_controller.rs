@@ -14,15 +14,17 @@ use voicenote_ui::{MainWindow, TablesState};
 fn apply_sheet_undo_redo(s: &mut AppState, is_undo: bool) {
     let wb_id = s.tables.active_workbook_id.clone();
     let sh_id = s.tables.active_sheet_id.clone();
+    crate::history_sync::ensure_sheet_undo_loaded(s, &sh_id);
     if let Some(mut sh) = s.store.list_sheets(Some(&wb_id)).into_iter().find(|x| x.id == sh_id) {
         let cur = SheetSnapshot::from_sheet(&sh);
-        let stack = s.tables.undo_stacks.entry(sh_id).or_default();
+        let stack = s.tables.undo_stacks.entry(sh_id.clone()).or_default();
         let snap = if is_undo { stack.undo(cur) } else { stack.redo(cur) };
         if let Some(target) = snap {
             target.apply_to(&mut sh);
             sh.rev += 1;
             let wb_title = s.store.list_workbooks().into_iter().find(|x| x.id == wb_id).map(|x| x.title).unwrap_or_default();
             let _ = s.store.upsert_sheet(sh, &wb_title, false);
+            crate::history_sync::persist_sheet_undo(s, &sh_id);
             s.tables.sync_formula_draft(s.store.as_ref());
             s.mark_note_mutated();
         }
@@ -273,7 +275,7 @@ pub fn bind_format_and_ops_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_toggle_freeze_header(move || {
         if let Ok(mut s) = st.lock() {
-            mutate_active_sheet(&mut s, false, |sh| {
+            mutate_active_sheet(&mut s, true, |sh| {
                 sh.frozen_rows = if sh.frozen_rows > 0 { 0 } else { 1 };
             });
         }
@@ -283,7 +285,7 @@ pub fn bind_format_and_ops_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_toggle_freeze_col_a(move || {
         if let Ok(mut s) = st.lock() {
-            mutate_active_sheet(&mut s, false, |sh| {
+            mutate_active_sheet(&mut s, true, |sh| {
                 sh.frozen_cols = if sh.frozen_cols > 0 { 0 } else { 1 };
             });
         }

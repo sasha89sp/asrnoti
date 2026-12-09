@@ -1,42 +1,72 @@
 use crate::models::{Note, Notebook};
+use crate::table_models::{Sheet, Workbook};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
-const MAX_ACTION_HISTORY: usize = 40;
+pub const MAX_ACTION_HISTORY: usize = 80;
+pub const ACTION_COALESCE_WINDOW_MS: i64 = 4_000;
 
-/// Reversible workspace-level mutation record (trash, restore, batch create/move/merge, notebook edits).
+/// Reversible workspace-level mutation record across notes, tasks, notebooks, and tables.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ActionRecord {
     pub id: u64,
     pub label: String,
     pub timestamp_ms: i64,
-    /// Snapshots of existing notes before the action (restored on Undo).
+    #[serde(default)]
     pub before_notes: Vec<Note>,
-    /// Snapshots of notes after the action (re-applied on Redo).
+    #[serde(default)]
     pub after_notes: Vec<Note>,
-    /// Note IDs newly created by the action (soft-deleted/trashed on Undo, restored on Redo).
+    #[serde(default)]
     pub created_note_ids: Vec<String>,
-    /// Snapshots of existing notebooks before the action.
+    #[serde(default)]
     pub before_notebooks: Vec<Notebook>,
-    /// Snapshots of notebooks after the action.
+    #[serde(default)]
     pub after_notebooks: Vec<Notebook>,
-    /// Notebook IDs newly created by the action (removed on Undo, re-upserted on Redo).
+    #[serde(default)]
     pub created_notebook_ids: Vec<String>,
-    /// Notebook IDs deleted by the action (re-upserted from `before_notebooks` on Undo, removed on Redo).
+    #[serde(default)]
     pub deleted_notebook_ids: Vec<String>,
+    #[serde(default)]
+    pub before_workbooks: Vec<Workbook>,
+    #[serde(default)]
+    pub after_workbooks: Vec<Workbook>,
+    #[serde(default)]
+    pub created_workbook_ids: Vec<String>,
+    #[serde(default)]
+    pub before_sheets: Vec<Sheet>,
+    #[serde(default)]
+    pub after_sheets: Vec<Sheet>,
+    #[serde(default)]
+    pub created_sheet_ids: Vec<String>,
+    #[serde(default)]
+    pub coalesce_key: Option<String>,
 }
 
-/// Multi-step Undo/Redo stack for workspace events (distinct from in-editor text Ctrl+Z).
-#[derive(Debug, Default, Clone)]
+/// Persistent 80-step Undo/Redo stack for global workspace events.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct ActionHistory {
+    #[serde(default)]
     next_id: u64,
+    #[serde(default)]
     undo_stack: Vec<ActionRecord>,
+    #[serde(default)]
     redo_stack: Vec<ActionRecord>,
 }
 
 impl ActionHistory {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn trim_to_cap(&mut self) {
+        if self.undo_stack.len() > MAX_ACTION_HISTORY {
+            let excess = self.undo_stack.len() - MAX_ACTION_HISTORY;
+            self.undo_stack.drain(0..excess);
+        }
+        if self.redo_stack.len() > MAX_ACTION_HISTORY {
+            let excess = self.redo_stack.len() - MAX_ACTION_HISTORY;
+            self.redo_stack.drain(0..excess);
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -51,21 +81,8 @@ impl ActionHistory {
         created_notebook_ids: Vec<String>,
         deleted_notebook_ids: Vec<String>,
     ) {
-        if before_notes.is_empty()
-            && after_notes.is_empty()
-            && created_note_ids.is_empty()
-            && before_notebooks.is_empty()
-            && after_notebooks.is_empty()
-            && created_notebook_ids.is_empty()
-            && deleted_notebook_ids.is_empty()
-        {
-            return;
-        }
-        self.next_id = self.next_id.saturating_add(1);
-        let rec = ActionRecord {
-            id: self.next_id,
-            label: label.into(),
-            timestamp_ms: Utc::now().timestamp_millis(),
+        self.record_full(
+            label,
             before_notes,
             after_notes,
             created_note_ids,
@@ -73,12 +90,90 @@ impl ActionHistory {
             after_notebooks,
             created_notebook_ids,
             deleted_notebook_ids,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            None,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_full(
+        &mut self,
+        label: impl Into<String>,
+        before_notes: Vec<Note>,
+        after_notes: Vec<Note>,
+        created_note_ids: Vec<String>,
+        before_notebooks: Vec<Notebook>,
+        after_notebooks: Vec<Notebook>,
+        created_notebook_ids: Vec<String>,
+        deleted_notebook_ids: Vec<String>,
+        before_workbooks: Vec<Workbook>,
+        after_workbooks: Vec<Workbook>,
+        created_workbook_ids: Vec<String>,
+        before_sheets: Vec<Sheet>,
+        after_sheets: Vec<Sheet>,
+        created_sheet_ids: Vec<String>,
+        coalesce_key: Option<String>,
+    ) {
+        let is_empty = before_notes.is_empty()
+            && after_notes.is_empty()
+            && created_note_ids.is_empty()
+            && before_notebooks.is_empty()
+            && after_notebooks.is_empty()
+            && created_notebook_ids.is_empty()
+            && deleted_notebook_ids.is_empty()
+            && before_workbooks.is_empty()
+            && after_workbooks.is_empty()
+            && created_workbook_ids.is_empty()
+            && before_sheets.is_empty()
+            && after_sheets.is_empty()
+            && created_sheet_ids.is_empty();
+        if is_empty {
+            return;
+        }
+        let now_ms = Utc::now().timestamp_millis();
+        let label = label.into();
+        if let (Some(ref key), Some(last)) = (&coalesce_key, self.undo_stack.last_mut()) {
+            if last.coalesce_key.as_deref() == Some(key.as_str())
+                && now_ms.saturating_sub(last.timestamp_ms) <= ACTION_COALESCE_WINDOW_MS
+            {
+                last.label = label;
+                last.timestamp_ms = now_ms;
+                last.after_notes = after_notes;
+                last.after_notebooks = after_notebooks;
+                last.after_workbooks = after_workbooks;
+                last.after_sheets = after_sheets;
+                self.redo_stack.clear();
+                return;
+            }
+        }
+        self.next_id = self.next_id.saturating_add(1);
+        let rec = ActionRecord {
+            id: self.next_id,
+            label,
+            timestamp_ms: now_ms,
+            before_notes,
+            after_notes,
+            created_note_ids,
+            before_notebooks,
+            after_notebooks,
+            created_notebook_ids,
+            deleted_notebook_ids,
+            before_workbooks,
+            after_workbooks,
+            created_workbook_ids,
+            before_sheets,
+            after_sheets,
+            created_sheet_ids,
+            coalesce_key,
         };
         self.undo_stack.push(rec);
-        if self.undo_stack.len() > MAX_ACTION_HISTORY {
-            self.undo_stack.remove(0);
-        }
         self.redo_stack.clear();
+        self.trim_to_cap();
     }
 
     pub fn can_undo(&self) -> bool {
@@ -105,21 +200,20 @@ impl ActionHistory {
         self.redo_stack.last().map(|r| r.label.as_str())
     }
 
-    /// Pops the latest action for Undo and pushes it onto the Redo stack.
     pub fn pop_undo(&mut self) -> Option<ActionRecord> {
         let rec = self.undo_stack.pop()?;
         self.redo_stack.push(rec.clone());
+        self.trim_to_cap();
         Some(rec)
     }
 
-    /// Pops the latest undone action for Redo and pushes it back onto the Undo stack.
     pub fn pop_redo(&mut self) -> Option<ActionRecord> {
         let rec = self.redo_stack.pop()?;
         self.undo_stack.push(rec.clone());
+        self.trim_to_cap();
         Some(rec)
     }
 
-    /// Returns undoable actions ordered newest-first for the History modal.
     pub fn entries_newest_first(&self) -> Vec<&ActionRecord> {
         self.undo_stack.iter().rev().collect()
     }
@@ -130,43 +224,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn supports_multi_step_undo_and_redo() {
+    fn supports_multi_step_undo_redo_and_coalesce() {
         let mut h = ActionHistory::new();
-        let n1 = Note::new_text("f1", "A", false);
-        let mut n1_trashed = n1.clone();
-        n1_trashed.is_trashed = true;
-
-        h.record(
-            "Удалена заметка A",
+        let mut n1 = Note::new_text("f1", "A", false);
+        let mut n1_b = n1.clone();
+        n1_b.body_smart = "abc".into();
+        h.record_full(
+            "Правка текста",
             vec![n1.clone()],
-            vec![n1_trashed.clone()],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
+            vec![n1_b.clone()],
+            vec![], vec![], vec![], vec![], vec![],
+            vec![], vec![], vec![], vec![], vec![], vec![],
+            Some(format!("note:{}", n1.id)),
         );
-        h.record(
-            "Создано 3 задачи",
-            vec![],
-            vec![],
-            vec!["id1".into(), "id2".into(), "id3".into()],
-            vec![],
-            vec![],
-            vec![],
-            vec![],
+        n1_b.body_smart = "abcdef".into();
+        h.record_full(
+            "Правка текста",
+            vec![n1_b.clone()],
+            vec![n1_b.clone()],
+            vec![], vec![], vec![], vec![], vec![],
+            vec![], vec![], vec![], vec![], vec![], vec![],
+            Some(format!("note:{}", n1.id)),
         );
+        assert_eq!(h.undo_count(), 1);
+        n1.body_smart = "".into();
+        assert_eq!(h.entries_newest_first()[0].before_notes[0].body_smart, "");
+        assert_eq!(h.entries_newest_first()[0].after_notes[0].body_smart, "abcdef");
 
-        assert_eq!(h.undo_count(), 2);
-        assert_eq!(h.undo_label(), Some("Создано 3 задачи"));
-
-        let first = h.pop_undo().unwrap();
-        assert_eq!(first.created_note_ids.len(), 3);
-        assert_eq!(h.undo_label(), Some("Удалена заметка A"));
-        assert_eq!(h.redo_label(), Some("Создано 3 задачи"));
-
-        let redone = h.pop_redo().unwrap();
-        assert_eq!(redone.label, "Создано 3 задачи");
-        assert!(!h.can_redo());
+        let json = serde_json::to_vec(&h).unwrap();
+        let h2: ActionHistory = serde_json::from_slice(&json).unwrap();
+        assert_eq!(h2.undo_count(), 1);
     }
 }

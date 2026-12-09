@@ -26,6 +26,7 @@ pub fn record_notes_action(
         Vec::new(),
         Vec::new(),
     );
+    crate::history_sync::persist_action_history(s);
 }
 
 /// Records a notebook-level workspace mutation into `ActionHistory`.
@@ -47,6 +48,7 @@ pub fn record_notebooks_action(
         created_notebook_ids,
         deleted_notebook_ids,
     );
+    crate::history_sync::persist_action_history(s);
 }
 
 fn apply_record_direction(s: &mut AppState, rec: &ActionRecord, is_undo: bool) {
@@ -112,7 +114,89 @@ fn apply_record_direction(s: &mut AppState, rec: &ActionRecord, is_undo: bool) {
             let _ = s.store.upsert_note(redone);
         }
     }
+    apply_table_record_direction(s, rec, is_undo);
     s.mark_note_mutated();
+}
+
+fn apply_table_record_direction(s: &mut AppState, rec: &ActionRecord, is_undo: bool) {
+    let now_rfc = Utc::now().to_rfc3339();
+    if is_undo {
+        for wb_id in &rec.created_workbook_ids {
+            if let Some(mut wb) = s.store.list_workbooks().into_iter().find(|w| &w.id == wb_id) {
+                wb.deleted_at = Some(now_rfc.clone());
+                wb.updated_at = now_rfc.clone();
+                wb.rev = wb.rev.saturating_add(1);
+                let _ = s.store.upsert_workbook(wb);
+            }
+        }
+        for wb in &rec.before_workbooks {
+            let mut restored = wb.clone();
+            restored.updated_at = now_rfc.clone();
+            restored.rev = restored.rev.saturating_add(1);
+            let _ = s.store.upsert_workbook(restored);
+        }
+        for sid in &rec.created_sheet_ids {
+            if let Some(mut sh) = s.store.list_sheets(None).into_iter().find(|sh| &sh.id == sid) {
+                sh.deleted_at = Some(now_rfc.clone());
+                sh.updated_at = now_rfc.clone();
+                sh.rev = sh.rev.saturating_add(1);
+                let (wt, wt_tr) = wb_meta(s, &sh.workbook_id);
+                let _ = s.store.upsert_sheet(sh, &wt, wt_tr);
+            }
+        }
+        for sh in &rec.before_sheets {
+            let mut restored = sh.clone();
+            restored.updated_at = now_rfc.clone();
+            restored.rev = restored.rev.saturating_add(1);
+            let (wt, wt_tr) = wb_meta(s, &restored.workbook_id);
+            let _ = s.store.upsert_sheet(restored, &wt, wt_tr);
+        }
+    } else {
+        for wb in &rec.after_workbooks {
+            let mut redone = wb.clone();
+            redone.updated_at = now_rfc.clone();
+            redone.rev = redone.rev.saturating_add(1);
+            let _ = s.store.upsert_workbook(redone);
+        }
+        for sh in &rec.after_sheets {
+            let mut redone = sh.clone();
+            redone.updated_at = now_rfc.clone();
+            redone.rev = redone.rev.saturating_add(1);
+            let (wt, wt_tr) = wb_meta(s, &redone.workbook_id);
+            let _ = s.store.upsert_sheet(redone, &wt, wt_tr);
+        }
+    }
+    ensure_valid_active_table(s);
+}
+
+fn wb_meta(s: &AppState, wb_id: &str) -> (String, bool) {
+    s.store
+        .list_workbooks()
+        .into_iter()
+        .find(|w| w.id == wb_id)
+        .map(|w| (w.title, w.deleted_at.is_some()))
+        .unwrap_or_else(|| ("Таблица".into(), false))
+}
+
+fn ensure_valid_active_table(s: &mut AppState) {
+    let wbs = s.store.list_workbooks();
+    let active_wb_ok = wbs.iter().any(|w| w.id == s.tables.active_workbook_id && w.deleted_at.is_none());
+    if !active_wb_ok {
+        if let Some(first_wb) = wbs.iter().find(|w| w.deleted_at.is_none()) {
+            s.tables.active_workbook_id = first_wb.id.clone();
+        }
+    }
+    let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
+    let active_sh_ok = sheets.iter().any(|sh| sh.id == s.tables.active_sheet_id && sh.deleted_at.is_none());
+    if !active_sh_ok {
+        if let Some(first_sh) = sheets.iter().find(|sh| sh.deleted_at.is_none()) {
+            s.tables.restore_sheet_position(s.store.as_ref(), &s.tables.active_workbook_id.clone(), &first_sh.id);
+        }
+    } else {
+        s.tables.sync_formula_draft(s.store.as_ref());
+    }
+    let sid = s.tables.active_sheet_id.clone();
+    crate::history_sync::ensure_sheet_undo_loaded(s, &sid);
 }
 
 pub fn undo_last_app_action(s: &mut AppState) {
@@ -121,6 +205,7 @@ pub fn undo_last_app_action(s: &mut AppState) {
         return;
     };
     apply_record_direction(s, &rec, true);
+    crate::history_sync::persist_action_history(s);
     let msg = format!("Откат: {}", rec.label);
     s.push_log(msg.clone());
     s.set_toast(msg, None);
@@ -132,6 +217,7 @@ pub fn redo_last_app_action(s: &mut AppState) {
         return;
     };
     apply_record_direction(s, &rec, false);
+    crate::history_sync::persist_action_history(s);
     let msg = format!("Повтор: {}", rec.label);
     s.push_log(msg.clone());
     s.set_toast(msg, None);
@@ -148,6 +234,7 @@ pub fn rollback_to_action_id(s: &mut AppState, target_id: u64) {
         }
     }
     if rolled > 0 {
+        crate::history_sync::persist_action_history(s);
         let msg = format!("Откачено событий: {rolled}");
         s.push_log(msg.clone());
         s.set_toast(msg, None);

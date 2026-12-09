@@ -180,37 +180,31 @@ pub fn finish_active_recording(ctx: &RecordingStopContext<'_>, reason: Recording
                 let target_id = if let Ok(mut s) = ctx.state.lock() {
                     let id = if append_mode {
                         if let Some(mut existing) = s.selected_note() {
-                            existing.audio_duration_secs = existing
-                                .audio_duration_secs
-                                .saturating_add(finalized.duration_secs);
-                            if finalized.encrypted_blob_name.is_some() {
-                                existing.audio_blob_id = finalized.encrypted_blob_name.clone();
-                            }
+                            let before = existing.clone();
+                            crate::history_sync::push_note_local_snapshot(&mut s, &before);
+                            existing.audio_duration_secs = existing.audio_duration_secs.saturating_add(finalized.duration_secs);
+                            if finalized.encrypted_blob_name.is_some() { existing.audio_blob_id = finalized.encrypted_blob_name.clone(); }
                             existing.touch();
                             let eid = existing.id.clone();
+                            let after = existing.clone();
                             let _ = s.store.upsert_note(existing);
+                            crate::action_history_controller::record_notes_action(&mut s, format!("Додиктовка «{}»", before.title), vec![before], vec![after], vec![]);
                             eid
                         } else {
                             s.selected_note_id.clone().unwrap_or_default()
                         }
                     } else {
-                        let target_folder = if gemini_cfg.active_preset == "tasks" {
-                            s.default_tasks_folder_id()
-                        } else {
-                            s.default_folder_id()
-                        };
-                        let mut note = Note::new_text(
-                            target_folder,
-                            format!("Голосовая заметка {}", Local::now().format("%H:%M")),
-                            gemini_cfg.active_preset == "tasks",
-                        );
+                        let target_folder = if gemini_cfg.active_preset == "tasks" { s.default_tasks_folder_id() } else { s.default_folder_id() };
+                        let mut note = Note::new_text(target_folder, format!("Голосовая заметка {}", Local::now().format("%H:%M")), gemini_cfg.active_preset == "tasks");
                         note.stt_status = SttStatus::Processing;
                         note.audio_duration_secs = finalized.duration_secs;
                         note.audio_blob_id = finalized.encrypted_blob_name.clone();
                         note.body_smart = "Распознавание аудио…".into();
                         let nid = note.id.clone();
+                        let snap = note.clone();
                         let _ = s.store.upsert_note(note);
-                        s.selected_note_id = Some(nid.clone());
+                        crate::editor_controller::select_note(&mut s, &nid);
+                        crate::action_history_controller::record_notes_action(&mut s, "Голосовая заметка", vec![], vec![snap], vec![nid.clone()]);
                         nid
                     };
                     s.mark_note_mutated();
@@ -362,8 +356,10 @@ pub fn bind_audio_and_ai_callbacks(
                     note.stt_status = SttStatus::Processing;
                     note.body_smart = "Распознавание восстановленной записи…".into();
                     let id = note.id.clone();
+                    let snap = note.clone();
                     let _ = s.store.upsert_note(note);
-                    s.selected_note_id = Some(id.clone());
+                    crate::editor_controller::select_note(&mut s, &id);
+                    crate::action_history_controller::record_notes_action(&mut s, "Восстановлена запись", vec![], vec![snap], vec![id.clone()]);
                     s.mark_note_mutated();
                     s.set_toast("Прерванная запись восстановлена", None);
                     id

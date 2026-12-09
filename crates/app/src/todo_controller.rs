@@ -74,6 +74,7 @@ pub fn bind_todo_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                     _ => None,
                 };
                 let before = note.clone();
+                crate::history_sync::push_note_local_snapshot(&mut s, &before);
                 note.is_todo = true;
                 note.todo_due = new_due;
                 note.touch();
@@ -107,6 +108,7 @@ pub fn bind_todo_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 Ok(due_ms) => {
                     if let Some(mut note) = s.selected_note() {
                         let before = note.clone();
+                        crate::history_sync::push_note_local_snapshot(&mut s, &before);
                         note.is_todo = true;
                         note.todo_due = Some(due_ms);
                         note.touch();
@@ -198,6 +200,7 @@ pub fn bind_todo_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         if let Ok(mut s) = st.lock() {
             if let Some(mut note) = s.selected_note() {
                 let before = note.clone();
+                crate::history_sync::push_note_local_snapshot(&mut s, &before);
                 note.is_todo = true;
                 note.todo_repeat = match rep.as_str() {
                     "daily" | "weekly" | "monthly" | "yearly" => Some(rep.to_string()),
@@ -223,6 +226,7 @@ pub fn bind_todo_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         if let Ok(mut s) = st.lock() {
             if let Some(mut note) = s.selected_note() {
                 let before = note.clone();
+                crate::history_sync::push_note_local_snapshot(&mut s, &before);
                 note.is_todo = true;
                 note.todo_priority = prio.clamp(0, 3) as u8;
                 note.touch();

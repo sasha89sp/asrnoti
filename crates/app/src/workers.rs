@@ -99,8 +99,10 @@ pub fn spawn_gemini_summary(
                     note.source_note_ids = source_ids;
                     note.tags.push("итоги".into());
                     let id = note.id.clone();
+                    let snap = note.clone();
                     let _ = s.store.upsert_note(note);
-                    s.selected_note_id = Some(id);
+                    crate::editor_controller::select_note(&mut s, &id);
+                    crate::action_history_controller::record_notes_action(&mut s, format!("ИИ-сводка «{heading}»"), vec![], vec![snap], vec![id]);
                     s.checked_ids.clear();
                     s.mark_note_mutated();
                     let via = if used_gemini { "Gemini API" } else { "Локальная LLM" };
@@ -166,6 +168,7 @@ pub fn spawn_audio_transcription(
             let Some(mut note) = existing else {
                 return;
             };
+            let before_stt = note.clone();
 
             match outcome {
                 Ok(routed) => {
@@ -211,6 +214,9 @@ pub fn spawn_audio_transcription(
                     };
                     let note_is_todo;
                     let dur_secs = note.audio_duration_secs;
+                    crate::history_sync::push_note_local_snapshot(&mut s, &before_stt);
+                    let mut created_extra_ids = Vec::new();
+                    let mut after_notes = Vec::new();
                     if !effective_tasks.is_empty() {
                         let tasks = &effective_tasks;
                         let first = &tasks[0];
@@ -234,6 +240,7 @@ pub fn spawn_audio_transcription(
                         note.touch();
                         note_is_todo = true;
                         sync_note_alarm_to_os(&note);
+                        after_notes.push(note.clone());
                         let _ = s.store.upsert_note(note);
 
                         if tasks.len() > 1 {
@@ -248,6 +255,8 @@ pub fn spawn_audio_transcription(
                                 extra.stt_status = routed.stt_status;
                                 extra.audio_duration_secs = dur_secs;
                                 sync_note_alarm_to_os(&extra);
+                                created_extra_ids.push(extra.id.clone());
+                                after_notes.push(extra.clone());
                                 let _ = s.store.upsert_note(extra);
                             }
                         }
@@ -282,8 +291,21 @@ pub fn spawn_audio_transcription(
                         if note.is_todo {
                             sync_note_alarm_to_os(&note);
                         }
+                        after_notes.push(note.clone());
                         let _ = s.store.upsert_note(note);
                     }
+                    let stt_lbl = if triggered_from_smart || !created_extra_ids.is_empty() {
+                        format!("Распознавание и задачи ({})", routed.engine_label)
+                    } else {
+                        format!("Расшифровка ({})", routed.engine_label)
+                    };
+                    crate::action_history_controller::record_notes_action(
+                        &mut s,
+                        stt_lbl,
+                        vec![before_stt],
+                        after_notes,
+                        created_extra_ids,
+                    );
                     s.mark_note_mutated();
                     s.last_transcript = pasted_text.clone();
                     let walk = s.config.audio.walk_mode;

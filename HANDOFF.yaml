@@ -1,6 +1,6 @@
 project: VoiceNote
 version: 0.8.0
-current_step: 29
+current_step: 30
 step_status: completed
 last_updated: "2026-12-09"
 
@@ -221,6 +221,14 @@ completed_milestones:
       - "Исправление вставки: format_clipboard_tsv и parse_clipboard_table_grid в table_ops.rs (без разбиения по запятой/точке с запятой — длинный текст целиком остаётся в 1 ячейке и при Ctrl+V, и через ПКМ), вставка скопированной 1 ячейки сразу во все выделенные ячейки (протяжка/Shift/Ctrl+Клик) и тайлинг многоячеечных диапазонов"
       - "Всплывающие поповеры: TablesColorAndFormatPanel и TablesBulkRowsPanel вынесены из VerticalLayout во всплывающие слои поверх таблицы в tables_workspace.slint с тенью и закрытием по клику снаружи без сдвига сетки"
 
+  - id: step_30_persistent_80_step_undo_redo
+    title: "Персистентная 80-шаговая история «Назад» и «Вперёд» (Глобальная, Заметки, Задачи и каждый лист Таблиц)"
+    deliverables:
+      - "Core: MAX_ACTION_HISTORY = 80 в action_history.rs, MAX_UNDO_STEPS = 80 в table_models.rs (включая sheet.undo_stack/redo_stack) и crates/core/src/note_undo.rs (MAX_NOTE_UNDO_STEPS = 80, NoteLocalSnapshot для текста, заголовка, блокнота, тегов, вложений и полей задач)"
+      - "Infra: crates/infra/src/sqlite_history.rs + миграции в sqlite_schema.rs/sqlite_store.rs (app_action_history, note_undo_history, table_undo_history с zlib-сжатием обоих стеков Undo и Redo); поддержка глобальных табличных событий в action_history.rs"
+      - "App: crates/app/src/history_sync.rs (ленивая подгрузка и сохранение истории в SQLite/SQLCipher), интеграция во все контроллеры (editor_controller, note_actions, note_ai_actions, audio_controller, dictation_controller, workers, todo_controller, todo_scheduler, ai_assistant_controller, ai_panel_worker, modal_controller, vault_controller, joplin_controller, widget_controller, table_*_controller) — все действия попадают в глобальную историю и в локальные 80-шаговые стеки"
+      - "UI & Хоткеи: кнопки Undo/Redo в NoteEditorPane, EditorToolbar и TablesToolbar, 80-шаговый счётчик в ActionHistoryModal (/80), EN/RU хоткеи Ctrl+Z/Ctrl+Я, Ctrl+Y/Ctrl+Н, Ctrl+Shift+Z/Ctrl+Shift+Я с !modifiers.alt в редакторе, TablesWorkspace и DetachedTableWindow"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -229,6 +237,6 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все 4 этапа Шага 26, исправления Виджета задач Windows (Шаг 27), исправления Таблиц (Шаг 28) и доработки Шага 29 (ресайз столбцов/строк мышкой, голосовая диктовка в ячейку, починка вставки длинного текста и мультивыделения, всплывающая палитра без сдвига сетки) реализованы и синхронизированы между Slint и Rust."
-  - "Все исходные файлы .rs/.slint укладываются в лимит <= 500 строк, содержат 0 заглушек todo!/unimplemented! и 0 расхождений между Slint-глобалами/структурами/коллбэками и Rust."
-  - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."
+  - "Все этапы по Шаг 30 (включая персистентный 80-шаговый Undo/Redo для глобальной истории, заметок, задач и каждого листа таблиц с сохранением Назад/Вперёд в SQLite) реализованы и синхронизированы между Core, Infra, App и Slint UI."
+  - "Все 100+ исходных файлов .rs/.slint укладываются в лимит <= 499 строк (AGENTS.md), содержат 0 заглушек todo!/unimplemented! и проверены на согласованность сигнатур/привязок."
+  - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK (ENV-001); финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

@@ -2,7 +2,10 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use thiserror::Error;
-use voicenote_core::{MarkupLanguage, Note, NoteRevision, Notebook, SttJob, SttStatus, SyncState};
+use voicenote_core::{
+    ActionHistory, MarkupLanguage, Note, NoteRevision, NoteUndoEntry, Notebook, SheetUndoStack,
+    SttJob, SttStatus, SyncState,
+};
 
 pub const CURRENT_SCHEMA_VERSION: u32 = 1;
 
@@ -80,6 +83,12 @@ pub trait NoteStore: Send + Sync {
         query: &str,
         scope: voicenote_core::GlobalSearchScope,
     ) -> Result<Vec<voicenote_core::GlobalSearchResult>, StorageError>;
+    fn load_action_history(&self) -> ActionHistory;
+    fn save_action_history(&mut self, history: &ActionHistory) -> Result<(), StorageError>;
+    fn load_note_undo(&self, note_id: &str) -> NoteUndoEntry;
+    fn save_note_undo(&mut self, note_id: &str, entry: &NoteUndoEntry) -> Result<(), StorageError>;
+    fn load_sheet_undo(&self, sheet_id: &str) -> SheetUndoStack;
+    fn save_sheet_undo(&mut self, sheet_id: &str, stack: &SheetUndoStack) -> Result<(), StorageError>;
     fn snapshot_to(&self, destination: &Path) -> Result<(), StorageError>;
 }
 

@@ -99,7 +99,7 @@ pub fn project_integrity_history_and_ai(state: &AppState, ui: &MainWindow) {
         .action_history
         .entries_newest_first()
         .into_iter()
-        .take(25)
+        .take(80)
         .map(|rec| {
             let dt = Local
                 .timestamp_millis_opt(rec.timestamp_ms)

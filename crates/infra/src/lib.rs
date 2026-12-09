@@ -20,6 +20,7 @@ pub mod local_stt;
 pub mod local_stt_install;
 pub mod os_stt;
 pub mod sqlite_global_search;
+pub mod sqlite_history;
 pub mod sqlite_notes;
 pub mod sqlite_schema;
 pub mod sqlite_store;

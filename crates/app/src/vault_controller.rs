@@ -273,12 +273,16 @@ pub fn bind_vault_and_sync_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState
             let id_str = note_id.to_string();
             if let Some(pos) = s.pending_conflicts.iter().position(|c| c.local.id == id_str) {
                 let rec = s.pending_conflicts.remove(pos);
+                let before_local = rec.local.clone();
+                crate::history_sync::push_note_local_snapshot(&mut s, &before_local);
                 match mode.as_str() {
                     "remote" => {
                         let mut accepted = rec.remote;
                         accepted.is_conflict = false;
                         accepted.sync_state = SyncState::Synced;
+                        let after = accepted.clone();
                         let _ = s.store.upsert_note(accepted);
+                        crate::action_history_controller::record_notes_action(&mut s, "Конфликт: принята серверная", vec![before_local], vec![after], vec![]);
                         s.set_toast("Принята серверная версия", None);
                     }
                     "both" => {
@@ -286,6 +290,7 @@ pub fn bind_vault_and_sync_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState
                         local.is_conflict = false;
                         local.sync_state = SyncState::PendingUpload;
                         local.touch();
+                        let after_local = local.clone();
                         let _ = s.store.upsert_note(local);
 
                         let mut copy = rec.remote;
@@ -293,7 +298,10 @@ pub fn bind_vault_and_sync_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState
                         copy.title = format!("{} (копия с сервера)", copy.title);
                         copy.is_conflict = false;
                         copy.sync_state = SyncState::PendingUpload;
+                        let copy_id = copy.id.clone();
+                        let after_copy = copy.clone();
                         let _ = s.store.upsert_note(copy);
+                        crate::action_history_controller::record_notes_action(&mut s, "Конфликт: обе версии", vec![before_local], vec![after_local, after_copy], vec![copy_id]);
                         s.set_toast("Сохранены обе версии заметки", None);
                     }
                     _ => {
@@ -302,7 +310,9 @@ pub fn bind_vault_and_sync_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState
                         local.sync_state = SyncState::PendingUpload;
                         local.rev = local.rev.max(rec.remote.rev).saturating_add(1);
                         local.touch();
+                        let after = local.clone();
                         let _ = s.store.upsert_note(local);
+                        crate::action_history_controller::record_notes_action(&mut s, "Конфликт: оставлена локальная", vec![before_local], vec![after], vec![]);
                         s.set_toast("Оставлена локальная версия", None);
                     }
                 }

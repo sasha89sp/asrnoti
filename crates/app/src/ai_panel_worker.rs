@@ -212,6 +212,7 @@ pub fn apply_ai_panel_preview(s: &mut AppState) {
             if let Some(md) = prev.note_markdown {
                 if let Some(mut note) = s.selected_note() {
                     let before = note.clone();
+                    crate::history_sync::push_note_local_snapshot(s, &before);
                     note.body_smart = md;
                     note.touch();
                     let after = note.clone();

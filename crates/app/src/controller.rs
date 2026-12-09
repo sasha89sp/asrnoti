@@ -261,6 +261,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         if let Ok(mut s) = st.lock() {
             if let Some(mut note) = s.selected_note() {
                 let before = note.clone();
+                crate::history_sync::push_note_local_snapshot(&mut s, &before);
                 note.is_starred = !note.is_starred;
                 note.touch();
                 let after = note.clone();
@@ -278,6 +279,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         if let Ok(mut s) = st.lock() {
             if let Some(mut note) = s.selected_note() {
                 let before = note.clone();
+                crate::history_sync::push_note_local_snapshot(&mut s, &before);
                 note.is_todo = v;
                 note.touch();
                 sync_note_alarm_to_os(&note);
@@ -296,6 +298,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         if let Ok(mut s) = st.lock() {
             if let Some(mut note) = s.selected_note() {
                 let before = note.clone();
+                crate::history_sync::push_note_local_snapshot(&mut s, &before);
                 let id = note.id.clone();
                 note.is_trashed = !note.is_trashed;
                 note.trashed_at = note.is_trashed.then(|| Utc::now().timestamp_millis());

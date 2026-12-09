@@ -40,6 +40,7 @@ pub fn retranscribe_selected_note(st: &Arc<Mutex<AppState>>, weak: &Weak<MainWin
         match wav {
             Ok(wav_bytes) => {
                 snapshot_selected_revision(&mut s, "before_retranscribe");
+                crate::history_sync::push_note_local_snapshot(&mut s, &note);
                 note.stt_status = SttStatus::Processing;
                 note.touch();
                 let nid = note.id.clone();

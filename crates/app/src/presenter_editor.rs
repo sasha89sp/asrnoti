@@ -37,6 +37,8 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
         ui.set_selected_due_overdue(false);
         ui.set_selected_repeat("".into());
         ui.set_selected_priority(0);
+        ui.set_can_undo_edit(false);
+        ui.set_can_redo_edit(false);
         ui.set_autosave_label(if en { "Saved" } else { "Сохранено" }.into());
         return;
     };
@@ -224,6 +226,8 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
         )
         .into(),
     );
+    ui.set_can_undo_edit(crate::history_sync::can_undo_selected_note(state));
+    ui.set_can_redo_edit(crate::history_sync::can_redo_selected_note(state));
     ui.set_autosave_label(if en { "Saved" } else { "Сохранено" }.into());
 }
 

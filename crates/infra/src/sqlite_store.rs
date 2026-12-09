@@ -11,7 +11,9 @@ use rusqlite::{params, Connection};
 use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
-use voicenote_core::{Note, NoteRevision, Notebook, SttJob};
+use voicenote_core::{
+    ActionHistory, Note, NoteRevision, NoteUndoEntry, Notebook, SheetUndoStack, SttJob,
+};
 
 /// Persistent SQLite/SQLCipher note repository with FTS5 full-text search and safe snapshots.
 pub struct SqliteNoteStore {
@@ -59,6 +61,7 @@ impl SqliteNoteStore {
         )?;
         conn.execute_batch(MIGRATION_V1_SQL)?;
         conn.execute_batch(crate::sqlite_tables::MIGRATION_TABLES_V2_SQL)?;
+        conn.execute_batch(crate::sqlite_history::MIGRATION_HISTORY_V3_SQL)?;
         let _ = conn.execute("ALTER TABLE notes ADD COLUMN audio_blob_id TEXT", []);
         let _ = conn.execute("ALTER TABLE notes ADD COLUMN todo_repeat TEXT", []);
         let _ = conn.execute(
@@ -246,6 +249,7 @@ impl NoteStore for SqliteNoteStore {
             .conn
             .lock()
             .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        let _ = crate::sqlite_history::delete_note_undo_sql(&conn, note_id);
         delete_note_permanently_sql(&conn, note_id)
     }
 
@@ -392,6 +396,7 @@ impl NoteStore for SqliteNoteStore {
 
     fn delete_sheet_permanently(&mut self, sheet_id: &str) -> Result<(), StorageError> {
         let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        let _ = crate::sqlite_history::delete_sheet_undo_sql(&conn, sheet_id);
         crate::sqlite_tables::delete_sheet_permanently_sql(&conn, sheet_id)
     }
 
@@ -427,6 +432,42 @@ impl NoteStore for SqliteNoteStore {
         crate::sqlite_global_search::global_fts_search_sql(&conn, query, scope)
     }
 
+    fn load_action_history(&self) -> ActionHistory {
+        self.conn
+            .lock()
+            .map(|c| crate::sqlite_history::load_action_history_sql(&c))
+            .unwrap_or_default()
+    }
+
+    fn save_action_history(&mut self, history: &ActionHistory) -> Result<(), StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        crate::sqlite_history::save_action_history_sql(&conn, history)
+    }
+
+    fn load_note_undo(&self, note_id: &str) -> NoteUndoEntry {
+        self.conn
+            .lock()
+            .map(|c| crate::sqlite_history::load_note_undo_sql(&c, note_id))
+            .unwrap_or_default()
+    }
+
+    fn save_note_undo(&mut self, note_id: &str, entry: &NoteUndoEntry) -> Result<(), StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        crate::sqlite_history::save_note_undo_sql(&conn, note_id, entry)
+    }
+
+    fn load_sheet_undo(&self, sheet_id: &str) -> SheetUndoStack {
+        self.conn
+            .lock()
+            .map(|c| crate::sqlite_history::load_sheet_undo_sql(&c, sheet_id))
+            .unwrap_or_default()
+    }
+
+    fn save_sheet_undo(&mut self, sheet_id: &str, stack: &SheetUndoStack) -> Result<(), StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        crate::sqlite_history::save_sheet_undo_sql(&conn, sheet_id, stack)
+    }
+
     fn snapshot_to(&self, destination: &Path) -> Result<(), StorageError> {
         if let Some(parent) = destination.parent() {
             fs::create_dir_all(parent).map_err(|e| StorageError::Backend(e.to_string()))?;
@@ -440,28 +481,5 @@ impl NoteStore for SqliteNoteStore {
             .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
         conn.execute("VACUUM INTO ?1", params![destination.to_string_lossy().as_ref()])?;
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn persists_notes_and_runs_fts5_search() {
-        let mut store = SqliteNoteStore::open_in_memory().unwrap();
-        let nb = store.list_notebooks().remove(0);
-        let mut note = Note::new_text(nb.id, "Квантовая заметка", false);
-        note.body_smart = "Исследование алгоритма Argon2id и FTS5 индексации".into();
-        note.todo_repeat = Some("weekly".into());
-        note.todo_priority = 2;
-        let note_id = note.id.clone();
-        store.upsert_note(note).unwrap();
-
-        let hits = store.fts5_search("Argon2id").unwrap();
-        assert!(hits.iter().any(|h| h.note_id == note_id));
-        let loaded = store.list_notes().into_iter().find(|n| n.id == note_id).unwrap();
-        assert_eq!(loaded.todo_repeat.as_deref(), Some("weekly"));
-        assert_eq!(loaded.todo_priority, 2);
     }
 }

@@ -40,6 +40,7 @@ pub struct TableAppState {
     pub last_copied_tsv: Option<String>,
     pub resizing_col_start: Option<(u16, u16)>,
     pub resizing_row_start: Option<(u32, u16)>,
+    pub pre_resize_sheet: Option<Sheet>,
     pub voice_target_cell: Option<(String, String, u32, u16)>,
 }
 
@@ -97,6 +98,11 @@ impl TableAppState {
             .map(|c| c.raw.clone())
             .unwrap_or_default();
 
+        let mut undo_stacks = HashMap::new();
+        if !active_sheet_id.is_empty() {
+            undo_stacks.insert(active_sheet_id.clone(), store.load_sheet_undo(&active_sheet_id));
+        }
+
         Self {
             active_workbook_id: active_wb_id,
             active_sheet_id,
@@ -108,7 +114,7 @@ impl TableAppState {
             scroll_row: cursor.scroll_row,
             scroll_col: cursor.scroll_col,
             formula_draft: initial_raw,
-            undo_stacks: HashMap::new(),
+            undo_stacks,
             format_painter_style: None,
             sort_state: None,
             col_filter_query: String::new(),
@@ -126,6 +132,7 @@ impl TableAppState {
             last_copied_tsv: None,
             resizing_col_start: None,
             resizing_row_start: None,
+            pre_resize_sheet: None,
             voice_target_cell: None,
         }
     }
@@ -169,6 +176,7 @@ impl TableAppState {
         self.extra_selected_cells.clear();
         self.scroll_row = cursor.scroll_row;
         self.scroll_col = cursor.scroll_col;
+        crate::history_sync::ensure_sheet_undo_loaded_raw(self, store, sheet_id);
         self.sync_formula_draft(store);
     }
 

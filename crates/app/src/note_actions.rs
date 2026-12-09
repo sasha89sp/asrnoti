@@ -50,6 +50,9 @@ pub fn batch_merge_checked(s: &mut AppState) {
         }
     }
 
+    for n in &before_snaps {
+        crate::history_sync::push_note_local_snapshot(s, n);
+    }
     let count = source_ids.len();
     record_notes_action(s, format!("Объединено заметок ({count})"), before_snaps, after_snaps, vec![id.clone()]);
     s.selected_note_id = Some(id);
@@ -63,8 +66,7 @@ pub fn batch_merge_checked(s: &mut AppState) {
     }
 }
 
-pub fn batch_trash_checked(s: &mut AppState) {
-    let ids: Vec<String> = s.checked_ids.iter().cloned().collect();
+fn trash_notes_by_ids(s: &mut AppState, ids: Vec<String>, action_label: String, toast: String) {
     if ids.is_empty() { return; }
     let now = Utc::now().timestamp_millis();
     let (mut before, mut after) = (Vec::new(), Vec::new());
@@ -74,38 +76,32 @@ pub fn batch_trash_checked(s: &mut AppState) {
             n.is_trashed = true;
             n.trashed_at = Some(now);
             n.touch();
+            sync_note_alarm_to_os(&n);
             after.push(n.clone());
             let _ = s.store.upsert_note(n);
         }
     }
-    let count = ids.len();
-    record_notes_action(s, format!("В корзину ({count} шт.)"), before, after, vec![]);
-    s.checked_ids.clear();
+    for b in &before { crate::history_sync::push_note_local_snapshot(s, b); }
+    record_notes_action(s, action_label, before, after, vec![]);
     s.mark_note_mutated();
-    s.set_toast(format!("Перенесено в корзину: {count} шт."), Some(PendingUndo::RestoreTrash(ids)));
+    s.set_toast(toast, Some(PendingUndo::RestoreTrash(ids)));
+}
+
+pub fn batch_trash_checked(s: &mut AppState) {
+    let ids: Vec<String> = s.checked_ids.iter().cloned().collect();
+    let count = ids.len();
+    if count == 0 { return; }
+    s.checked_ids.clear();
+    trash_notes_by_ids(s, ids, format!("В корзину ({count} шт.)"), format!("Перенесено в корзину: {count} шт."));
 }
 
 pub fn trash_summary_sources(s: &mut AppState) {
     let Some(summary) = s.selected_note() else { return };
-    if summary.source_note_ids.is_empty() { return; }
     let ids = summary.source_note_ids.clone();
-    let now = Utc::now().timestamp_millis();
-    let (mut before, mut after) = (Vec::new(), Vec::new());
-    for mut n in s.store.list_notes() {
-        if ids.contains(&n.id) {
-            before.push(n.clone());
-            n.is_trashed = true;
-            n.trashed_at = Some(now);
-            n.touch();
-            after.push(n.clone());
-            let _ = s.store.upsert_note(n);
-        }
-    }
     let count = ids.len();
-    record_notes_action(s, format!("Исходники сводки в корзину ({count})"), before, after, vec![]);
-    s.mark_note_mutated();
+    if count == 0 { return; }
     s.push_log(format!("Исходники сводки ({count} шт.) перенесены в корзину"));
-    s.set_toast(format!("Исходники ({count} шт.) убраны в корзину"), Some(PendingUndo::RestoreTrash(ids)));
+    trash_notes_by_ids(s, ids, format!("Исходники сводки в корзину ({count})"), format!("Исходники ({count} шт.) убраны в корзину"));
 }
 
 pub fn batch_move_checked(s: &mut AppState, folder_id: &str) {
@@ -124,6 +120,7 @@ pub fn batch_move_checked(s: &mut AppState, folder_id: &str) {
             let _ = s.store.upsert_note(n);
         }
     }
+    for b in &before { crate::history_sync::push_note_local_snapshot(s, b); }
     let moved = after.len();
     record_notes_action(s, format!("Перенос заметок ({moved})"), before, after, vec![]);
     s.checked_ids.clear();
@@ -149,6 +146,7 @@ pub fn batch_add_tag_checked(s: &mut AppState, raw_tag: &str) {
             let _ = s.store.upsert_note(n);
         }
     }
+    for b in &before { crate::history_sync::push_note_local_snapshot(s, b); }
     let updated = after.len();
     record_notes_action(s, format!("Тег #{tag} ({updated} шт.)"), before, after, vec![]);
     s.checked_ids.clear();
@@ -213,6 +211,8 @@ pub fn attach_file_to_selected(s: &mut AppState, path: &Path) {
         "mp3" => "audio/mpeg",
         _ => "application/octet-stream",
     };
+    let before = note.clone();
+    crate::history_sync::push_note_local_snapshot(s, &before);
     note.resources.push(Resource {
         id: res_id.clone(),
         title: filename.clone(),
@@ -226,7 +226,9 @@ pub fn attach_file_to_selected(s: &mut AppState, path: &Path) {
     }
     note.body_smart.push_str(&format!("\n[{filename}](:/{res_id})\n"));
     note.touch();
+    let after = note.clone();
     let _ = s.store.upsert_note(note);
+    record_notes_action(s, format!("Вложение «{filename}»"), vec![before], vec![after], vec![]);
     s.mark_note_mutated();
     s.push_log(format!("Прикреплён файл: {filename}"));
     s.set_toast(format!("Прикреплён: {filename}"), None);
@@ -403,9 +405,13 @@ pub fn handle_note_quick_action(
         "star" => {
             if let Ok(mut s) = st.lock() {
                 if let Some(mut note) = s.store.list_notes().into_iter().find(|n| n.id == note_id) {
+                    let before = note.clone();
+                    crate::history_sync::push_note_local_snapshot(&mut s, &before);
                     note.is_starred = !note.is_starred;
                     note.touch();
+                    let after = note.clone();
                     let _ = s.store.upsert_note(note);
+                    record_notes_action(&mut s, "Избранное", vec![before], vec![after], vec![]);
                     s.mark_note_mutated();
                 }
             }
@@ -447,6 +453,7 @@ pub fn handle_note_quick_action(
             if let Ok(mut s) = st.lock() {
                 if let Some(mut note) = s.store.list_notes().into_iter().find(|n| n.id == note_id) {
                     let before = note.clone();
+                    crate::history_sync::push_note_local_snapshot(&mut s, &before);
                     note.is_trashed = false;
                     note.trashed_at = None;
                     note.touch();
@@ -464,6 +471,7 @@ pub fn handle_note_quick_action(
             if let Ok(mut s) = st.lock() {
                 if let Some(mut note) = s.store.list_notes().into_iter().find(|n| n.id == note_id) {
                     let before = note.clone();
+                    crate::history_sync::push_note_local_snapshot(&mut s, &before);
                     note.is_trashed = !note.is_trashed;
                     note.trashed_at = note.is_trashed.then(|| Utc::now().timestamp_millis());
                     let trashed = note.is_trashed;

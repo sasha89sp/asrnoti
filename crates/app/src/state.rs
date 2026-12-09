@@ -182,6 +182,7 @@ impl AppState {
                 .unwrap_or_default();
         prune_dictation_history(&mut dictation_history, config.windows.clipboard_history_retention_days, Utc::now().timestamp_millis());
         let selected_note_id = init_notes.first().map(|n| n.id.clone());
+        let (action_history, undo_history) = crate::history_sync::bootstrap_undo_history(store.as_ref(), selected_note_id.as_deref());
         let model_manager = OfflineModelManager::new(paths.models_dir.clone());
         let error_count = event_log.iter().filter(|l| l.contains("[ERR]")).count();
         let diagnostics = collect_process_diagnostics(
@@ -210,8 +211,8 @@ impl AppState {
             store,
             vault_manager,
             model_manager,
-            undo_history: UndoRedoHistory::new(64),
-            action_history: ActionHistory::new(),
+            undo_history,
+            action_history,
             cursor_memory: CursorMemory::default(),
             editor_memory,
             ai_assistant: AiAssistantState::default(),
@@ -381,6 +382,14 @@ impl AppState {
         if let Ok(sql) = SqliteNoteStore::open(&db_path, Some(&self.sqlcipher_key_hex)) {
             self.store = Box::new(sql);
             self.selected_note_id = self.store.list_notes().first().map(|n| n.id.clone());
+            self.action_history = self.store.load_action_history();
+            self.undo_history = UndoRedoHistory::new(voicenote_core::MAX_NOTE_UNDO_STEPS);
+            if let Some(nid) = self.selected_note_id.clone() {
+                crate::history_sync::ensure_note_undo_loaded(self, &nid);
+            }
+            let sid = self.tables.active_sheet_id.clone();
+            self.tables.undo_stacks.clear();
+            crate::history_sync::ensure_sheet_undo_loaded(self, &sid);
         }
     }
 
@@ -422,26 +431,14 @@ impl AppState {
 
     pub fn default_folder_id(&self) -> String {
         let folders = self.store.list_notebooks();
-        folders
-            .iter()
-            .find(|f| f.is_default_voice)
-            .or_else(|| folders.first())
-            .map(|f| f.id.clone())
-            .unwrap_or_default()
+        folders.iter().find(|f| f.is_default_voice).or_else(|| folders.first()).map(|f| f.id.clone()).unwrap_or_default()
     }
 
     pub fn default_tasks_folder_id(&self) -> String {
         let folders = self.store.list_notebooks();
-        folders
-            .iter()
-            .find(|f| f.is_default_tasks)
-            .or_else(|| {
-                folders
-                    .iter()
-                    .find(|f| f.title.eq_ignore_ascii_case("Задачи") || f.title.eq_ignore_ascii_case("Tasks"))
-            })
-            .map(|f| f.id.clone())
-            .unwrap_or_else(|| self.default_folder_id())
+        folders.iter().find(|f| f.is_default_tasks)
+            .or_else(|| folders.iter().find(|f| f.title.eq_ignore_ascii_case("Задачи") || f.title.eq_ignore_ascii_case("Tasks")))
+            .map(|f| f.id.clone()).unwrap_or_else(|| self.default_folder_id())
     }
 
     pub fn urgent_todos_count(&self) -> usize {
@@ -490,6 +487,7 @@ impl AppState {
         self.selected_note_id = Some(id.clone());
         let lbl = if is_todo { "Создана задача" } else { "Создана заметка" };
         self.action_history.record(lbl, vec![], vec![created_snap], vec![id], vec![], vec![], vec![], vec![]);
+        crate::history_sync::persist_action_history(self);
         self.mark_note_mutated();
         self.push_log("Создана заметка в SQLite");
         self.set_toast("Заметка создана", None);

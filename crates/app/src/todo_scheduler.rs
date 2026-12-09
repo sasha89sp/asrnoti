@@ -51,19 +51,29 @@ pub fn complete_task_by_id(s: &mut AppState, note_id: &str) {
         .map(|r| matches!(r, "daily" | "weekly" | "monthly" | "yearly"))
         .unwrap_or(false);
 
+    let before = note.clone();
     if is_repeating {
         if let Some(next_due) = note
             .todo_repeat
             .as_deref()
             .and_then(|r| next_repeat_due_ms(note.todo_due, r, now_ms))
         {
+            crate::history_sync::push_note_local_snapshot(s, &before);
             note.todo_due = Some(next_due);
             note.todo_completed = None;
             note.touch();
             s.reminded_task_ids.remove(&note.id);
             sync_note_alarm_to_os(&note);
             let (lbl, _) = format_due_badge(Some(next_due), now_ms, en);
+            let after = note.clone();
             let _ = s.store.upsert_note(note);
+            crate::action_history_controller::record_notes_action(
+                s,
+                format!("Повтор задачи «{}»", before.title),
+                vec![before],
+                vec![after],
+                vec![],
+            );
             s.mark_note_mutated();
             s.set_toast(
                 if en {
@@ -77,6 +87,7 @@ pub fn complete_task_by_id(s: &mut AppState, note_id: &str) {
         }
     }
 
+    crate::history_sync::push_note_local_snapshot(s, &before);
     note.todo_completed = if note.todo_completed.is_some() {
         None
     } else {
@@ -85,7 +96,20 @@ pub fn complete_task_by_id(s: &mut AppState, note_id: &str) {
     let done = note.todo_completed.is_some();
     note.touch();
     sync_note_alarm_to_os(&note);
+    let after = note.clone();
     let _ = s.store.upsert_note(note);
+    let action_lbl = if done {
+        format!("Выполнена задача «{}»", before.title)
+    } else {
+        format!("Возвращена задача «{}»", before.title)
+    };
+    crate::action_history_controller::record_notes_action(
+        s,
+        action_lbl,
+        vec![before],
+        vec![after],
+        vec![],
+    );
     s.mark_note_mutated();
     s.set_toast(
         match (done, en) {
@@ -102,6 +126,8 @@ pub fn snooze_task_by_id(s: &mut AppState, note_id: &str, mins: u32) {
     let Some(mut note) = s.store.list_notes().into_iter().find(|n| n.id == note_id) else {
         return;
     };
+    let before = note.clone();
+    crate::history_sync::push_note_local_snapshot(s, &before);
     let now_ms = Utc::now().timestamp_millis();
     let new_due = now_ms + i64::from(mins.max(1)) * 60_000;
     note.is_todo = true;
@@ -110,7 +136,15 @@ pub fn snooze_task_by_id(s: &mut AppState, note_id: &str, mins: u32) {
     note.touch();
     s.reminded_task_ids.remove(&note.id);
     sync_note_alarm_to_os(&note);
+    let after = note.clone();
     let _ = s.store.upsert_note(note);
+    crate::action_history_controller::record_notes_action(
+        s,
+        format!("Отложена задача «{}»", before.title),
+        vec![before],
+        vec![after],
+        vec![],
+    );
     s.mark_note_mutated();
     let en = s.config.language == Language::En;
     s.set_toast(

@@ -37,6 +37,8 @@ export component NoteEditorPane inherits Rectangle {
     in property <bool> selected-has-summary-sources: false;
     in property <int> selected-summary-source-count: 0;
     in property <string> editor-view-mode: "edit";
+    in property <bool> can-undo-edit: false;
+    in property <bool> can-redo-edit: false;
     in property <string> note-variant: "smart";
     in property <string> word-char-stats: "0 слов · 0 симв.";
     in property <string> audio-duration-label: "Аудио: 00:00";
@@ -133,9 +135,18 @@ export component NoteEditorPane inherits Rectangle {
     border-color: Theme.border;
     clip: true;
 
-    VerticalLayout {
-        padding: 10px;
-        spacing: 7px;
+    FocusScope {
+        width: 100%; height: 100%;
+        key-pressed(event) => {
+            if event.modifiers.control && !event.modifiers.alt && event.modifiers.shift && (event.text == "z" || event.text == "Z" || event.text == "я" || event.text == "Я") { root.redo-edit(); return accept; }
+            if event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && (event.text == "z" || event.text == "Z" || event.text == "я" || event.text == "Я") { root.undo-edit(); return accept; }
+            if event.modifiers.control && !event.modifiers.alt && (event.text == "y" || event.text == "Y" || event.text == "н" || event.text == "Н") { root.redo-edit(); return accept; }
+            return reject;
+        }
+        VerticalLayout {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            padding: 10px;
+            spacing: 7px;
 
         HorizontalLayout {
             spacing: 6px;
@@ -322,6 +333,8 @@ export component NoteEditorPane inherits Rectangle {
         EditorToolbar {
             narrow-editor: root.narrow-editor;
             selected-is-todo <=> root.selected-is-todo;
+            can-undo-edit: root.can-undo-edit;
+            can-redo-edit: root.can-redo-edit;
             undo-edit => { root.undo-edit(); }
             redo-edit => { root.redo-edit(); }
             paste-text => {
@@ -363,6 +376,8 @@ export component NoteEditorPane inherits Rectangle {
                 text <=> root.selected-body;
                 font-size: Theme.editor-font-size;
                 edited(val) => { root.body-edited(val); }
+                undo-edit => { root.undo-edit(); }
+                redo-edit => { root.redo-edit(); }
             }
 
             if root.editor-view-mode != "edit" : NotePreviewPane {
@@ -457,6 +472,7 @@ export component NoteEditorPane inherits Rectangle {
             VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: root.autosave-label; tone: 2; } }
             Text { text: root.word-char-stats; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
             if !root.narrow-editor && !root.selected-has-audio : Text { text: root.audio-duration-label; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+        }
         }
     }
 }

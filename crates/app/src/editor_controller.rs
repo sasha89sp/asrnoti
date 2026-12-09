@@ -17,14 +17,13 @@ const MD_SEL_SENTINEL: &str = "\u{200B}__VN_MD_NO_SELECTION__\u{200B}";
 pub fn select_note(s: &mut AppState, note_id: &str) {
     if let Some(prev) = s.selected_note_id.clone() {
         if prev != note_id && s.cursor_memory.get(&prev).is_none() {
-            let end_pos = s
-                .selected_note()
-                .map(|n| n.body_smart.len())
-                .unwrap_or(0);
+            let end_pos = s.selected_note().map(|n| n.body_smart.len()).unwrap_or(0);
             s.cursor_memory.save(&prev, end_pos, 0.0);
         }
     }
     s.selected_note_id = Some(note_id.to_string());
+    s.last_undo_snapshot_at = None;
+    crate::history_sync::ensure_note_undo_loaded(s, note_id);
 }
 
 pub fn duplicate_note_by_id(s: &mut AppState, note_id: Option<&str>) {
@@ -92,25 +91,24 @@ pub fn save_folder(
     }
 }
 
-pub fn set_active_folder_default(s: &mut AppState) {
+fn set_default_folder_kind(s: &mut AppState, for_tasks: bool) {
     if let Some(fid) = s.active_folder.clone() {
-        if s.store.set_default_voice_notebook(&fid).is_ok() {
+        let before = s.store.list_notebooks();
+        let ok = if for_tasks { s.store.set_default_tasks_notebook(&fid) } else { s.store.set_default_voice_notebook(&fid) };
+        if ok.is_ok() {
+            let after = s.store.list_notebooks();
+            let label = if for_tasks { "Папка задач по умолчанию" } else { "Папка диктовок по умолчанию" };
+            record_notebooks_action(s, label, before, after, vec![], vec![]);
             s.mark_note_mutated();
-            s.push_log("Обновлена папка по умолчанию для голосовых заметок");
-            s.set_toast("Папка по умолчанию для диктовок обновлена", None);
+            s.push_log(label);
+            s.set_toast(format!("{label} обновлена"), None);
         }
     }
 }
 
-pub fn set_active_folder_default_tasks(s: &mut AppState) {
-    if let Some(fid) = s.active_folder.clone() {
-        if s.store.set_default_tasks_notebook(&fid).is_ok() {
-            s.mark_note_mutated();
-            s.push_log("Обновлена папка по умолчанию для задач");
-            s.set_toast("Папка по умолчанию для задач обновлена", None);
-        }
-    }
-}
+pub fn set_active_folder_default(s: &mut AppState) { set_default_folder_kind(s, false); }
+
+pub fn set_active_folder_default_tasks(s: &mut AppState) { set_default_folder_kind(s, true); }
 
 pub fn delete_active_folder(s: &mut AppState) {
     if let Some(fid) = s.active_folder.clone() {
@@ -146,75 +144,88 @@ pub fn snapshot_selected_revision(s: &mut AppState, origin: &str) {
 }
 
 pub fn restore_revision(s: &mut AppState, rev_id: &str) {
-    let Some(mut note) = s.selected_note() else {
-        return;
-    };
+    let Some(mut note) = s.selected_note() else { return };
     let revisions = s.store.list_revisions(&note.id);
-    let Some(target) = revisions.into_iter().find(|r| r.id == rev_id) else {
-        return;
-    };
+    let Some(target) = revisions.into_iter().find(|r| r.id == rev_id) else { return };
     snapshot_selected_revision(s, "before_rollback");
+    let before = note.clone();
+    crate::history_sync::push_note_local_snapshot(s, &before);
     note.title = target.title;
     note.body_smart = target.body;
     note.touch();
+    let after = note.clone();
     let _ = s.store.upsert_note(note);
+    record_notes_action(s, format!("Версия «{}»", before.title), vec![before], vec![after], vec![]);
     s.mark_note_mutated();
     s.push_log("Выполнен откат заметки к предыдущей версии");
     s.set_toast("Версия заметки восстановлена", None);
 }
 
 pub fn update_selected_title(s: &mut AppState, new_title: String) {
-    if let Some(mut note) = s.selected_note() {
-        note.title = new_title;
-        note.touch();
-        let _ = s.store.upsert_note(note);
-        s.mark_note_mutated();
+    let Some(mut note) = s.selected_note() else { return };
+    if note.title == new_title { return; }
+    let before = note.clone();
+    let prev_len = note.title.chars().count();
+    let new_len = new_title.chars().count();
+    let should_push = s.last_undo_snapshot_at.map(|t| t.elapsed().as_millis() >= 800).unwrap_or(true) || new_len.abs_diff(prev_len) >= 8;
+    if should_push {
+        crate::history_sync::push_note_local_snapshot(s, &before);
+        s.last_undo_snapshot_at = Some(Instant::now());
     }
+    note.title = new_title.clone();
+    note.touch();
+    let after = note.clone();
+    let _ = s.store.upsert_note(note);
+    let lbl = format!("Заголовок «{}»", if new_title.trim().is_empty() { "…" } else { new_title.trim() });
+    crate::history_sync::record_note_edit_coalesced(s, lbl, before, after, true);
+    s.mark_note_mutated();
 }
 
 pub fn update_selected_body(s: &mut AppState, new_body: String, record_undo: bool) {
-    if let Some(mut note) = s.selected_note() {
-        let prev_body = match s.note_variant {
-            NoteVariant::Smart => note.body_smart.clone(),
-            NoteVariant::Verbatim => note.body_verbatim.clone(),
-        };
-        let (final_body, cursor_pos) = if record_undo {
-            if let Some((auto_body, auto_cursor)) =
-                apply_auto_list_continuation(&prev_body, &new_body)
-            {
-                (auto_body, auto_cursor)
-            } else {
-                let est = estimate_edit_cursor(&prev_body, &new_body);
-                (new_body, est)
-            }
+    update_selected_body_ex(s, new_body, record_undo, None);
+}
+
+fn update_selected_body_ex(s: &mut AppState, new_body: String, record_undo: bool, explicit_label: Option<&str>) {
+    let Some(mut note) = s.selected_note() else { return };
+    let prev_body = match s.note_variant {
+        NoteVariant::Smart => note.body_smart.clone(),
+        NoteVariant::Verbatim => note.body_verbatim.clone(),
+    };
+    let (final_body, cursor_pos) = if record_undo {
+        if let Some((auto_body, auto_cursor)) = apply_auto_list_continuation(&prev_body, &new_body) {
+            (auto_body, auto_cursor)
         } else {
             let est = estimate_edit_cursor(&prev_body, &new_body);
             (new_body, est)
-        };
-
-        let prev_len = prev_body.chars().count();
-        let new_len = final_body.chars().count();
-        let should_push = record_undo
-            && (s
-                .last_undo_snapshot_at
-                .map(|t| t.elapsed().as_millis() >= 800)
-                .unwrap_or(true)
-                || new_len.abs_diff(prev_len) >= 12);
-
-        let current = match s.note_variant {
-            NoteVariant::Smart => &mut note.body_smart,
-            NoteVariant::Verbatim => &mut note.body_verbatim,
-        };
-        if should_push {
-            s.undo_history.push_snapshot(&note.id, current.clone());
-            s.last_undo_snapshot_at = Some(Instant::now());
         }
-        *current = final_body;
-        s.cursor_memory.save(&note.id, cursor_pos, 0.0);
-        note.touch();
-        let _ = s.store.upsert_note(note);
-        s.mark_note_mutated();
+    } else {
+        let est = estimate_edit_cursor(&prev_body, &new_body);
+        (new_body, est)
+    };
+    if final_body == prev_body { return; }
+    let before = note.clone();
+    let prev_len = prev_body.chars().count();
+    let new_len = final_body.chars().count();
+    let should_push = record_undo && (explicit_label.is_some()
+        || s.last_undo_snapshot_at.map(|t| t.elapsed().as_millis() >= 800).unwrap_or(true)
+        || new_len.abs_diff(prev_len) >= 12);
+    if should_push {
+        crate::history_sync::push_note_local_snapshot(s, &before);
+        s.last_undo_snapshot_at = Some(Instant::now());
     }
+    match s.note_variant {
+        NoteVariant::Smart => note.body_smart = final_body,
+        NoteVariant::Verbatim => note.body_verbatim = final_body,
+    }
+    s.cursor_memory.save(&note.id, cursor_pos, 0.0);
+    note.touch();
+    let after = note.clone();
+    let _ = s.store.upsert_note(note);
+    if record_undo {
+        let lbl = explicit_label.map(|l| format!("{l} «{}»", after.title)).unwrap_or_else(|| format!("Текст «{}»", after.title));
+        crate::history_sync::record_note_edit_coalesced(s, lbl, before, after, explicit_label.is_none());
+    }
+    s.mark_note_mutated();
 }
 
 fn parse_md_action(action_key: &str) -> Option<MarkdownAction> {
@@ -376,39 +387,20 @@ pub fn bind_editor_view_memory_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppS
 }
 
 pub fn apply_md(s: &mut AppState, action_key: &str) {
-    let Some(action) = parse_md_action(action_key) else {
-        return;
-    };
+    let Some(action) = parse_md_action(action_key) else { return };
     if let Some(note) = s.selected_note() {
-        let src = match s.note_variant {
-            NoteVariant::Smart => &note.body_smart,
-            NoteVariant::Verbatim => &note.body_verbatim,
-        };
-        let cursor = s
-            .cursor_memory
-            .get(&note.id)
-            .map(|(pos, _)| pos.min(src.len()))
-            .unwrap_or(src.len());
+        let src = match s.note_variant { NoteVariant::Smart => &note.body_smart, NoteVariant::Verbatim => &note.body_verbatim };
+        let cursor = s.cursor_memory.get(&note.id).map(|(pos, _)| pos.min(src.len())).unwrap_or(src.len());
         let (updated, new_cursor) = apply_markdown_action_at(src, cursor, action);
         s.last_undo_snapshot_at = None;
-        update_selected_body(s, updated, true);
+        update_selected_body_ex(s, updated, true, Some("Форматирование"));
         s.cursor_memory.save(&note.id, new_cursor, 0.0);
     }
 }
 
-pub fn undo(s: &mut AppState) {
-    if let Some(note) = s.selected_note() {
-        let cur = match s.note_variant { NoteVariant::Smart => note.body_smart.clone(), NoteVariant::Verbatim => note.body_verbatim.clone() };
-        if let Some(prev) = s.undo_history.undo(&note.id, cur) { update_selected_body(s, prev, false); }
-    }
-}
+pub fn undo(s: &mut AppState) { crate::history_sync::undo_note_edit(s); }
 
-pub fn redo(s: &mut AppState) {
-    if let Some(note) = s.selected_note() {
-        let cur = match s.note_variant { NoteVariant::Smart => note.body_smart.clone(), NoteVariant::Verbatim => note.body_verbatim.clone() };
-        if let Some(next) = s.undo_history.redo(&note.id, cur) { update_selected_body(s, next, false); }
-    }
-}
+pub fn redo(s: &mut AppState) { crate::history_sync::redo_note_edit(s); }
 
 pub fn find_and_replace(s: &mut AppState, find: &str, replace_with: &str) {
     if let Some(note) = s.selected_note() {
@@ -417,7 +409,7 @@ pub fn find_and_replace(s: &mut AppState, find: &str, replace_with: &str) {
         if count > 0 {
             snapshot_selected_revision(s, "find_replace");
             s.last_undo_snapshot_at = None;
-            update_selected_body(s, updated, true);
+            update_selected_body_ex(s, updated, true, Some("Замена текста"));
             s.set_toast(format!("Заменено совпадений: {count}"), None);
         } else {
             s.set_toast("Совпадений не найдено", None);
@@ -431,6 +423,7 @@ pub fn add_tag_to_selected(s: &mut AppState, raw_tag: &str) {
     if let Some(mut note) = s.selected_note() {
         if !note.tags.iter().any(|t| t.eq_ignore_ascii_case(&clean)) {
             let before = note.clone();
+            crate::history_sync::push_note_local_snapshot(s, &before);
             note.tags.push(clean.clone());
             note.touch();
             let after = note.clone();
@@ -448,6 +441,7 @@ pub fn remove_tag_from_selected(s: &mut AppState, tag: &str) {
         let before_len = note.tags.len();
         note.tags.retain(|t| t != tag);
         if note.tags.len() != before_len {
+            crate::history_sync::push_note_local_snapshot(s, &before);
             note.touch();
             let after = note.clone();
             let _ = s.store.upsert_note(note);
@@ -462,6 +456,7 @@ pub fn move_note_by_id(s: &mut AppState, note_id: &str, folder_id: &str) {
     if folder_id.trim().is_empty() { return; }
     if let Some(mut note) = s.store.list_notes().into_iter().find(|n| n.id == note_id) {
         let before = note.clone();
+        crate::history_sync::push_note_local_snapshot(s, &before);
         note.folder_id = folder_id.to_string();
         note.is_trashed = false;
         note.trashed_at = None;
@@ -493,6 +488,6 @@ pub fn toggle_selected_checkbox_line(s: &mut AppState, line_idx: usize) {
     let src = match s.note_variant { NoteVariant::Smart => &note.body_smart, NoteVariant::Verbatim => &note.body_verbatim };
     if let Some(updated) = toggle_markdown_checkbox_at_line(src, line_idx) {
         s.last_undo_snapshot_at = None;
-        update_selected_body(s, updated, true);
+        update_selected_body_ex(s, updated, true, Some("Чекбокс"));
     }
 }

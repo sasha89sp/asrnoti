@@ -10,6 +10,7 @@ pub mod local_llm_config;
 pub mod markdown;
 pub mod markdown_preview;
 pub mod models;
+pub mod note_undo;
 pub mod sync_merge;
 pub mod table_formula;
 pub mod table_formula_lexer;
@@ -19,7 +20,7 @@ pub mod table_ops;
 pub mod table_types_extra;
 pub mod widget;
 
-pub use action_history::{ActionHistory, ActionRecord};
+pub use action_history::{ActionHistory, ActionRecord, MAX_ACTION_HISTORY};
 pub use audio_policy::{
     detect_silence_rms, evaluate_recording_duration, strip_codeword_suffix, RecordingEvaluation,
     StreamingSessionMeta,
@@ -51,9 +52,10 @@ pub use integrity::{
 pub use markdown::{
     apply_auto_list_continuation, apply_markdown_action, apply_markdown_action_at,
     auto_continue_list, compute_stats, estimate_edit_cursor, extract_internal_links, extract_toc,
-    format_markdown_selection, replace_all_in_note, CursorMemory, MarkdownAction, TextStats,
-    TocHeading, UndoRedoHistory,
+    format_markdown_selection, replace_all_in_note, CursorMemory, MarkdownAction,
+    NoteLocalSnapshot, NoteUndoEntry, TextStats, TocHeading, UndoRedoHistory,
 };
+pub use note_undo::MAX_NOTE_UNDO_STEPS;
 pub use markdown_preview::{
     parse_inline_spans, parse_preview_blocks, toggle_markdown_checkbox_at_line, PreviewBlock,
     PreviewBlockKind, PreviewSpan,

@@ -110,6 +110,8 @@ pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             };
             let strategy = s.config.joplin_import_strategy;
             let vault = s.vault_manager.vault_arc();
+            let before_notes = s.store.list_notes();
+            let before_nbs = s.store.list_notebooks();
             match import_jex_archive(
                 s.store.as_mut(),
                 &paths.blobs_dir,
@@ -122,6 +124,7 @@ pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                         "Импорт .jex: добавлено {}, обновлено {}, пропущено {}, папок {}, вложений {}",
                         rep.inserted, rep.updated, rep.skipped, rep.folders_created, rep.resources_imported
                     );
+                    crate::history_sync::record_bulk_import_diff(&mut s, "Импорт Joplin (.jex)".into(), &before_notes, &before_nbs);
                     s.joplin_report_text = msg.clone();
                     s.mark_note_mutated();
                     s.push_log(msg);
@@ -185,6 +188,8 @@ pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             };
             let strategy = s.config.joplin_import_strategy;
             let vault = s.vault_manager.vault_arc();
+            let before_notes = s.store.list_notes();
+            let before_nbs = s.store.list_notebooks();
             match import_joplin_raw_dir(
                 s.store.as_mut(),
                 &paths.blobs_dir,
@@ -197,6 +202,7 @@ pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                         "Импорт RAW: добавлено {}, обновлено {}, пропущено {}, папок {}, вложений {}",
                         rep.inserted, rep.updated, rep.skipped, rep.folders_created, rep.resources_imported
                     );
+                    crate::history_sync::record_bulk_import_diff(&mut s, "Импорт Joplin RAW".into(), &before_notes, &before_nbs);
                     s.joplin_report_text = msg.clone();
                     s.mark_note_mutated();
                     s.push_log(msg);
@@ -242,7 +248,7 @@ pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             if crate::global_search_controller::try_open_table_cross_link(&mut s, &tid) {
                 jumped_to_table = true;
             } else if s.store.list_notes().iter().any(|n| n.id == tid) {
-                s.selected_note_id = Some(tid);
+                crate::editor_controller::select_note(&mut s, &tid);
                 s.set_toast("Переход по внутренней ссылке :/<id>", None);
             } else if !open_resource_by_id(&mut s, &tid) {
                 s.set_toast("Связанный объект не найден среди таблиц, заметок и вложений", None);

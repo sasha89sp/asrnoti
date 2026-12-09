@@ -318,15 +318,13 @@ fn handle_platform_event(
         }
         PlatformEvent::ShareInText(text) => {
             if let Ok(mut s) = state.lock() {
-                let mut note = Note::new_text(
-                    s.default_folder_id(),
-                    format!("Поделились ({})", Local::now().format("%H:%M")),
-                    false,
-                );
+                let mut note = Note::new_text(s.default_folder_id(), format!("Поделились ({})", Local::now().format("%H:%M")), false);
                 note.body_smart = text;
                 let id = note.id.clone();
+                let snap = note.clone();
                 let _ = s.store.upsert_note(note);
-                s.selected_note_id = Some(id);
+                crate::editor_controller::select_note(&mut s, &id);
+                crate::action_history_controller::record_notes_action(&mut s, "Заметка (Share-in)", vec![], vec![snap], vec![id]);
                 s.mark_note_mutated();
                 s.push_log("Принят текст через Share-in");
                 s.set_toast("Текст сохранён в заметку", None);
@@ -339,12 +337,12 @@ fn handle_platform_event(
                 let strategy = s.config.joplin_import_strategy;
                 let blobs = s.platform.paths().blobs_dir.clone();
                 let vault = s.vault_manager.vault_arc();
+                let before_notes = s.store.list_notes();
+                let before_nbs = s.store.list_notebooks();
                 match import_jex_archive(s.store.as_mut(), &blobs, &path, strategy, vault.as_deref()) {
                     Ok(rep) => {
-                        let msg = format!(
-                            "Drag & Drop .jex: +{} заметок, +{} вложений",
-                            rep.inserted, rep.resources_imported
-                        );
+                        let msg = format!("Drag & Drop .jex: +{} заметок, +{} вложений", rep.inserted, rep.resources_imported);
+                        crate::history_sync::record_bulk_import_diff(&mut s, "Импорт .jex (Drop)".into(), &before_notes, &before_nbs);
                         s.joplin_report_text = msg.clone();
                         s.mark_note_mutated();
                         s.push_log(msg.clone());
@@ -438,8 +436,10 @@ fn handle_incoming_audio_file(path: PathBuf, state: &Arc<Mutex<AppState>>, weak:
     note.stt_status = SttStatus::Processing;
     note.body_smart = "⏳ Распознавание импортированного аудиофайла…".into();
     let nid = note.id.clone();
+    let snap = note.clone();
     let _ = s.store.upsert_note(note);
-    s.selected_note_id = Some(nid.clone());
+    crate::editor_controller::select_note(&mut s, &nid);
+    crate::action_history_controller::record_notes_action(&mut s, format!("Импорт аудио: {fname}"), vec![], vec![snap], vec![nid.clone()]);
     s.mark_note_mutated();
     s.push_log(format!("Импортирован аудиофайл (Share-in / Drop): {fname}"));
     s.set_toast(format!("Распознавание {fname}…"), None);

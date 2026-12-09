@@ -52,11 +52,25 @@ pub fn bind_table_io_and_links(
                         Ok((wb, sheets, report)) => {
                             let wb_id = wb.id.clone();
                             let wb_title = wb.title.clone();
+                            let wb_snap = wb.clone();
+                            let sh_snaps = sheets.clone();
+                            let sh_ids: Vec<String> = sheets.iter().map(|sh| sh.id.clone()).collect();
                             let first_sh = sheets.first().map(|sh| sh.id.clone()).unwrap_or_default();
                             let _ = s.store.upsert_workbook(wb);
                             for sh in sheets {
                                 let _ = s.store.upsert_sheet(sh, &wb_title, false);
                             }
+                            crate::history_sync::record_tables_action(
+                                &mut s,
+                                format!("Импорт Excel «{}»", wb_title),
+                                vec![],
+                                vec![wb_snap],
+                                vec![wb_id.clone()],
+                                vec![],
+                                sh_snaps,
+                                sh_ids,
+                                None,
+                            );
                             { let app = &mut *s; app.tables.restore_sheet_position(app.store.as_ref(), &wb_id, &first_sh); }
                             let root = s.platform.paths().data_root.clone();
                             s.tables.record_position(&root);
@@ -264,7 +278,16 @@ pub fn bind_table_io_and_links(
                 );
                 task.body_verbatim = task.body_smart.clone();
                 task.todo_due = Some(Utc::now().timestamp_millis() + 3_600_000);
+                let tid = task.id.clone();
+                let tsnap = task.clone();
                 let _ = s.store.upsert_note(task);
+                crate::action_history_controller::record_notes_action(
+                    &mut s,
+                    format!("Задача из таблицы «{}»", title),
+                    vec![],
+                    vec![tsnap],
+                    vec![tid],
+                );
                 s.mark_note_mutated();
                 s.set_toast(format!("Создана задача «{}» со ссылкой на {}", title, cref), None);
             }

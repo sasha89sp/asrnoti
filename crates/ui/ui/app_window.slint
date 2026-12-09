@@ -76,7 +76,7 @@ export component MainWindow inherits Window {
     in-out property <bool> selected-is-html: false; in-out property <bool> selected-is-conflict: false; in-out property <bool> selected-has-audio: false;
     in-out property <bool> is-audio-playing: false; in-out property <float> audio-play-progress: 0.0;
     in-out property <bool> selected-has-summary-sources: false; in-out property <int> selected-summary-source-count: 0;
-    in-out property <string> editor-view-mode: "edit"; in-out property <string> note-variant: "smart";
+    in-out property <string> editor-view-mode: "edit"; in-out property <string> note-variant: "smart"; in-out property <bool> can-undo-edit: false; in-out property <bool> can-redo-edit: false;
     in-out property <string> word-char-stats: "0 слов · 0 симв."; in-out property <string> audio-duration-label: "Аудио: 00:00"; in-out property <string> autosave-label: "Сохранено";
     in-out property <bool> find-bar-open: false; in-out property <string> find-query: ""; in-out property <string> replace-query: "";
 
@@ -202,7 +202,7 @@ export component MainWindow inherits Window {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         key-pressed(event) => {
             if event.modifiers.control && (event.text == "k" || event.text == "K") { root.open-cmd-palette(); return accept; }
-            if event.modifiers.control && event.modifiers.alt && (event.text == "z" || event.text == "Z") { root.undo-app-action(); return accept; }
+            if event.modifiers.control && event.modifiers.alt && (event.text == "z" || event.text == "Z" || event.text == "я" || event.text == "Я") { root.undo-app-action(); return accept; }
             if event.modifiers.control && (event.text == "j" || event.text == "J") { if AiPanelState.open { AiPanelState.close-panel(); } else { AiPanelState.open-for-current-context(); } return accept; }
             if event.modifiers.control && event.modifiers.shift && (event.text == "a" || event.text == "A") { root.ai-assistant-open = !root.ai-assistant-open; return accept; }
             if event.modifiers.control && event.modifiers.shift && (event.text == "f" || event.text == "F") { GlobalSearchState.open-modal(); return accept; }
@@ -314,7 +314,7 @@ export component MainWindow inherits Window {
                             selected-is-conflict: root.selected-is-conflict; selected-has-audio: root.selected-has-audio;
                             is-audio-playing: root.is-audio-playing; audio-play-progress: root.audio-play-progress;
                             selected-has-summary-sources: root.selected-has-summary-sources; selected-summary-source-count: root.selected-summary-source-count;
-                            editor-view-mode: root.editor-view-mode; note-variant: root.note-variant; word-char-stats: root.word-char-stats;
+                            editor-view-mode: root.editor-view-mode; can-undo-edit: root.can-undo-edit; can-redo-edit: root.can-redo-edit; note-variant: root.note-variant; word-char-stats: root.word-char-stats;
                             audio-duration-label: root.audio-duration-label; autosave-label: root.autosave-label; toc-items: root.toc-items;
                             resources: root.resources; internal-links: root.internal-links;
                             find-bar-open <=> root.find-bar-open; find-query <=> root.find-query; replace-query <=> root.replace-query;

@@ -22,8 +22,9 @@ export component TablesWorkspace inherits Rectangle {
                 if TablesState.color-picker-open { TablesState.color-picker-open = false; return accept; }
                 if TablesState.bulk-rows-modal-open { TablesState.bulk-rows-modal-open = false; return accept; }
             }
-            if ev.modifiers.control && (ev.text == "z" || ev.text == "Z" || ev.text == "я" || ev.text == "Я") { TablesState.undo(); return accept; }
-            if ev.modifiers.control && (ev.text == "y" || ev.text == "Y" || ev.text == "н" || ev.text == "Н") { TablesState.redo(); return accept; }
+            if ev.modifiers.control && !ev.modifiers.alt && ev.modifiers.shift && (ev.text == "z" || ev.text == "Z" || ev.text == "я" || ev.text == "Я") { TablesState.redo(); return accept; }
+            if ev.modifiers.control && !ev.modifiers.alt && !ev.modifiers.shift && (ev.text == "z" || ev.text == "Z" || ev.text == "я" || ev.text == "Я") { TablesState.undo(); return accept; }
+            if ev.modifiers.control && !ev.modifiers.alt && (ev.text == "y" || ev.text == "Y" || ev.text == "н" || ev.text == "Н") { TablesState.redo(); return accept; }
             if ev.modifiers.control && (ev.text == "c" || ev.text == "C" || ev.text == "с" || ev.text == "С") { TablesState.copy-selection(); return accept; }
             if ev.modifiers.control && (ev.text == "x" || ev.text == "X" || ev.text == "ч" || ev.text == "Ч") { TablesState.cut-selection(); return accept; }
             if ev.modifiers.control && ev.modifiers.shift && (ev.text == "v" || ev.text == "V" || ev.text == "м" || ev.text == "М") { TablesState.paste-selection(true); return accept; }

@@ -199,14 +199,27 @@ pub fn bind_modal_and_toast_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppStat
     ui.on_run_toast_undo(move || {
         if let Ok(mut s) = st.lock() {
             if let Some(PendingUndo::RestoreTrash(ids)) = s.pending_undo.take() {
+                let (mut before, mut after) = (Vec::new(), Vec::new());
                 for mut n in s.store.list_notes() {
                     if ids.contains(&n.id) {
+                        before.push(n.clone());
                         n.is_trashed = false;
                         n.trashed_at = None;
                         n.touch();
+                        after.push(n.clone());
                         let _ = s.store.upsert_note(n);
                     }
                 }
+                for b in &before {
+                    crate::history_sync::push_note_local_snapshot(&mut s, b);
+                }
+                crate::action_history_controller::record_notes_action(
+                    &mut s,
+                    "Восстановлено из корзины",
+                    before,
+                    after,
+                    vec![],
+                );
                 s.mark_note_mutated();
                 s.set_toast("Действие отменено", None);
                 s.push_log("Отменено перемещение заметок в корзину");
