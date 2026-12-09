@@ -64,6 +64,22 @@ pub trait NoteStore: Send + Sync {
     fn list_tombstones(&self) -> Vec<(String, i64)>;
     fn record_tombstone(&mut self, id: &str, deleted_at: i64) -> Result<(), StorageError>;
     fn remove_tombstone(&mut self, id: &str) -> Result<(), StorageError>;
+    fn list_workbooks(&self) -> Vec<voicenote_core::Workbook>;
+    fn upsert_workbook(&mut self, wb: voicenote_core::Workbook) -> Result<(), StorageError>;
+    fn delete_workbook_permanently(&mut self, workbook_id: &str) -> Result<(), StorageError>;
+    fn list_sheets(&self, workbook_id: Option<&str>) -> Vec<voicenote_core::Sheet>;
+    fn upsert_sheet(&mut self, sheet: voicenote_core::Sheet, wb_title: &str, wb_trashed: bool) -> Result<(), StorageError>;
+    fn delete_sheet_permanently(&mut self, sheet_id: &str) -> Result<(), StorageError>;
+    fn list_sheet_revisions(&self, sheet_id: &str) -> Vec<voicenote_core::SheetRevision>;
+    fn add_sheet_revision(&mut self, rev: voicenote_core::SheetRevision) -> Result<(), StorageError>;
+    fn list_ai_profiles(&self) -> Vec<voicenote_core::AiParsingProfile>;
+    fn upsert_ai_profile(&mut self, profile: voicenote_core::AiParsingProfile) -> Result<(), StorageError>;
+    fn delete_ai_profile(&mut self, profile_id: &str) -> Result<(), StorageError>;
+    fn global_fts_search(
+        &self,
+        query: &str,
+        scope: voicenote_core::GlobalSearchScope,
+    ) -> Result<Vec<voicenote_core::GlobalSearchResult>, StorageError>;
     fn snapshot_to(&self, destination: &Path) -> Result<(), StorageError>;
 }
 
@@ -79,6 +95,13 @@ pub fn cleanup_orphan_blobs(blobs_dir: &Path, store: &dyn NoteStore) -> usize {
         }
         for res in &note.resources {
             referenced.insert(res.encrypted_blob_path.clone());
+        }
+    }
+    for sheet in store.list_sheets(None) {
+        for blobs in sheet.row_attachments.values() {
+            for b in blobs {
+                referenced.insert(b.clone());
+            }
         }
     }
     let now = std::time::SystemTime::now();

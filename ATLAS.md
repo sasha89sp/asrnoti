@@ -31,6 +31,7 @@
 - `crates/core/src/dictation_history.rs` — изолированный журнал диктовок в буфер обмена (`ClipboardDictationEntry`, автоочистка с настраиваемым сроком от 7 дней до бессрочного хранения).
 - `crates/core/src/local_llm_config.rs` — конфигурация гибридной локальной LLM (`LocalLlmUsageMode`: `Off` / `OfflineFallback` / `Always`, `LocalLlmProvider`: `EmbeddedLlamaServer` / `ExternalApi`, 4 переключателя задач и правила маршрутизации).
 - `crates/core/src/widget.rs` — модель данных, периоды (`Сегодня`/`7д`/`30д`/`Все`), режимы (`Вид: дата`/`список`), размещение, форматирование сроков и сортировка задач для Виджета задач.
+- `crates/core/src/table_models.rs`, `table_types_extra.rs`, `table_ops.rs`, `table_grid_ops.rs`, `table_formula_lexer.rs`, `table_formula.rs` — разрежённые модели книг/листов/ячеек (до 20 листов × 5 000 строк), операции над сеткой (сортировка, автозаполнение, массовая вставка N строк, объединение, «Новый месяц из листа»), парсер и движок формул с русскими алиасами и межстраничными ссылками.
 
 ## `crates/infra` — Хранилище, криптография, сеть, STT, обмен
 - `crates/infra/Cargo.toml` — манифест крейта `voicenote-infra`.
@@ -66,6 +67,7 @@
 - `crates/infra/src/local_llm_server.rs` — менеджер процесса `llama-server.exe` на свободном loopback-порту (`CREATE_NO_WINDOW`, `/health` readiness, автовыгрузка по таймауту простоя, штатное завершение при выходе).
 - `crates/infra/src/local_llm_client.rs` — OpenAI-совместимый `/v1/chat/completions` клиент (встроенный `llama-server`, LAN IP Ollama / LM Studio, тест, пост-редактура транскрипта `refine_local_stt_with_llm`, извлечение задач, сводки и ИИ-помощник).
 - `crates/infra/src/stt_manager.rs` — менеджер офлайн-моделей `UserData/models/` и гибридный маршрутизатор `route_transcription_with_local_llm` (`Gemini API` → `Local STT` → `Local LLM`).
+- `crates/infra/src/sqlite_tables.rs`, `sqlite_global_search.rs`, `table_sync.rs`, `table_excel.rs`, `table_pdf.rs`, `ai_panel.rs` — `zlib`-хранилище таблиц и профилей ИИ в SQLite/SQLCipher + FTS5 `table_cells_fts`, единый глобальный поиск, постраничная WebDAV-синхронизация листов, импорт/экспорт Excel `.xlsx`/`.csv`, чистый Rust-экспорт многостраничного `.pdf` и мультимодальная универсальная ИИ-панель (`✦ ИИ`).
 
 ## `crates/platform` — Адаптеры ОС и диагностика
 - `crates/platform/Cargo.toml` — манифест крейта `voicenote-platform` (с `windows-sys` для Windows).
@@ -127,7 +129,9 @@
 - `crates/ui/ui/components/window_overlays.slint` — хост модальных окон (включая `AiAssistantModal` и `ActionHistoryModal`), блокировки, `QuickResultOverlay`, `ContextMenuOverlay`, `TooltipOverlay` и тостов с отменой.
 - `crates/ui/ui/components/tasks_widget_view.slint` — содержимое Виджета задач (шапка `🎙️ / + / ☀🌙 / ↻ / 📌 / ×`, инлайн-добавление задачи, фильтры `Сегодня / 7д / 30д / Все`, переключение `Вид: дата / Вид: список`).
 - `crates/ui/ui/tasks_widget_window.slint` — компактное безрамочное окно рабочего стола Windows `TasksWidgetWindow`.
-- `crates/ui/ui/app_window.slint` — корневое окно `MainWindow` (`min-width: 640px`, авто-свёртывание меню `< 980px`, нисходящие ширины панелей, `Ctrl+K`/`Ctrl+F`/`Ctrl+Alt+Z`/`Ctrl+Shift+A`/`Esc`, Desktop + Mobile).
+- `crates/ui/ui/tables_state.slint`, `i18n_tables.slint`, `detached_table_window.slint`, `components/tables_workspace.slint`, `tables_grid.slint`, `tables_toolbar.slint`, `tables_color_picker.slint`, `tables_bulk_rows_modal.slint`, `tables_android_bar.slint` — интерфейс раздела «Таблицы» (виртуализированная сетка, формульная строка, палитра 36 цветов + `#HEX`, массовая вставка N строк, мобильная панель формул и отдельное окно Windows).
+- `crates/ui/ui/ai_panel_state.slint`, `components/ai_panel_drawer.slint`, `global_search_state.slint`, `components/global_search_modal.slint` — выдвижная универсальная ИИ-панель (`✦ ИИ` / `Ctrl+J`) и модальное окно единого глобального поиска (`🌐` / `Ctrl+Shift+F`).
+- `crates/ui/ui/app_window.slint` — корневое окно `MainWindow` (`min-width: 640px`, авто-свёртывание меню `< 980px`, нисходящие ширины панелей, `Ctrl+K`/`Ctrl+F`/`Ctrl+Shift+F`/`Ctrl+J`/`Ctrl+Alt+Z`/`Esc`, Desktop + Mobile).
 
 ## `crates/app` — Координатор и точки входа
 - `crates/app/Cargo.toml` — манифест крейта `voicenote-app` (`bin` + `cdylib` с `jni` для Android).
@@ -163,6 +167,8 @@
 - `crates/app/src/stt_queue_worker.rs` — фоновый авто-повтор распознавания заметок в статусах `Queued` / `OfflineDraft` с интервалом и кулдауном.
 - `crates/app/src/workers.rs` — фоновые потоки для Gemini API, гибридного STT (`route_transcription_with_local_llm`) и гибридных ИИ-сводок (`summarize_notes_hybrid`).
 - `crates/app/src/sync_workers.rs` — фоновые потоки для проверки WebDAV, двусторонней E2EE-синхронизации, сверки целостности с облаком и автовыгрузки `.vnbak` в облако.
+- `crates/app/src/table_state.rs`, `table_presenter.rs`, `table_controller.rs`, `table_edit_controller.rs`, `table_format_controller.rs`, `table_io_controller.rs`, `table_window_controller.rs` — координация раздела «Таблицы», редактирования/форматирования, фонового импорта/экспорта Excel/CSV/PDF и синхронизированного отдельного окна Windows.
+- `crates/app/src/ai_panel_state.rs`, `ai_panel_controller.rs`, `ai_panel_worker.rs`, `global_search_controller.rs` — координация универсальной ИИ-панели (`✦ ИИ` с профилями, чеками и офлайн-очередью), единого глобального FTS5-поиска и сквозных ссылок `:/table_id/sheet_id/cell`.
 - `crates/app/src/lib.rs` — общая функция запуска `run_app` (с восстановлением/сохранением геометрии окна и `editor_state.json`, темой/акцентом ОС, треем, хоткеями, сворачиванием по «X») и точка входа Android (`android_main`).
 - `crates/app/src/main.rs` — точка входа Desktop с `SingleInstanceGuard`, CLI Drag & Drop и режимом `--minimized` (без консольного окна в release-сборке Windows).
 

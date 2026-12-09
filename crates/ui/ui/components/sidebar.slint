@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
+import { I18nTables } from "../i18n_tables.slint";
 import { FolderItem, TagItem, TagRowItem } from "../types.slint";
 import { FluentButton, NavRow, UiIcon } from "widgets.slint";
 
@@ -144,6 +145,13 @@ export component SidebarPanel inherits Rectangle {
                 badge-text: root.urgent-todos-count > 0 ? "\{root.urgent-todos-count}" : "";
                 danger-badge: root.urgent-todos-count > 0;
                 clicked => { root.select-scope("todo"); }
+            }
+            NavRow {
+                icon: @image-url("../icons/table.svg");
+                label: I18nTables.scope-tables;
+                icons-only: root.icons-only;
+                active: !root.in-settings && root.active-scope == "tables";
+                clicked => { root.select-scope("tables"); }
             }
         }
 

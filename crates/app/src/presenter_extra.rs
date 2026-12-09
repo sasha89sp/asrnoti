@@ -228,9 +228,21 @@ pub fn project_integrity_history_and_ai(state: &AppState, ui: &MainWindow) {
 
 fn format_integrity_detail(s: &IntegritySummary, en: bool) -> String {
     if en {
+        if s.workbooks_count > 0 {
+            format!(
+                "{} notes ({} tasks) · {} notebooks · {} tables ({} sheets, {} cells) · {} attachments · {} chars",
+                s.notes_count, s.todos_count, s.notebooks_count, s.workbooks_count, s.sheets_count, s.table_cells_count, s.attachments_count, s.total_chars
+            )
+        } else {
+            format!(
+                "{} notes ({} tasks) · {} notebooks · {} attachments · {} chars",
+                s.notes_count, s.todos_count, s.notebooks_count, s.attachments_count, s.total_chars
+            )
+        }
+    } else if s.workbooks_count > 0 {
         format!(
-            "{} notes ({} tasks) · {} notebooks · {} attachments · {} chars",
-            s.notes_count, s.todos_count, s.notebooks_count, s.attachments_count, s.total_chars
+            "{} зам. ({} задач) · {} блокн. · {} табл. ({} лист., {} яч.) · {} влож. · {} симв.",
+            s.notes_count, s.todos_count, s.notebooks_count, s.workbooks_count, s.sheets_count, s.table_cells_count, s.attachments_count, s.total_chars
         )
     } else {
         format!(

@@ -1,0 +1,215 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { GlobalSearchState } from "../global_search_state.slint";
+import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
+
+export component GlobalSearchModal inherits Rectangle {
+    background: #09090bcc;
+    TouchArea { clicked => { GlobalSearchState.open = false; } }
+
+    Rectangle {
+        width: Theme.is-mobile ? (parent.width - 16px) : min(680px, parent.width - 48px);
+        height: min(540px, parent.height - 64px);
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+        clip: true;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: space-between;
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    UiIcon { source: @image-url("../icons/globe.svg"); size: 16px; icon-color: Theme.accent; }
+                    Text {
+                        text: "Поиск везде";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    if !Theme.is-mobile : VerticalLayout {
+                        horizontal-stretch: 0;
+                        alignment: center;
+                        StatusBadge { text: "Ctrl+Shift+F"; tone: 0; }
+                    }
+                }
+                FluentButton {
+                    has-icon: true;
+                    icon: @image-url("../icons/close.svg");
+                    compact: true;
+                    flat: true;
+                    clicked => { GlobalSearchState.open = false; }
+                }
+            }
+
+            StyledInput {
+                has-icon: true;
+                icon: @image-url("../icons/search.svg");
+                text <=> GlobalSearchState.query;
+                placeholder-text: "Поиск по заметкам, задачам, ячейкам таблиц и корзине…";
+                edited(v) => { GlobalSearchState.query-changed(v); }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: space-between;
+                SegmentedBar {
+                    SegmentedBtn {
+                        label: "Всё";
+                        active: GlobalSearchState.scope == "all";
+                        accent-active: true;
+                        clicked => { GlobalSearchState.set-scope("all"); }
+                    }
+                    SegmentedBtn {
+                        label: "📊 Таблицы";
+                        active: GlobalSearchState.scope == "tables";
+                        accent-active: true;
+                        clicked => { GlobalSearchState.set-scope("tables"); }
+                    }
+                    SegmentedBtn {
+                        label: "📝 Заметки";
+                        active: GlobalSearchState.scope == "notes";
+                        accent-active: true;
+                        clicked => { GlobalSearchState.set-scope("notes"); }
+                    }
+                    SegmentedBtn {
+                        label: "☑ Задачи";
+                        active: GlobalSearchState.scope == "tasks";
+                        accent-active: true;
+                        clicked => { GlobalSearchState.set-scope("tasks"); }
+                    }
+                    SegmentedBtn {
+                        label: "🗑 Корзина";
+                        active: GlobalSearchState.scope == "trash";
+                        accent-active: true;
+                        clicked => { GlobalSearchState.set-scope("trash"); }
+                    }
+                }
+            }
+
+            if GlobalSearchState.status-text != "" : Text {
+                text: GlobalSearchState.status-text;
+                font-size: 11px;
+                color: Theme.text-muted;
+            }
+
+            gsv := ScrollView {
+                vertical-stretch: 1;
+                content-width: gsv.visible-width;
+
+                VerticalLayout {
+                    width: gsv.visible-width;
+                    alignment: start;
+                    spacing: 6px;
+
+                    if GlobalSearchState.hits.length == 0 : Rectangle {
+                        height: 84px;
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        background: Theme.bg-card;
+                        Text {
+                            text: GlobalSearchState.query == ""
+                                ? "Введите слово, сумму, формулу или название таблицы"
+                                : "Ничего не найдено в выбранной области";
+                            font-size: 12px;
+                            color: Theme.text-muted;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    for hit in GlobalSearchState.hits : Rectangle {
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: hta.has-hover ? Theme.accent : Theme.border;
+                        background: hta.has-hover ? Theme.bg-hover : Theme.bg-card;
+
+                        HorizontalLayout {
+                            padding: 9px;
+                            spacing: 9px;
+
+                            VerticalLayout {
+                                horizontal-stretch: 0;
+                                alignment: start;
+                                Rectangle {
+                                    width: 26px;
+                                    height: 26px;
+                                    border-radius: 6px;
+                                    background: hit.kind == "table" ? Theme.accent-soft : Theme.bg-panel;
+                                    UiIcon {
+                                        source: hit.kind == "table"
+                                            ? @image-url("../icons/table.svg")
+                                            : (hit.kind == "task"
+                                                ? @image-url("../icons/tasks.svg")
+                                                : (hit.is-trashed
+                                                    ? @image-url("../icons/trash.svg")
+                                                    : @image-url("../icons/notes.svg")));
+                                        size: 14px;
+                                        icon-color: hit.kind == "table" ? Theme.accent : Theme.text-muted;
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 3px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: hit.title;
+                                        font-size: 12.5px;
+                                        font-weight: 600;
+                                        color: Theme.text;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 0;
+                                        alignment: center;
+                                        StatusBadge {
+                                            text: hit.subtitle;
+                                            tone: hit.kind == "table" ? 1 : 0;
+                                        }
+                                    }
+                                }
+                                if hit.snippet != "" : Text {
+                                    text: hit.snippet;
+                                    font-size: 11.5px;
+                                    color: Theme.text-muted;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+
+                        hta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                GlobalSearchState.open-hit(
+                                    hit.kind,
+                                    hit.item-id,
+                                    hit.sub-id,
+                                    hit.cell-ref,
+                                    hit.row,
+                                    hit.col
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

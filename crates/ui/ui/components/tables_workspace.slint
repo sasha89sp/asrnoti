@@ -1,0 +1,254 @@
+import { Theme } from "../theme.slint";
+import { I18nTables } from "../i18n_tables.slint";
+import { TablesState } from "../tables_state.slint";
+import { FluentButton } from "widgets.slint";
+import { StyledInput } from "form_controls.slint";
+import { TablesToolbar } from "tables_toolbar.slint";
+import { TablesGridView } from "tables_grid.slint";
+import { TablesColorAndFormatPanel } from "tables_color_picker.slint";
+import { TablesBulkRowsPanel } from "tables_bulk_rows_modal.slint";
+import { TablesAndroidBar } from "tables_android_bar.slint";
+
+export component TablesWorkspace inherits Rectangle {
+    background: Theme.bg-app;
+
+    FocusScope {
+        width: 100%;
+        height: 100%;
+
+        key-pressed(ev) => {
+            if ev.modifiers.control && ev.text == "z" { TablesState.undo(); return accept; }
+            if ev.modifiers.control && ev.text == "y" { TablesState.redo(); return accept; }
+            if ev.modifiers.control && ev.text == "c" { TablesState.copy-selection(); return accept; }
+            if ev.modifiers.control && ev.modifiers.shift && (ev.text == "v" || ev.text == "V") { TablesState.paste-selection(true); return accept; }
+            if ev.modifiers.control && ev.text == "v" { TablesState.paste-selection(false); return accept; }
+            if ev.modifiers.control && ev.text == "f" { TablesState.find-replace-open = !TablesState.find-replace-open; return accept; }
+            if ev.modifiers.control && ev.text == ";" { TablesState.insert-today-date(); return accept; }
+            if ev.text == Key.Delete { TablesState.clear-selection(); return accept; }
+            if ev.text == Key.UpArrow { TablesState.move-cursor(-1, 0, ev.modifiers.shift); return accept; }
+            if ev.text == Key.DownArrow { TablesState.move-cursor(1, 0, ev.modifiers.shift); return accept; }
+            if ev.text == Key.LeftArrow { TablesState.move-cursor(0, -1, ev.modifiers.shift); return accept; }
+            if ev.text == Key.RightArrow { TablesState.move-cursor(0, 1, ev.modifiers.shift); return accept; }
+            reject
+        }
+
+        VerticalLayout {
+            spacing: 6px;
+
+            TablesToolbar {}
+
+            if TablesState.color-picker-open : TablesColorAndFormatPanel {}
+            if TablesState.bulk-rows-modal-open : TablesBulkRowsPanel {}
+
+        // Background Excel import progress / post-import report banner
+        if TablesState.import-busy || TablesState.import-report-text != "" : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.accent;
+            background: Theme.accent-soft;
+            HorizontalLayout {
+                padding: 7px; spacing: 8px; alignment: space-between;
+                Text {
+                    horizontal-stretch: 1;
+                    text: TablesState.import-busy ? TablesState.import-progress-text : TablesState.import-report-text;
+                    font-size: 11.5px; font-weight: 600; color: Theme.text; vertical-alignment: center; wrap: word-wrap;
+                }
+                if !TablesState.import-busy : FluentButton {
+                    label: "×"; compact: true; flat: true;
+                    clicked => { TablesState.import-report-text = ""; }
+                }
+            }
+        }
+
+        // In-sheet Find & Replace + Column Quick Filter bar
+        if TablesState.find-replace-open : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px; border-color: Theme.border;
+            background: Theme.bg-panel;
+            HorizontalLayout {
+                padding: 6px; spacing: 6px;
+                StyledInput {
+                    width: 160px; height: 26px;
+                    text <=> TablesState.find-query;
+                    placeholder-text: "Найти в листе...";
+                    accepted => { TablesState.find-next(); }
+                }
+                FluentButton { label: "Найти"; compact: true; clicked => { TablesState.find-next(); } }
+                StyledInput {
+                    width: 150px; height: 26px;
+                    text <=> TablesState.replace-query;
+                    placeholder-text: "Заменить на...";
+                }
+                FluentButton { label: "Заменить все"; compact: true; clicked => { TablesState.replace-all(); } }
+                StyledInput {
+                    width: 150px; height: 26px;
+                    text <=> TablesState.col-filter-query;
+                    placeholder-text: "Фильтр по столбцу...";
+                    edited(v) => { TablesState.filter-col-changed(v); }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: TablesState.find-status-text;
+                    font-size: 11px; color: Theme.text-muted; vertical-alignment: center;
+                }
+                FluentButton { label: "×"; compact: true; flat: true; clicked => { TablesState.find-replace-open = false; } }
+            }
+        }
+
+        // Column value autocomplete suggestions strip
+        if TablesState.autocomplete-items.length > 0 : Rectangle {
+            height: 28px;
+            border-radius: Theme.radius-sm;
+            border-width: 1px; border-color: Theme.border;
+            background: Theme.bg-panel;
+            HorizontalLayout {
+                padding-left: 8px; padding-right: 8px; spacing: 5px; alignment: start;
+                Text { text: "Подсказки:"; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
+                for sug in TablesState.autocomplete-items : FluentButton {
+                    label: sug; compact: true;
+                    clicked => { TablesState.apply-autocomplete(sug); }
+                }
+            }
+        }
+
+        // Formula guard confirmation banner (when editing a formula cell with protection ON)
+        if TablesState.formula-guard-confirm-open : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px; border-color: Theme.warning;
+            background: Theme.danger-bg;
+            HorizontalLayout {
+                padding: 7px; spacing: 8px; alignment: space-between;
+                Text {
+                    horizontal-stretch: 1;
+                    text: "🔒 Ячейка " + TablesState.active-cell-ref + " содержит формулу. Перезаписать её?";
+                    font-size: 11.5px; font-weight: 600; color: Theme.text; vertical-alignment: center;
+                }
+                FluentButton { label: "Перезаписать"; compact: true; danger: true; clicked => { TablesState.confirm-formula-guard-edit(); } }
+                FluentButton { label: "Отмена"; compact: true; clicked => { TablesState.formula-guard-confirm-open = false; } }
+            }
+        }
+
+        // Trash restore strip for deleted workbooks & sheets
+        if TablesState.show-trash-drawer : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px; border-color: Theme.border;
+            background: Theme.bg-panel;
+            VerticalLayout {
+                padding: 8px; spacing: 6px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "🗑 Корзина таблиц и листов"; font-size: 12px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                    FluentButton { label: "Закрыть"; compact: true; flat: true; clicked => { TablesState.show-trash-drawer = false; } }
+                }
+                if TablesState.trashed-workbooks.length == 0 && TablesState.trashed-sheets.length == 0 : Text {
+                    text: "Удалённых таблиц и листов нет";
+                    font-size: 11.5px; color: Theme.text-dim;
+                }
+                for twb in TablesState.trashed-workbooks : HorizontalLayout {
+                    spacing: 8px; alignment: space-between;
+                    Text { text: "📊 Книга: " + twb.title; font-size: 11.5px; color: Theme.text; vertical-alignment: center; }
+                    FluentButton { label: I18nTables.restore; compact: true; accent: true; clicked => { TablesState.restore-workbook(twb.id); } }
+                }
+                for tsh in TablesState.trashed-sheets : HorizontalLayout {
+                    spacing: 8px; alignment: space-between;
+                    Text { text: "📄 Лист: " + tsh.name; font-size: 11.5px; color: Theme.text; vertical-alignment: center; }
+                    FluentButton { label: I18nTables.restore; compact: true; accent: true; clicked => { TablesState.restore-sheet(tsh.id); } }
+                }
+            }
+        }
+
+        // Main virtualized Excel grid
+        TablesGridView { vertical-stretch: 1; }
+
+        // Bottom Excel-style sheet tabs bar + Sheet actions
+        Rectangle {
+            height: 36px;
+            background: Theme.bg-panel;
+            border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            HorizontalLayout {
+                padding-left: 6px; padding-right: 6px; spacing: 4px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    alignment: start;
+
+                    for sh in TablesState.sheets : Rectangle {
+                        height: 28px;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: sh.is-active ? Theme.accent : Theme.border;
+                        background: sh.is-active ? Theme.accent-soft : Theme.bg-card;
+                        HorizontalLayout {
+                            padding-left: 10px; padding-right: 10px; spacing: 5px;
+                            Text {
+                                text: sh.name;
+                                font-size: 11.5px;
+                                font-weight: sh.is-active ? 700 : 500;
+                                color: sh.is-active ? Theme.accent : Theme.text;
+                                vertical-alignment: center;
+                            }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { TablesState.select-sheet(sh.id); }
+                        }
+                    }
+
+                    FluentButton {
+                        label: I18nTables.add-sheet;
+                        compact: true;
+                        accent: true;
+                        clicked => { TablesState.add-sheet(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 4px;
+                    alignment: end;
+
+                    if TablesState.sheet-menu-open : HorizontalLayout {
+                        spacing: 4px;
+                        StyledInput {
+                            width: 120px; height: 26px;
+                            text <=> TablesState.sheet-rename-input;
+                            placeholder-text: "Имя листа";
+                            accepted => {
+                                TablesState.rename-active-sheet(TablesState.sheet-rename-input);
+                                TablesState.sheet-menu-open = false;
+                            }
+                        }
+                        FluentButton {
+                            label: "✓"; compact: true; accent: true;
+                            clicked => {
+                                TablesState.rename-active-sheet(TablesState.sheet-rename-input);
+                                TablesState.sheet-menu-open = false;
+                            }
+                        }
+                    }
+                    FluentButton {
+                        label: "✎"; compact: true; flat: true; tooltip: I18nTables.rename-sheet;
+                        clicked => {
+                            TablesState.sheet-rename-input = TablesState.active-sheet-name;
+                            TablesState.sheet-menu-open = !TablesState.sheet-menu-open;
+                        }
+                    }
+                    FluentButton { label: "←"; compact: true; flat: true; clicked => { TablesState.move-active-sheet(-1); } }
+                    FluentButton { label: "→"; compact: true; flat: true; clicked => { TablesState.move-active-sheet(1); } }
+                    FluentButton { label: I18nTables.new-month-sheet; compact: true; clicked => { TablesState.create-new-month-sheet(); } }
+                    FluentButton { label: I18nTables.duplicate-sheet; compact: true; clicked => { TablesState.duplicate-active-sheet(); } }
+                    FluentButton { label: "🗑"; compact: true; danger: true; tooltip: I18nTables.delete-sheet; clicked => { TablesState.trash-active-sheet(); } }
+                }
+            }
+        }
+
+        // Mobile above-keyboard quick formula/entry bar (Android)
+        if Theme.is-mobile : TablesAndroidBar {}
+        }
+    }
+}

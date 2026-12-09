@@ -1,0 +1,39 @@
+import { I18n } from "i18n.slint";
+
+export global I18nTables {
+    in-out property <string> lang: I18n.lang;
+
+    out property <string> scope-tables: I18n.lang == "en" ? "Tables" : "Таблицы";
+    out property <string> new-workbook: I18n.lang == "en" ? "+ Table" : "+ Таблица";
+    out property <string> add-sheet: I18n.lang == "en" ? "+ Sheet" : "+ Лист";
+    out property <string> new-month-sheet: I18n.lang == "en" ? "New month" : "Новый месяц";
+    out property <string> rename-sheet: I18n.lang == "en" ? "Rename" : "Переименовать";
+    out property <string> duplicate-sheet: I18n.lang == "en" ? "Duplicate" : "Дублировать";
+    out property <string> delete-sheet: I18n.lang == "en" ? "To Trash" : "В корзину";
+    out property <string> trash-tables: I18n.lang == "en" ? "Trash" : "Корзина";
+    out property <string> restore: I18n.lang == "en" ? "Restore" : "Восстановить";
+    out property <string> import-xlsx: I18n.lang == "en" ? "Import .xlsx/.csv" : "Импорт Excel";
+    out property <string> export-xlsx: I18n.lang == "en" ? "Export .xlsx" : "Экспорт .xlsx";
+    out property <string> export-pdf: I18n.lang == "en" ? "PDF" : "PDF";
+    out property <string> detach-window: I18n.lang == "en" ? "Pop out" : "Отдельное окно";
+    out property <string> formula-placeholder: I18n.lang == "en" ? "Value or formula (=SUM(B2:B20), =IF(...))" : "Значение или формула (=СУММ(B2:B20), =ЕСЛИ(...))";
+    out property <string> autosum-tt: I18n.lang == "en" ? "AutoSum Σ" : "Автосумма Σ";
+    out property <string> bulk-rows: I18n.lang == "en" ? "+N rows" : "＋N строк";
+    out property <string> row-above: I18n.lang == "en" ? "↑ +Row" : "↑ +Строка";
+    out property <string> row-below: I18n.lang == "en" ? "↓ +Below" : "↓ +Ниже";
+    out property <string> row-del: I18n.lang == "en" ? "− Row" : "− Строка";
+    out property <string> col-add: I18n.lang == "en" ? "+ Col" : "+ Стлб.";
+    out property <string> col-del: I18n.lang == "en" ? "− Col" : "− Стлб.";
+    out property <string> jump-end: I18n.lang == "en" ? "To end" : "В конец";
+    out property <string> formula-lock: I18n.lang == "en" ? "Formula guard" : "Защита формул";
+    out property <string> freeze-panes: I18n.lang == "en" ? "Freeze" : "Закрепить";
+    out property <string> find-replace: I18n.lang == "en" ? "Find" : "Поиск";
+    out property <string> attach-receipt: I18n.lang == "en" ? "Receipt" : "Чек";
+    out property <string> create-task-from-row: I18n.lang == "en" ? "Create task" : "Создать задачу";
+    out property <string> ai-button: I18n.lang == "en" ? "AI" : "ИИ";
+    out property <string> global-search: I18n.lang == "en" ? "Search all" : "Поиск везде";
+    out property <string> global-search-ph: I18n.lang == "en" ? "Search notes, tasks, tables, trash (Ctrl+Shift+F)..." : "Поиск по заметкам, задачам, таблицам и корзине (Ctrl+Shift+F)...";
+    out property <string> scope-all-global: I18n.lang == "en" ? "All" : "Всё";
+    out property <string> scope-notes-global: I18n.lang == "en" ? "Notes" : "Заметки";
+    out property <string> scope-tasks-global: I18n.lang == "en" ? "Tasks" : "Задачи";
+}

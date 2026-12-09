@@ -32,6 +32,11 @@ pub fn trigger_webdav_sync(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>
                 s.store.list_notebooks(),
                 s.store.list_notes(),
                 s.store.list_tombstones(),
+                voicenote_infra::TableSyncPayload {
+                    workbooks: s.store.list_workbooks(),
+                    sheets: s.store.list_sheets(None),
+                    profiles: s.store.list_ai_profiles(),
+                },
                 s.platform.paths().blobs_dir.clone(),
                 std::fs::read(s.vault_manager.meta_path()).ok(),
                 s.vault_manager.vault_arc(),
@@ -41,7 +46,7 @@ pub fn trigger_webdav_sync(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>
         None
     };
     refresh(state, weak);
-    if let Some((cfg, pass, proxy, dev_id, rev, p_cfg, nbs, notes, tombs, blobs, meta, vault)) =
+    if let Some((cfg, pass, proxy, dev_id, rev, p_cfg, nbs, notes, tombs, tables, blobs, meta, vault)) =
         payload
     {
         spawn_webdav_sync(
@@ -54,6 +59,7 @@ pub fn trigger_webdav_sync(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>
             nbs,
             notes,
             tombs,
+            tables,
             blobs,
             meta,
             vault,

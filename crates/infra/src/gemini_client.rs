@@ -258,19 +258,38 @@ impl GeminiClient {
 
     /// Executes a general text prompt (e.g., structured AI assistant task extraction) with 404 fallback.
     pub fn generate_text_prompt(&self, prompt: &str) -> Result<String, SttError> {
+        self.generate_multimodal_prompt(None, prompt, &[])
+    }
+
+    /// Executes a text + optional multimodal (images/PDFs via inlineData) Gemini request with optional model override.
+    pub fn generate_multimodal_prompt(
+        &self,
+        model_override: Option<&str>,
+        prompt: &str,
+        attachments: &[(String, Vec<u8>)],
+    ) -> Result<String, SttError> {
         if self.api_key.is_empty() {
             return Err(SttError::EngineFailure(
                 "API-ключ Gemini не задан. Укажите ключ в «Настройки → Запись и STT».".into(),
             ));
         }
-        let primary = if self.config.summary_model.trim().is_empty() {
-            DEFAULT_GEMINI_MODEL
-        } else {
-            self.config.summary_model.trim()
-        };
-        let payload = json!({
-            "contents": [{ "parts": [{ "text": prompt }] }]
-        });
+        let primary = model_override
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .unwrap_or_else(|| {
+                if self.config.summary_model.trim().is_empty() {
+                    DEFAULT_GEMINI_MODEL
+                } else {
+                    self.config.summary_model.trim()
+                }
+            });
+        let mut parts: Vec<Value> = Vec::with_capacity(attachments.len() + 1);
+        for (mime, bytes) in attachments {
+            let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+            parts.push(json!({ "inlineData": { "mimeType": mime, "data": b64 } }));
+        }
+        parts.push(json!({ "text": prompt }));
+        let payload = json!({ "contents": [{ "parts": parts }] });
         let (reply, _used_model) = self.post_with_fallback(primary, &payload)?;
         Ok(reply)
     }

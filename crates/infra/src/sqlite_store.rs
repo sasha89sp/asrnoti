@@ -58,6 +58,7 @@ impl SqliteNoteStore {
             "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;",
         )?;
         conn.execute_batch(MIGRATION_V1_SQL)?;
+        conn.execute_batch(crate::sqlite_tables::MIGRATION_TABLES_V2_SQL)?;
         let _ = conn.execute("ALTER TABLE notes ADD COLUMN audio_blob_id TEXT", []);
         let _ = conn.execute("ALTER TABLE notes ADD COLUMN todo_repeat TEXT", []);
         let _ = conn.execute(
@@ -364,6 +365,66 @@ impl NoteStore for SqliteNoteStore {
             .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
         conn.execute("DELETE FROM deleted_tombstones WHERE id = ?1", params![id])?;
         Ok(())
+    }
+
+    fn list_workbooks(&self) -> Vec<voicenote_core::Workbook> {
+        self.conn.lock().map(|c| crate::sqlite_tables::list_workbooks_sql(&c)).unwrap_or_default()
+    }
+
+    fn upsert_workbook(&mut self, wb: voicenote_core::Workbook) -> Result<(), StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        crate::sqlite_tables::upsert_workbook_sql(&conn, &wb)
+    }
+
+    fn delete_workbook_permanently(&mut self, workbook_id: &str) -> Result<(), StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        crate::sqlite_tables::delete_workbook_permanently_sql(&conn, workbook_id)
+    }
+
+    fn list_sheets(&self, workbook_id: Option<&str>) -> Vec<voicenote_core::Sheet> {
+        self.conn.lock().map(|c| crate::sqlite_tables::list_sheets_sql(&c, workbook_id)).unwrap_or_default()
+    }
+
+    fn upsert_sheet(&mut self, sheet: voicenote_core::Sheet, wb_title: &str, wb_trashed: bool) -> Result<(), StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        crate::sqlite_tables::upsert_sheet_sql(&conn, &sheet, wb_title, wb_trashed)
+    }
+
+    fn delete_sheet_permanently(&mut self, sheet_id: &str) -> Result<(), StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        crate::sqlite_tables::delete_sheet_permanently_sql(&conn, sheet_id)
+    }
+
+    fn list_sheet_revisions(&self, sheet_id: &str) -> Vec<voicenote_core::SheetRevision> {
+        self.conn.lock().map(|c| crate::sqlite_tables::list_sheet_revisions_sql(&c, sheet_id)).unwrap_or_default()
+    }
+
+    fn add_sheet_revision(&mut self, rev: voicenote_core::SheetRevision) -> Result<(), StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        crate::sqlite_tables::add_sheet_revision_sql(&conn, &rev)
+    }
+
+    fn list_ai_profiles(&self) -> Vec<voicenote_core::AiParsingProfile> {
+        self.conn.lock().map(|c| crate::sqlite_tables::list_ai_profiles_sql(&c)).unwrap_or_default()
+    }
+
+    fn upsert_ai_profile(&mut self, profile: voicenote_core::AiParsingProfile) -> Result<(), StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        crate::sqlite_tables::upsert_ai_profile_sql(&conn, &profile)
+    }
+
+    fn delete_ai_profile(&mut self, profile_id: &str) -> Result<(), StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        crate::sqlite_tables::delete_ai_profile_sql(&conn, profile_id)
+    }
+
+    fn global_fts_search(
+        &self,
+        query: &str,
+        scope: voicenote_core::GlobalSearchScope,
+    ) -> Result<Vec<voicenote_core::GlobalSearchResult>, StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        crate::sqlite_global_search::global_fts_search_sql(&conn, query, scope)
     }
 
     fn snapshot_to(&self, destination: &Path) -> Result<(), StorageError> {

@@ -236,13 +236,21 @@ pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_open_internal_link(move |target_id| {
+        let mut jumped_to_table = false;
         if let Ok(mut s) = st.lock() {
             let tid = target_id.to_string();
-            if s.store.list_notes().iter().any(|n| n.id == tid) {
+            if crate::global_search_controller::try_open_table_cross_link(&mut s, &tid) {
+                jumped_to_table = true;
+            } else if s.store.list_notes().iter().any(|n| n.id == tid) {
                 s.selected_note_id = Some(tid);
                 s.set_toast("Переход по внутренней ссылке :/<id>", None);
             } else if !open_resource_by_id(&mut s, &tid) {
-                s.set_toast("Связанный объект не найден среди заметок и вложений", None);
+                s.set_toast("Связанный объект не найден среди таблиц, заметок и вложений", None);
+            }
+        }
+        if jumped_to_table {
+            if let Some(w) = weak.upgrade() {
+                w.set_in_settings(false);
             }
         }
         refresh(&st, &weak);

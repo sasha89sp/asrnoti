@@ -11,6 +11,12 @@ pub mod markdown;
 pub mod markdown_preview;
 pub mod models;
 pub mod sync_merge;
+pub mod table_formula;
+pub mod table_formula_lexer;
+pub mod table_grid_ops;
+pub mod table_models;
+pub mod table_ops;
+pub mod table_types_extra;
 pub mod widget;
 
 pub use action_history::{ActionHistory, ActionRecord};
@@ -39,7 +45,8 @@ pub use events::{
     NoteVariant, ScopeFilter, SettingsTab, SortOrder,
 };
 pub use integrity::{
-    compute_integrity_summary, normalize_line_endings, normalized_note_char_count, IntegritySummary,
+    compute_integrity_summary, compute_integrity_summary_full, normalize_line_endings,
+    normalized_note_char_count, IntegritySummary,
 };
 pub use markdown::{
     apply_auto_list_continuation, apply_markdown_action, apply_markdown_action_at,
@@ -57,6 +64,31 @@ pub use models::{
     SyncState,
 };
 pub use sync_merge::{merge_notes, plan_joplin_import, ImportAction, ImportReport, MergeOutcome};
+pub use table_formula::evaluate_sheet;
+pub use table_formula_lexer::{
+    extract_formula_references, format_a1_ref, offset_formula_for_fill, parse_a1_ref,
+    shift_formula_refs, ParsedCellRef,
+};
+pub use table_grid_ops::{
+    collect_column_autocomplete, compute_selection_stats, delete_col, delete_row,
+    fill_range_from_anchor, find_matches_in_sheet, insert_col, insert_rows_bulk, sort_sheet_rows,
+    toggle_merge_range,
+};
+pub use table_models::{
+    CellAlign, CellBorderStyle, CellNumberFormat, CellStyle, Sheet, SheetMergeRange, SheetSnapshot,
+    SheetUndoStack, TableCell, Workbook, DEFAULT_TABLE_COLS, DEFAULT_TABLE_ROWS, MAX_TABLE_COLS,
+    MAX_TABLE_ROWS, MAX_TABLE_SHEETS_PER_WORKBOOK,
+};
+pub use table_ops::{
+    col_to_letters, create_new_month_template_sheet, excel_serial_to_ru_date, format_cell_ref,
+    format_evaluated_display, format_grouped_number, letters_to_col, parse_cell_ref_coords,
+    parse_localized_number, parse_tsv_csv_grid,
+};
+pub use table_types_extra::{
+    AiParsingProfile, EvaluatedCell, ExcelImportReport, FormulaRefHighlight, GlobalSearchResult,
+    GlobalSearchScope, SelectionStats, SheetCursorState, SheetRevision, TableViewMemory,
+    WorkbookViewPosition,
+};
 pub use widget::{
     build_widget_snapshot_items, compute_quick_task_due_ms, filter_widget_items,
     format_widget_due_label, WidgetPendingQuickTask, WidgetPeriod, WidgetPlacement,

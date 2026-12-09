@@ -1,5 +1,8 @@
 pub mod action_history_controller;
 pub mod ai_assistant_controller;
+pub mod ai_panel_controller;
+pub mod ai_panel_state;
+pub mod ai_panel_worker;
 pub mod android_jni;
 pub mod appearance_controller;
 pub mod audio_controller;
@@ -8,6 +11,7 @@ pub mod boot_guard;
 pub mod controller;
 pub mod dictation_controller;
 pub mod editor_controller;
+pub mod global_search_controller;
 pub mod joplin_controller;
 pub mod local_llm_controller;
 pub mod modal_controller;
@@ -23,6 +27,13 @@ pub mod settings_controller;
 pub mod state;
 pub mod stt_queue_worker;
 pub mod sync_workers;
+pub mod table_controller;
+pub mod table_edit_controller;
+pub mod table_format_controller;
+pub mod table_io_controller;
+pub mod table_presenter;
+pub mod table_state;
+pub mod table_window_controller;
 pub mod todo_controller;
 pub mod todo_scheduler;
 pub mod vault_controller;
@@ -106,6 +117,7 @@ pub fn run_app(
                 CloseRequestResponse::KeepWindowShown
             } else {
                 *wh_close.borrow_mut() = None;
+                crate::table_window_controller::close_detached_table_window();
                 voicenote_infra::shutdown_local_llm_server();
                 let _ = slint::quit_event_loop();
                 CloseRequestResponse::HideWindow

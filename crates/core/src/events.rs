@@ -8,6 +8,7 @@ pub enum ScopeFilter {
     All,
     Starred,
     Todo,
+    Tables,
     DictationHistory,
     Conflicts,
     Trash,
@@ -113,7 +114,7 @@ pub fn filter_and_sort_notes<'a>(
             match scope {
                 ScopeFilter::Trash => note.is_trashed,
                 ScopeFilter::Conflicts => !note.is_trashed && note.is_conflict,
-                ScopeFilter::DictationHistory => false,
+                ScopeFilter::DictationHistory | ScopeFilter::Tables => false,
                 ScopeFilter::Starred => !note.is_trashed && note.is_starred,
                 ScopeFilter::Todo => !note.is_trashed && note.is_todo,
                 ScopeFilter::All => !note.is_trashed,

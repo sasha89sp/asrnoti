@@ -1,7 +1,9 @@
 use crate::models::{Note, Notebook};
+use crate::table_models::{Sheet, Workbook};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 
 /// Cross-platform deterministic integrity summary of active (non-trashed) vault data.
 /// Normalizes `\r\n` / `\r` -> `\n` so Windows and Android always produce identical counts & hashes.
@@ -12,6 +14,12 @@ pub struct IntegritySummary {
     pub notebooks_count: usize,
     pub attachments_count: usize,
     pub total_chars: usize,
+    #[serde(default)]
+    pub workbooks_count: usize,
+    #[serde(default)]
+    pub sheets_count: usize,
+    #[serde(default)]
+    pub table_cells_count: usize,
     /// Uppercase 6-character SHA-256 prefix without leading `#`, e.g. `"8A4F2C"`.
     pub hash6: String,
     #[serde(default)]
@@ -25,6 +33,9 @@ impl IntegritySummary {
             && self.notebooks_count == other.notebooks_count
             && self.attachments_count == other.attachments_count
             && self.total_chars == other.total_chars
+            && self.workbooks_count == other.workbooks_count
+            && self.sheets_count == other.sheets_count
+            && self.table_cells_count == other.table_cells_count
             && self.hash6 == other.hash6
     }
 
@@ -52,8 +63,19 @@ pub fn normalized_note_char_count(note: &Note) -> usize {
     title.chars().count() + body.chars().count()
 }
 
-/// Computes deterministic cross-platform integrity metrics & SHA-256 fingerprint over active data.
+/// Computes deterministic cross-platform integrity metrics & SHA-256 fingerprint over active notes/notebooks.
 pub fn compute_integrity_summary(notebooks: &[Notebook], notes: &[Note]) -> IntegritySummary {
+    compute_integrity_summary_full(notebooks, notes, &[], &[])
+}
+
+/// Computes deterministic cross-platform integrity metrics & SHA-256 fingerprint over active notes,
+/// notebooks, and table workbooks/sheets/cells.
+pub fn compute_integrity_summary_full(
+    notebooks: &[Notebook],
+    notes: &[Note],
+    workbooks: &[Workbook],
+    sheets: &[Sheet],
+) -> IntegritySummary {
     let mut active_notes: Vec<&Note> = notes.iter().filter(|n| !n.is_trashed).collect();
     active_notes.sort_by(|a, b| a.id.cmp(&b.id));
 
@@ -107,6 +129,61 @@ pub fn compute_integrity_summary(notebooks: &[Notebook], notes: &[Note]) -> Inte
         hasher.update(b"\n");
     }
 
+    let mut active_wbs: Vec<&Workbook> = workbooks
+        .iter()
+        .filter(|w| w.deleted_at.is_none())
+        .collect();
+    active_wbs.sort_by(|a, b| a.id.cmp(&b.id));
+    let active_wb_ids: HashSet<&str> = active_wbs.iter().map(|w| w.id.as_str()).collect();
+
+    let mut active_sheets: Vec<&Sheet> = sheets
+        .iter()
+        .filter(|s| s.deleted_at.is_none() && active_wb_ids.contains(s.workbook_id.as_str()))
+        .collect();
+    active_sheets.sort_by(|a, b| a.id.cmp(&b.id));
+
+    let mut table_cells_count = 0usize;
+    for wb in &active_wbs {
+        let title_norm = normalize_line_endings(&wb.title);
+        hasher.update(b"WB|");
+        hasher.update(wb.id.as_bytes());
+        hasher.update(b"|");
+        hasher.update(wb.rev.to_string().as_bytes());
+        hasher.update(b"|");
+        hasher.update(title_norm.as_bytes());
+        hasher.update(b"\n");
+    }
+    for sheet in &active_sheets {
+        let name_norm = normalize_line_endings(&sheet.name);
+        let non_empty: Vec<((u32, u16), String)> = sheet
+            .cells
+            .iter()
+            .filter(|(_, c)| !c.raw.is_empty())
+            .map(|(coord, c)| (*coord, normalize_line_endings(&c.raw)))
+            .collect();
+        table_cells_count = table_cells_count.saturating_add(non_empty.len());
+        hasher.update(b"SH|");
+        hasher.update(sheet.id.as_bytes());
+        hasher.update(b"|");
+        hasher.update(sheet.workbook_id.as_bytes());
+        hasher.update(b"|");
+        hasher.update(sheet.rev.to_string().as_bytes());
+        hasher.update(b"|");
+        hasher.update(name_norm.as_bytes());
+        hasher.update(b"|");
+        hasher.update(non_empty.len().to_string().as_bytes());
+        hasher.update(b"\n");
+        for ((r, c), raw) in non_empty {
+            hasher.update(b"C|");
+            hasher.update(r.to_string().as_bytes());
+            hasher.update(b",");
+            hasher.update(c.to_string().as_bytes());
+            hasher.update(b"=");
+            hasher.update(raw.as_bytes());
+            hasher.update(b"\n");
+        }
+    }
+
     let digest = hasher.finalize();
     let hex_full = hex::encode_upper(digest);
     let hash6 = hex_full.chars().take(6).collect();
@@ -117,6 +194,9 @@ pub fn compute_integrity_summary(notebooks: &[Notebook], notes: &[Note]) -> Inte
         notebooks_count: active_notebooks.len(),
         attachments_count,
         total_chars,
+        workbooks_count: active_wbs.len(),
+        sheets_count: active_sheets.len(),
+        table_cells_count,
         hash6,
         computed_at_ms: Utc::now().timestamp_millis(),
     }
@@ -126,6 +206,7 @@ pub fn compute_integrity_summary(notebooks: &[Notebook], notes: &[Note]) -> Inte
 mod tests {
     use super::*;
     use crate::models::Resource;
+    use crate::table_models::TableCell;
 
     #[test]
     fn windows_and_unix_line_endings_produce_identical_summary() {
@@ -170,5 +251,31 @@ mod tests {
         let with_att = compute_integrity_summary(&[nb], &[n1]);
         assert_eq!(with_att.attachments_count, 1);
         assert_ne!(base.hash6, with_att.hash6);
+    }
+
+    #[test]
+    fn active_workbooks_sheets_and_cells_affect_integrity_hash() {
+        let nb = Notebook::new("Inbox", None, true);
+        let wb = Workbook {
+            id: "wb1".into(),
+            title: "Бюджет".into(),
+            created_at: "2026-04-01T00:00:00Z".into(),
+            updated_at: "2026-04-01T00:00:00Z".into(),
+            deleted_at: None,
+            active_sheet_id: Some("sh1".into()),
+            rev: 1,
+        };
+        let mut sh = Sheet::new("sh1".into(), "wb1", "Расходы", 0, "2026-04-01T00:00:00Z");
+        sh.set_cell(0, 0, TableCell::with_raw("Сумма"));
+        sh.set_cell(1, 0, TableCell::with_raw("1250"));
+        let mut deleted_sh = Sheet::new("sh2".into(), "wb1", "Удалён", 1, "2026-04-01T00:00:00Z");
+        deleted_sh.deleted_at = Some("2026-04-02T00:00:00Z".into());
+
+        let base = compute_integrity_summary_full(&[nb.clone()], &[], &[], &[]);
+        let with_tbl = compute_integrity_summary_full(&[nb], &[], &[wb], &[sh, deleted_sh]);
+        assert_eq!(with_tbl.workbooks_count, 1);
+        assert_eq!(with_tbl.sheets_count, 1);
+        assert_eq!(with_tbl.table_cells_count, 2);
+        assert_ne!(base.hash6, with_tbl.hash6);
     }
 }

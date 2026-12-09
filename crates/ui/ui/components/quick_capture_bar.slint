@@ -1,6 +1,9 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { I18nWidget } from "../i18n_widget.slint";
+import { I18nTables } from "../i18n_tables.slint";
+import { AiPanelState } from "../ai_panel_state.slint";
+import { GlobalSearchState } from "../global_search_state.slint";
 import { FluentButton } from "widgets.slint";
 import { SegmentedBar, SegmentedBtn, ToggleSwitch } from "form_controls.slint";
 
@@ -130,13 +133,21 @@ export component QuickCaptureBar inherits Rectangle {
                     }
                 }
                 VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
-                    label: Theme.is-mobile ? "" : I18n.btn-ai-tasks;
+                    has-icon: true;
+                    icon: @image-url("../icons/globe.svg");
+                    compact: true;
+                    active: GlobalSearchState.open;
+                    tooltip: "Поиск везде (Ctrl+Shift+F)";
+                    clicked => { GlobalSearchState.open-modal(); }
+                } }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
+                    label: Theme.is-mobile ? "" : I18nTables.ai-button;
                     has-icon: true;
                     icon: @image-url("../icons/sparkles.svg");
                     compact: true;
-                    active: true;
-                    tooltip: I18n.tt-ai-tasks;
-                    clicked => { root.open-ai-assistant(); }
+                    active: AiPanelState.open;
+                    tooltip: "✦ ИИ-панель (Ctrl+J)";
+                    clicked => { AiPanelState.open-for-current-context(); }
                 } }
                 VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: I18n.btn-new; has-icon: true; icon: @image-url("../icons/plus.svg"); accent: true; compact: true; clicked => { root.create-note(false); } } }
                 if !Theme.is-mobile && !root.narrow-desktop : VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.create-note(true); } } }

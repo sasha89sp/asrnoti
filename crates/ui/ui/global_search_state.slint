@@ -1,0 +1,25 @@
+export struct GlobalSearchHitUiItem {
+    kind: string,
+    title: string,
+    subtitle: string,
+    snippet: string,
+    item-id: string,
+    sub-id: string,
+    cell-ref: string,
+    row: int,
+    col: int,
+    is-trashed: bool,
+}
+
+export global GlobalSearchState {
+    in-out property <bool> open: false;
+    in-out property <string> query: "";
+    in-out property <string> scope: "all";
+    in-out property <string> status-text: "";
+    in-out property <[GlobalSearchHitUiItem]> hits;
+
+    callback open-modal();
+    callback query-changed(string);
+    callback set-scope(string);
+    callback open-hit(string, string, string, string, int, int);
+}

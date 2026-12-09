@@ -1,0 +1,82 @@
+export struct AiActionChipUiItem {
+    id: string,
+    label: string,
+}
+
+export struct AiProfileUiItem {
+    id: string,
+    name: string,
+    is-active: bool,
+}
+
+export struct AiPreviewRowUiItem {
+    summary: string,
+    is-duplicate: bool,
+    duplicate-reason: string,
+}
+
+export struct AiQueuedReceiptUiItem {
+    id: string,
+    file-name: string,
+    status-label: string,
+}
+
+export global AiPanelState {
+    in-out property <bool> open: false;
+    in-out property <string> context-mode: "notes"; // "notes" | "tasks" | "tables"
+    in-out property <string> context-title: "Заметки";
+    in-out property <string> model-tier: "flash"; // "flash" | "pro"
+    in-out property <string> table-scope: "header20"; // "selection" | "header20" | "full"
+
+    in-out property <bool> busy: false;
+    in-out property <string> status-text: "";
+    in-out property <string> error-text: "";
+    in-out property <string> raw-response: "";
+    in-out property <bool> show-raw-response: false;
+
+    in-out property <string> prompt-input: "";
+    in-out property <string> refine-input: "";
+    in-out property <string> profile-name-input: "";
+    in-out property <bool> save-profile-open: false;
+
+    in-out property <[AiActionChipUiItem]> action-chips;
+    in-out property <[AiProfileUiItem]> profiles;
+    in-out property <string> active-profile-id: "";
+
+    in-out property <[string]> attached-files;
+    in-out property <[AiQueuedReceiptUiItem]> offline-queue;
+
+    in-out property <bool> has-preview: false;
+    in-out property <string> preview-reply: "";
+    in-out property <string> preview-note-md: "";
+    in-out property <string> preview-formula: "";
+    in-out property <int> preview-tasks-count: 0;
+    in-out property <[AiPreviewRowUiItem]> preview-rows;
+
+    callback open-for-current-context();
+    callback set-context-mode(string);
+    callback set-model-tier(string);
+    callback set-table-scope(string);
+
+    callback run-quick-action(string);
+    callback run-prompt(string);
+    callback refine-preview(string);
+    callback stop-request();
+    callback retry-last-request();
+    callback voice-dictate-prompt();
+
+    callback select-profile(string);
+    callback save-current-profile(string);
+    callback delete-active-profile();
+
+    callback pick-attachments();
+    callback paste-clipboard-attachment();
+    callback clear-attachments();
+    callback retry-offline-queue();
+    callback remove-offline-queue-item(string);
+
+    callback apply-preview();
+    callback copy-preview-reply();
+    callback clear-preview();
+    callback open-legacy-tasks-chat();
+}

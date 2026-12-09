@@ -1,0 +1,163 @@
+import { Theme } from "../theme.slint";
+import { TablesState } from "../tables_state.slint";
+import { FluentButton } from "widgets.slint";
+import { StyledInput } from "form_controls.slint";
+
+component PaletteChip inherits Rectangle {
+    in property <string> hex;
+    in property <color> swatch;
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    background: swatch;
+    border-width: 1px;
+    border-color: Theme.border;
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            TablesState.apply-color(TablesState.color-picker-target, hex);
+            TablesState.color-picker-open = false;
+        }
+    }
+}
+
+export component TablesColorAndFormatPanel inherits Rectangle {
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border-strong;
+    background: Theme.bg-panel;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 7px;
+
+        // Header: Target toggle (Fill / Text) + Alignment + Borders + Freeze A + Hide/Unhide
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 4px;
+                FluentButton {
+                    label: "Заливка"; compact: true;
+                    active: TablesState.color-picker-target == "bg";
+                    clicked => { TablesState.color-picker-target = "bg"; }
+                }
+                FluentButton {
+                    label: "Цвет текста"; compact: true;
+                    active: TablesState.color-picker-target == "fg";
+                    clicked => { TablesState.color-picker-target = "fg"; }
+                }
+                FluentButton {
+                    label: "Сбросить цвет"; compact: true;
+                    clicked => {
+                        TablesState.apply-color(TablesState.color-picker-target, "");
+                        TablesState.color-picker-open = false;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 4px;
+                FluentButton { label: "⟸"; compact: true; active: TablesState.cur-align == "left"; clicked => { TablesState.set-align("left"); } }
+                FluentButton { label: "≡"; compact: true; active: TablesState.cur-align == "center"; clicked => { TablesState.set-align("center"); } }
+                FluentButton { label: "⟹"; compact: true; active: TablesState.cur-align == "right"; clicked => { TablesState.set-align("right"); } }
+                Rectangle { width: 1px; background: Theme.border; }
+                FluentButton { label: "Нет границ"; compact: true; active: TablesState.cur-border == "none"; clicked => { TablesState.set-border-style("none"); } }
+                FluentButton { label: "Все"; compact: true; active: TablesState.cur-border == "all"; clicked => { TablesState.set-border-style("all"); } }
+                FluentButton { label: "Внешние"; compact: true; active: TablesState.cur-border == "outer"; clicked => { TablesState.set-border-style("outer"); } }
+                FluentButton { label: "Итог ═"; compact: true; active: TablesState.cur-border == "bottom_total"; clicked => { TablesState.set-border-style("bottom_total"); } }
+                Rectangle { width: 1px; background: Theme.border; }
+                FluentButton { label: "❄ A"; compact: true; active: TablesState.freeze-col-a; clicked => { TablesState.toggle-freeze-col-a(); } }
+                FluentButton { label: "Показать скрытые"; compact: true; clicked => { TablesState.unhide-all(); } }
+                FluentButton { label: "×"; compact: true; flat: true; clicked => { TablesState.color-picker-open = false; } }
+            }
+        }
+
+        // Row 1: Neutrals (9 shades)
+        HorizontalLayout {
+            spacing: 5px; alignment: start;
+            PaletteChip { hex: "#FFFFFF"; swatch: #FFFFFF; }
+            PaletteChip { hex: "#F8FAFC"; swatch: #F8FAFC; }
+            PaletteChip { hex: "#E2E8F0"; swatch: #E2E8F0; }
+            PaletteChip { hex: "#CBD5E1"; swatch: #CBD5E1; }
+            PaletteChip { hex: "#94A3B8"; swatch: #94A3B8; }
+            PaletteChip { hex: "#64748B"; swatch: #64748B; }
+            PaletteChip { hex: "#475569"; swatch: #475569; }
+            PaletteChip { hex: "#1E293B"; swatch: #1E293B; }
+            PaletteChip { hex: "#0F172A"; swatch: #0F172A; }
+        }
+
+        // Row 2: Soft Pastels (light/dark-friendly highlight backgrounds)
+        HorizontalLayout {
+            spacing: 5px; alignment: start;
+            PaletteChip { hex: "#FEE2E2"; swatch: #FEE2E2; }
+            PaletteChip { hex: "#FFEDD5"; swatch: #FFEDD5; }
+            PaletteChip { hex: "#FEF3C7"; swatch: #FEF3C7; }
+            PaletteChip { hex: "#DCFCE7"; swatch: #DCFCE7; }
+            PaletteChip { hex: "#CCFBF1"; swatch: #CCFBF1; }
+            PaletteChip { hex: "#DBEAFE"; swatch: #DBEAFE; }
+            PaletteChip { hex: "#E0E7FF"; swatch: #E0E7FF; }
+            PaletteChip { hex: "#F3E8FF"; swatch: #F3E8FF; }
+            PaletteChip { hex: "#FCE7F3"; swatch: #FCE7F3; }
+        }
+
+        // Row 3: Mid Tones
+        HorizontalLayout {
+            spacing: 5px; alignment: start;
+            PaletteChip { hex: "#FCA5A5"; swatch: #FCA5A5; }
+            PaletteChip { hex: "#FDBA74"; swatch: #FDBA74; }
+            PaletteChip { hex: "#FCD34D"; swatch: #FCD34D; }
+            PaletteChip { hex: "#86EFAC"; swatch: #86EFAC; }
+            PaletteChip { hex: "#5EEAD4"; swatch: #5EEAD4; }
+            PaletteChip { hex: "#93C5FD"; swatch: #93C5FD; }
+            PaletteChip { hex: "#A5B4FC"; swatch: #A5B4FC; }
+            PaletteChip { hex: "#D8B4FE"; swatch: #D8B4FE; }
+            PaletteChip { hex: "#F9A8D4"; swatch: #F9A8D4; }
+        }
+
+        // Row 4: Saturated Accents (36 total shades)
+        HorizontalLayout {
+            spacing: 5px; alignment: start;
+            PaletteChip { hex: "#DC2626"; swatch: #DC2626; }
+            PaletteChip { hex: "#EA580C"; swatch: #EA580C; }
+            PaletteChip { hex: "#D97706"; swatch: #D97706; }
+            PaletteChip { hex: "#16A34A"; swatch: #16A34A; }
+            PaletteChip { hex: "#0D9488"; swatch: #0D9488; }
+            PaletteChip { hex: "#2563EB"; swatch: #2563EB; }
+            PaletteChip { hex: "#4F46E5"; swatch: #4F46E5; }
+            PaletteChip { hex: "#9333EA"; swatch: #9333EA; }
+            PaletteChip { hex: "#DB2777"; swatch: #DB2777; }
+        }
+
+        // Row 5: Custom #HEX + Recent 6 swatches
+        HorizontalLayout {
+            spacing: 6px; alignment: start;
+            Text { text: "HEX:"; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; }
+            StyledInput {
+                width: 96px; height: 26px;
+                text <=> TablesState.custom-hex-input;
+                placeholder-text: "#3B82F6";
+                accepted(v) => {
+                    TablesState.apply-color(TablesState.color-picker-target, v);
+                    TablesState.color-picker-open = false;
+                }
+            }
+            FluentButton {
+                label: "Применить"; compact: true; accent: true;
+                clicked => {
+                    TablesState.apply-color(TablesState.color-picker-target, TablesState.custom-hex-input);
+                    TablesState.color-picker-open = false;
+                }
+            }
+            if TablesState.recent-colors.length > 0 : HorizontalLayout {
+                spacing: 4px; alignment: start;
+                Text { text: "Недавние:"; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+                for rc in TablesState.recent-colors : PaletteChip {
+                    hex: rc.hex;
+                    swatch: rc.swatch-color;
+                }
+            }
+        }
+    }
+}

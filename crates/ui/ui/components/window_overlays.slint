@@ -14,6 +14,10 @@ import { AndroidPermissionsModal } from "diagnostics_view.slint";
 import { ContextMenuOverlay } from "context_menu_overlay.slint";
 import { TooltipOverlay } from "tooltip_overlay.slint";
 import { AiAssistantModal } from "ai_assistant_modal.slint";
+import { AiPanelState } from "../ai_panel_state.slint";
+import { AiPanelDrawer } from "ai_panel_drawer.slint";
+import { GlobalSearchState } from "../global_search_state.slint";
+import { GlobalSearchModal } from "global_search_modal.slint";
 import { ActionHistoryModal } from "action_history_modal.slint";
 import { DueDatePickerModal } from "due_picker_modal.slint";
 
@@ -184,6 +188,12 @@ export component WindowOverlaysHost inherits Rectangle {
         select-all-drafts(v) => { root.ai-select-all-drafts(v); }
         apply-draft-tasks => { root.ai-apply-draft-tasks(); }
         close => { root.ai-assistant-open = false; }
+    }
+    if AiPanelState.open : AiPanelDrawer {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+    }
+    if GlobalSearchState.open : GlobalSearchModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
     }
     if root.action-history-open : ActionHistoryModal {
         x: 0px; y: 0px; width: parent.width; height: parent.height;

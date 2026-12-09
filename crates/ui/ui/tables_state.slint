@@ -1,0 +1,220 @@
+export struct WorkbookUiItem {
+    id: string,
+    title: string,
+    sheet-count: int,
+    is-active: bool,
+    is-trashed: bool,
+}
+
+export struct SheetTabUiItem {
+    id: string,
+    name: string,
+    is-active: bool,
+    is-trashed: bool,
+    cell-count: int,
+}
+
+export struct TableColHeaderItem {
+    col: int,
+    label: string,
+    width-px: int,
+    is-active: bool,
+    is-sorted-asc: bool,
+    is-sorted-desc: bool,
+    is-filtered: bool,
+}
+
+export struct TableCellUiItem {
+    row: int,
+    col: int,
+    width-px: int,
+    display: string,
+    raw: string,
+    is-active: bool,
+    is-in-range: bool,
+    has-ref-highlight: bool,
+    ref-color: color,
+    is-formula: bool,
+    is-cached-excel: bool,
+    is-error: bool,
+    is-negative: bool,
+    is-checkbox: bool,
+    is-checked: bool,
+    bold: bool,
+    italic: bool,
+    underline: bool,
+    strike: bool,
+    font-size-px: int,
+    has-fg: bool,
+    fg-color: color,
+    has-bg: bool,
+    bg-color: color,
+    align: string,
+    wrap: bool,
+    border-mode: string,
+}
+
+export struct TableRowUiItem {
+    row: int,
+    row-label: string,
+    is-frozen: bool,
+    is-active: bool,
+    attachment-count: int,
+    cells: [TableCellUiItem],
+}
+
+export struct ColorSwatchItem {
+    hex: string,
+    swatch-color: color,
+}
+
+export global TablesState {
+    in-out property <[WorkbookUiItem]> workbooks;
+    in-out property <[WorkbookUiItem]> trashed-workbooks;
+    in-out property <[SheetTabUiItem]> sheets;
+    in-out property <[SheetTabUiItem]> trashed-sheets;
+    in-out property <string> active-workbook-id: "";
+    in-out property <string> active-workbook-title: "Новая таблица";
+    in-out property <string> active-sheet-id: "";
+    in-out property <string> active-sheet-name: "Лист 1";
+    in-out property <bool> show-trash-drawer: false;
+
+    in-out property <int> active-row: 0;
+    in-out property <int> active-col: 0;
+    in-out property <int> range-end-row: 0;
+    in-out property <int> range-end-col: 0;
+    in-out property <string> active-cell-ref: "A1";
+    in-out property <string> formula-input: "";
+    in-out property <bool> is-cached-excel-cell: false;
+    in-out property <string> cached-excel-hint: "";
+
+    in-out property <int> scroll-row: 0;
+    in-out property <int> scroll-col: 0;
+    in-out property <int> total-rows: 100;
+    in-out property <int> total-cols: 16;
+    in-out property <[TableColHeaderItem]> visible-cols;
+    in-out property <[TableRowUiItem]> visible-rows;
+
+    in-out property <bool> can-undo: false;
+    in-out property <bool> can-redo: false;
+    in-out property <bool> cur-bold: false;
+    in-out property <bool> cur-italic: false;
+    in-out property <bool> cur-underline: false;
+    in-out property <bool> cur-strike: false;
+    in-out property <int> cur-font-size: 13;
+    in-out property <string> cur-align: "auto";
+    in-out property <bool> cur-wrap: false;
+    in-out property <string> cur-format: "plain";
+    in-out property <string> cur-border: "none";
+    in-out property <bool> format-painter-active: false;
+    in-out property <bool> formula-protection: false;
+    in-out property <bool> freeze-header: true;
+    in-out property <bool> freeze-col-a: false;
+
+    in-out property <bool> color-picker-open: false;
+    in-out property <string> color-picker-target: "bg"; // "bg" | "fg"
+    in-out property <string> custom-hex-input: "#3B82F6";
+    in-out property <[ColorSwatchItem]> recent-colors;
+
+    in-out property <bool> bulk-rows-modal-open: false;
+    in-out property <string> bulk-rows-count-input: "10";
+    in-out property <string> bulk-rows-position: "below"; // "above" | "below" | "end"
+
+    in-out property <bool> sheet-menu-open: false;
+    in-out property <string> sheet-rename-input: "";
+    in-out property <bool> workbook-rename-open: false;
+    in-out property <string> workbook-rename-input: "";
+
+    in-out property <bool> find-replace-open: false;
+    in-out property <string> find-query: "";
+    in-out property <string> replace-query: "";
+    in-out property <string> find-status-text: "";
+    in-out property <string> col-filter-query: "";
+    in-out property <[string]> autocomplete-items;
+
+    in-out property <bool> import-busy: false;
+    in-out property <string> import-progress-text: "";
+    in-out property <string> import-report-text: "";
+    in-out property <string> selection-stats-text: "A1";
+    in-out property <bool> detached-window-open: false;
+    in-out property <int> context-row: -1;
+    in-out property <bool> formula-guard-confirm-open: false;
+    in-out property <string> formula-guard-pending-value: "";
+
+    callback create-workbook();
+    callback select-workbook(string);
+    callback rename-workbook(string);
+    callback trash-workbook(string);
+    callback restore-workbook(string);
+
+    callback add-sheet();
+    callback select-sheet(string);
+    callback rename-active-sheet(string);
+    callback duplicate-active-sheet();
+    callback create-new-month-sheet();
+    callback move-active-sheet(int);
+    callback trash-active-sheet();
+    callback restore-sheet(string);
+
+    callback click-cell(int, int, bool, bool);
+    callback double-click-cell(int, int);
+    callback toggle-checkbox-cell(int, int);
+    callback commit-formula-bar(string);
+    callback formula-bar-changed(string);
+    callback insert-autosum();
+    callback insert-android-token(string);
+    callback confirm-formula-guard-edit();
+
+    callback scroll-grid(int, int);
+    callback jump-home();
+    callback jump-end();
+    callback move-cursor(int, int, bool);
+    callback fill-down-selection();
+    callback copy-selection();
+    callback paste-selection(bool);
+    callback clear-selection();
+    callback insert-today-date();
+
+    callback undo();
+    callback redo();
+    callback toggle-style(string);
+    callback adjust-font-size(int);
+    callback set-align(string);
+    callback set-number-format(string);
+    callback set-border-style(string);
+    callback apply-color(string, string);
+    callback toggle-format-painter();
+    callback clear-formatting();
+    callback toggle-merge-selection();
+    callback resize-col(int, int);
+    callback autofit-col(int);
+    callback toggle-freeze-header();
+    callback toggle-freeze-col-a();
+    callback toggle-formula-protection();
+    callback hide-row(int);
+    callback unhide-all();
+    callback hide-col(int);
+
+    callback insert-row-above();
+    callback insert-row-below();
+    callback delete-active-row();
+    callback insert-col-after();
+    callback delete-active-col();
+    callback execute-bulk-insert-rows(int, string);
+
+    callback sort-by-col(int, bool);
+    callback filter-col-changed(string);
+    callback find-next();
+    callback replace-all();
+    callback apply-autocomplete(string);
+
+    callback import-excel();
+    callback export-excel();
+    callback export-csv();
+    callback export-pdf();
+    callback toggle-detached-window();
+    callback attach-receipt-to-row(int);
+    callback open-row-attachments(int);
+    callback create-task-from-row(int);
+    callback open-ai-for-tables();
+}

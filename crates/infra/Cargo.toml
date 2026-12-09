@@ -25,6 +25,9 @@ tar.workspace = true
 thiserror.workspace = true
 zeroize.workspace = true
 zip.workspace = true
+flate2.workspace = true
+calamine.workspace = true
+rust_xlsxwriter.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 cpal.workspace = true

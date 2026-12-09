@@ -1,0 +1,352 @@
+import { Theme } from "../theme.slint";
+import { AiPanelState } from "../ai_panel_state.slint";
+import { FluentButton } from "widgets.slint";
+import { StyledInput } from "form_controls.slint";
+
+/// Universal contextual Slide-Over AI Panel (Windows right drawer / Android bottom sheet).
+/// Supports Notes (8 actions), Tasks (6 actions), Tables (8 actions), Flash/Pro toggle,
+/// saved AI parsing profiles with Few-Shot injection, multimodal receipts/PDFs, offline queue,
+/// interactive preview with refinement, cancellation, and raw-response inspection.
+export component AiPanelDrawer inherits Rectangle {
+    background: #00000044;
+
+    TouchArea {
+        clicked => { AiPanelState.open = false; }
+    }
+
+    Rectangle {
+        x: Theme.is-mobile ? 0px : (parent.width - min(450px, parent.width - 28px));
+        y: Theme.is-mobile ? (parent.height * 0.14) : 0px;
+        width: Theme.is-mobile ? parent.width : min(450px, parent.width - 28px);
+        height: Theme.is-mobile ? (parent.height * 0.86) : parent.height;
+        background: Theme.bg-panel;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        border-radius: Theme.is-mobile ? 16px : 0px;
+
+        // Absorb clicks inside drawer
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+
+            // Header: Title + Context switch + Flash/Pro + Close
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "✦ ИИ · " + AiPanelState.context-title;
+                        font-size: 14px; font-weight: 700; color: Theme.text; vertical-alignment: center;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    FluentButton {
+                        label: "Flash"; compact: true;
+                        active: AiPanelState.model-tier == "flash";
+                        clicked => { AiPanelState.set-model-tier("flash"); }
+                    }
+                    FluentButton {
+                        label: "Pro"; compact: true;
+                        active: AiPanelState.model-tier == "pro";
+                        clicked => { AiPanelState.set-model-tier("pro"); }
+                    }
+                    FluentButton {
+                        label: "×"; compact: true; flat: true;
+                        clicked => { AiPanelState.open = false; }
+                    }
+                }
+            }
+
+            // Context switcher + Table scope pills
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: space-between;
+                HorizontalLayout {
+                    spacing: 4px;
+                    FluentButton { label: "📝 Заметки"; compact: true; active: AiPanelState.context-mode == "notes"; clicked => { AiPanelState.set-context-mode("notes"); } }
+                    FluentButton { label: "☑ Задачи"; compact: true; active: AiPanelState.context-mode == "tasks"; clicked => { AiPanelState.set-context-mode("tasks"); } }
+                    FluentButton { label: "📊 Таблицы"; compact: true; active: AiPanelState.context-mode == "tables"; clicked => { AiPanelState.set-context-mode("tables"); } }
+                }
+                if AiPanelState.context-mode == "tasks" : FluentButton {
+                    label: "Офлайн-список"; compact: true; flat: true;
+                    clicked => { AiPanelState.open-legacy-tasks-chat(); }
+                }
+            }
+
+            if AiPanelState.context-mode == "tables" : HorizontalLayout {
+                spacing: 4px; alignment: start;
+                Text { text: "Контекст:"; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+                FluentButton { label: "Выделение"; compact: true; active: AiPanelState.table-scope == "selection"; clicked => { AiPanelState.set-table-scope("selection"); } }
+                FluentButton { label: "Шапка + 20"; compact: true; active: AiPanelState.table-scope == "header20"; clicked => { AiPanelState.set-table-scope("header20"); } }
+                FluentButton { label: "Весь лист"; compact: true; active: AiPanelState.table-scope == "full"; clicked => { AiPanelState.set-table-scope("full"); } }
+            }
+
+            // Contextual Quick Actions (8 Notes / 6 Tasks / 8 Tables)
+            Rectangle {
+                border-radius: Theme.radius-sm;
+                border-width: 1px; border-color: Theme.border;
+                background: Theme.bg-card;
+                VerticalLayout {
+                    padding: 7px; spacing: 5px;
+                    Text {
+                        text: "Быстрые действия";
+                        font-size: 11px; font-weight: 700; color: Theme.text-muted;
+                    }
+                    Flickable {
+                        height: 82px;
+                        viewport-height: chips-col.preferred-height;
+                        chips-col := VerticalLayout {
+                            spacing: 4px;
+                            for chip in AiPanelState.action-chips : FluentButton {
+                                label: chip.label;
+                                compact: true;
+                                clicked => { AiPanelState.run-quick-action(chip.id); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Saved AI Parsing Profiles (Tables mode)
+            if AiPanelState.context-mode == "tables" : Rectangle {
+                border-radius: Theme.radius-sm;
+                border-width: 1px; border-color: Theme.border;
+                background: Theme.bg-card;
+                VerticalLayout {
+                    padding: 7px; spacing: 5px;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "Профили разбора (Few-Shot + правила)"; font-size: 11px; font-weight: 700; color: Theme.text-muted; vertical-alignment: center; }
+                        FluentButton {
+                            label: "💾 В правила"; compact: true;
+                            clicked => { AiPanelState.save-profile-open = !AiPanelState.save-profile-open; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 4px; alignment: start;
+                        for prof in AiPanelState.profiles : FluentButton {
+                            label: prof.name; compact: true;
+                            active: prof.is-active;
+                            clicked => { AiPanelState.select-profile(prof.id); }
+                        }
+                        if AiPanelState.active-profile-id != "" : FluentButton {
+                            label: "🗑"; compact: true; danger: true;
+                            clicked => { AiPanelState.delete-active-profile(); }
+                        }
+                    }
+                    if AiPanelState.save-profile-open : HorizontalLayout {
+                        spacing: 4px;
+                        StyledInput {
+                            horizontal-stretch: 1; height: 26px;
+                            text <=> AiPanelState.profile-name-input;
+                            placeholder-text: "Имя профиля (напр. Чеки Магнит)";
+                            accepted(v) => { AiPanelState.save-current-profile(v); AiPanelState.save-profile-open = false; }
+                        }
+                        FluentButton {
+                            label: "Сохранить"; compact: true; accent: true;
+                            clicked => {
+                                AiPanelState.save-current-profile(AiPanelState.profile-name-input);
+                                AiPanelState.save-profile-open = false;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Multimodal Receipts / PDFs / Batch 2-5 files + Android Offline Queue
+            if AiPanelState.context-mode == "tables" : HorizontalLayout {
+                spacing: 5px; alignment: space-between;
+                HorizontalLayout {
+                    spacing: 4px;
+                    FluentButton { label: "📎 Чек / Фото / PDF"; compact: true; clicked => { AiPanelState.pick-attachments(); } }
+                    FluentButton { label: "📋 Из буфера"; compact: true; clicked => { AiPanelState.paste-clipboard-attachment(); } }
+                    if AiPanelState.attached-files.length > 0 : FluentButton {
+                        label: "Очистить (" + AiPanelState.attached-files.length + ")";
+                        compact: true; danger: true;
+                        clicked => { AiPanelState.clear-attachments(); }
+                    }
+                }
+            }
+
+            if AiPanelState.attached-files.length > 0 : HorizontalLayout {
+                spacing: 4px; alignment: start;
+                for fname in AiPanelState.attached-files : Rectangle {
+                    height: 22px; border-radius: 5px; background: Theme.accent-soft; border-width: 1px; border-color: Theme.accent;
+                    HorizontalLayout {
+                        padding-left: 6px; padding-right: 6px;
+                        Text { text: "📎 " + fname; font-size: 10.5px; color: Theme.accent; vertical-alignment: center; }
+                    }
+                }
+            }
+
+            if AiPanelState.offline-queue.length > 0 : Rectangle {
+                border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.warning; background: Theme.bg-card;
+                VerticalLayout {
+                    padding: 6px; spacing: 4px;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "⏳ Офлайн-очередь чеков (" + AiPanelState.offline-queue.length + ")"; font-size: 11px; font-weight: 700; color: Theme.warning; vertical-alignment: center; }
+                        FluentButton { label: "↻ Отправить все"; compact: true; accent: true; clicked => { AiPanelState.retry-offline-queue(); } }
+                    }
+                    for q in AiPanelState.offline-queue : HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: q.file-name + " · " + q.status-label; font-size: 10.5px; color: Theme.text-muted; vertical-alignment: center; }
+                        FluentButton { label: "×"; compact: true; flat: true; clicked => { AiPanelState.remove-offline-queue-item(q.id); } }
+                    }
+                }
+            }
+
+            // Prompt input + Inline Mic + Run / Stop
+            HorizontalLayout {
+                spacing: 5px;
+                StyledInput {
+                    horizontal-stretch: 1; height: 32px;
+                    text <=> AiPanelState.prompt-input;
+                    placeholder-text: "Спросите ИИ или продиктуйте инструкцию...";
+                    accepted(v) => { AiPanelState.run-prompt(v); }
+                }
+                FluentButton {
+                    label: "🎙"; compact: true;
+                    tooltip: "Продиктовать запрос";
+                    clicked => { AiPanelState.voice-dictate-prompt(); }
+                }
+                if !AiPanelState.busy : FluentButton {
+                    label: "✦"; compact: true; accent: true;
+                    clicked => { AiPanelState.run-prompt(AiPanelState.prompt-input); }
+                }
+                if AiPanelState.busy : FluentButton {
+                    label: "⏹ Стоп"; compact: true; danger: true;
+                    clicked => { AiPanelState.stop-request(); }
+                }
+            }
+
+            if AiPanelState.busy || AiPanelState.status-text != "" : Text {
+                text: AiPanelState.busy ? "⏳ ИИ обрабатывает запрос..." : AiPanelState.status-text;
+                font-size: 11px; color: Theme.accent;
+            }
+
+            // Error block with Retry + Show Raw Response
+            if AiPanelState.error-text != "" : Rectangle {
+                border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.danger; background: Theme.danger-bg;
+                VerticalLayout {
+                    padding: 7px; spacing: 5px;
+                    Text { text: AiPanelState.error-text; font-size: 11px; color: Theme.danger; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton { label: "↻ Повторить"; compact: true; accent: true; clicked => { AiPanelState.retry-last-request(); } }
+                        if AiPanelState.raw-response != "" : FluentButton {
+                            label: AiPanelState.show-raw-response ? "Скрыть сырой ответ" : "Показать сырой ответ";
+                            compact: true;
+                            clicked => { AiPanelState.show-raw-response = !AiPanelState.show-raw-response; }
+                        }
+                    }
+                }
+            }
+
+            // Interactive Preview Area (scrollable)
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-sm;
+                border-width: 1px; border-color: Theme.border;
+                background: Theme.bg-card;
+                clip: true;
+
+                Flickable {
+                    width: 100%; height: 100%;
+                    viewport-height: prev-col.preferred-height + 16px;
+                    prev-col := VerticalLayout {
+                        padding: 9px; spacing: 7px;
+
+                        if !AiPanelState.has-preview : Text {
+                            text: "Выберите быстрое действие выше, прикрепите чек/PDF или введите запрос. Результат сначала появится здесь в предпросмотре — его можно уточнить и применить с полной Отменой ↶.";
+                            font-size: 11.5px; color: Theme.text-dim; wrap: word-wrap;
+                        }
+
+                        if AiPanelState.preview-reply != "" : Text {
+                            text: AiPanelState.preview-reply;
+                            font-size: 12px; color: Theme.text; wrap: word-wrap;
+                        }
+
+                        if AiPanelState.preview-formula != "" : Rectangle {
+                            border-radius: 6px; background: Theme.bg-input; border-width: 1px; border-color: Theme.accent;
+                            HorizontalLayout {
+                                padding: 7px;
+                                Text { text: "fx  " + AiPanelState.preview-formula; font-size: 12px; font-weight: 700; color: Theme.accent; wrap: word-wrap; }
+                            }
+                        }
+
+                        if AiPanelState.preview-rows.length > 0 : VerticalLayout {
+                            spacing: 4px;
+                            Text { text: "Предлагаемые строки (" + AiPanelState.preview-rows.length + "):"; font-size: 11px; font-weight: 700; color: Theme.text-muted; }
+                            for prow in AiPanelState.preview-rows : Rectangle {
+                                border-radius: 5px;
+                                border-width: 1px;
+                                border-color: prow.is-duplicate ? Theme.warning : Theme.border;
+                                background: prow.is-duplicate ? Theme.danger-bg : Theme.bg-panel;
+                                VerticalLayout {
+                                    padding: 6px; spacing: 2px;
+                                    Text { text: prow.summary; font-size: 11px; color: Theme.text; wrap: word-wrap; }
+                                    if prow.is-duplicate : Text { text: prow.duplicate-reason; font-size: 10.5px; font-weight: 700; color: Theme.warning; }
+                                }
+                            }
+                        }
+
+                        if AiPanelState.preview-note-md != "" : Rectangle {
+                            border-radius: 6px; background: Theme.bg-panel; border-width: 1px; border-color: Theme.border;
+                            VerticalLayout {
+                                padding: 7px;
+                                Text { text: AiPanelState.preview-note-md; font-size: 11.5px; color: Theme.text; wrap: word-wrap; }
+                            }
+                        }
+
+                        if AiPanelState.preview-tasks-count > 0 : Text {
+                            text: "☑ Подготовлено задач для создания: " + AiPanelState.preview-tasks-count;
+                            font-size: 11.5px; font-weight: 700; color: Theme.accent;
+                        }
+
+                        if AiPanelState.show-raw-response && AiPanelState.raw-response != "" : Rectangle {
+                            border-radius: 5px; background: Theme.bg-input; border-width: 1px; border-color: Theme.border;
+                            VerticalLayout {
+                                padding: 6px;
+                                Text { text: AiPanelState.raw-response; font-size: 10px; color: Theme.text-dim; wrap: word-wrap; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Refinement & Apply Footer
+            if AiPanelState.has-preview : VerticalLayout {
+                spacing: 5px;
+                HorizontalLayout {
+                    spacing: 4px;
+                    StyledInput {
+                        horizontal-stretch: 1; height: 28px;
+                        text <=> AiPanelState.refine-input;
+                        placeholder-text: "Уточнить результат (напр. убери НДС, округли)...";
+                        accepted(v) => { AiPanelState.refine-preview(v); }
+                    }
+                    FluentButton { label: "Уточнить"; compact: true; clicked => { AiPanelState.refine-preview(AiPanelState.refine-input); } }
+                }
+                HorizontalLayout {
+                    spacing: 5px; alignment: space-between;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        FluentButton { label: "✓ Применить"; compact: true; accent: true; clicked => { AiPanelState.apply-preview(); } }
+                        FluentButton { label: "Копировать"; compact: true; clicked => { AiPanelState.copy-preview-reply(); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        FluentButton { label: "↻"; compact: true; clicked => { AiPanelState.retry-last-request(); } }
+                        FluentButton { label: "Сырой"; compact: true; flat: true; clicked => { AiPanelState.show-raw-response = !AiPanelState.show-raw-response; } }
+                        FluentButton { label: "Очистить"; compact: true; flat: true; clicked => { AiPanelState.clear-preview(); } }
+                    }
+                }
+            }
+        }
+    }
+}

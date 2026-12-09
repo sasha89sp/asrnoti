@@ -1,0 +1,72 @@
+import { Theme } from "../theme.slint";
+import { TablesState } from "../tables_state.slint";
+import { FluentButton } from "widgets.slint";
+import { StyledInput } from "form_controls.slint";
+
+export component TablesBulkRowsPanel inherits Rectangle {
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.accent;
+    background: Theme.bg-panel;
+
+    VerticalLayout {
+        padding: 9px;
+        spacing: 7px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: "＋N строк — массовая вставка (атомарно, 1 шаг ↶ Отмены)";
+                font-size: 12px; font-weight: 700; color: Theme.text; vertical-alignment: center;
+            }
+            FluentButton {
+                label: "×"; compact: true; flat: true;
+                clicked => { TablesState.bulk-rows-modal-open = false; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+
+            Text { text: "Сколько:"; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; }
+            FluentButton { label: "+10"; compact: true; clicked => { TablesState.bulk-rows-count-input = "10"; } }
+            FluentButton { label: "+50"; compact: true; clicked => { TablesState.bulk-rows-count-input = "50"; } }
+            FluentButton { label: "+100"; compact: true; clicked => { TablesState.bulk-rows-count-input = "100"; } }
+            StyledInput {
+                width: 72px; height: 26px;
+                text <=> TablesState.bulk-rows-count-input;
+                placeholder-text: "10";
+            }
+
+            Rectangle { width: 1px; background: Theme.border; }
+            Text { text: "Куда:"; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; }
+            FluentButton {
+                label: "Выше"; compact: true;
+                active: TablesState.bulk-rows-position == "above";
+                clicked => { TablesState.bulk-rows-position = "above"; }
+            }
+            FluentButton {
+                label: "Ниже"; compact: true;
+                active: TablesState.bulk-rows-position == "below";
+                clicked => { TablesState.bulk-rows-position = "below"; }
+            }
+            FluentButton {
+                label: "В конец"; compact: true;
+                active: TablesState.bulk-rows-position == "end";
+                clicked => { TablesState.bulk-rows-position = "end"; }
+            }
+
+            FluentButton {
+                label: "Вставить строки"; compact: true; accent: true;
+                clicked => {
+                    TablesState.execute-bulk-insert-rows(
+                        round(TablesState.bulk-rows-count-input.to-float()),
+                        TablesState.bulk-rows-position
+                    );
+                    TablesState.bulk-rows-modal-open = false;
+                }
+            }
+        }
+    }
+}

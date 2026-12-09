@@ -2,12 +2,17 @@ import { Theme } from "theme.slint";
 import { I18n } from "i18n.slint";
 import { I18nLlm } from "i18n_llm.slint";
 import { I18nWidget } from "i18n_widget.slint";
+import { I18nTables } from "i18n_tables.slint";
+import { ColorSwatchItem, SheetTabUiItem, TableCellUiItem, TableColHeaderItem, TableRowUiItem, TablesState, WorkbookUiItem } from "tables_state.slint";
+import { AiActionChipUiItem, AiPanelState, AiPreviewRowUiItem, AiProfileUiItem, AiQueuedReceiptUiItem } from "ai_panel_state.slint";
+import { GlobalSearchHitUiItem, GlobalSearchState } from "global_search_state.slint";
 import {
     ActionHistoryItem, AiChatItem, BackupItem, CalendarDayItem, CalendarWeekItem, CmdPaletteItem, ConflictItem, DictationHistoryItem, DraftTaskUiItem,
     FolderItem, InternalLinkItem, LocalLlmModelUiItem, LocalLlmStatusUi, NoteCardItem, NoteTagChipItem,
     OfflineModelItem, PreviewBlockItem, PreviewSpanItem, ResourceItem, RevisionItem, TagItem, TagRowItem, TaskWidgetItem, TocItem,
 } from "types.slint";
 import { TasksWidgetWindow } from "tasks_widget_window.slint";
+import { DetachedTableWindow } from "detached_table_window.slint";
 import { DesktopStatusBar, FluentButton, PanelSplitter } from "components/widgets.slint";
 import { SidebarPanel } from "components/sidebar.slint";
 import { NotesWorkspace } from "components/notes_view.slint";
@@ -16,7 +21,10 @@ import { MobileAppStatusBar, MobileBottomNav, MobileDrawerOverlay, MobileSwipeEd
 import { WindowOverlaysHost } from "components/window_overlays.slint";
 
 export {
-    I18n, I18nLlm, I18nWidget, Theme, TasksWidgetWindow, FolderItem, TagItem, TagRowItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem,
+    I18n, I18nLlm, I18nWidget, I18nTables, Theme, TablesState, AiPanelState, GlobalSearchState, TasksWidgetWindow, DetachedTableWindow,
+    WorkbookUiItem, SheetTabUiItem, TableColHeaderItem, TableCellUiItem, TableRowUiItem, ColorSwatchItem,
+    AiActionChipUiItem, AiProfileUiItem, AiPreviewRowUiItem, AiQueuedReceiptUiItem, GlobalSearchHitUiItem,
+    FolderItem, TagItem, TagRowItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem,
     PreviewSpanItem, OfflineModelItem, LocalLlmModelUiItem, LocalLlmStatusUi, RevisionItem, CmdPaletteItem, TocItem, TaskWidgetItem,
     ConflictItem, BackupItem, ResourceItem, InternalLinkItem, ActionHistoryItem, AiChatItem, DraftTaskUiItem, DictationHistoryItem, CalendarDayItem, CalendarWeekItem
 }
@@ -195,10 +203,14 @@ export component MainWindow inherits Window {
         key-pressed(event) => {
             if event.modifiers.control && (event.text == "k" || event.text == "K") { root.open-cmd-palette(); return accept; }
             if event.modifiers.control && event.modifiers.alt && (event.text == "z" || event.text == "Z") { root.undo-app-action(); return accept; }
+            if event.modifiers.control && (event.text == "j" || event.text == "J") { if AiPanelState.open { AiPanelState.open = false; } else { AiPanelState.open-for-current-context(); } return accept; }
             if event.modifiers.control && event.modifiers.shift && (event.text == "a" || event.text == "A") { root.ai-assistant-open = !root.ai-assistant-open; return accept; }
+            if event.modifiers.control && event.modifiers.shift && (event.text == "f" || event.text == "F") { GlobalSearchState.open-modal(); return accept; }
             if event.modifiers.control && (event.text == "f" || event.text == "F") { if !root.in-settings { root.find-bar-open = !root.find-bar-open; } return accept; }
             if event.text == Key.Escape {
                 if root.hotkey-capturing { root.hotkey-capturing = false; root.hotkey-capture-target = ""; return accept; }
+                if GlobalSearchState.open { GlobalSearchState.open = false; return accept; }
+                if AiPanelState.open { AiPanelState.open = false; return accept; }
                 if root.ai-assistant-open { root.ai-assistant-open = false; return accept; }
                 if root.due-picker-open { root.due-picker-open = false; return accept; }
                 if root.action-history-open { root.action-history-open = false; return accept; }
@@ -206,10 +218,8 @@ export component MainWindow inherits Window {
                 if root.revisions-modal-open { root.revisions-modal-open = false; return accept; }
                 if root.folder-modal-open { root.folder-modal-open = false; return accept; }
                 if root.batch-modal-open { root.batch-modal-open = false; return accept; }
-                if root.vault-setup-open { root.vault-setup-open = false; return accept; }
-                if root.change-pw-modal-open { root.change-pw-modal-open = false; return accept; }
-                if root.confirm-restore-open { root.confirm-restore-open = false; return accept; }
-                if root.permissions-modal-open { root.permissions-modal-open = false; return accept; }
+                if root.vault-setup-open || root.change-pw-modal-open { root.vault-setup-open = false; root.change-pw-modal-open = false; return accept; }
+                if root.confirm-restore-open || root.permissions-modal-open { root.confirm-restore-open = false; root.permissions-modal-open = false; return accept; }
                 if root.quick-result-open { root.quick-result-open = false; return accept; }
             }
             return reject;

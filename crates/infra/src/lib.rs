@@ -1,4 +1,5 @@
 pub mod ai_assistant;
+pub mod ai_panel;
 pub mod archive_unpack;
 pub mod atomic_fs;
 pub mod audio_capture;
@@ -18,12 +19,17 @@ pub mod local_llm_server;
 pub mod local_stt;
 pub mod local_stt_install;
 pub mod os_stt;
+pub mod sqlite_global_search;
 pub mod sqlite_notes;
 pub mod sqlite_schema;
 pub mod sqlite_store;
+pub mod sqlite_tables;
 pub mod storage;
 pub mod stt;
 pub mod stt_manager;
+pub mod table_excel;
+pub mod table_pdf;
+pub mod table_sync;
 pub mod task_extractor;
 pub mod vault_manager;
 pub mod webdav_blobs;
@@ -51,6 +57,11 @@ pub use backup::{
 pub use ai_assistant::{
     parse_ai_assistant_response, run_ai_assistant_hybrid, run_ai_assistant_turn,
     summarize_notes_hybrid, AiAssistantTurnResult, AiChatMessage,
+};
+pub use ai_panel::{
+    build_sheet_ai_context, detect_duplicate_row, parse_universal_ai_response, quick_action_prompt,
+    run_universal_ai_panel_request, AiAttachmentInput, AiModelTier, AiPanelContextMode,
+    AiPanelRequest, AiPanelResult, AiTableProposedRow, AiTableScope, QueuedReceiptItem,
 };
 pub use batch_tasks::{parse_flexible_due_string, parse_offline_task_list, DraftTaskItem};
 pub use crypto::{derive_master_key, generate_recovery_key, CryptoError, CryptoVault};
@@ -93,6 +104,9 @@ pub use stt_manager::{
     route_transcription, route_transcription_with_local_llm, DownloadProgress,
     OfflineModelManager, RoutedTranscript,
 };
+pub use table_excel::{export_sheet_to_csv, export_workbook_to_xlsx, import_excel_or_csv};
+pub use table_pdf::{export_sheet_to_pdf, render_sheet_pdf_bytes};
+pub use table_sync::{sync_tables_chunked, TableSyncOutcome};
 pub use task_extractor::{
     detect_and_strip_voice_task_trigger, format_tasks_markdown, parse_extracted_tasks,
     ExtractedTask,
@@ -104,4 +118,5 @@ pub use vault_manager::{
 pub use webdav_client::{WebDavClient, WebDavError};
 pub use webdav_sync::{
     fetch_remote_integrity, run_bidirectional_sync, ConflictRecord, SyncError, SyncOutcome,
+    TableSyncPayload,
 };

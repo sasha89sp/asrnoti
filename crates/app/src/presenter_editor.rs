@@ -132,7 +132,18 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
 
     let links: Vec<InternalLinkItem> = extract_internal_links(body)
         .into_iter()
-        .filter_map(|(_lbl, target_id)| {
+        .filter_map(|(lbl, target_id)| {
+            if target_id.contains('/') {
+                let chip = if lbl.trim().is_empty() {
+                    format!("📊 {target_id}")
+                } else {
+                    format!("📊 {}", lbl.trim())
+                };
+                return Some(InternalLinkItem {
+                    target_id: target_id.into(),
+                    label: chip.into(),
+                });
+            }
             all_notes
                 .iter()
                 .find(|n| n.id == target_id)

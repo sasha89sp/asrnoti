@@ -5,7 +5,7 @@ use chrono::{Local, Utc};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::{Duration, Instant};
 use voicenote_core::{
-    compute_integrity_summary, generate_joplin_id, prune_dictation_history, ActionHistory,
+    compute_integrity_summary_full, generate_joplin_id, prune_dictation_history, ActionHistory,
     AppConfig, AutostartMethod, ClipboardDictationEntry, CursorMemory, EditorViewMemory,
     EditorViewMode, IntegritySummary, Note, NoteVariant, ScopeFilter, SortOrder,
     StreamingSessionMeta, UndoRedoHistory, UnlockMode,
@@ -36,6 +36,8 @@ pub struct AppState {
     pub cursor_memory: CursorMemory,
     pub editor_memory: EditorViewMemory,
     pub ai_assistant: AiAssistantState,
+    pub ai_panel: crate::ai_panel_state::UniversalAiPanelState,
+    pub tables: crate::table_state::TableAppState,
     pub local_integrity: IntegritySummary,
     pub remote_integrity: Option<IntegritySummary>,
     pub active_scope: ScopeFilter,
@@ -169,10 +171,12 @@ impl AppState {
         let interrupted_sessions = scan_interrupted_sessions(&paths.blobs_dir);
         let init_notes = store.list_notes();
         let init_nbs = store.list_notebooks();
-        let local_integrity = compute_integrity_summary(&init_nbs, &init_notes);
+        let local_integrity = compute_integrity_summary_full(&init_nbs, &init_notes, &store.list_workbooks(), &store.list_sheets(None));
         let remote_integrity = vault_manager.decoded_integrity();
         let editor_memory: EditorViewMemory =
             load_json_or_default(&paths.data_root.join("editor_state.json")).unwrap_or_default();
+        let tables = crate::table_state::TableAppState::bootstrap(store.as_ref(), &paths.data_root, platform.is_mobile());
+        let ai_panel = crate::ai_panel_state::UniversalAiPanelState::bootstrap(&paths.data_root);
         let mut dictation_history: Vec<ClipboardDictationEntry> =
             load_json_or_default(&paths.data_root.join(crate::dictation_controller::DICTATION_HISTORY_FILE))
                 .unwrap_or_default();
@@ -211,6 +215,8 @@ impl AppState {
             cursor_memory: CursorMemory::default(),
             editor_memory,
             ai_assistant: AiAssistantState::default(),
+            ai_panel,
+            tables,
             local_integrity,
             remote_integrity,
             active_scope: ScopeFilter::All,
@@ -289,7 +295,7 @@ impl AppState {
     pub fn recompute_local_integrity(&mut self) {
         let nbs = self.store.list_notebooks();
         let notes = self.store.list_notes();
-        self.local_integrity = compute_integrity_summary(&nbs, &notes);
+        self.local_integrity = compute_integrity_summary_full(&nbs, &notes, &self.store.list_workbooks(), &self.store.list_sheets(None));
         crate::widget_controller::export_tasks_widget_snapshot(self);
     }
 

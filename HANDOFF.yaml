@@ -1,6 +1,6 @@
 project: VoiceNote
-version: 0.7.0
-current_step: 25
+version: 0.8.0
+current_step: 26
 step_status: completed
 last_updated: "2026-12-09"
 
@@ -191,6 +191,14 @@ completed_milestones:
       - "Windows Desktop UI & Controller: TasksWidgetWindow / TasksWidgetView / i18n_widget.slint, кнопка в QuickCaptureBar, карточка настроек в settings_general.slint, widget_controller.rs и живая синхронизация из platform_controller.rs / state.rs / lib.rs"
       - "Android Home Screen AppWidget: VoiceNoteWidgetProvider, TasksWidgetRemoteService, QuickTaskWidgetActivity, TasksWidgetStorage и XML-ресурсы (шапка с 🎙️/+/☀🌙/↻, скролл-список дата/список, фильтрация, тап для завершения со снятием будильника и защитой от двойного проигрывания)"
 
+  - id: step_26_tables_universal_ai_panel_global_search
+    title: "Таблицы (4 этапа: формулы/20×5000/Excel/PDF/окно Windows), Универсальная ИИ-панель «✦ ИИ», Глобальный поиск и целостность vault.meta (v0.8.0)"
+    deliverables:
+      - "Этап 1 (Таблицы + формулы + Excel): ScopeFilter::Tables, разрежённая модель Workbook/Sheet (20 листов x 5000 строк), движок формул с русскими алиасами и кэшем Excel, zlib-сжатие листов в SQLite/SQLCipher + table_cells_fts + WebDAV chunk sync, «Новый месяц из листа», корзина, память позиции, фоновый импорт/экспорт .xlsx/.csv (calamine + rust_xlsxwriter)"
+      - "Этап 2 (Форматирование + PDF + отдельное окно): палитра 36 цветов + #HEX + Recent 6, выравнивание/границы/объединение/формат по образцу, массовая вставка N строк, автодополнение, Fill Handle, Freeze Panes, сортировка/фильтр, защита формул, чеки 📎 в строках, чистый Rust экспорт PDF (table_pdf.rs), TablesAndroidBar и DetachedTableWindow на Windows"
+      - "Этап 3 (Универсальная ИИ-панель ✦ ИИ + фикс парсера задач): контекстный drawer/bottom sheet (Ctrl+J) с 8/6/8 действиями для Заметок/Задач/Таблиц, Flash/Pro, профили парсинга (💾 В правила) + Few-Shot, мультимодальные чеки/PDF до 5 файлов + детекция дубликатов + офлайн-очередь ai_receipt_queue.json, предпросмотр с уточнением/Стоп/Undo; исправлены ```json-блоки и пустой [] в task_extractor.rs / ai_assistant.rs"
+      - "Этап 4 (Глобальный поиск + сквозные ссылки + vault.meta + документация): единый FTS5-поиск GlobalSearchModal (🌐 / Ctrl+Shift+F) по Заметкам/Задачам/Таблицам/Корзине с переходом в книгу+лист+ячейку, навигация по ссылкам [Название](:/table_id/sheet_id/cell), расширение IntegritySummary (workbooks/sheets/table_cells) и синхронизация SPEC/ARCHITECTURE/DECISIONS/CHANGELOG/ATLAS/HANDOFF"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -199,5 +207,5 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все изменения Шага 25 выполнены и проверены расширенным статическим аудитом (размеры всех файлов .rs/.slint/.kt/.xml < 500 строк, ноль todo!/unimplemented!, валидность Android XML/R.*/Manifest, баланс скобок Slint, I18n/иконки и сигнатуры Rust <-> Slint <-> JNI)."
+  - "Все 4 этапа Шага 26 (Таблицы, Универсальная ИИ-панель, Глобальный поиск, сквозные ссылки и целостность vault.meta) выполнены и проверены расширенным статическим аудитом (все файлы .rs/.slint <= 500 строк, ноль todo!/unimplemented!, валидность Slint глобалов/коллбэков/иконок/импортов и Rust-символов)."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

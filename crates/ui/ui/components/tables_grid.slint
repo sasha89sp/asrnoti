@@ -1,0 +1,295 @@
+import { Theme } from "../theme.slint";
+import { I18nTables } from "../i18n_tables.slint";
+import { TablesState, TableRowUiItem, TableCellUiItem, TableColHeaderItem } from "../tables_state.slint";
+import { FluentButton, UiIcon } from "widgets.slint";
+
+export component TablesGridView inherits Rectangle {
+    background: Theme.bg-card;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+
+    FocusScope {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        key-pressed(ev) => {
+            if ev.modifiers.control && (ev.text == "z" || ev.text == "Z") { TablesState.undo(); return accept; }
+            if ev.modifiers.control && (ev.text == "y" || ev.text == "Y") { TablesState.redo(); return accept; }
+            if ev.modifiers.control && (ev.text == "c" || ev.text == "C") { TablesState.copy-selection(); return accept; }
+            if ev.modifiers.control && ev.modifiers.shift && (ev.text == "v" || ev.text == "V") { TablesState.paste-selection(true); return accept; }
+            if ev.modifiers.control && (ev.text == "v" || ev.text == "V") { TablesState.paste-selection(false); return accept; }
+            if ev.modifiers.control && (ev.text == "f" || ev.text == "F" || ev.text == "h" || ev.text == "H") {
+                TablesState.find-replace-open = true; return accept;
+            }
+            if ev.modifiers.control && ev.text == ";" { TablesState.insert-today-date(); return accept; }
+            if ev.modifiers.control && ev.text == Key.Home { TablesState.jump-home(); return accept; }
+            if ev.modifiers.control && ev.text == Key.DownArrow { TablesState.jump-end(); return accept; }
+            if ev.text == Key.Delete { TablesState.clear-selection(); return accept; }
+            if ev.text == Key.UpArrow { TablesState.move-cursor(-1, 0, ev.modifiers.shift); return accept; }
+            if ev.text == Key.DownArrow { TablesState.move-cursor(1, 0, ev.modifiers.shift); return accept; }
+            if ev.text == Key.LeftArrow { TablesState.move-cursor(0, -1, ev.modifiers.shift); return accept; }
+            if ev.text == Key.RightArrow { TablesState.move-cursor(0, 1, ev.modifiers.shift); return accept; }
+            if ev.text == Key.Tab { TablesState.move-cursor(0, ev.modifiers.shift ? -1 : 1, false); return accept; }
+            if ev.text == Key.Return { TablesState.move-cursor(1, 0, false); return accept; }
+            return reject;
+        }
+
+        VerticalLayout {
+            spacing: 0px;
+
+            // Column headers row
+            Rectangle {
+                height: 28px;
+                background: Theme.bg-panel;
+                HorizontalLayout {
+                    spacing: 0px;
+                    // Top-left corner selector
+                    Rectangle {
+                        width: 56px;
+                        background: Theme.bg-panel;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text {
+                            text: "№";
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: Theme.text-dim;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { TablesState.jump-home(); }
+                        }
+                    }
+
+                    for col-hdr in TablesState.visible-cols : Rectangle {
+                        width: col-hdr.width-px * 1px;
+                        background: col-hdr.is-active ? Theme.accent-soft : Theme.bg-panel;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        HorizontalLayout {
+                            padding-left: 4px; padding-right: 2px; spacing: 2px;
+                            Text {
+                                horizontal-stretch: 1;
+                                text: col-hdr.label + (col-hdr.is-sorted-asc ? " ↑" : (col-hdr.is-sorted-desc ? " ↓" : ""));
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: col-hdr.is-active ? Theme.accent : Theme.text-muted;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            // Compact resize handle on right edge (double click = auto-fit, click = widen)
+                            Rectangle {
+                                width: 6px;
+                                background: rta.has-hover ? Theme.accent : Colors.transparent;
+                                rta := TouchArea {
+                                    mouse-cursor: col-resize;
+                                    clicked => { TablesState.resize-col(col-hdr.col, 24); }
+                                    double-clicked => { TablesState.autofit-col(col-hdr.col); }
+                                }
+                            }
+                        }
+                        TouchArea {
+                            width: parent.width - 8px;
+                            mouse-cursor: pointer;
+                            clicked => { TablesState.sort-by-col(col-hdr.col, !col-hdr.is-sorted-asc); }
+                        }
+                    }
+                }
+            }
+
+            // Virtualized rows viewport
+            Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+                background: Theme.bg-card;
+
+                // Mouse wheel vertical/horizontal viewport scroll
+                TouchArea {
+                    width: parent.width; height: parent.height;
+                    scroll-event(ev) => {
+                        if ev.delta-y < 0px { TablesState.scroll-grid(3, 0); return accept; }
+                        if ev.delta-y > 0px { TablesState.scroll-grid(-3, 0); return accept; }
+                        if ev.delta-x < 0px { TablesState.scroll-grid(0, 1); return accept; }
+                        if ev.delta-x > 0px { TablesState.scroll-grid(0, -1); return accept; }
+                        return reject;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 0px;
+
+                    for row-item in TablesState.visible-rows : Rectangle {
+                        height: row-item.is-frozen ? 30px : 28px;
+                        background: row-item.is-frozen ? Theme.bg-panel : Theme.bg-card;
+
+                        HorizontalLayout {
+                            spacing: 0px;
+                            // Row number + receipt attachment badge + context trigger
+                            Rectangle {
+                                width: 56px;
+                                background: row-item.is-active ? Theme.accent-soft : Theme.bg-panel;
+                                border-width: 1px;
+                                border-color: Theme.border;
+
+                                HorizontalLayout {
+                                    padding-left: 4px; padding-right: 3px; spacing: 2px;
+                                    alignment: space-between;
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: row-item.row-label;
+                                        font-size: 10.5px;
+                                        font-weight: row-item.is-active ? 700 : 500;
+                                        color: row-item.is-active ? Theme.accent : Theme.text-dim;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    if row-item.attachment-count > 0 : Rectangle {
+                                        width: 16px; height: 16px; border-radius: 4px;
+                                        background: Theme.accent-soft;
+                                        Text {
+                                            text: "📎"; font-size: 9px;
+                                            horizontal-alignment: center; vertical-alignment: center;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { TablesState.open-row-attachments(row-item.row); }
+                                        }
+                                    }
+                                }
+                                TouchArea {
+                                    width: row-item.attachment-count > 0 ? parent.width - 18px : parent.width;
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        TablesState.context-row = TablesState.context-row == row-item.row ? -1 : row-item.row;
+                                    }
+                                }
+                            }
+
+                            // Row cells
+                            for cell in row-item.cells : Rectangle {
+                                width: cell.width-px * 1px;
+                                background: cell.has-bg ? cell.bg-color
+                                    : (cell.is-in-range && !cell.is-active ? Theme.accent-soft
+                                        : (row-item.is-frozen ? Theme.bg-panel : Theme.bg-card));
+                                border-width: cell.is-active ? 2px
+                                    : (cell.has-ref-highlight ? 2px
+                                        : (cell.border-mode == "outer" ? 2px : 1px));
+                                border-color: cell.is-active ? Theme.accent
+                                    : (cell.has-ref-highlight ? cell.ref-color
+                                        : (cell.border-mode == "all" || cell.border-mode == "outer" ? Theme.text-muted : Theme.border));
+                                clip: true;
+
+                                // Bottom total accent border
+                                if cell.border-mode == "bottom_total" : Rectangle {
+                                    x: 0px; y: parent.height - 2px; width: parent.width; height: 2px;
+                                    background: Theme.accent;
+                                }
+
+                                // Cached Excel formula indicator dot
+                                if cell.is-cached-excel : Rectangle {
+                                    x: parent.width - 7px; y: 2px; width: 5px; height: 5px; border-radius: 3px;
+                                    background: Theme.warning;
+                                }
+
+                                // Fill handle on active cell bottom-right corner
+                                if cell.is-active : Rectangle {
+                                    x: parent.width - 7px; y: parent.height - 7px; width: 6px; height: 6px;
+                                    background: Theme.accent;
+                                    TouchArea {
+                                        mouse-cursor: crosshair;
+                                        clicked => { TablesState.fill-down-selection(); }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    padding-left: 6px; padding-right: 6px;
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: cell.display;
+                                        font-size: (cell.font-size-px > 0 ? cell.font-size-px : 12) * 1px;
+                                        font-weight: (cell.bold || row-item.is-frozen) ? 700 : 400;
+                                        font-italic: cell.italic;
+                                        color: cell.is-error ? Theme.danger
+                                            : (cell.is-negative ? Theme.danger
+                                                : (cell.has-fg ? cell.fg-color : Theme.text));
+                                        horizontal-alignment: cell.align == "center" || cell.is-checkbox ? center
+                                            : (cell.align == "right" ? right : left);
+                                        vertical-alignment: center;
+                                        wrap: cell.wrap ? word-wrap : no-wrap;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                TouchArea {
+                                    width: cell.is-active ? parent.width - 8px : parent.width;
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        TablesState.context-row = -1;
+                                        if cell.is-checkbox {
+                                            TablesState.toggle-checkbox-cell(cell.row, cell.col);
+                                        } else {
+                                            TablesState.click-cell(cell.row, cell.col, false, false);
+                                        }
+                                    }
+                                    double-clicked => { TablesState.double-click-cell(cell.row, cell.col); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Row context action bar when user clicks a row number
+            if TablesState.context-row >= 0 : Rectangle {
+                height: 32px;
+                background: Theme.bg-panel;
+                border-width: 1px;
+                border-color: Theme.accent;
+                HorizontalLayout {
+                    padding-left: 8px; padding-right: 8px; spacing: 6px; alignment: start;
+                    Text {
+                        text: "Строка \{TablesState.context-row + 1}:";
+                        font-size: 11px; font-weight: 700; color: Theme.accent; vertical-alignment: center;
+                    }
+                    FluentButton { label: I18nTables.row-above; compact: true; clicked => { TablesState.insert-row-above(); TablesState.context-row = -1; } }
+                    FluentButton { label: I18nTables.row-below; compact: true; clicked => { TablesState.insert-row-below(); TablesState.context-row = -1; } }
+                    FluentButton { label: I18nTables.row-del; compact: true; danger: true; clicked => { TablesState.delete-active-row(); TablesState.context-row = -1; } }
+                    FluentButton { label: "📎 " + I18nTables.attach-receipt; compact: true; clicked => { TablesState.attach-receipt-to-row(TablesState.context-row); TablesState.context-row = -1; } }
+                    FluentButton { label: "⏰ " + I18nTables.create-task-from-row; compact: true; accent: true; clicked => { TablesState.create-task-from-row(TablesState.context-row); TablesState.context-row = -1; } }
+                    FluentButton { label: "Скрыть"; compact: true; clicked => { TablesState.hide-row(TablesState.context-row); TablesState.context-row = -1; } }
+                    FluentButton { label: "×"; compact: true; flat: true; clicked => { TablesState.context-row = -1; } }
+                }
+            }
+
+            // Viewport navigation & quick scroll strip
+            Rectangle {
+                height: 26px;
+                background: Theme.bg-panel;
+                HorizontalLayout {
+                    padding-left: 8px; padding-right: 8px; spacing: 6px; alignment: space-between;
+                    HorizontalLayout {
+                        spacing: 4px; alignment: start;
+                        FluentButton { label: "▲"; compact: true; flat: true; clicked => { TablesState.scroll-grid(-10, 0); } }
+                        FluentButton { label: "▼"; compact: true; flat: true; clicked => { TablesState.scroll-grid(10, 0); } }
+                        FluentButton { label: "◀"; compact: true; flat: true; clicked => { TablesState.scroll-grid(0, -3); } }
+                        FluentButton { label: "▶"; compact: true; flat: true; clicked => { TablesState.scroll-grid(0, 3); } }
+                        FluentButton { label: "⤒ A1"; compact: true; flat: true; clicked => { TablesState.jump-home(); } }
+                        FluentButton { label: "⤓ " + I18nTables.jump-end; compact: true; flat: true; clicked => { TablesState.jump-end(); } }
+                    }
+                    Text {
+                        text: TablesState.selection-stats-text;
+                        font-size: 11px;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+    }
+}

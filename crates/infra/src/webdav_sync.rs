@@ -1,4 +1,5 @@
 use crate::crypto::{CryptoError, CryptoVault};
+use crate::table_sync::{sync_tables_chunked, TableSyncOutcome};
 use crate::vault_manager::{
     decode_integrity_from_header, encode_integrity_into_header, VaultHeader,
 };
@@ -12,8 +13,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use thiserror::Error;
 use voicenote_core::{
-    compute_integrity_summary, merge_notes, merge_portable_configs, ConfigMergeOutcome,
-    IntegritySummary, MergeOutcome, Note, Notebook, PortableSyncConfig, SyncState, WebDavConfig,
+    compute_integrity_summary_full, merge_notes, merge_portable_configs, ConfigMergeOutcome,
+    IntegritySummary, MergeOutcome, Note, Notebook, PortableSyncConfig, Sheet, SyncState,
+    WebDavConfig, Workbook,
 };
 
 const LEASE_PATH: &str = "locks/sync.lease";
@@ -55,6 +57,13 @@ pub struct ConflictRecord {
 }
 
 #[derive(Debug, Clone, Default)]
+pub struct TableSyncPayload {
+    pub workbooks: Vec<voicenote_core::Workbook>,
+    pub sheets: Vec<voicenote_core::Sheet>,
+    pub profiles: Vec<voicenote_core::AiParsingProfile>,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct SyncOutcome {
     pub new_rev: u64,
     pub pushed_notes: usize,
@@ -69,6 +78,7 @@ pub struct SyncOutcome {
     pub updated_notes: Vec<Note>,
     pub updated_notebooks: Vec<Notebook>,
     pub conflicts: Vec<ConflictRecord>,
+    pub table_sync: TableSyncOutcome,
     pub remote_integrity: Option<IntegritySummary>,
     pub synced_integrity: Option<IntegritySummary>,
 }
@@ -88,7 +98,7 @@ pub fn fetch_remote_integrity(
 }
 
 /// Runs bidirectional WebDAV synchronization with lock/lease protection, AES-256-GCM E2EE (`<uuid>.enc`),
-/// binary `blobs/` sync, `db/vault.meta` sharing, tombstones, and deterministic `rev`/`seq` merging.
+/// binary `blobs/` sync, per-sheet table chunks (`sheet_<uuid>.enc`), `db/vault.meta` sharing, tombstones, and deterministic `rev`/`seq` merging.
 #[allow(clippy::too_many_arguments)]
 pub fn run_bidirectional_sync(
     config: &WebDavConfig,
@@ -100,6 +110,7 @@ pub fn run_bidirectional_sync(
     local_notebooks: &[Notebook],
     local_notes: &[Note],
     local_tombstones: &[(String, i64)],
+    local_tables: &TableSyncPayload,
     blobs_dir: &Path,
     local_vault_meta: Option<&[u8]>,
     vault: Option<&CryptoVault>,
@@ -130,6 +141,7 @@ pub fn run_bidirectional_sync(
         local_notebooks,
         local_notes,
         local_tombstones,
+        local_tables,
         blobs_dir,
         local_vault_meta,
         adopted_vault_meta,
@@ -148,6 +160,7 @@ fn sync_inner(
     local_notebooks: &[Notebook],
     local_notes: &[Note],
     local_tombstones: &[(String, i64)],
+    local_tables: &TableSyncPayload,
     blobs_dir: &Path,
     local_vault_meta: Option<&[u8]>,
     adopted_vault_meta: Option<Vec<u8>>,
@@ -166,6 +179,12 @@ fn sync_inner(
     let mut remote_config: Option<PortableSyncConfig> = None;
 
     for file_name in &remote_files {
+        if file_name.starts_with("wb_")
+            || file_name.starts_with("sheet_")
+            || file_name.starts_with("aiprofile_")
+        {
+            continue;
+        }
         if !file_name.ends_with(".enc") && !file_name.ends_with(".json") {
             continue;
         }
@@ -353,6 +372,17 @@ fn sync_inner(
     // 4. Sync referenced encrypted binary blobs (audio & resources)
     outcome.synced_blobs = sync_blobs(client, blobs_dir, &active_notes_for_blobs, e2ee, vault)?;
 
+    // 4b. Sync table workbooks, per-sheet deflate+E2EE chunks, and AI parsing profiles
+    outcome.table_sync = sync_tables_chunked(
+        client,
+        &remote_files,
+        e2ee,
+        vault,
+        &local_tables.workbooks,
+        &local_tables.sheets,
+        &local_tables.profiles,
+    )?;
+
     // 5. Compute deterministic post-sync integrity summary & persist to cloud db/vault.meta
     let mut final_nb_map: HashMap<String, Notebook> = local_notebooks
         .iter()
@@ -374,7 +404,25 @@ fn sync_inner(
     }
     let merged_nbs: Vec<Notebook> = final_nb_map.into_values().collect();
     let merged_notes: Vec<Note> = final_note_map.into_values().collect();
-    let summary = compute_integrity_summary(&merged_nbs, &merged_notes);
+    let mut final_wb_map: HashMap<String, Workbook> = local_tables
+        .workbooks
+        .iter()
+        .map(|w| (w.id.clone(), w.clone()))
+        .collect();
+    for w in &outcome.table_sync.updated_workbooks {
+        final_wb_map.insert(w.id.clone(), w.clone());
+    }
+    let mut final_sh_map: HashMap<String, Sheet> = local_tables
+        .sheets
+        .iter()
+        .map(|sh| (sh.id.clone(), sh.clone()))
+        .collect();
+    for sh in &outcome.table_sync.updated_sheets {
+        final_sh_map.insert(sh.id.clone(), sh.clone());
+    }
+    let merged_wbs: Vec<Workbook> = final_wb_map.into_values().collect();
+    let merged_sheets: Vec<Sheet> = final_sh_map.into_values().collect();
+    let summary = compute_integrity_summary_full(&merged_nbs, &merged_notes, &merged_wbs, &merged_sheets);
 
     let mut header = read_remote_vault_header(client)?
         .or_else(|| {

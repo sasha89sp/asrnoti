@@ -8,7 +8,7 @@ use std::time::Instant;
 use voicenote_core::{Note, Notebook, PortableSyncConfig, WebDavConfig};
 use voicenote_infra::{
     fetch_remote_integrity, run_bidirectional_sync, save_json_atomic, upload_vnbak_to_webdav,
-    CryptoVault, WebDavClient,
+    CryptoVault, TableSyncPayload, WebDavClient,
 };
 use voicenote_ui::MainWindow;
 
@@ -62,6 +62,7 @@ pub fn spawn_webdav_sync(
     local_notebooks: Vec<Notebook>,
     local_notes: Vec<Note>,
     local_tombstones: Vec<(String, i64)>,
+    local_tables: TableSyncPayload,
     blobs_dir: PathBuf,
     local_vault_meta: Option<Vec<u8>>,
     vault: Option<Arc<CryptoVault>>,
@@ -79,6 +80,7 @@ pub fn spawn_webdav_sync(
             &local_notebooks,
             &local_notes,
             &local_tombstones,
+            &local_tables,
             &blobs_dir,
             local_vault_meta.as_deref(),
             vault.as_deref(),
@@ -112,6 +114,21 @@ pub fn spawn_webdav_sync(
                     for del_id in res.deleted_note_ids {
                         let _ = s.store.delete_note_permanently(&del_id);
                     }
+                    for wb in res.table_sync.updated_workbooks {
+                        let _ = s.store.upsert_workbook(wb);
+                    }
+                    let all_wbs = s.store.list_workbooks();
+                    for sheet in res.table_sync.updated_sheets {
+                        let (wb_t, wb_tr) = all_wbs
+                            .iter()
+                            .find(|w| w.id == sheet.workbook_id)
+                            .map(|w| (w.title.as_str(), w.deleted_at.is_some()))
+                            .unwrap_or(("Таблица", false));
+                        let _ = s.store.upsert_sheet(sheet, wb_t, wb_tr);
+                    }
+                    for prof in res.table_sync.updated_profiles {
+                        let _ = s.store.upsert_ai_profile(prof);
+                    }
                     if let Some(remote_cfg) = res.updated_config {
                         s.config.apply_portable_sync(&remote_cfg);
                         let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
@@ -138,14 +155,29 @@ pub fn spawn_webdav_sync(
                     } else {
                         ""
                     };
+                    let tbl_mark = if res.table_sync.pushed_sheets > 0 || res.table_sync.pulled_sheets > 0 || res.table_sync.sheet_conflicts > 0 {
+                        format!(
+                            " · листы ↑{} ↓{}{}",
+                            res.table_sync.pushed_sheets,
+                            res.table_sync.pulled_sheets,
+                            if res.table_sync.sheet_conflicts > 0 {
+                                format!(" ⚠{}", res.table_sync.sheet_conflicts)
+                            } else {
+                                String::new()
+                            }
+                        )
+                    } else {
+                        String::new()
+                    };
                     let summary = format!(
-                        "WebDAV rev #{}: ↑{} ↓{} · blobs: {} · #{}{}",
+                        "WebDAV rev #{}: ↑{} ↓{} · blobs: {} · #{}{}{}",
                         res.new_rev,
                         res.pushed_notes,
                         res.pulled_notes,
                         res.synced_blobs,
                         s.local_integrity.hash6,
-                        cfg_mark
+                        cfg_mark,
+                        tbl_mark
                     );
                     s.webdav_test_status = summary.clone();
                     s.push_log(summary.clone());

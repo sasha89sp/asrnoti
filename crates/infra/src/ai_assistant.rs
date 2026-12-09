@@ -253,12 +253,13 @@ pub fn parse_ai_assistant_response(
     default_notebook: &str,
     now: DateTime<Local>,
 ) -> AiAssistantTurnResult {
-    let json_slice = extract_json_object(raw).unwrap_or(raw.trim());
+    let cleaned = strip_markdown_code_fences(raw);
+    let json_slice = extract_json_object(&cleaned).unwrap_or(cleaned.trim());
     if let Ok(parsed) = serde_json::from_str::<RawAiResponse>(json_slice) {
         let mut draft_tasks = Vec::new();
         for t in parsed.tasks {
             let title = t.title.trim().to_string();
-            if title.is_empty() {
+            if title.is_empty() || is_technical_or_boilerplate_line(&title) {
                 continue;
             }
             let due_at_ms = parse_flexible_due_string(&t.due, now);
@@ -307,10 +308,22 @@ pub fn parse_ai_assistant_response(
         return AiAssistantTurnResult { reply, draft_tasks };
     }
 
-    // Fallback: if Gemini replied with plain list text, parse it deterministically
-    let fallback_tasks = parse_offline_task_list(raw, default_notebook, now);
+    // Never turn broken JSON fragments or fenced empty arrays into fake task cards
+    let trimmed = cleaned.trim();
+    if trimmed == "[]" || trimmed == "{}" || trimmed.starts_with('{') || trimmed.starts_with('[') {
+        return AiAssistantTurnResult {
+            reply: "ИИ не вернул новых задач.".into(),
+            draft_tasks: Vec::new(),
+        };
+    }
+
+    // Fallback: if Gemini replied with plain list text, parse it deterministically and drop syntax junk
+    let fallback_tasks: Vec<DraftTaskItem> = parse_offline_task_list(&cleaned, default_notebook, now)
+        .into_iter()
+        .filter(|t| !is_technical_or_boilerplate_line(&t.title))
+        .collect();
     AiAssistantTurnResult {
-        reply: raw.trim().to_string(),
+        reply: cleaned.trim().to_string(),
         draft_tasks: fallback_tasks,
     }
 }
@@ -319,6 +332,42 @@ fn extract_json_object(raw: &str) -> Option<&str> {
     let start = raw.find('{')?;
     let end = raw.rfind('}')?;
     (end > start).then_some(&raw[start..=end])
+}
+
+/// Removes ```json / ``` markdown fences so raw syntax never leaks into task titles.
+pub fn strip_markdown_code_fences(raw: &str) -> String {
+    raw.lines()
+        .filter(|line| !line.trim_start().starts_with("```"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Detects JSON punctuation, markdown fence artifacts, or "no tasks found" boilerplate.
+pub fn is_technical_or_boilerplate_line(line: &str) -> bool {
+    let t = line.trim();
+    if t.is_empty() || t.starts_with("```") || !t.chars().any(|c| c.is_alphanumeric()) {
+        return true;
+    }
+    if matches!(
+        t,
+        "[" | "]" | "[]" | "{" | "}" | "{}" | "," | "}," | "]," | "null" | "json" | "JSON"
+    ) {
+        return true;
+    }
+    if (t.starts_with('"') && t.contains("\":"))
+        || t.starts_with("\"title\":")
+        || t.starts_with("\"body\":")
+        || t.starts_with("\"due")
+        || t.starts_with("\"tasks\":")
+        || t.starts_with("\"reply\":")
+    {
+        return true;
+    }
+    matches!(
+        t.to_lowercase().as_str(),
+        "нет задач" | "задач не найдено" | "задачи не найдены" | "задач нет"
+            | "no tasks" | "no tasks found" | "none"
+    )
 }
 
 #[cfg(test)]
@@ -336,5 +385,12 @@ mod tests {
         assert_eq!(res.draft_tasks[0].due_label, "10.04.2026 09:00");
         assert_eq!(res.draft_tasks[0].notebook_name, "Проекты");
         assert_eq!(res.draft_tasks[0].tags, vec!["дом"]);
+    }
+
+    #[test]
+    fn ignores_fenced_empty_tasks_json() {
+        let now = Local.with_ymd_and_hms(2026, 3, 1, 10, 0, 0).unwrap();
+        let res = parse_ai_assistant_response("```json\n[]\n```", "Задачи", now);
+        assert!(res.draft_tasks.is_empty());
     }
 }

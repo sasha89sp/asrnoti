@@ -60,6 +60,9 @@ pub fn bind_callbacks(
     crate::dictation_controller::bind_dictation_history_callbacks(ui, &state);
     crate::local_llm_controller::bind_local_llm_callbacks(ui, &state);
     crate::widget_controller::bind_widget_main_callbacks(ui, &state, &widget_handle);
+    crate::table_controller::bind_table_callbacks(ui, &state);
+    crate::ai_panel_controller::bind_ai_panel_callbacks(ui, &state);
+    crate::global_search_controller::bind_global_search_callbacks(ui, &state);
 }
 
 fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
@@ -71,6 +74,7 @@ fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             s.active_scope = match scope_str.as_str() {
                 "starred" => ScopeFilter::Starred,
                 "todo" => ScopeFilter::Todo,
+                "tables" => ScopeFilter::Tables,
                 "dictation-history" => ScopeFilter::DictationHistory,
                 "conflicts" => ScopeFilter::Conflicts,
                 "trash" => ScopeFilter::Trash,

@@ -1,0 +1,34 @@
+import { Theme } from "../theme.slint";
+import { TablesState } from "../tables_state.slint";
+import { FluentButton } from "widgets.slint";
+
+/// Mobile above-keyboard quick accessory bar for formulas and rapid numeric entry on Android.
+export component TablesAndroidBar inherits Rectangle {
+    height: 38px;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.bg-panel;
+
+    HorizontalLayout {
+        padding-left: 6px; padding-right: 6px;
+        spacing: 5px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: 4px;
+            FluentButton { label: "="; compact: true; accent: true; clicked => { TablesState.insert-android-token("="); } }
+            FluentButton { label: "+"; compact: true; clicked => { TablesState.insert-android-token("+"); } }
+            FluentButton { label: "−"; compact: true; clicked => { TablesState.insert-android-token("-"); } }
+            FluentButton { label: "Σ"; compact: true; clicked => { TablesState.insert-autosum(); } }
+            FluentButton { label: ";"; compact: true; clicked => { TablesState.insert-android-token(";"); } }
+        }
+
+        HorizontalLayout {
+            spacing: 4px;
+            FluentButton { label: "Tab →"; compact: true; clicked => { TablesState.insert-android-token("tab"); } }
+            FluentButton { label: "Enter ↓"; compact: true; accent: true; clicked => { TablesState.insert-android-token("enter"); } }
+            FluentButton { label: "🎙"; compact: true; clicked => { TablesState.open-ai-for-tables(); } }
+        }
+    }
+}

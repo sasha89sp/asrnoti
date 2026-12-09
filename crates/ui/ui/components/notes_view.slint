@@ -12,6 +12,7 @@ import { DictationHistoryPane } from "dictation_history_view.slint";
 import { NoteCardRow } from "note_card.slint";
 import { NoteEditorPane } from "note_editor.slint";
 import { QuickCaptureBar } from "quick_capture_bar.slint";
+import { TablesWorkspace } from "tables_workspace.slint";
 
 export component NotesWorkspace inherits Rectangle {
     in property <bool> is-recording: false;
@@ -233,8 +234,12 @@ export component NotesWorkspace inherits Rectangle {
                 open-hotkey-settings => { root.open-hotkey-settings(); } open-all-notes => { root.open-all-notes(); }
             }
 
+            if root.active-scope == "tables" : TablesWorkspace {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+            }
+
             Rectangle {
-                visible: root.active-scope != "conflicts" && root.active-scope != "dictation-history" && (!Theme.is-mobile || !root.mobile-showing-editor);
+                visible: root.active-scope != "conflicts" && root.active-scope != "dictation-history" && root.active-scope != "tables" && (!Theme.is-mobile || !root.mobile-showing-editor);
                 x: 0px;
                 y: 0px;
                 width: Theme.is-mobile ? parent.width : root.list-pane-width;
@@ -373,7 +378,7 @@ export component NotesWorkspace inherits Rectangle {
                 }
             }
 
-            if !Theme.is-mobile && root.active-scope != "conflicts" && root.active-scope != "dictation-history" : PanelSplitter {
+            if !Theme.is-mobile && root.active-scope != "conflicts" && root.active-scope != "dictation-history" && root.active-scope != "tables" : PanelSplitter {
                 x: root.list-pane-width;
                 y: 0px;
                 height: parent.height;
@@ -382,7 +387,7 @@ export component NotesWorkspace inherits Rectangle {
             }
 
             note-editor := NoteEditorPane {
-                visible: root.active-scope != "conflicts" && root.active-scope != "dictation-history" && (!Theme.is-mobile || root.mobile-showing-editor);
+                visible: root.active-scope != "conflicts" && root.active-scope != "dictation-history" && root.active-scope != "tables" && (!Theme.is-mobile || root.mobile-showing-editor);
                 x: Theme.is-mobile ? 0px : (root.list-pane-width + 7px);
                 y: 0px;
                 width: Theme.is-mobile ? parent.width : max(240px, parent.width - root.list-pane-width - 7px);

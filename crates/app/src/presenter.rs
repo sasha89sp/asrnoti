@@ -9,7 +9,10 @@ use voicenote_core::{
     OfflineSttMode, PasteMode, ThemeMode, UnlockMode,
 };
 use voicenote_infra::list_vnbak_backups;
-use voicenote_ui::{BackupItem, I18n, I18nWidget, MainWindow, OfflineModelItem, Theme, EMBEDDED_CHANGELOG};
+use voicenote_ui::{
+    BackupItem, I18n, I18nTables, I18nWidget, MainWindow, OfflineModelItem, TablesState, Theme,
+    EMBEDDED_CHANGELOG,
+};
 
 pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     let en = state.config.language == Language::En;
@@ -27,6 +30,7 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     );
     ui.global::<I18n>().set_lang(if en { "en".into() } else { "ru".into() });
     ui.global::<I18nWidget>().set_en(en);
+    ui.global::<I18nTables>().set_en(en);
     ui.set_widget_open_on_startup(state.config.windows.tasks_widget.open_on_startup);
     ui.set_widget_placement_mode(state.config.windows.tasks_widget.placement.clone().into());
 
@@ -34,6 +38,9 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     project_selected_editor(state, ui);
     crate::presenter_extra::project_integrity_history_and_ai(state, ui);
     crate::local_llm_controller::project_local_llm_to_ui(state, ui);
+    crate::table_presenter::project_tables_to_global(state, &ui.global::<TablesState>());
+    crate::table_window_controller::sync_detached_if_open(state);
+    crate::ai_panel_controller::project_ai_panel_to_ui(state, ui);
 
     ui.set_is_recording(state.is_recording);
     ui.set_walk_mode(state.config.audio.walk_mode);

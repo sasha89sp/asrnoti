@@ -1,3 +1,4 @@
+use crate::ai_assistant::{is_technical_or_boilerplate_line, strip_markdown_code_fences};
 use chrono::{
     DateTime, Datelike, Days, Duration, Local, Months, NaiveDate, NaiveDateTime, NaiveTime,
     TimeZone,
@@ -31,13 +32,12 @@ struct GeminiTaskDto {
 /// with resolved local deadlines, recurrence (`daily`/`weekly`/`monthly`), and priority (`0..=3`).
 pub fn parse_extracted_tasks(raw: &str, now_local: DateTime<Local>) -> Vec<ExtractedTask> {
     if let Some(json_tasks) = try_parse_json_tasks(raw, now_local) {
-        if !json_tasks.is_empty() {
-            return json_tasks;
-        }
+        return json_tasks;
     }
 
+    let cleaned_raw = strip_markdown_code_fences(raw);
     let mut out = Vec::new();
-    for line in raw.lines() {
+    for line in cleaned_raw.lines() {
         let trimmed = line
             .trim()
             .trim_start_matches("- [ ] ")
@@ -46,7 +46,7 @@ pub fn parse_extracted_tasks(raw: &str, now_local: DateTime<Local>) -> Vec<Extra
             .trim_start_matches("- ")
             .trim_start_matches("* ")
             .trim();
-        if trimmed.is_empty() {
+        if trimmed.is_empty() || is_technical_or_boilerplate_line(trimmed) {
             continue;
         }
         let lower = trimmed.to_lowercase();
@@ -62,16 +62,18 @@ pub fn parse_extracted_tasks(raw: &str, now_local: DateTime<Local>) -> Vec<Extra
         });
     }
 
-    if out.is_empty() && !raw.trim().is_empty() {
-        let clean = raw.trim();
-        let lower = clean.to_lowercase();
-        out.push(ExtractedTask {
-            title: truncate_title(clean, 72),
-            body: format!("- [ ] {clean}"),
-            due_ms: infer_due_ms(&lower, now_local),
-            repeat: infer_repeat(&lower),
-            priority: infer_priority(&lower),
-        });
+    if out.is_empty() {
+        let clean = cleaned_raw.trim();
+        if !clean.is_empty() && !is_technical_or_boilerplate_line(clean) {
+            let lower = clean.to_lowercase();
+            out.push(ExtractedTask {
+                title: truncate_title(clean, 72),
+                body: format!("- [ ] {clean}"),
+                due_ms: infer_due_ms(&lower, now_local),
+                repeat: infer_repeat(&lower),
+                priority: infer_priority(&lower),
+            });
+        }
     }
     out
 }
@@ -477,5 +479,13 @@ mod tests {
             detect_and_strip_voice_task_trigger("Просто обычная заметка о задаче", triggers),
             None
         );
+    }
+
+    #[test]
+    fn never_creates_garbage_tasks_from_fenced_empty_json() {
+        let now = Local::now();
+        assert!(parse_extracted_tasks("```json\n[]\n```", now).is_empty());
+        assert!(parse_extracted_tasks("```\n[]\n```", now).is_empty());
+        assert!(parse_extracted_tasks("Задач не найдено", now).is_empty());
     }
 }
