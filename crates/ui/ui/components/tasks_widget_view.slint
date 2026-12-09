@@ -162,7 +162,7 @@ export component TasksWidgetView inherits Rectangle {
                     alignment: center;
 
                     WidgetIconBtn { icon: @image-url("../icons/mic.svg"); dark: root.dark-theme; clicked => { root.start-voice-task(); } }
-                    WidgetIconBtn { icon: @image-url("../icons/plus.svg"); accent: true; dark: root.dark-theme; clicked => { root.quick-add-open = !root.quick-add-open; if root.quick-add-open { qa-inp.focus(); } } }
+                    WidgetIconBtn { icon: @image-url("../icons/plus.svg"); accent: true; dark: root.dark-theme; clicked => { root.quick-add-open = !root.quick-add-open; } }
                     WidgetIconBtn {
                         icon: root.dark-theme ? @image-url("../icons/sun.svg") : @image-url("../icons/moon.svg");
                         dark: root.dark-theme;
@@ -194,6 +194,11 @@ export component TasksWidgetView inherits Rectangle {
                     border-color: qa-inp.has-focus ? #2563eb : (root.dark-theme ? #383844 : #cbd5e1);
                     background: root.dark-theme ? #16161a : #ffffff;
                     clip: true;
+
+                    TouchArea {
+                        mouse-cursor: MouseCursor.text;
+                        clicked => { qa-inp.focus(); }
+                    }
 
                     if root.quick-title == "" : Text {
                         x: 8px; y: 0px; width: parent.width - 16px; height: parent.height;
