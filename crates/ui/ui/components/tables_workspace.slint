@@ -46,9 +46,6 @@ export component TablesWorkspace inherits Rectangle {
 
             TablesToolbar { vertical-stretch: 0; }
 
-            if TablesState.color-picker-open : TablesColorAndFormatPanel { vertical-stretch: 0; }
-            if TablesState.bulk-rows-modal-open : TablesBulkRowsPanel { vertical-stretch: 0; }
-
             // Background Excel import progress / post-import report banner
             if TablesState.import-busy || TablesState.import-report-text != "" : Rectangle {
                 vertical-stretch: 0;
@@ -308,6 +305,42 @@ export component TablesWorkspace inherits Rectangle {
 
             // Mobile above-keyboard quick formula/entry bar (Android)
             if Theme.is-mobile : TablesAndroidBar { vertical-stretch: 0; }
+        }
+
+        // Floating Color & Format Picker popover overlay (never shifts the table grid)
+        if TablesState.color-picker-open : Rectangle {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            background: Colors.transparent;
+            TouchArea {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                pointer-event(ev) => {
+                    if ev.kind == PointerEventKind.down { TablesState.color-picker-open = false; }
+                }
+            }
+            TablesColorAndFormatPanel {
+                x: 8px;
+                y: 76px;
+                width: min(parent.width - 16px, max(540px, self.preferred-width));
+                height: self.preferred-height;
+            }
+        }
+
+        // Floating Bulk Rows (+N строк) popover overlay (never shifts the table grid)
+        if TablesState.bulk-rows-modal-open : Rectangle {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            background: Colors.transparent;
+            TouchArea {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                pointer-event(ev) => {
+                    if ev.kind == PointerEventKind.down { TablesState.bulk-rows-modal-open = false; }
+                }
+            }
+            TablesBulkRowsPanel {
+                x: 8px;
+                y: 76px;
+                width: min(parent.width - 16px, max(520px, self.preferred-width));
+                height: self.preferred-height;
+            }
         }
     }
 }

@@ -84,6 +84,7 @@ pub fn bind_table_callbacks_on_global(
     bind_workbook_and_sheet_cbs(ts, state, weak);
     crate::table_edit_controller::bind_cell_and_nav_cbs(ts, state, weak);
     crate::table_format_controller::bind_format_and_ops_cbs(ts, state, weak);
+    crate::table_resize_controller::bind_table_resize_cbs(ts, state, weak);
     crate::table_io_controller::bind_table_io_and_links(ts, state, weak);
 }
 

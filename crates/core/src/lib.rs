@@ -81,8 +81,9 @@ pub use table_models::{
 };
 pub use table_ops::{
     col_to_letters, create_new_month_template_sheet, excel_serial_to_ru_date, format_cell_ref,
-    format_evaluated_display, format_grouped_number, letters_to_col, normalize_ru_date_text,
-    parse_cell_ref_coords, parse_localized_number, parse_tsv_csv_grid,
+    format_clipboard_tsv, format_evaluated_display, format_grouped_number, letters_to_col,
+    normalize_ru_date_text, parse_cell_ref_coords, parse_clipboard_table_grid,
+    parse_localized_number, parse_tsv_csv_grid,
 };
 pub use table_types_extra::{
     clamp_table_zoom, AiParsingProfile, EvaluatedCell, ExcelImportReport, FormulaRefHighlight,

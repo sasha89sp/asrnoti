@@ -21,6 +21,15 @@ export component TablesGridFooter inherits VerticalLayout {
                 text: "Строка \{TablesState.context-row + 1}:";
                 font-size: 11px; font-weight: 700; color: Theme.accent; vertical-alignment: center;
             }
+            VerticalLayout { alignment: center; FluentButton {
+                label: TablesState.voice-dictating ? "Стоп" : "Надиктовать";
+                has-icon: true;
+                icon: TablesState.voice-dictating ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
+                compact: true;
+                accent: !TablesState.voice-dictating;
+                danger: TablesState.voice-dictating;
+                clicked => { TablesState.toggle-voice-dictation(); }
+            } }
             VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-above; compact: true; clicked => { TablesState.insert-row-above(); TablesState.context-row = -1; } } }
             VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-below; compact: true; clicked => { TablesState.insert-row-below(); TablesState.context-row = -1; } } }
             VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-del; compact: true; danger: true; clicked => { TablesState.delete-active-row(); TablesState.context-row = -1; } } }

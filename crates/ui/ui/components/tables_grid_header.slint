@@ -1,9 +1,14 @@
 import { Theme } from "../theme.slint";
 import { TablesState } from "../tables_state.slint";
 
-/// Zoom-scaled sticky column header strip for TablesGridView (`№`, `A`, `B`, `C`, …).
+/// Zoom-scaled sticky column header strip for TablesGridView (`№`, `A`, `B`, `C`, …)
+/// with persistent TouchArea for smooth mouse drag-to-resize and double-click auto-fit.
 export component TablesGridHeader inherits Rectangle {
     callback focus-grid();
+    property <int> hover-resize-col: -1;
+    property <int> resizing-col: -1;
+    property <float> resize-start-x: 0;
+    property <bool> did-drag: false;
 
     height: TablesState.col-header-h-px * 1px;
     vertical-stretch: 0;
@@ -48,7 +53,7 @@ export component TablesGridHeader inherits Rectangle {
             background: col-hdr.is-active ? Theme.accent-soft : Theme.bg-panel;
 
             HorizontalLayout {
-                padding-left: 4px; padding-right: 2px; spacing: 2px;
+                padding-left: 4px; padding-right: 4px; spacing: 2px;
                 Text {
                     horizontal-stretch: 1;
                     text: col-hdr.label + (col-hdr.is-sorted-asc ? " ↑" : (col-hdr.is-sorted-desc ? " ↓" : ""));
@@ -59,30 +64,66 @@ export component TablesGridHeader inherits Rectangle {
                     vertical-alignment: center;
                     overflow: elide;
                 }
-                Rectangle {
-                    width: 6px;
-                    horizontal-stretch: 0;
-                    background: rta.has-hover ? Theme.accent : Colors.transparent;
-                    rta := TouchArea {
-                        mouse-cursor: col-resize;
-                        clicked => { TablesState.resize-col(col-hdr.col, 24); }
-                        double-clicked => { TablesState.autofit-col(col-hdr.col); }
-                    }
+            }
+            Rectangle {
+                x: parent.width - ((root.resizing-col == col-hdr.col || (col-hdr-ta.has-hover && root.hover-resize-col == col-hdr.col)) ? 3px : 1px);
+                y: 0px;
+                width: (root.resizing-col == col-hdr.col || (col-hdr-ta.has-hover && root.hover-resize-col == col-hdr.col)) ? 3px : 1px;
+                height: parent.height;
+                background: (root.resizing-col == col-hdr.col || (col-hdr-ta.has-hover && root.hover-resize-col == col-hdr.col)) ? Theme.accent : Theme.border;
+            }
+            Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
+        }
+    }
+
+    // Single persistent TouchArea outside `for` loop so live column-width model updates never interrupt dragging
+    col-hdr-ta := TouchArea {
+        x: TablesState.row-header-w-px * 1px;
+        y: 0px;
+        width: max(0px, parent.width - TablesState.row-header-w-px * 1px);
+        height: parent.height;
+        mouse-cursor: (root.resizing-col >= 0 || root.hover-resize-col >= 0) ? col-resize : pointer;
+
+        moved => {
+            if root.resizing-col >= 0 && self.pressed {
+                if ((self.mouse-x / 1px) - root.resize-start-x) > 1.5 || (root.resize-start-x - (self.mouse-x / 1px)) > 1.5 {
+                    root.did-drag = true;
+                }
+                TablesState.drag-col-resize(root.resizing-col, (self.mouse-x / 1px) - root.resize-start-x);
+            } else if !self.pressed {
+                root.hover-resize-col = TablesState.hit-col-resize-edge(self.mouse-x / 1px);
+            }
+        }
+
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                TablesState.inline-editing = false;
+                TablesState.ctx-menu-open = false;
+                root.focus-grid();
+                root.hover-resize-col = TablesState.hit-col-resize-edge(self.mouse-x / 1px);
+                if root.hover-resize-col >= 0 {
+                    root.resizing-col = root.hover-resize-col;
+                    root.resize-start-x = self.mouse-x / 1px;
+                    root.did-drag = false;
+                    TablesState.begin-col-resize(root.resizing-col);
+                } else {
+                    root.resizing-col = -1;
+                    root.did-drag = false;
+                }
+            } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                if root.resizing-col >= 0 {
+                    root.resizing-col = -1;
+                    TablesState.end-col-resize();
+                } else if ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left && !root.did-drag {
+                    TablesState.click-col-header(self.mouse-x / 1px);
                 }
             }
-            Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: parent.height; background: Theme.border; }
-            Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
-            TouchArea {
-                x: 0px; y: 0px;
-                width: max(0px, parent.width - 7px);
-                height: parent.height;
-                mouse-cursor: pointer;
-                clicked => {
-                    TablesState.inline-editing = false;
-                    TablesState.ctx-menu-open = false;
-                    root.focus-grid();
-                    TablesState.sort-by-col(col-hdr.col, !col-hdr.is-sorted-asc);
-                }
+        }
+
+        double-clicked => {
+            root.hover-resize-col = TablesState.hit-col-resize-edge(self.mouse-x / 1px);
+            if root.hover-resize-col >= 0 {
+                TablesState.autofit-col(root.hover-resize-col);
             }
         }
     }

@@ -276,19 +276,17 @@ pub fn bind_audio_and_ai_callbacks(
         let rec = recorder.clone();
         let duck = ducker.clone();
         move |append: bool| {
-            let (currently_recording, clip_mode) = st
+            let (currently_recording, clip_mode, table_voice_mode) = st
                 .lock()
-                .map(|s| (s.is_recording, s.clipboard_dictation_mode))
-                .unwrap_or((false, false));
+                .map(|s| (s.is_recording, s.clipboard_dictation_mode, s.tables.voice_target_cell.is_some()))
+                .unwrap_or((false, false, false));
             let ctx = RecordingStopContext {
-                state: &st,
-                weak: &weak,
-                capture: &cap,
-                recorder: &rec,
-                ducker: &duck,
+                state: &st, weak: &weak, capture: &cap, recorder: &rec, ducker: &duck,
             };
             if !currently_recording {
                 start_recording_session(&ctx, append);
+            } else if table_voice_mode {
+                crate::table_voice_controller::finish_table_cell_dictation(&ctx, false);
             } else if clip_mode {
                 crate::dictation_controller::finish_clipboard_dictation(&ctx, false);
             } else {
@@ -300,6 +298,13 @@ pub fn bind_audio_and_ai_callbacks(
     let tc1 = toggle_capture.clone();
     ui.on_toggle_record(move || tc1(false));
     ui.on_append_voice(move || toggle_capture(true));
+    {
+        let (st, weak, cap, rec, duck) = (state.clone(), ui.as_weak(), capture.clone(), recorder.clone(), ducker.clone());
+        ui.on_toggle_table_voice_dictation(move || {
+            let ctx = RecordingStopContext { state: &st, weak: &weak, capture: &cap, recorder: &rec, ducker: &duck };
+            crate::table_voice_controller::toggle_table_cell_dictation(&ctx);
+        });
+    }
 
     let st = state.clone();
     let weak = ui.as_weak();

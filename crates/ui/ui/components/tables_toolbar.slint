@@ -247,6 +247,18 @@ export component TablesToolbar inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 FluentButton {
+                    label: TablesState.voice-dictating ? ("Стоп " + TablesState.voice-target-ref) : "";
+                    has-icon: true;
+                    icon: TablesState.voice-dictating ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
+                    compact: true;
+                    danger: TablesState.voice-dictating;
+                    tooltip: TablesState.voice-dictating ? "Остановить голосовую диктовку в ячейку" : "Надиктовать голосом в выбранную ячейку";
+                    clicked => { TablesState.toggle-voice-dictation(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                FluentButton {
                     label: "Σ";
                     compact: true;
                     tooltip: I18nTables.autosum-tt;

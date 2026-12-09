@@ -230,3 +230,75 @@ pub fn parse_tsv_csv_grid(text: &str) -> Vec<Vec<String>> {
         .map(|line| line.split(delim).map(|c| c.trim().trim_matches('"').to_string()).collect())
         .collect()
 }
+
+/// Encodes a 2D table selection into RFC-4180 TSV for OS clipboard copy.
+/// Cells containing tabs, newlines, or quotes are safely quoted so round-trip paste stays exact.
+pub fn format_clipboard_tsv(rows: &[Vec<String>]) -> String {
+    rows.iter()
+        .map(|row| {
+            row.iter()
+                .map(|cell| {
+                    if cell.contains(['\t', '\n', '\r', '"']) {
+                        format!("\"{}\"", cell.replace('"', "\"\""))
+                    } else {
+                        cell.clone()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\t")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Parses clipboard text for pasting into a spreadsheet.
+/// Never splits plain prose on `,` or `;`. Splits into a grid ONLY when tab-separated (TSV)
+/// or explicitly marked as internal multi-row copy (`treat_newlines_as_rows`); otherwise keeps
+/// the entire text verbatim inside a single 1×1 cell.
+pub fn parse_clipboard_table_grid(text: &str, treat_newlines_as_rows: bool) -> Vec<Vec<String>> {
+    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    if normalized.is_empty() {
+        return Vec::new();
+    }
+    if !normalized.contains('\t') && !treat_newlines_as_rows {
+        return vec![vec![normalized]];
+    }
+    let body = normalized.strip_suffix('\n').unwrap_or(&normalized);
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut cur_row: Vec<String> = Vec::new();
+    let mut cur_cell = String::new();
+    let mut in_quotes = false;
+    let mut chars = body.chars().peekable();
+    let mut at_cell_start = true;
+
+    while let Some(ch) = chars.next() {
+        if in_quotes {
+            if ch == '"' {
+                if chars.peek() == Some(&'"') {
+                    chars.next();
+                    cur_cell.push('"');
+                } else {
+                    in_quotes = false;
+                }
+            } else {
+                cur_cell.push(ch);
+            }
+        } else if ch == '"' && at_cell_start {
+            in_quotes = true;
+            at_cell_start = false;
+        } else if ch == '\t' {
+            cur_row.push(std::mem::take(&mut cur_cell));
+            at_cell_start = true;
+        } else if ch == '\n' {
+            cur_row.push(std::mem::take(&mut cur_cell));
+            rows.push(std::mem::take(&mut cur_row));
+            at_cell_start = true;
+        } else {
+            cur_cell.push(ch);
+            at_cell_start = false;
+        }
+    }
+    cur_row.push(cur_cell);
+    rows.push(cur_row);
+    rows
+}

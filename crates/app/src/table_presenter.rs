@@ -50,7 +50,8 @@ pub fn compute_row_height_px(
             }
         }
     }
-    scaled_px(base.min(96.0), zoom_pct)
+    let max_h = if sheet.row_heights.contains_key(&row) { 320.0 } else { 96.0 };
+    scaled_px(base.min(max_h), zoom_pct)
 }
 
 pub fn compute_visible_cols(sheet: &Sheet, scroll_col: u16) -> Vec<u16> {
@@ -204,6 +205,15 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
     ts.set_zoom_pct(i32::from(zoom));
     ts.set_row_header_w_px(scaled_px(56.0, zoom));
     ts.set_col_header_h_px(scaled_px(28.0, zoom));
+    let voice_active = state.is_recording && tbl.voice_target_cell.is_some();
+    ts.set_voice_dictating(voice_active);
+    ts.set_voice_target_ref(
+        tbl.voice_target_cell
+            .as_ref()
+            .map(|(_, _, r, c)| format_cell_ref(*r, *c))
+            .unwrap_or_default()
+            .into(),
+    );
 
     let recent_swatches: Vec<ColorSwatchItem> = tbl
         .view_memory

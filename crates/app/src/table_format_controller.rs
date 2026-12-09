@@ -245,7 +245,7 @@ pub fn bind_format_and_ops_cbs(
             let c = col.max(0) as u16;
             mutate_active_sheet(&mut s, true, |sh| {
                 let cur = sh.col_width_px(c) as i32;
-                let next = if cur >= 260 { 92 } else { (cur + delta).clamp(56, 320) };
+                let next = (cur + delta).clamp(48, 600);
                 sh.col_widths.insert(c, next as u16);
             });
         }
@@ -261,10 +261,10 @@ pub fn bind_format_and_ops_cbs(
                     .cells
                     .values()
                     .filter_map(|row| row.get(&c))
-                    .map(|cell| cell.raw.chars().count())
+                    .map(|cell| cell.raw.lines().map(|l| l.chars().count()).max().unwrap_or(0))
                     .max()
                     .unwrap_or(8);
-                sh.col_widths.insert(c, ((max_len * 8 + 24) as u16).clamp(72, 280));
+                sh.col_widths.insert(c, ((max_len * 8 + 26) as u16).clamp(72, 520));
             });
         }
         refresh(&st, &w);

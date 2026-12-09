@@ -11,7 +11,8 @@ use slint::{ComponentHandle, Weak};
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
     clamp_table_zoom, col_to_letters, evaluate_sheet, fill_range_from_anchor, format_cell_ref,
-    parse_tsv_csv_grid, CellNumberFormat, MAX_TABLE_COLS, MAX_TABLE_ROWS,
+    format_clipboard_tsv, parse_clipboard_table_grid, CellNumberFormat, MAX_TABLE_COLS,
+    MAX_TABLE_ROWS,
 };
 use voicenote_platform::{copy_text_to_clipboard, read_text_from_clipboard};
 use voicenote_ui::{MainWindow, TablesState};
@@ -92,15 +93,16 @@ fn copy_selection_to_clipboard(s: &mut AppState) {
     let (r1, c1, r2, c2) = s.tables.selection_bounds();
     let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
     if let Some(sh) = sheets.iter().find(|x| x.id == s.tables.active_sheet_id) {
-        let lines: Vec<String> = (r1..=r2)
+        let rows: Vec<Vec<String>> = (r1..=r2)
             .map(|r| {
                 (c1..=c2)
                     .map(|c| sh.get_cell(r, c).map(|cell| cell.raw.clone()).unwrap_or_default())
-                    .collect::<Vec<_>>()
-                    .join("\t")
+                    .collect()
             })
             .collect();
-        let _ = copy_text_to_clipboard(&lines.join("\n"));
+        let tsv = format_clipboard_tsv(&rows);
+        s.tables.last_copied_tsv = Some(tsv.clone());
+        let _ = copy_text_to_clipboard(&tsv);
     }
 }
 
@@ -441,38 +443,45 @@ pub fn bind_cell_and_nav_cbs(
     ts.on_paste_selection(move |values_only| {
         if let Ok(mut s) = st.lock() {
             if let Some(clip) = read_text_from_clipboard() {
-                let grid = parse_tsv_csv_grid(&clip);
-                let (sr, sc) = (s.tables.active_row, s.tables.active_col);
-                mutate_active_sheet(&mut s, true, |sh| {
-                    for (dr, row) in grid.iter().enumerate() {
-                        for (dc, val) in row.iter().enumerate() {
-                            let (r, c) = (sr + dr as u32, sc + dc as u16);
+                let is_internal = s.tables.last_copied_tsv.as_deref() == Some(clip.as_str());
+                let grid = parse_clipboard_table_grid(&clip, is_internal);
+                if !grid.is_empty() {
+                    let (r1, c1, r2, c2) = s.tables.selection_bounds();
+                    let selected_coords = s.tables.selected_cells_vec();
+                    let is_single = grid.len() == 1 && grid[0].len() == 1;
+                    mutate_active_sheet(&mut s, true, |sh| {
+                        let apply_val = |sh: &mut voicenote_core::Sheet, r: u32, c: u16, val: &str| {
                             let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
-                            cell.raw = if values_only && val.starts_with('=') {
-                                val.trim_start_matches('=').to_string()
-                            } else {
-                                val.clone()
-                            };
+                            cell.raw = if values_only && val.starts_with('=') { val.trim_start_matches('=').to_string() } else { val.to_string() };
+                            cell.cached_value = None; cell.cached_num = None; cell.is_cached_excel_formula = false;
                             sh.set_cell(r, c, cell);
+                        };
+                        if is_single {
+                            let val = &grid[0][0];
+                            for (r, c) in selected_coords { apply_val(sh, r, c, val); }
+                        } else {
+                            let (gh, gw) = (grid.len() as u32, grid.iter().map(Vec::len).max().unwrap_or(1) as u16);
+                            let (sel_h, sel_w) = (r2 - r1 + 1, c2 - c1 + 1);
+                            let tile_rows = if sel_h > gh && sel_h % gh == 0 { sel_h } else { gh };
+                            let tile_cols = if sel_w > gw && sel_w % gw == 0 { sel_w } else { gw };
+                            for dr in 0..tile_rows {
+                                let src_row = &grid[(dr % gh) as usize];
+                                for dc in 0..tile_cols {
+                                    if let Some(val) = src_row.get((dc % gw) as usize) { apply_val(sh, r1 + dr, c1 + dc, val); }
+                                }
+                            }
                         }
-                    }
-                });
-                { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
+                    });
+                    { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
+                }
             }
         }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
-    ts.on_fill_down_selection(move || {
-        if let Ok(mut s) = st.lock() { fill_down_active(&mut s); }
-        refresh(&st, &w);
-    });
+    ts.on_fill_down_selection(move || { if let Ok(mut s) = st.lock() { fill_down_active(&mut s); } refresh(&st, &w); });
     let (st, w) = (state.clone(), weak.clone());
-    ts.on_clear_selection(move || {
-        if let Ok(mut s) = st.lock() { clear_selected_cells(&mut s); }
-        refresh(&st, &w);
-    });
+    ts.on_clear_selection(move || { if let Ok(mut s) = st.lock() { clear_selected_cells(&mut s); } refresh(&st, &w); });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_insert_today_date(move || {
         if let Ok(mut s) = st.lock() {
@@ -481,4 +490,6 @@ pub fn bind_cell_and_nav_cbs(
         }
         refresh(&st, &w);
     });
+    let w = weak.clone();
+    ts.on_toggle_voice_dictation(move || { if let Some(ui) = w.upgrade() { ui.invoke_toggle_table_voice_dictation(); } });
 }

@@ -27,6 +27,11 @@ export component TablesColorAndFormatPanel inherits Rectangle {
     border-width: 1px;
     border-color: Theme.border-strong;
     background: Theme.bg-panel;
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: #00000066;
+
+    TouchArea { x: 0px; y: 0px; width: parent.width; height: parent.height; }
 
     VerticalLayout {
         padding: 8px;

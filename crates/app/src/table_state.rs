@@ -37,6 +37,10 @@ pub struct TableAppState {
     pub import_report_text: String,
     pub detached_window_open: bool,
     pub zoom_pct: u16,
+    pub last_copied_tsv: Option<String>,
+    pub resizing_col_start: Option<(u16, u16)>,
+    pub resizing_row_start: Option<(u32, u16)>,
+    pub voice_target_cell: Option<(String, String, u32, u16)>,
 }
 
 impl TableAppState {
@@ -119,6 +123,10 @@ impl TableAppState {
             import_report_text: String::new(),
             detached_window_open: false,
             zoom_pct,
+            last_copied_tsv: None,
+            resizing_col_start: None,
+            resizing_row_start: None,
+            voice_target_cell: None,
         }
     }
 

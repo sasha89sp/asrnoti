@@ -94,7 +94,10 @@ pub fn pump_policies_and_triggers(
 
     if let Some(reason) = stop_reason {
         tracker.silence_started_at = None;
-        let clip_mode = state.lock().map(|s| s.clipboard_dictation_mode).unwrap_or(false);
+        let (clip_mode, table_voice_mode) = state
+            .lock()
+            .map(|s| (s.clipboard_dictation_mode, s.tables.voice_target_cell.is_some()))
+            .unwrap_or((false, false));
         let ctx = RecordingStopContext {
             state,
             weak,
@@ -102,7 +105,9 @@ pub fn pump_policies_and_triggers(
             recorder,
             ducker,
         };
-        if clip_mode {
+        if table_voice_mode {
+            crate::table_voice_controller::finish_table_cell_dictation(&ctx, false);
+        } else if clip_mode {
             crate::dictation_controller::finish_clipboard_dictation(&ctx, false);
         } else {
             finish_active_recording(&ctx, reason);

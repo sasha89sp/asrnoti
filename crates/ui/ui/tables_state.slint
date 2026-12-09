@@ -164,6 +164,10 @@ export global TablesState {
     in-out property <float> ctx-menu-x: 0;
     in-out property <float> ctx-menu-y: 0;
 
+    // Direct voice dictation into active table cell
+    in-out property <bool> voice-dictating: false;
+    in-out property <string> voice-target-ref: "";
+
     callback create-workbook();
     callback select-workbook(string);
     callback rename-workbook(string);
@@ -221,6 +225,18 @@ export global TablesState {
     callback toggle-merge-selection();
     callback resize-col(int, int);
     callback autofit-col(int);
+    callback hit-col-resize-edge(float) -> int;
+    callback click-col-header(float);
+    callback begin-col-resize(int);
+    callback drag-col-resize(int, float);
+    callback end-col-resize();
+    callback hit-row-resize-edge(float) -> int;
+    callback click-row-header(float, float);
+    callback begin-row-resize(int);
+    callback drag-row-resize(int, float);
+    callback end-row-resize();
+    callback autofit-row(int);
+    callback toggle-voice-dictation();
     callback toggle-freeze-header();
     callback toggle-freeze-col-a();
     callback toggle-formula-protection();

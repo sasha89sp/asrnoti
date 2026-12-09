@@ -119,6 +119,14 @@ export component TablesContextMenu inherits Rectangle {
                 has-icon: true; icon: @image-url("../icons/edit.svg");
                 triggered => { root.dismiss(); root.edit-active-cell(); }
             }
+            CtxMenuItem {
+                label: TablesState.voice-dictating ? "Остановить диктовку" : "Надиктовать в ячейку";
+                has-icon: true;
+                icon: TablesState.voice-dictating ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
+                accent: !TablesState.voice-dictating;
+                danger: TablesState.voice-dictating;
+                triggered => { TablesState.toggle-voice-dictation(); root.dismiss(); }
+            }
             CtxMenuDivider {}
 
             CtxMenuItem {

@@ -7,6 +7,10 @@ import { TablesGridFooter } from "tables_grid_footer.slint";
 
 export component TablesGridView inherits Rectangle {
     property <bool> dragging-selection: false;
+    property <int> hover-resize-row: -1;
+    property <int> resizing-row: -1;
+    property <float> resize-row-start-y: 0;
+    property <bool> did-drag-row: false;
 
     background: Theme.bg-card;
     border-radius: Theme.radius-md;
@@ -149,26 +153,16 @@ export component TablesGridView inherits Rectangle {
                                                     UiIcon { source: @image-url("../icons/attach.svg"); size: 11px; tint: Theme.accent; }
                                                 }
                                             }
-                                            TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => { TablesState.open-row-attachments(row-item.row); }
-                                            }
                                         }
                                     }
                                 }
                                 Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: parent.height; background: Theme.border; }
-                                Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
-                                TouchArea {
-                                    x: 0px; y: 0px;
-                                    width: row-item.attachment-count > 0 ? max(0px, parent.width - 20px) : parent.width;
-                                    height: parent.height;
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        TablesState.inline-editing = false;
-                                        TablesState.ctx-menu-open = false;
-                                        grid-focus.focus();
-                                        TablesState.context-row = TablesState.context-row == row-item.row ? -1 : row-item.row;
-                                    }
+                                Rectangle {
+                                    x: 0px;
+                                    y: parent.height - ((root.resizing-row == row-item.row || (row-hdr-ta.has-hover && root.hover-resize-row == row-item.row)) ? 3px : 1px);
+                                    width: parent.width;
+                                    height: (root.resizing-row == row-item.row || (row-hdr-ta.has-hover && root.hover-resize-row == row-item.row)) ? 3px : 1px;
+                                    background: (root.resizing-row == row-item.row || (row-hdr-ta.has-hover && root.hover-resize-row == row-item.row)) ? Theme.accent : Theme.border;
                                 }
                             }
 
@@ -297,6 +291,55 @@ export component TablesGridView inherits Rectangle {
                     }
                 }
 
+                // Persistent TouchArea over row-number strip for smooth drag-to-resize rows & double-click auto-fit
+                row-hdr-ta := TouchArea {
+                    x: 0px; y: 0px;
+                    width: TablesState.row-header-w-px * 1px;
+                    height: parent.height;
+                    mouse-cursor: (root.resizing-row >= 0 || root.hover-resize-row >= 0) ? row-resize : pointer;
+                    moved => {
+                        if root.resizing-row >= 0 && self.pressed {
+                            if ((self.mouse-y / 1px) - root.resize-row-start-y) > 1.5 || (root.resize-row-start-y - (self.mouse-y / 1px)) > 1.5 { root.did-drag-row = true; }
+                            TablesState.drag-row-resize(root.resizing-row, (self.mouse-y / 1px) - root.resize-row-start-y);
+                        } else if !self.pressed {
+                            root.hover-resize-row = TablesState.hit-row-resize-edge(self.mouse-y / 1px);
+                        }
+                    }
+                    pointer-event(ev) => {
+                        if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                            TablesState.inline-editing = false;
+                            TablesState.ctx-menu-open = false;
+                            grid-focus.focus();
+                            root.hover-resize-row = TablesState.hit-row-resize-edge(self.mouse-y / 1px);
+                            if root.hover-resize-row >= 0 {
+                                root.resizing-row = root.hover-resize-row;
+                                root.resize-row-start-y = self.mouse-y / 1px;
+                                root.did-drag-row = false;
+                                TablesState.begin-row-resize(root.resizing-row);
+                            } else {
+                                root.resizing-row = -1;
+                                root.did-drag-row = false;
+                            }
+                        } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                            if root.resizing-row >= 0 {
+                                root.resizing-row = -1;
+                                TablesState.end-row-resize();
+                            } else if ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left && !root.did-drag-row {
+                                TablesState.click-row-header(self.mouse-x / 1px, self.mouse-y / 1px);
+                            }
+                        }
+                    }
+                    double-clicked => {
+                        root.hover-resize-row = TablesState.hit-row-resize-edge(self.mouse-y / 1px);
+                        if root.hover-resize-row >= 0 { TablesState.autofit-row(root.hover-resize-row); }
+                    }
+                    scroll-event(ev) => {
+                        if ev.delta-y < 0px { TablesState.scroll-grid(3, 0); return accept; }
+                        if ev.delta-y > 0px { TablesState.scroll-grid(-3, 0); return accept; }
+                        return reject;
+                    }
+                }
+
                 // Single persistent TouchArea over data cells: smooth drag-select, Ctrl+Click, double-click edit, ПКМ menu
                 grid-ta := TouchArea {
                     x: TablesState.row-header-w-px * 1px;
@@ -386,29 +429,10 @@ export component TablesGridView inherits Rectangle {
                     FocusScope {
                         x: 5px; y: 0px; width: max(0px, parent.width - 10px); height: parent.height;
                         key-pressed(ev) => {
-                            if ev.text == Key.Escape {
-                                TablesState.inline-editing = false;
-                                grid-focus.focus();
-                                return accept;
-                            }
-                            if ev.text == Key.Tab {
-                                TablesState.commit-inline-edit(TablesState.inline-edit-text, 0, ev.modifiers.shift ? -1 : 1);
-                                TablesState.inline-editing = false;
-                                grid-focus.focus();
-                                return accept;
-                            }
-                            if ev.text == Key.UpArrow {
-                                TablesState.commit-inline-edit(TablesState.inline-edit-text, -1, 0);
-                                TablesState.inline-editing = false;
-                                grid-focus.focus();
-                                return accept;
-                            }
-                            if ev.text == Key.DownArrow {
-                                TablesState.commit-inline-edit(TablesState.inline-edit-text, 1, 0);
-                                TablesState.inline-editing = false;
-                                grid-focus.focus();
-                                return accept;
-                            }
+                            if ev.text == Key.Escape { TablesState.inline-editing = false; grid-focus.focus(); return accept; }
+                            if ev.text == Key.Tab { TablesState.commit-inline-edit(TablesState.inline-edit-text, 0, ev.modifiers.shift ? -1 : 1); TablesState.inline-editing = false; grid-focus.focus(); return accept; }
+                            if ev.text == Key.UpArrow { TablesState.commit-inline-edit(TablesState.inline-edit-text, -1, 0); TablesState.inline-editing = false; grid-focus.focus(); return accept; }
+                            if ev.text == Key.DownArrow { TablesState.commit-inline-edit(TablesState.inline-edit-text, 1, 0); TablesState.inline-editing = false; grid-focus.focus(); return accept; }
                             if ev.modifiers.control && (ev.text == "м" || ev.text == "М") { inline-inp.paste(); return accept; }
                             if ev.modifiers.control && (ev.text == "с" || ev.text == "С") { inline-inp.copy(); return accept; }
                             if ev.modifiers.control && (ev.text == "ч" || ev.text == "Ч") { inline-inp.cut(); return accept; }
