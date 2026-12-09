@@ -110,7 +110,7 @@ impl<'a> EvalContext<'a> {
     fn eval_formula(&mut self, sheet_idx: usize, formula: &str) -> Val {
         let Ok(tokens) = tokenize(formula) else { return Val::Err("#SYNTAX!".into()); };
         if tokens.is_empty() { return Val::Empty; }
-        let mut parser = Parser { tokens: &tokens, pos: 0, sheet_idx, ctx: self };
+        let mut parser = Parser { tokens, pos: 0, sheet_idx, ctx: self };
         parser.parse_comparison()
     }
 }
@@ -121,7 +121,7 @@ enum ArgItem {
 }
 
 struct Parser<'a, 'b> {
-    tokens: &'a [Tok],
+    tokens: Vec<Tok>,
     pos: usize,
     sheet_idx: usize,
     ctx: &'b mut EvalContext<'a>,

@@ -377,11 +377,11 @@ mod tests {
     #[test]
     fn renders_valid_multipage_pdf_with_styles() {
         let mut sh = Sheet::new("s1", "wb1", "Бюджет", 0, "2026-01-01T00:00:00Z");
-        sh.set_cell(0, 0, TableCell::plain("Статья"));
-        sh.set_cell(0, 1, TableCell::plain("Сумма"));
+        sh.set_cell(0, 0, TableCell::with_raw("Статья"));
+        sh.set_cell(0, 1, TableCell::with_raw("Сумма"));
         for r in 1..=45 {
-            sh.set_cell(r, 0, TableCell::plain(format!("Расход {r}")));
-            sh.set_cell(r, 1, TableCell::plain(format!("{}", r * 100)));
+            sh.set_cell(r, 0, TableCell::with_raw(format!("Расход {r}")));
+            sh.set_cell(r, 1, TableCell::with_raw(format!("{}", r * 100)));
         }
         let eval = evaluate_sheet(&[sh.clone()], "s1");
         let pdf = render_sheet_pdf_bytes("Финансы", &sh, &eval);

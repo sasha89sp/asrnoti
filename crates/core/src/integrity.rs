@@ -158,8 +158,11 @@ pub fn compute_integrity_summary_full(
         let non_empty: Vec<((u32, u16), String)> = sheet
             .cells
             .iter()
-            .filter(|(_, c)| !c.raw.is_empty())
-            .map(|(coord, c)| (*coord, normalize_line_endings(&c.raw)))
+            .flat_map(|(&r, cols)| {
+                cols.iter()
+                    .filter(|(_, c)| !c.raw.is_empty())
+                    .map(move |(&col, c)| ((r, col), normalize_line_endings(&c.raw)))
+            })
             .collect();
         table_cells_count = table_cells_count.saturating_add(non_empty.len());
         hasher.update(b"SH|");

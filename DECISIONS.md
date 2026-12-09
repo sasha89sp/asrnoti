@@ -103,12 +103,12 @@
 - `rusqlite` (`0.32`, `bundled` + опционально `sqlcipher`) — локальная БД SQLite, WAL, FTS5 (`notes_fts` + `table_cells_fts`), миграции и `VACUUM INTO`.
 - `flate2` (`1`, `rust_backend`) — чистый Rust-компрессор `zlib` для компактного постраничного хранения листов таблиц в SQLite/SQLCipher и чанках WebDAV.
 - `calamine` (`0.26`) — чистый Rust-ридер Excel `.xlsx`/`.xls`/`.ods` с чтением формул, кэшированных значений и листов.
-- `rust_xlsxwriter` (`0.80`) — чистый Rust-экспортёр `.xlsx` с сохранением формул, числовых форматов, цветов, рамок, ширин столбцов и закреплённых шапок.
+- `rust_xlsxwriter` (`0.79`) — чистый Rust-экспортёр `.xlsx` с сохранением формул, числовых форматов, цветов, рамок, ширин столбцов и закреплённых шапок.
 - `reqwest` (`0.12`, `blocking`, `rustls-tls-webpki-roots`, `socks`, `json`) — клиент Gemini API (аудио, мультимодальные чеки/PDF, текст), WebDAV (`MKCOL`/`PROPFIND`/`GET`/`PUT`/`DELETE`) и загрузка офлайн-моделей через HTTP/SOCKS5-прокси.
 - `base64` (`0.22`) — кодирование аудиофайлов, изображений/PDF для Gemini API и зашифрованных полей `vault.meta`.
 - `tar` (`0.4`) — чистый Rust TAR-движок для экспорта и импорта Joplin `.jex` и моделей Sherpa-ONNX.
 - `bzip2-rs` (`0.1`) — чистый Rust-декомпрессор `.tar.bz2` архивов моделей Sherpa-ONNX.
-- `zip` (`2.2`, `default-features = false`, `deflate`) — чистый Rust-распаковщик `.zip` архивов моделей Vosk с проверкой путей `enclosed_name()`.
+- `zip` (`>=2.2, <2.6`, `default-features = false`, `deflate`) — чистый Rust-распаковщик `.zip` архивов моделей Vosk с проверкой путей `enclosed_name()` (верхняя граница `<2.6` фиксирует совместимость `ZipFile<'a>` с `calamine 0.26`).
 - `cpal` (`0.15`, только `target_os = "windows"`) — нативный захват звука с микрофона через Windows WASAPI и перечисление устройств.
 - `windows-sys` (`0.59`, только `target_os = "windows"`, включая `Win32_System_Com`) — нативные Win32 API (трей, глобальные хоткеи + Push-to-Talk, Drag & Drop `WM_DROPFILES`, WASAPI Auto-Ducking, DPAPI, автовставка, Single Instance, автозапуск, диалоги файлов/папок, RAM).
 - `jni` (`0.21`, только `target_os = "android"`) — безопасный JNI-мост между Kotlin-сервисами Android и `libvoicenote_app.so`.

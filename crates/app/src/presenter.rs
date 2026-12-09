@@ -30,7 +30,7 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     );
     ui.global::<I18n>().set_lang(if en { "en".into() } else { "ru".into() });
     ui.global::<I18nWidget>().set_en(en);
-    ui.global::<I18nTables>().set_en(en);
+    ui.global::<I18nTables>().set_lang(if en { "en".into() } else { "ru".into() });
     ui.set_widget_open_on_startup(state.config.windows.tasks_widget.open_on_startup);
     ui.set_widget_placement_mode(state.config.windows.tasks_widget.placement.clone().into());
 

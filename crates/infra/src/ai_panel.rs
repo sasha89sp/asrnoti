@@ -210,7 +210,7 @@ pub fn run_universal_ai_panel_request(
 ) -> Result<AiPanelResult, SttError> {
     let client = GeminiClient::new(api_key, gemini_cfg.clone())?;
     let model_override = match req.model_tier {
-        AiModelTier::Flash => Some("gemini-2.5-flash"),
+        AiModelTier::Flash => None,
         AiModelTier::Pro => Some("gemini-2.5-pro"),
     };
     let full_prompt = assemble_universal_prompt(req);
@@ -271,7 +271,7 @@ fn assemble_universal_prompt(req: &AiPanelRequest) -> String {
             if let Some(prof) = &req.active_profile {
                 p.push_str(&format!(
                     "\nАктивный профиль разбора «{}»:\n{}\n",
-                    prof.name, prof.instruction
+                    prof.name, prof.prompt_instructions
                 ));
             }
             if !req.few_shot_examples.is_empty() {

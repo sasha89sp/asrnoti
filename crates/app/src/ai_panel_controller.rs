@@ -234,9 +234,12 @@ pub fn bind_ai_panel_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                     id: generate_joplin_id(),
                     name: clean.clone(),
                     workbook_id: Some(s.tables.active_workbook_id.clone()),
-                    instruction,
-                    few_shot_sample_count: 5,
+                    sheet_id: Some(s.tables.active_sheet_id.clone()),
+                    prompt_instructions: instruction,
+                    column_mapping_json: "{}".into(),
+                    created_at: now.clone(),
                     updated_at: now,
+                    deleted_at: None,
                     rev: 1,
                 };
                 let pid = prof.id.clone();
@@ -286,7 +289,7 @@ pub fn bind_ai_panel_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let (st, w) = (state.clone(), weak.clone());
     g.on_paste_clipboard_attachment(move || {
         if let Ok(mut s) = st.lock() {
-            if let Ok(text) = read_text_from_clipboard() {
+            if let Some(text) = read_text_from_clipboard() {
                 if !text.trim().is_empty() {
                     if let Some(ui) = w.upgrade() {
                         ui.global::<AiPanelState>().set_prompt_input(text.into());

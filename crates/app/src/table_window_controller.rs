@@ -83,9 +83,12 @@ pub fn sync_detached_table_window(state: &AppState, win: &DetachedTableWindow) {
         ThemeMode::System => state.platform.os_prefers_dark(),
     };
     let theme = win.global::<Theme>();
-    theme.set_dark(dark);
+    theme.set_is_dark(dark);
     theme.set_is_mobile(false);
-    win.global::<I18nTables>()
-        .set_en(state.config.language == Language::En);
+    win.global::<I18nTables>().set_lang(if state.config.language == Language::En {
+        "en".into()
+    } else {
+        "ru".into()
+    });
     project_tables_to_global(state, &win.global::<TablesState>());
 }

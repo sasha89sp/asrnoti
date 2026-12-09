@@ -269,7 +269,7 @@ pub fn bind_cell_and_nav_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_paste_selection(move |values_only| {
         if let Ok(mut s) = st.lock() {
-            if let Ok(clip) = read_text_from_clipboard() {
+            if let Some(clip) = read_text_from_clipboard() {
                 let grid = parse_tsv_csv_grid(&clip);
                 let (sr, sc) = (s.tables.active_row, s.tables.active_col);
                 mutate_active_sheet(&mut s, true, |sh| {

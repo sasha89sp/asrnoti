@@ -1,6 +1,8 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { FolderItem, TagItem, TagRowItem } from "../types.slint";
+import { AiPanelState } from "../ai_panel_state.slint";
+import { GlobalSearchState } from "../global_search_state.slint";
 import { SidebarPanel } from "sidebar.slint";
 import { FluentButton, UiIcon } from "widgets.slint";
 
@@ -48,7 +50,9 @@ export component MobileTopHeader inherits Rectangle {
 
             HorizontalLayout {
                 horizontal-stretch: 0;
-                spacing: 6px;
+                spacing: 4px;
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/globe.svg"); compact: true; flat: true; active: GlobalSearchState.open; clicked => { GlobalSearchState.open-modal(); } } }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/sparkles.svg"); compact: true; flat: true; active: AiPanelState.open; clicked => { AiPanelState.open-for-current-context(); } } }
                 VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; flat: true; clicked => { root.trigger-sync(); } } }
                 VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; flat: true; clicked => { root.lock-app(); } } }
             }

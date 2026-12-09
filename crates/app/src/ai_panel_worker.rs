@@ -194,7 +194,7 @@ pub fn apply_ai_panel_preview(s: &mut AppState) {
                     let mut next_r = sh.max_used_row() + 1;
                     for row in &prev.table_rows {
                         for (c_idx, val) in row.cells.iter().enumerate() {
-                            sh.set_cell(next_r, c_idx as u16, TableCell::plain(val.clone()));
+                            sh.set_cell(next_r, c_idx as u16, TableCell::with_raw(val.clone()));
                         }
                         if !attached_blob_ids.is_empty() {
                             sh.row_attachments

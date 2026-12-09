@@ -29,7 +29,7 @@ export component GlobalSearchModal inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    UiIcon { source: @image-url("../icons/globe.svg"); size: 16px; icon-color: Theme.accent; }
+                    UiIcon { source: @image-url("../icons/globe.svg"); size: 16px; tint: Theme.accent; }
                     Text {
                         text: "Поиск везде";
                         font-size: 14px;
@@ -157,7 +157,7 @@ export component GlobalSearchModal inherits Rectangle {
                                                     ? @image-url("../icons/trash.svg")
                                                     : @image-url("../icons/notes.svg")));
                                         size: 14px;
-                                        icon-color: hit.kind == "table" ? Theme.accent : Theme.text-muted;
+                                        tint: hit.kind == "table" ? Theme.accent : Theme.text-muted;
                                     }
                                 }
                             }
