@@ -1,6 +1,6 @@
 project: VoiceNote
 version: 0.8.0
-current_step: 26
+current_step: 28
 step_status: completed
 last_updated: "2026-12-09"
 
@@ -199,6 +199,20 @@ completed_milestones:
       - "Этап 3 (Универсальная ИИ-панель ✦ ИИ + фикс парсера задач): контекстный drawer/bottom sheet (Ctrl+J) с 8/6/8 действиями для Заметок/Задач/Таблиц, Flash/Pro, профили парсинга (💾 В правила) + Few-Shot, мультимодальные чеки/PDF до 5 файлов + детекция дубликатов + офлайн-очередь ai_receipt_queue.json, предпросмотр с уточнением/Стоп/Undo; исправлены ```json-блоки и пустой [] в task_extractor.rs / ai_assistant.rs"
       - "Этап 4 (Глобальный поиск + сквозные ссылки + vault.meta + документация): единый FTS5-поиск GlobalSearchModal (🌐 / Ctrl+Shift+F) по Заметкам/Задачам/Таблицам/Корзине с переходом в книгу+лист+ячейку, навигация по ссылкам [Название](:/table_id/sheet_id/cell), расширение IntegritySummary (workbooks/sheets/table_cells) и синхронизация SPEC/ARCHITECTURE/DECISIONS/CHANGELOG/ATLAS/HANDOFF"
 
+  - id: step_27_desktop_widget_fixes
+    title: "Исправление Виджета задач Windows: клики кнопок, прозрачность 30–100%, ресайз и скрытие из панели задач"
+    deliverables:
+      - "Core & Platform: поле opacity_pct (30..=100%, дефолт 92) и clamp_widget_opacity в crates/core/src/widget.rs; переписан crates/platform/src/windows_widget.rs — немодальные drag/resize через GetCursorPos + SetWindowPos, WS_EX_TOOLWINDOW без WS_EX_APPWINDOW (скрытие из панели задач через Hide→SetWindowLongPtrW→ShowNoActivate), WS_EX_LAYERED + SetLayeredWindowAttributes(LWA_ALPHA) и Win11 DwmSetWindowAttribute(DWMWCP_ROUND)"
+      - "UI & Controller: tasks_widget_window.slint (непрозрачная поверхность окна + коллбэки drag/resize/set-opacity), tasks_widget_view.slint + tasks_widget_parts.slint (изолированная зона перетаскивания слева, кнопка и выдвижная панель прозрачности opacity.svg с ползунком 30–100% и пресетами, 4-сторонний + угловой ресайз, индикатор записи), widget_controller.rs (отложенное повторное применение стиля 90мс + сохранение геометрии и прозрачности), settings_general.slint / settings_view.slint / app_window.slint / presenter.rs / platform_controller.rs"
+
+  - id: step_28_tables_layout_inline_edit_pkm_zoom
+    title: "Таблицы: исправление вёрстки, прямой ввод в ячейки, ПКМ-меню, аудит форматирования и масштаб 50–200%"
+    deliverables:
+      - "Вёрстка: vertical-stretch: 0 на всех верхних панелях/баннерах (tables_workspace.slint, tables_toolbar.slint с 28px строками, tables_color_picker.slint, tables_bulk_rows_modal.slint, tables_android_bar.slint) — сетка занимает всё доступное пространство без пустых разрывов"
+      - "Прямой ввод и ПКМ: постоянный inline-edit-box (TextInput поверх активной ячейки с set-selection-offsets в конец, прямой набор после одиночного клика через is_printable_key, двойной клик, F2, Enter/Tab/↑↓/Esc, Point-and-Click в формулах) и всплывающее меню по правой кнопке мыши tables_context_menu.slint + pointer_right_click_grid"
+      - "Форматирование и дата: отрисовка Underline (U) и Strikethrough (S) в ячейках, normalize_ru_date_text + вставка сегодняшней даты по кнопке «Дата», база шрифта 12px (8..28), HEX без #, корректное переключение палитры Заливка/Текст, расчёт высоты строк при wrap/крупном шрифте и визуальное объединение ячеек"
+      - "Масштаб таблицы 50–200%: zoom_pct в TableViewMemory (table_types_extra.rs, table_state.rs), масштабирование всех ячеек/шрифтов/шапок/чекбоксов/hit-test в table_presenter.rs и table_edit_controller.rs, кнопки −/100%/+ в tables_grid_footer.slint и хоткеи Ctrl++/Ctrl+-/Ctrl+0 в основном и отдельном окне"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -207,6 +221,6 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все 4 этапа Шага 26 (Таблицы, Универсальная ИИ-панель, Глобальный поиск, сквозные ссылки и целостность vault.meta) собрались и запустились на Windows; в v0.8.0 исправлены 5 выявленных замечаний: ПКМ поверх выделенного текста (NoteTextArea / StyledInput), выделение диапазона перетаскиванием ЛКМ и мультивыделение Ctrl+Клик в Таблицах, синхронизация закрытия ИИ-панели (AiPanelState.close-panel), работа + Стлб. / − Стлб. и полная визуальная полировка Таблиц (10 новых SVG-иконок без тофу □ и эмодзи, нативные чекбоксы, сетка 20×36 без пустой зоны справа, 1px линии и всегда видимая нижняя панель навигации/итогов)."
+  - "Все 4 этапа Шага 26, исправления Виджета задач Windows (Шаг 27) и исправления Таблиц (Шаг 28: вёрстка, прямой ввод в ячейки, ПКМ-меню, подчёркивание/зачёркивание/Дата/форматирование и масштаб 50–200%) реализованы и синхронизированы между Slint и Rust."
   - "Все исходные файлы .rs/.slint укладываются в лимит <= 500 строк, содержат 0 заглушек todo!/unimplemented! и 0 расхождений между Slint-глобалами/структурами/коллбэками и Rust."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

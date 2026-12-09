@@ -95,7 +95,7 @@ pub fn start_platform_event_pump(
     let smoothed_level = RefCell::new(0.0_f32);
     let last_rec_sec = RefCell::new(None::<u64>);
     let tick_counter = RefCell::new(0_u32);
-    let last_widget_sig = RefCell::new((None::<Instant>, false, 0_u64, false));
+    let last_widget_sig = RefCell::new((None::<Instant>, false, 0_u64, false, false));
 
     timer.start(TimerMode::Repeated, Duration::from_millis(60), move || {
         let Some(window) = weak.upgrade() else { return; };
@@ -208,7 +208,7 @@ pub fn start_platform_event_pump(
         let mut tr = tracker.borrow_mut();
         pump_policies_and_triggers(tick, live_rms, &window, &state, &weak, &capture, &recorder, &ducker, &mut tr);
         if let Ok(s) = state.lock() {
-            let sig = (s.last_note_mutation_at, s.sync_in_flight, s.sync_rev, s.config.language == Language::En);
+            let sig = (s.last_note_mutation_at, s.sync_in_flight, s.sync_rev, s.config.language == Language::En, s.is_recording);
             let mut prev = last_widget_sig.borrow_mut();
             if *prev != sig {
                 *prev = sig;

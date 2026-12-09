@@ -17,13 +17,22 @@ export component TablesWorkspace inherits Rectangle {
         height: 100%;
 
         key-pressed(ev) => {
+            if ev.text == Key.Escape {
+                if TablesState.ctx-menu-open { TablesState.ctx-menu-open = false; return accept; }
+                if TablesState.color-picker-open { TablesState.color-picker-open = false; return accept; }
+                if TablesState.bulk-rows-modal-open { TablesState.bulk-rows-modal-open = false; return accept; }
+            }
             if ev.modifiers.control && (ev.text == "z" || ev.text == "Z" || ev.text == "я" || ev.text == "Я") { TablesState.undo(); return accept; }
             if ev.modifiers.control && (ev.text == "y" || ev.text == "Y" || ev.text == "н" || ev.text == "Н") { TablesState.redo(); return accept; }
             if ev.modifiers.control && (ev.text == "c" || ev.text == "C" || ev.text == "с" || ev.text == "С") { TablesState.copy-selection(); return accept; }
+            if ev.modifiers.control && (ev.text == "x" || ev.text == "X" || ev.text == "ч" || ev.text == "Ч") { TablesState.cut-selection(); return accept; }
             if ev.modifiers.control && ev.modifiers.shift && (ev.text == "v" || ev.text == "V" || ev.text == "м" || ev.text == "М") { TablesState.paste-selection(true); return accept; }
             if ev.modifiers.control && (ev.text == "v" || ev.text == "V" || ev.text == "м" || ev.text == "М") { TablesState.paste-selection(false); return accept; }
             if ev.modifiers.control && (ev.text == "f" || ev.text == "F" || ev.text == "а" || ev.text == "А") { TablesState.find-replace-open = !TablesState.find-replace-open; return accept; }
             if ev.modifiers.control && ev.text == ";" { TablesState.insert-today-date(); return accept; }
+            if ev.modifiers.control && (ev.text == "=" || ev.text == "+") { TablesState.adjust-zoom(10); return accept; }
+            if ev.modifiers.control && (ev.text == "-" || ev.text == "_") { TablesState.adjust-zoom(-10); return accept; }
+            if ev.modifiers.control && ev.text == "0" { TablesState.reset-zoom(); return accept; }
             if ev.text == Key.Delete { TablesState.clear-selection(); return accept; }
             if ev.text == Key.UpArrow { TablesState.move-cursor(-1, 0, ev.modifiers.shift); return accept; }
             if ev.text == Key.DownArrow { TablesState.move-cursor(1, 0, ev.modifiers.shift); return accept; }
@@ -35,13 +44,14 @@ export component TablesWorkspace inherits Rectangle {
         VerticalLayout {
             spacing: 6px;
 
-            TablesToolbar {}
+            TablesToolbar { vertical-stretch: 0; }
 
-            if TablesState.color-picker-open : TablesColorAndFormatPanel {}
-            if TablesState.bulk-rows-modal-open : TablesBulkRowsPanel {}
+            if TablesState.color-picker-open : TablesColorAndFormatPanel { vertical-stretch: 0; }
+            if TablesState.bulk-rows-modal-open : TablesBulkRowsPanel { vertical-stretch: 0; }
 
             // Background Excel import progress / post-import report banner
             if TablesState.import-busy || TablesState.import-report-text != "" : Rectangle {
+                vertical-stretch: 0;
                 border-radius: Theme.radius-sm;
                 border-width: 1px;
                 border-color: Theme.accent;
@@ -63,6 +73,7 @@ export component TablesWorkspace inherits Rectangle {
 
             // In-sheet Find & Replace + Column Quick Filter bar
             if TablesState.find-replace-open : Rectangle {
+                vertical-stretch: 0;
                 border-radius: Theme.radius-sm;
                 border-width: 1px; border-color: Theme.border;
                 background: Theme.bg-panel;
@@ -106,6 +117,7 @@ export component TablesWorkspace inherits Rectangle {
             // Column value autocomplete suggestions strip
             if TablesState.autocomplete-items.length > 0 : Rectangle {
                 height: 30px;
+                vertical-stretch: 0;
                 border-radius: Theme.radius-sm;
                 border-width: 1px; border-color: Theme.border;
                 background: Theme.bg-panel;
@@ -116,7 +128,7 @@ export component TablesWorkspace inherits Rectangle {
                         alignment: center;
                         FluentButton {
                             label: sug; compact: true;
-                            clicked => { TablesState.apply-autocomplete(sug); }
+                            clicked => { TablesState.apply-autocomplete(sug); TablesState.inline-editing = false; }
                         }
                     }
                 }
@@ -124,6 +136,7 @@ export component TablesWorkspace inherits Rectangle {
 
             // Formula guard confirmation banner (when editing a formula cell with protection ON)
             if TablesState.formula-guard-confirm-open : Rectangle {
+                vertical-stretch: 0;
                 border-radius: Theme.radius-sm;
                 border-width: 1px; border-color: Theme.warning;
                 background: Theme.danger-bg;
@@ -146,6 +159,7 @@ export component TablesWorkspace inherits Rectangle {
 
             // Trash restore strip for deleted workbooks & sheets
             if TablesState.show-trash-drawer : Rectangle {
+                vertical-stretch: 0;
                 border-radius: Theme.radius-sm;
                 border-width: 1px; border-color: Theme.border;
                 background: Theme.bg-panel;
@@ -185,12 +199,13 @@ export component TablesWorkspace inherits Rectangle {
                 }
             }
 
-            // Main virtualized Excel grid
+            // Main virtualized Excel grid (ONLY element with vertical-stretch: 1)
             TablesGridView { vertical-stretch: 1; }
 
             // Bottom Excel-style sheet tabs bar + Sheet actions
             Rectangle {
                 height: 38px;
+                vertical-stretch: 0;
                 background: Theme.bg-panel;
                 border-radius: Theme.radius-md;
                 border-width: 1px;
@@ -226,7 +241,7 @@ export component TablesWorkspace inherits Rectangle {
                                 }
                                 TouchArea {
                                     mouse-cursor: pointer;
-                                    clicked => { TablesState.select-sheet(sh.id); }
+                                    clicked => { TablesState.inline-editing = false; TablesState.ctx-menu-open = false; TablesState.select-sheet(sh.id); }
                                 }
                             }
                         }
@@ -238,7 +253,7 @@ export component TablesWorkspace inherits Rectangle {
                                 label: I18nTables.add-sheet;
                                 compact: true;
                                 accent: true;
-                                clicked => { TablesState.add-sheet(); }
+                                clicked => { TablesState.inline-editing = false; TablesState.add-sheet(); }
                             }
                         }
                     }
@@ -292,7 +307,7 @@ export component TablesWorkspace inherits Rectangle {
             }
 
             // Mobile above-keyboard quick formula/entry bar (Android)
-            if Theme.is-mobile : TablesAndroidBar {}
+            if Theme.is-mobile : TablesAndroidBar { vertical-stretch: 0; }
         }
     }
 }

@@ -1,74 +1,12 @@
 import { ScrollView } from "std-widgets.slint";
 import { I18nWidget } from "../i18n_widget.slint";
 import { TaskWidgetItem } from "../types.slint";
-
-component WidgetIconBtn inherits Rectangle {
-    in property <image> icon;
-    in property <bool> accent: false;
-    in property <bool> active: false;
-    in property <bool> dark: true;
-    in property <color> icon-tint-override: Colors.transparent;
-    callback clicked();
-
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    border-width: accent ? 0px : 1px;
-    border-color: active ? #2563eb : (dark ? #363640 : #cbd5e1);
-    background: accent
-        ? (ta.has-hover ? #1d4ed8 : #2563eb)
-        : (active ? (dark ? #1e3a5f : #dbeafe)
-        : (ta.has-hover ? (dark ? #2f2f38 : #e2e8f0) : (dark ? #25252d : #f1f5f9)));
-
-    Image {
-        x: (parent.width - 14px) / 2;
-        y: (parent.height - 14px) / 2;
-        width: 14px;
-        height: 14px;
-        source: root.icon;
-        image-fit: contain;
-        colorize: root.icon-tint-override != Colors.transparent
-            ? root.icon-tint-override
-            : (accent ? #ffffff : (active ? #3b82f6 : (dark ? #e2e8f0 : #1e293b)));
-    }
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
-component WidgetPill inherits Rectangle {
-    in property <string> label;
-    in property <bool> active: false;
-    in property <bool> dark: true;
-    callback clicked();
-
-    horizontal-stretch: 0;
-    height: 24px;
-    border-radius: 7px;
-    border-width: active ? 0px : 1px;
-    border-color: dark ? #363640 : #cbd5e1;
-    background: active ? #2563eb : (ta.has-hover ? (dark ? #2d2d37 : #e2e8f0) : (dark ? #23232a : #f1f5f9));
-
-    HorizontalLayout {
-        padding-left: 9px;
-        padding-right: 9px;
-        alignment: center;
-        Text {
-            text: root.label;
-            font-size: 11px;
-            font-weight: 600;
-            color: active ? #ffffff : (dark ? #cbd5e1 : #334155);
-            vertical-alignment: center;
-        }
-    }
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
+import {
+    WidgetIconBtn,
+    WidgetPill,
+    ResizeStrip,
+    WidgetOpacityBar,
+} from "tasks_widget_parts.slint";
 
 export component TasksWidgetView inherits Rectangle {
     in property <[TaskWidgetItem]> tasks;
@@ -76,13 +14,22 @@ export component TasksWidgetView inherits Rectangle {
     in-out property <string> view-mode: "date";
     in-out property <bool> dark-theme: true;
     in-out property <string> placement-mode: "normal";
+    in-out property <int> opacity-pct: 92;
     in property <bool> syncing: false;
+    in property <bool> is-recording: false;
 
     property <bool> quick-add-open: false;
+    property <bool> opacity-bar-open: false;
     property <string> quick-title: "";
     property <string> quick-due: "today";
 
-    callback drag-window();
+    callback begin-drag();
+    callback update-drag();
+    callback end-drag();
+    callback begin-resize(string);
+    callback update-resize();
+    callback end-resize();
+    callback set-opacity(int, bool);
     callback start-voice-task();
     callback create-quick-task(string, string);
     callback toggle-theme();
@@ -95,34 +42,42 @@ export component TasksWidgetView inherits Rectangle {
     callback close-widget();
 
     background: root.dark-theme ? #18181c : #ffffff;
-    border-radius: 12px;
     border-width: 1px;
     border-color: root.dark-theme ? #2f2f37 : #cbd5e1;
     clip: true;
 
     VerticalLayout {
         padding: 12px;
-        spacing: 9px;
+        spacing: 8px;
 
-        // Header bar (draggable)
-        Rectangle {
-            height: 30px;
-            background: Colors.transparent;
+        // Header bar: left title area is draggable, right action strip is 100% disjoint from drag TouchArea
+        HorizontalLayout {
+            height: 28px;
+            spacing: 6px;
+            alignment: space-between;
 
-            TouchArea {
-                pointer-event(ev) => {
-                    if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
-                        root.drag-window();
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Colors.transparent;
+
+                drag-ta := TouchArea {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    mouse-cursor: grab;
+                    pointer-event(ev) => {
+                        if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                            root.begin-drag();
+                        } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                            root.end-drag();
+                        }
+                    }
+                    moved => {
+                        if self.pressed {
+                            root.update-drag();
+                        }
                     }
                 }
-            }
-
-            HorizontalLayout {
-                spacing: 6px;
-                alignment: space-between;
 
                 HorizontalLayout {
-                    horizontal-stretch: 1;
                     spacing: 6px;
                     alignment: start;
 
@@ -155,25 +110,62 @@ export component TasksWidgetView inherits Rectangle {
                         }
                     }
                 }
+            }
 
-                HorizontalLayout {
-                    horizontal-stretch: 0;
-                    spacing: 4px;
-                    alignment: center;
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 3px;
+                alignment: center;
 
-                    WidgetIconBtn { icon: @image-url("../icons/mic.svg"); dark: root.dark-theme; clicked => { root.start-voice-task(); } }
-                    WidgetIconBtn { icon: @image-url("../icons/plus.svg"); accent: true; dark: root.dark-theme; clicked => { root.quick-add-open = !root.quick-add-open; } }
-                    WidgetIconBtn {
-                        icon: root.dark-theme ? @image-url("../icons/sun.svg") : @image-url("../icons/moon.svg");
-                        dark: root.dark-theme;
-                        icon-tint-override: root.dark-theme ? #fbbf24 : #334155;
-                        clicked => { root.toggle-theme(); }
-                    }
-                    WidgetIconBtn { icon: @image-url("../icons/sync.svg"); active: root.syncing; dark: root.dark-theme; clicked => { root.trigger-sync(); } }
-                    WidgetIconBtn { icon: @image-url("../icons/pin.svg"); active: root.placement-mode != "normal"; dark: root.dark-theme; clicked => { root.cycle-placement(); } }
-                    WidgetIconBtn { icon: @image-url("../icons/close.svg"); dark: root.dark-theme; clicked => { root.close-widget(); } }
+                WidgetIconBtn {
+                    icon: root.is-recording ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
+                    danger: root.is-recording;
+                    dark: root.dark-theme;
+                    clicked => { root.start-voice-task(); }
+                }
+                WidgetIconBtn {
+                    icon: @image-url("../icons/plus.svg");
+                    accent: true;
+                    dark: root.dark-theme;
+                    clicked => { root.quick-add-open = !root.quick-add-open; }
+                }
+                WidgetIconBtn {
+                    icon: @image-url("../icons/opacity.svg");
+                    active: root.opacity-bar-open || root.opacity-pct < 100;
+                    dark: root.dark-theme;
+                    clicked => { root.opacity-bar-open = !root.opacity-bar-open; }
+                }
+                WidgetIconBtn {
+                    icon: root.dark-theme ? @image-url("../icons/sun.svg") : @image-url("../icons/moon.svg");
+                    dark: root.dark-theme;
+                    icon-tint-override: root.dark-theme ? #fbbf24 : #334155;
+                    clicked => { root.toggle-theme(); }
+                }
+                WidgetIconBtn {
+                    icon: @image-url("../icons/sync.svg");
+                    active: root.syncing;
+                    dark: root.dark-theme;
+                    clicked => { root.trigger-sync(); }
+                }
+                WidgetIconBtn {
+                    icon: @image-url("../icons/pin.svg");
+                    active: root.placement-mode != "normal";
+                    dark: root.dark-theme;
+                    clicked => { root.cycle-placement(); }
+                }
+                WidgetIconBtn {
+                    icon: @image-url("../icons/close.svg");
+                    dark: root.dark-theme;
+                    clicked => { root.close-widget(); }
                 }
             }
+        }
+
+        // Collapsible Opacity Slider Bar (30%..100%)
+        if root.opacity-bar-open : WidgetOpacityBar {
+            opacity-pct <=> root.opacity-pct;
+            dark-theme: root.dark-theme;
+            set-opacity(pct, save) => { root.set-opacity(pct, save); }
         }
 
         // Inline Quick-Add drawer
@@ -196,6 +188,7 @@ export component TasksWidgetView inherits Rectangle {
                     clip: true;
 
                     TouchArea {
+                        x: 0px; y: 0px; width: parent.width; height: parent.height;
                         mouse-cursor: MouseCursor.text;
                         clicked => { qa-inp.focus(); }
                     }
@@ -293,7 +286,7 @@ export component TasksWidgetView inherits Rectangle {
             VerticalLayout {
                 width: wsv.visible-width;
                 padding-right: 4px;
-                padding-bottom: 4px;
+                padding-bottom: 6px;
                 spacing: root.view-mode == "list" ? 4px : 6px;
                 alignment: start;
 
@@ -320,6 +313,7 @@ export component TasksWidgetView inherits Rectangle {
                     clip: true;
 
                     card-ta := TouchArea {
+                        x: 0px; y: 0px; width: parent.width; height: parent.height;
                         mouse-cursor: pointer;
                         clicked => { root.open-task(item.id); }
                     }
@@ -332,13 +326,13 @@ export component TasksWidgetView inherits Rectangle {
                         spacing: 8px;
                         alignment: space-between;
 
-                        // Left interactive stripe + checkbox hit target
                         Rectangle {
                             horizontal-stretch: 0;
                             width: 30px;
                             background: Colors.transparent;
 
                             toggle-ta := TouchArea {
+                                x: 0px; y: 0px; width: parent.width; height: parent.height;
                                 mouse-cursor: pointer;
                                 clicked => { root.toggle-task(item.id); }
                             }
@@ -417,6 +411,45 @@ export component TasksWidgetView inherits Rectangle {
                     }
                 }
             }
+        }
+    }
+
+    // Non-overlapping outer 5px frame resize strips + bottom corner grips (content has 12px padding)
+    ResizeStrip {
+        x: 10px; y: 0px; width: max(0px, parent.width - 20px); height: 4px;
+        mouse-cursor: ns-resize; edge: "n";
+        begin-resize(e) => { root.begin-resize(e); } update-resize => { root.update-resize(); } end-resize => { root.end-resize(); }
+    }
+    ResizeStrip {
+        x: 12px; y: parent.height - 5px; width: max(0px, parent.width - 26px); height: 5px;
+        mouse-cursor: ns-resize; edge: "s";
+        begin-resize(e) => { root.begin-resize(e); } update-resize => { root.update-resize(); } end-resize => { root.end-resize(); }
+    }
+    ResizeStrip {
+        x: 0px; y: 8px; width: 5px; height: max(0px, parent.height - 20px);
+        mouse-cursor: ew-resize; edge: "w";
+        begin-resize(e) => { root.begin-resize(e); } update-resize => { root.update-resize(); } end-resize => { root.end-resize(); }
+    }
+    ResizeStrip {
+        x: parent.width - 5px; y: 8px; width: 5px; height: max(0px, parent.height - 22px);
+        mouse-cursor: ew-resize; edge: "e";
+        begin-resize(e) => { root.begin-resize(e); } update-resize => { root.update-resize(); } end-resize => { root.end-resize(); }
+    }
+    ResizeStrip {
+        x: 0px; y: parent.height - 12px; width: 12px; height: 12px;
+        mouse-cursor: nesw-resize; edge: "sw";
+        begin-resize(e) => { root.begin-resize(e); } update-resize => { root.update-resize(); } end-resize => { root.end-resize(); }
+    }
+    Rectangle {
+        x: parent.width - 14px; y: parent.height - 14px; width: 14px; height: 14px;
+        background: Colors.transparent;
+        Rectangle { x: 9px; y: 9px; width: 2px; height: 2px; border-radius: 1px; background: root.dark-theme ? #64748b : #94a3b8; }
+        Rectangle { x: 5px; y: 9px; width: 2px; height: 2px; border-radius: 1px; background: root.dark-theme ? #64748b : #94a3b8; }
+        Rectangle { x: 9px; y: 5px; width: 2px; height: 2px; border-radius: 1px; background: root.dark-theme ? #64748b : #94a3b8; }
+        ResizeStrip {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            mouse-cursor: nwse-resize; edge: "se";
+            begin-resize(e) => { root.begin-resize(e); } update-resize => { root.update-resize(); } end-resize => { root.end-resize(); }
         }
     }
 }

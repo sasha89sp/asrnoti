@@ -2,8 +2,9 @@ use chrono::Utc;
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use voicenote_core::{
-    generate_joplin_id, CellNumberFormat, CellStyle, Sheet, SheetCursorState, SheetSnapshot,
-    SheetUndoStack, TableCell, TableViewMemory, Workbook, MAX_TABLE_COLS, MAX_TABLE_ROWS,
+    clamp_table_zoom, generate_joplin_id, CellNumberFormat, CellStyle, Sheet, SheetCursorState,
+    SheetSnapshot, SheetUndoStack, TableCell, TableViewMemory, Workbook, MAX_TABLE_COLS,
+    MAX_TABLE_ROWS,
 };
 use voicenote_infra::{load_json_or_default, save_json_atomic, NoteStore};
 
@@ -35,6 +36,7 @@ pub struct TableAppState {
     pub import_progress_text: String,
     pub import_report_text: String,
     pub detached_window_open: bool,
+    pub zoom_pct: u16,
 }
 
 impl TableAppState {
@@ -42,6 +44,7 @@ impl TableAppState {
         let mem_path = data_dir.join("table_view_state.json");
         let view_memory: TableViewMemory = load_json_or_default(&mem_path).unwrap_or_default();
         let formula_protection = view_memory.formula_protection.unwrap_or(is_mobile);
+        let zoom_pct = clamp_table_zoom(i32::from(view_memory.zoom_pct));
 
         let mut workbooks = store.list_workbooks();
         if workbooks.iter().all(|w| w.deleted_at.is_some()) {
@@ -115,12 +118,14 @@ impl TableAppState {
             import_progress_text: String::new(),
             import_report_text: String::new(),
             detached_window_open: false,
+            zoom_pct,
         }
     }
 
     pub fn record_position(&mut self, data_dir: &Path) {
         self.view_memory.active_workbook_id = Some(self.active_workbook_id.clone());
         self.view_memory.formula_protection = Some(self.formula_protection);
+        self.view_memory.zoom_pct = clamp_table_zoom(i32::from(self.zoom_pct));
         let wb_pos = self
             .view_memory
             .workbooks

@@ -17,6 +17,7 @@ component ToolbarDivider inherits VerticalLayout {
 }
 
 export component TablesToolbar inherits Rectangle {
+    vertical-stretch: 0;
     background: Theme.bg-panel;
     border-radius: Theme.radius-md;
     border-width: 1px;
@@ -28,6 +29,8 @@ export component TablesToolbar inherits Rectangle {
 
         // Row 1: Workbook switcher + Excel / PDF / Detached Window / Trash / AI
         HorizontalLayout {
+            height: 28px;
+            vertical-stretch: 0;
             spacing: 6px;
             alignment: space-between;
 
@@ -155,6 +158,8 @@ export component TablesToolbar inherits Rectangle {
 
         // Row 2: Formatting, Number formats, Colors, Borders, Row/Col ops, Freeze, Protection
         HorizontalLayout {
+            height: 28px;
+            vertical-stretch: 0;
             spacing: 3px;
             alignment: start;
 
@@ -174,8 +179,12 @@ export component TablesToolbar inherits Rectangle {
                 active: TablesState.color-picker-open && TablesState.color-picker-target == "bg";
                 tooltip: "Цвет заливки и выравнивание";
                 clicked => {
-                    TablesState.color-picker-target = "bg";
-                    TablesState.color-picker-open = !TablesState.color-picker-open;
+                    if TablesState.color-picker-open && TablesState.color-picker-target == "bg" {
+                        TablesState.color-picker-open = false;
+                    } else {
+                        TablesState.color-picker-target = "bg";
+                        TablesState.color-picker-open = true;
+                    }
                 }
             }
             FluentButton {
@@ -184,8 +193,12 @@ export component TablesToolbar inherits Rectangle {
                 active: TablesState.color-picker-open && TablesState.color-picker-target == "fg";
                 tooltip: "Цвет текста";
                 clicked => {
-                    TablesState.color-picker-target = "fg";
-                    TablesState.color-picker-open = !TablesState.color-picker-open;
+                    if TablesState.color-picker-open && TablesState.color-picker-target == "fg" {
+                        TablesState.color-picker-open = false;
+                    } else {
+                        TablesState.color-picker-target = "fg";
+                        TablesState.color-picker-open = true;
+                    }
                 }
             }
             ToolbarDivider {}
@@ -214,6 +227,8 @@ export component TablesToolbar inherits Rectangle {
 
         // Row 3: Formula Bar (active cell ref + AutoSum Σ + fx input + cached Excel badge)
         HorizontalLayout {
+            height: 28px;
+            vertical-stretch: 0;
             spacing: 6px;
             VerticalLayout {
                 alignment: center;

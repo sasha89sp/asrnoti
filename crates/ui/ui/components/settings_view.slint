@@ -72,6 +72,7 @@ export component SettingsWorkspace inherits Rectangle {
     in property <bool> tasks-widget-open: false;
     in-out property <bool> widget-open-on-startup: false;
     in-out property <string> widget-placement-mode: "normal";
+    in-out property <int> widget-opacity-pct: 92;
 
     in-out property <string> gemini-api-key: "";
     in-out property <bool> reveal-gemini-key: false;
@@ -174,7 +175,7 @@ export component SettingsWorkspace inherits Rectangle {
     callback set-local-llm-idle-mins(int); callback install-local-llm-server(); callback stop-local-llm-server();
     callback download-local-llm-model(string); callback download-custom-gguf(string); callback select-local-llm-model(string);
     callback delete-local-llm-model(string); callback browse-custom-gguf();
-    callback toggle-tasks-widget(); callback set-widget-open-on-startup(bool); callback set-widget-placement(string);
+    callback toggle-tasks-widget(); callback set-widget-open-on-startup(bool); callback set-widget-placement(string); callback set-widget-opacity(int);
 
     background: Colors.transparent;
 
@@ -263,6 +264,7 @@ export component SettingsWorkspace inherits Rectangle {
                     tasks-widget-open: root.tasks-widget-open;
                     widget-open-on-startup <=> root.widget-open-on-startup;
                     widget-placement-mode <=> root.widget-placement-mode;
+                    widget-opacity-pct <=> root.widget-opacity-pct;
 
                     set-theme-mode(m) => { root.set-theme-mode(m); }
                     set-accent-choice(os, h) => { root.set-accent-choice(os, h); }
@@ -285,6 +287,7 @@ export component SettingsWorkspace inherits Rectangle {
                     toggle-tasks-widget => { root.toggle-tasks-widget(); }
                     set-widget-open-on-startup(v) => { root.set-widget-open-on-startup(v); }
                     set-widget-placement(p) => { root.set-widget-placement(p); }
+                    set-widget-opacity(v) => { root.set-widget-opacity(v); }
                 }
 
                 if root.active-tab == "stt" : SettingsSttPane {

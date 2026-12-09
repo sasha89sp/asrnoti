@@ -52,11 +52,13 @@ export struct TableCellUiItem {
     align: string,
     wrap: bool,
     border-mode: string,
+    is-merge-continuation: bool,
 }
 
 export struct TableRowUiItem {
     row: int,
     row-label: string,
+    height-px: int,
     is-frozen: bool,
     is-active: bool,
     attachment-count: int,
@@ -141,6 +143,27 @@ export global TablesState {
     in-out property <bool> formula-guard-confirm-open: false;
     in-out property <string> formula-guard-pending-value: "";
 
+    // Zoom (50%..200%) & zoomed header dimensions
+    in-out property <int> zoom-pct: 100;
+    in-out property <int> row-header-w-px: 56;
+    in-out property <int> col-header-h-px: 28;
+
+    // Direct inline cell editing state & active cell viewport geometry
+    in-out property <bool> inline-editing: false;
+    in-out property <string> inline-edit-text: "";
+    in-out property <bool> is-formula-editing: false;
+    in-out property <bool> active-cell-is-checkbox: false;
+    in-out property <bool> active-cell-visible: true;
+    in-out property <int> active-cell-x-px: 0;
+    in-out property <int> active-cell-y-px: 0;
+    in-out property <int> active-cell-w-px: 116;
+    in-out property <int> active-cell-h-px: 28;
+
+    // Right-click (ПКМ) context menu state inside Tables
+    in-out property <bool> ctx-menu-open: false;
+    in-out property <float> ctx-menu-x: 0;
+    in-out property <float> ctx-menu-y: 0;
+
     callback create-workbook();
     callback select-workbook(string);
     callback rename-workbook(string);
@@ -160,9 +183,12 @@ export global TablesState {
     callback pointer-down-grid(float, float, bool, bool);
     callback pointer-drag-grid(float, float);
     callback pointer-double-click-grid(float, float);
+    callback pointer-right-click-grid(float, float);
     callback double-click-cell(int, int);
     callback toggle-checkbox-cell(int, int);
     callback commit-formula-bar(string);
+    callback commit-inline-edit(string, int, int);
+    callback is-printable-key(string) -> bool;
     callback formula-bar-changed(string);
     callback insert-autosum();
     callback insert-android-token(string);
@@ -170,11 +196,14 @@ export global TablesState {
     callback cancel-formula-guard();
 
     callback scroll-grid(int, int);
+    callback adjust-zoom(int);
+    callback reset-zoom();
     callback jump-home();
     callback jump-end();
     callback move-cursor(int, int, bool);
     callback fill-down-selection();
     callback copy-selection();
+    callback cut-selection();
     callback paste-selection(bool);
     callback clear-selection();
     callback insert-today-date();

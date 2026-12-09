@@ -1,7 +1,9 @@
 import { Theme } from "../theme.slint";
-import { I18nTables } from "../i18n_tables.slint";
-import { TablesState, TableRowUiItem, TableCellUiItem, TableColHeaderItem } from "../tables_state.slint";
-import { FluentButton, UiIcon } from "widgets.slint";
+import { TablesState } from "../tables_state.slint";
+import { UiIcon } from "widgets.slint";
+import { TablesContextMenu } from "tables_context_menu.slint";
+import { TablesGridHeader } from "tables_grid_header.slint";
+import { TablesGridFooter } from "tables_grid_footer.slint";
 
 export component TablesGridView inherits Rectangle {
     property <bool> dragging-selection: false;
@@ -15,102 +17,72 @@ export component TablesGridView inherits Rectangle {
     grid-focus := FocusScope {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         key-pressed(ev) => {
+            if ev.text == Key.Escape {
+                if TablesState.ctx-menu-open { TablesState.ctx-menu-open = false; return accept; }
+                if TablesState.inline-editing { TablesState.inline-editing = false; return accept; }
+                return reject;
+            }
             if ev.modifiers.control && (ev.text == "z" || ev.text == "Z" || ev.text == "я" || ev.text == "Я") { TablesState.undo(); return accept; }
             if ev.modifiers.control && (ev.text == "y" || ev.text == "Y" || ev.text == "н" || ev.text == "Н") { TablesState.redo(); return accept; }
             if ev.modifiers.control && (ev.text == "c" || ev.text == "C" || ev.text == "с" || ev.text == "С") { TablesState.copy-selection(); return accept; }
+            if ev.modifiers.control && (ev.text == "x" || ev.text == "X" || ev.text == "ч" || ev.text == "Ч") { TablesState.cut-selection(); return accept; }
             if ev.modifiers.control && ev.modifiers.shift && (ev.text == "v" || ev.text == "V" || ev.text == "м" || ev.text == "М") { TablesState.paste-selection(true); return accept; }
             if ev.modifiers.control && (ev.text == "v" || ev.text == "V" || ev.text == "м" || ev.text == "М") { TablesState.paste-selection(false); return accept; }
             if ev.modifiers.control && (ev.text == "f" || ev.text == "F" || ev.text == "h" || ev.text == "H" || ev.text == "а" || ev.text == "А" || ev.text == "р" || ev.text == "Р") {
                 TablesState.find-replace-open = true; return accept;
             }
             if ev.modifiers.control && ev.text == ";" { TablesState.insert-today-date(); return accept; }
+            if ev.modifiers.control && (ev.text == "=" || ev.text == "+") { TablesState.adjust-zoom(10); return accept; }
+            if ev.modifiers.control && (ev.text == "-" || ev.text == "_") { TablesState.adjust-zoom(-10); return accept; }
+            if ev.modifiers.control && ev.text == "0" { TablesState.reset-zoom(); return accept; }
             if ev.modifiers.control && ev.text == Key.Home { TablesState.jump-home(); return accept; }
             if ev.modifiers.control && ev.text == Key.DownArrow { TablesState.jump-end(); return accept; }
             if ev.text == Key.Delete { TablesState.clear-selection(); return accept; }
+            if ev.text == Key.Backspace {
+                if !TablesState.active-cell-is-checkbox {
+                    TablesState.inline-edit-text = "";
+                    TablesState.formula-input = "";
+                    TablesState.formula-bar-changed("");
+                    TablesState.inline-editing = true;
+                    inline-inp.focus();
+                }
+                return accept;
+            }
+            if ev.text == Key.F2 {
+                if !TablesState.active-cell-is-checkbox {
+                    TablesState.inline-edit-text = TablesState.formula-input;
+                    TablesState.inline-editing = true;
+                    inline-inp.focus();
+                    inline-inp.set-selection-offsets(999999, 999999);
+                }
+                return accept;
+            }
             if ev.text == Key.UpArrow { TablesState.move-cursor(-1, 0, ev.modifiers.shift); return accept; }
             if ev.text == Key.DownArrow { TablesState.move-cursor(1, 0, ev.modifiers.shift); return accept; }
             if ev.text == Key.LeftArrow { TablesState.move-cursor(0, -1, ev.modifiers.shift); return accept; }
             if ev.text == Key.RightArrow { TablesState.move-cursor(0, 1, ev.modifiers.shift); return accept; }
             if ev.text == Key.Tab { TablesState.move-cursor(0, ev.modifiers.shift ? -1 : 1, false); return accept; }
             if ev.text == Key.Return { TablesState.move-cursor(1, 0, false); return accept; }
+
+            // Direct typing on any selected cell (Excel behavior: single-click + type starts inline editing immediately)
+            if !ev.modifiers.control && !ev.modifiers.alt && !TablesState.active-cell-is-checkbox && TablesState.is-printable-key(ev.text) {
+                TablesState.ctx-menu-open = false;
+                TablesState.inline-edit-text = ev.text;
+                TablesState.formula-input = ev.text;
+                TablesState.formula-bar-changed(ev.text);
+                TablesState.inline-editing = true;
+                inline-inp.focus();
+                inline-inp.set-selection-offsets(999999, 999999);
+                return accept;
+            }
             return reject;
         }
 
         VerticalLayout {
             spacing: 0px;
 
-            // Column headers row (clip prevents wide 20-col layout from inflating window min-width)
-            Rectangle {
-                height: 28px;
-                min-width: 0px;
-                clip: true;
-                background: Theme.bg-panel;
-
-                HorizontalLayout {
-                    x: 0px; y: 0px; height: parent.height;
-                    spacing: 0px;
-                    alignment: start;
-
-                    // Top-left corner selector
-                    Rectangle {
-                        width: 56px;
-                        horizontal-stretch: 0;
-                        background: Theme.bg-panel;
-                        Text {
-                            text: "№";
-                            font-size: 11px;
-                            font-weight: 700;
-                            color: Theme.text-dim;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: parent.height; background: Theme.border; }
-                        Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { grid-focus.focus(); TablesState.jump-home(); }
-                        }
-                    }
-
-                    for col-hdr in TablesState.visible-cols : Rectangle {
-                        width: col-hdr.width-px * 1px;
-                        horizontal-stretch: 0;
-                        background: col-hdr.is-active ? Theme.accent-soft : Theme.bg-panel;
-
-                        HorizontalLayout {
-                            padding-left: 4px; padding-right: 2px; spacing: 2px;
-                            Text {
-                                horizontal-stretch: 1;
-                                text: col-hdr.label + (col-hdr.is-sorted-asc ? " ↑" : (col-hdr.is-sorted-desc ? " ↓" : ""));
-                                font-size: 11px;
-                                font-weight: 700;
-                                color: col-hdr.is-active ? Theme.accent : Theme.text-muted;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                            Rectangle {
-                                width: 6px;
-                                horizontal-stretch: 0;
-                                background: rta.has-hover ? Theme.accent : Colors.transparent;
-                                rta := TouchArea {
-                                    mouse-cursor: col-resize;
-                                    clicked => { TablesState.resize-col(col-hdr.col, 24); }
-                                    double-clicked => { TablesState.autofit-col(col-hdr.col); }
-                                }
-                            }
-                        }
-                        Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: parent.height; background: Theme.border; }
-                        Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
-                        TouchArea {
-                            x: 0px; y: 0px;
-                            width: max(0px, parent.width - 7px);
-                            height: parent.height;
-                            mouse-cursor: pointer;
-                            clicked => { grid-focus.focus(); TablesState.sort-by-col(col-hdr.col, !col-hdr.is-sorted-asc); }
-                        }
-                    }
-                }
+            TablesGridHeader {
+                focus-grid => { grid-focus.focus(); }
             }
 
             // Virtualized rows viewport (explicitly positioned children so bottom bar is NEVER clipped)
@@ -139,16 +111,16 @@ export component TablesGridView inherits Rectangle {
                     spacing: 0px;
 
                     for row-item in TablesState.visible-rows : Rectangle {
-                        height: row-item.is-frozen ? 30px : 28px;
+                        height: row-item.height-px * 1px;
                         background: row-item.is-frozen ? Theme.bg-panel : Theme.bg-card;
 
                         HorizontalLayout {
                             spacing: 0px;
                             alignment: start;
 
-                            // Row number + receipt attachment badge + context trigger
+                            // Row number + receipt attachment badge + row context trigger
                             Rectangle {
-                                width: 56px;
+                                width: TablesState.row-header-w-px * 1px;
                                 horizontal-stretch: 0;
                                 background: row-item.is-active ? Theme.accent-soft : Theme.bg-panel;
 
@@ -158,7 +130,7 @@ export component TablesGridView inherits Rectangle {
                                     Text {
                                         horizontal-stretch: 1;
                                         text: row-item.row-label;
-                                        font-size: 10.5px;
+                                        font-size: max(8px, (10.5 * TablesState.zoom-pct / 100) * 1px);
                                         font-weight: row-item.is-active ? 700 : 500;
                                         color: row-item.is-active ? Theme.accent : Theme.text-dim;
                                         horizontal-alignment: center;
@@ -188,10 +160,12 @@ export component TablesGridView inherits Rectangle {
                                 Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
                                 TouchArea {
                                     x: 0px; y: 0px;
-                                    width: row-item.attachment-count > 0 ? parent.width - 20px : parent.width;
+                                    width: row-item.attachment-count > 0 ? max(0px, parent.width - 20px) : parent.width;
                                     height: parent.height;
                                     mouse-cursor: pointer;
                                     clicked => {
+                                        TablesState.inline-editing = false;
+                                        TablesState.ctx-menu-open = false;
                                         grid-focus.focus();
                                         TablesState.context-row = TablesState.context-row == row-item.row ? -1 : row-item.row;
                                     }
@@ -205,58 +179,59 @@ export component TablesGridView inherits Rectangle {
                                 background: cell.has-bg ? cell.bg-color
                                     : (cell.is-in-range && !cell.is-active ? Theme.accent-soft
                                         : (row-item.is-frozen ? Theme.bg-panel : Theme.bg-card));
-                                border-width: cell.is-active ? 2px
-                                    : (cell.has-ref-highlight ? 2px
-                                        : (cell.border-mode == "outer" ? 2px
-                                            : (cell.border-mode == "all" ? 1px : 0px)));
+                                border-width: cell.width-px == 0 ? 0px
+                                    : (cell.is-active ? 2px
+                                        : (cell.has-ref-highlight ? 2px
+                                            : (cell.border-mode == "outer" ? 2px
+                                                : (cell.border-mode == "all" ? 1px : 0px))));
                                 border-color: cell.is-active ? Theme.accent
                                     : (cell.has-ref-highlight ? cell.ref-color
                                         : (cell.border-mode == "all" || cell.border-mode == "outer" ? Theme.text-muted : Colors.transparent));
                                 clip: true;
 
                                 // Subtle selection tint over custom-colored cells so multi-select stays visible
-                                if cell.has-bg && cell.is-in-range && !cell.is-active : Rectangle {
+                                if cell.width-px > 0 && cell.has-bg && cell.is-in-range && !cell.is-active : Rectangle {
                                     x: 0px; y: 0px; width: parent.width; height: parent.height;
                                     background: Theme.accent;
                                     opacity: 0.22;
                                 }
 
-                                // Crisp 1px right & bottom hairlines (no doubled 2px grid seams)
-                                if !cell.is-active && !cell.has-ref-highlight && cell.border-mode != "all" && cell.border-mode != "outer" : Rectangle {
+                                // Crisp 1px right & bottom hairlines (suppressed for collapsed/merged cells)
+                                if cell.width-px > 0 && !cell.is-active && !cell.has-ref-highlight && cell.border-mode != "all" && cell.border-mode != "outer" : Rectangle {
                                     x: parent.width - 1px; y: 0px; width: 1px; height: parent.height;
                                     background: Theme.border;
                                 }
-                                if !cell.is-active && !cell.has-ref-highlight && cell.border-mode != "all" && cell.border-mode != "outer" : Rectangle {
+                                if cell.width-px > 0 && !cell.is-merge-continuation && !cell.is-active && !cell.has-ref-highlight && cell.border-mode != "all" && cell.border-mode != "outer" : Rectangle {
                                     x: 0px; y: parent.height - 1px; width: parent.width; height: 1px;
                                     background: Theme.border;
                                 }
 
                                 // Bottom total accent border
-                                if cell.border-mode == "bottom_total" : Rectangle {
+                                if cell.width-px > 0 && cell.border-mode == "bottom_total" : Rectangle {
                                     x: 0px; y: parent.height - 2px; width: parent.width; height: 2px;
                                     background: Theme.accent;
                                 }
 
                                 // Cached Excel formula indicator dot
-                                if cell.is-cached-excel : Rectangle {
+                                if cell.width-px > 0 && cell.is-cached-excel : Rectangle {
                                     x: parent.width - 7px; y: 2px; width: 5px; height: 5px; border-radius: 3px;
                                     background: Theme.warning;
                                 }
 
                                 // Fill handle square on active cell bottom-right corner
-                                if cell.is-active : Rectangle {
+                                if cell.width-px > 0 && cell.is-active : Rectangle {
                                     x: parent.width - 7px; y: parent.height - 7px; width: 6px; height: 6px;
                                     background: Theme.accent;
                                 }
 
-                                // Native crisp checkbox widget (no Unicode tofu box)
-                                if cell.is-checkbox : HorizontalLayout {
+                                // Native crisp checkbox widget (zoom-scaled)
+                                if cell.width-px > 0 && cell.is-checkbox : HorizontalLayout {
                                     alignment: center;
                                     VerticalLayout {
                                         alignment: center;
                                         Rectangle {
-                                            width: 16px;
-                                            height: 16px;
+                                            width: max(11px, min(26px, (16 * TablesState.zoom-pct / 100) * 1px));
+                                            height: self.width;
                                             border-radius: 4px;
                                             border-width: 1.5px;
                                             border-color: cell.is-checked ? Theme.accent : Theme.border-strong;
@@ -267,7 +242,7 @@ export component TablesGridView inherits Rectangle {
                                                     alignment: center;
                                                     UiIcon {
                                                         source: @image-url("../icons/check.svg");
-                                                        size: 11px;
+                                                        size: max(8px, min(18px, (11 * TablesState.zoom-pct / 100) * 1px));
                                                         tint: #ffffff;
                                                     }
                                                 }
@@ -276,11 +251,15 @@ export component TablesGridView inherits Rectangle {
                                     }
                                 }
 
-                                // Regular cell text
-                                if !cell.is-checkbox : HorizontalLayout {
-                                    padding-left: 7px; padding-right: 7px;
-                                    Text {
-                                        horizontal-stretch: 1;
+                                // Regular cell text with crisp Underline & Strikethrough decoration lines
+                                if cell.width-px > 0 && !cell.is-checkbox : Rectangle {
+                                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                                    background: Colors.transparent;
+
+                                    cell-txt := Text {
+                                        x: 7px; y: 0px;
+                                        width: max(0px, parent.width - 14px);
+                                        height: parent.height;
                                         text: cell.display;
                                         font-size: (cell.font-size-px > 0 ? cell.font-size-px : 12) * 1px;
                                         font-weight: (cell.bold || row-item.is-frozen) ? 700 : 400;
@@ -294,32 +273,72 @@ export component TablesGridView inherits Rectangle {
                                         wrap: cell.wrap ? word-wrap : no-wrap;
                                         overflow: elide;
                                     }
+
+                                    if cell.underline && cell.display != "" : Rectangle {
+                                        width: min(max(0px, parent.width - 14px), cell-txt.preferred-width);
+                                        x: cell.align == "center" ? max(7px, (parent.width - self.width) / 2)
+                                            : (cell.align == "right" ? max(7px, parent.width - 7px - self.width) : 7px);
+                                        y: min(parent.height - 2px, (parent.height + cell-txt.font-size) / 2 + 1px);
+                                        height: 1px;
+                                        background: cell-txt.color;
+                                    }
+
+                                    if cell.strike && cell.display != "" : Rectangle {
+                                        width: min(max(0px, parent.width - 14px), cell-txt.preferred-width);
+                                        x: cell.align == "center" ? max(7px, (parent.width - self.width) / 2)
+                                            : (cell.align == "right" ? max(7px, parent.width - 7px - self.width) : 7px);
+                                        y: parent.height / 2;
+                                        height: 1px;
+                                        background: cell-txt.color;
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // Single persistent TouchArea over the data cells: keeps mouse grab across
-                // VecModel refreshes so smooth left-drag range selection & Ctrl+Click always work!
+                // Single persistent TouchArea over data cells: smooth drag-select, Ctrl+Click, double-click edit, ПКМ menu
                 grid-ta := TouchArea {
-                    x: 56px;
+                    x: TablesState.row-header-w-px * 1px;
                     y: 0px;
-                    width: max(0px, parent.width - 56px);
+                    width: max(0px, parent.width - TablesState.row-header-w-px * 1px);
                     height: parent.height;
                     mouse-cursor: pointer;
 
                     pointer-event(ev) => {
                         if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
-                            grid-focus.focus();
+                            TablesState.ctx-menu-open = false;
                             TablesState.context-row = -1;
-                            root.dragging-selection = !ev.modifiers.control;
+                            if TablesState.inline-editing && !TablesState.is-formula-editing {
+                                TablesState.commit-inline-edit(TablesState.inline-edit-text, 0, 0);
+                                TablesState.inline-editing = false;
+                            }
+                            root.dragging-selection = !ev.modifiers.control && !TablesState.is-formula-editing;
                             TablesState.pointer-down-grid(
                                 self.mouse-x / 1px,
                                 self.mouse-y / 1px,
                                 ev.modifiers.shift,
                                 ev.modifiers.control
                             );
+                            if TablesState.inline-editing && TablesState.is-formula-editing {
+                                TablesState.inline-edit-text = TablesState.formula-input;
+                                inline-inp.focus();
+                                inline-inp.set-selection-offsets(999999, 999999);
+                            } else {
+                                grid-focus.focus();
+                            }
+                        } else if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
+                            root.dragging-selection = false;
+                            TablesState.context-row = -1;
+                            if TablesState.inline-editing {
+                                TablesState.commit-inline-edit(TablesState.inline-edit-text, 0, 0);
+                                TablesState.inline-editing = false;
+                            }
+                            TablesState.pointer-right-click-grid(self.mouse-x / 1px, self.mouse-y / 1px);
+                            TablesState.ctx-menu-x = (TablesState.row-header-w-px * 1px + self.mouse-x) / 1px;
+                            TablesState.ctx-menu-y = self.mouse-y / 1px;
+                            TablesState.ctx-menu-open = true;
+                            grid-focus.focus();
                         } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
                             root.dragging-selection = false;
                         }
@@ -330,8 +349,16 @@ export component TablesGridView inherits Rectangle {
                         }
                     }
                     double-clicked => {
-                        grid-focus.focus();
+                        TablesState.ctx-menu-open = false;
                         TablesState.pointer-double-click-grid(self.mouse-x / 1px, self.mouse-y / 1px);
+                        if !TablesState.active-cell-is-checkbox {
+                            TablesState.inline-edit-text = TablesState.formula-input;
+                            TablesState.inline-editing = true;
+                            inline-inp.focus();
+                            inline-inp.set-selection-offsets(999999, 999999);
+                        } else {
+                            grid-focus.focus();
+                        }
                     }
                     scroll-event(ev) => {
                         if ev.delta-y < 0px { TablesState.scroll-grid(3, 0); return accept; }
@@ -341,57 +368,93 @@ export component TablesGridView inherits Rectangle {
                         return reject;
                     }
                 }
-            }
 
-            // Row context action bar when user clicks a row number
-            if TablesState.context-row >= 0 : Rectangle {
-                height: 34px;
-                background: Theme.bg-panel;
-                border-width: 1px;
-                border-color: Theme.accent;
-                HorizontalLayout {
-                    padding-left: 8px; padding-right: 8px; spacing: 6px; alignment: start;
-                    Text {
-                        text: "Строка \{TablesState.context-row + 1}:";
-                        font-size: 11px; font-weight: 700; color: Theme.accent; vertical-alignment: center;
+                // Direct inline cell TextInput (persistent element toggled via visible so focus() always works)
+                inline-edit-box := Rectangle {
+                    visible: TablesState.inline-editing && TablesState.active-cell-visible;
+                    x: TablesState.row-header-w-px * 1px + TablesState.active-cell-x-px * 1px;
+                    y: TablesState.active-cell-y-px * 1px;
+                    width: TablesState.inline-editing
+                        ? min(max(TablesState.active-cell-w-px * 1px, 110px), max(60px, parent.width - (TablesState.row-header-w-px + TablesState.active-cell-x-px) * 1px))
+                        : 0px;
+                    height: TablesState.inline-editing ? max(TablesState.active-cell-h-px * 1px, 26px) : 0px;
+                    background: Theme.bg-input;
+                    border-width: 2px;
+                    border-color: Theme.accent;
+                    clip: true;
+
+                    FocusScope {
+                        x: 5px; y: 0px; width: max(0px, parent.width - 10px); height: parent.height;
+                        key-pressed(ev) => {
+                            if ev.text == Key.Escape {
+                                TablesState.inline-editing = false;
+                                grid-focus.focus();
+                                return accept;
+                            }
+                            if ev.text == Key.Tab {
+                                TablesState.commit-inline-edit(TablesState.inline-edit-text, 0, ev.modifiers.shift ? -1 : 1);
+                                TablesState.inline-editing = false;
+                                grid-focus.focus();
+                                return accept;
+                            }
+                            if ev.text == Key.UpArrow {
+                                TablesState.commit-inline-edit(TablesState.inline-edit-text, -1, 0);
+                                TablesState.inline-editing = false;
+                                grid-focus.focus();
+                                return accept;
+                            }
+                            if ev.text == Key.DownArrow {
+                                TablesState.commit-inline-edit(TablesState.inline-edit-text, 1, 0);
+                                TablesState.inline-editing = false;
+                                grid-focus.focus();
+                                return accept;
+                            }
+                            if ev.modifiers.control && (ev.text == "м" || ev.text == "М") { inline-inp.paste(); return accept; }
+                            if ev.modifiers.control && (ev.text == "с" || ev.text == "С") { inline-inp.copy(); return accept; }
+                            if ev.modifiers.control && (ev.text == "ч" || ev.text == "Ч") { inline-inp.cut(); return accept; }
+                            if ev.modifiers.control && (ev.text == "ф" || ev.text == "Ф") { inline-inp.select-all(); return accept; }
+                            if ev.modifiers.shift && ev.text == Key.Insert { inline-inp.paste(); return accept; }
+                            return reject;
+                        }
+                        inline-inp := TextInput {
+                            x: 0px; y: 0px; width: parent.width; height: parent.height;
+                            text <=> TablesState.inline-edit-text;
+                            font-size: max(9px, ((TablesState.cur-font-size > 0 ? TablesState.cur-font-size : 12) * TablesState.zoom-pct / 100) * 1px);
+                            color: Theme.text;
+                            single-line: true;
+                            vertical-alignment: center;
+                            selection-background-color: Theme.accent;
+                            selection-foreground-color: #ffffff;
+                            edited => {
+                                TablesState.formula-input = self.text;
+                                TablesState.formula-bar-changed(self.text);
+                            }
+                            accepted => {
+                                TablesState.commit-inline-edit(TablesState.inline-edit-text, 1, 0);
+                                TablesState.inline-editing = false;
+                                grid-focus.focus();
+                            }
+                        }
                     }
-                    VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-above; compact: true; clicked => { TablesState.insert-row-above(); TablesState.context-row = -1; } } }
-                    VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-below; compact: true; clicked => { TablesState.insert-row-below(); TablesState.context-row = -1; } } }
-                    VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-del; compact: true; danger: true; clicked => { TablesState.delete-active-row(); TablesState.context-row = -1; } } }
-                    VerticalLayout { alignment: center; FluentButton { label: I18nTables.attach-receipt; has-icon: true; icon: @image-url("../icons/attach.svg"); compact: true; clicked => { TablesState.attach-receipt-to-row(TablesState.context-row); TablesState.context-row = -1; } } }
-                    VerticalLayout { alignment: center; FluentButton { label: I18nTables.create-task-from-row; has-icon: true; icon: @image-url("../icons/calendar.svg"); compact: true; accent: true; clicked => { TablesState.create-task-from-row(TablesState.context-row); TablesState.context-row = -1; } } }
-                    VerticalLayout { alignment: center; FluentButton { label: "Скрыть"; compact: true; clicked => { TablesState.hide-row(TablesState.context-row); TablesState.context-row = -1; } } }
-                    VerticalLayout { alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; tooltip: "Закрыть"; clicked => { TablesState.context-row = -1; } } }
+                }
+
+                // Right-click (ПКМ) Excel-style context menu overlay
+                if TablesState.ctx-menu-open : TablesContextMenu {
+                    anchor-x: TablesState.ctx-menu-x * 1px;
+                    anchor-y: TablesState.ctx-menu-y * 1px;
+                    dismiss => { TablesState.ctx-menu-open = false; }
+                    edit-active-cell => {
+                        if !TablesState.active-cell-is-checkbox {
+                            TablesState.inline-edit-text = TablesState.formula-input;
+                            TablesState.inline-editing = true;
+                            inline-inp.focus();
+                            inline-inp.set-selection-offsets(999999, 999999);
+                        }
+                    }
                 }
             }
 
-            // Always-visible viewport navigation & selection Sum/Avg stats strip
-            Rectangle {
-                height: 28px;
-                background: Theme.bg-panel;
-                Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Theme.border; }
-                HorizontalLayout {
-                    padding-left: 8px; padding-right: 10px; spacing: 6px; alignment: space-between;
-                    HorizontalLayout {
-                        spacing: 3px; alignment: start;
-                        VerticalLayout { alignment: center; FluentButton { label: "↑"; compact: true; flat: true; tooltip: "Прокрутить вверх"; clicked => { TablesState.scroll-grid(-10, 0); } } }
-                        VerticalLayout { alignment: center; FluentButton { label: "↓"; compact: true; flat: true; tooltip: "Прокрутить вниз"; clicked => { TablesState.scroll-grid(10, 0); } } }
-                        VerticalLayout { alignment: center; FluentButton { label: "←"; compact: true; flat: true; tooltip: "Прокрутить влево"; clicked => { TablesState.scroll-grid(0, -3); } } }
-                        VerticalLayout { alignment: center; FluentButton { label: "→"; compact: true; flat: true; tooltip: "Прокрутить вправо"; clicked => { TablesState.scroll-grid(0, 3); } } }
-                        VerticalLayout { alignment: center; Rectangle { width: 1px; height: 14px; background: Theme.border; } }
-                        VerticalLayout { alignment: center; FluentButton { label: "A1"; compact: true; flat: true; tooltip: "В начало (Ctrl+Home)"; clicked => { TablesState.jump-home(); } } }
-                        VerticalLayout { alignment: center; FluentButton { label: I18nTables.jump-end; compact: true; flat: true; tooltip: "К последней строке (Ctrl+↓)"; clicked => { TablesState.jump-end(); } } }
-                    }
-                    Text {
-                        text: TablesState.selection-stats-text;
-                        font-size: 11px;
-                        font-weight: 500;
-                        color: Theme.text-muted;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                }
-            }
+            TablesGridFooter {}
         }
     }
 }

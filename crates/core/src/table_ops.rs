@@ -93,6 +93,54 @@ pub fn excel_serial_to_ru_date(serial: f64) -> String {
     format!("{:02}.{:02}.{:04}", day, month, year)
 }
 
+pub fn normalize_ru_date_text(raw: &str) -> Option<String> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let sep = if s.contains('.') {
+        Some('.')
+    } else if s.contains('-') {
+        Some('-')
+    } else if s.contains('/') {
+        Some('/')
+    } else {
+        None
+    };
+    if let Some(ch) = sep {
+        let parts: Vec<&str> = s.split(ch).map(str::trim).collect();
+        if parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) {
+            let (d, m, mut y) = if parts[0].len() == 4 {
+                (
+                    parts[2].parse::<u32>().ok()?,
+                    parts[1].parse::<u32>().ok()?,
+                    parts[0].parse::<u32>().ok()?,
+                )
+            } else {
+                (
+                    parts[0].parse::<u32>().ok()?,
+                    parts[1].parse::<u32>().ok()?,
+                    parts[2].parse::<u32>().ok()?,
+                )
+            };
+            if y < 100 {
+                y += 2000;
+            }
+            if (1..=31).contains(&d) && (1..=12).contains(&m) && (1900..=2999).contains(&y) {
+                return Some(format!("{:02}.{:02}.{:04}", d, m, y));
+            }
+        }
+    } else if s.len() == 8 && s.chars().all(|c| c.is_ascii_digit()) {
+        let y = s[0..4].parse::<u32>().ok()?;
+        let m = s[4..6].parse::<u32>().ok()?;
+        let d = s[6..8].parse::<u32>().ok()?;
+        if (1..=31).contains(&d) && (1..=12).contains(&m) && (1900..=2999).contains(&y) {
+            return Some(format!("{:02}.{:02}.{:04}", d, m, y));
+        }
+    }
+    None
+}
+
 pub fn format_evaluated_display(eval: &EvaluatedCell, raw: &str, style: &CellStyle) -> String {
     if style.format == CellNumberFormat::Checkbox {
         let checked = matches!(
@@ -100,6 +148,17 @@ pub fn format_evaluated_display(eval: &EvaluatedCell, raw: &str, style: &CellSty
             "true" | "1" | "да" | "yes" | "☑" | "[x]"
         ) || eval.numeric.map(|n| n != 0.0).unwrap_or(false);
         return if checked { "☑" } else { "☐" }.to_string();
+    }
+    if style.format == CellNumberFormat::DateRu {
+        if let Some(norm) = normalize_ru_date_text(&eval.display).or_else(|| normalize_ru_date_text(raw)) {
+            return norm;
+        }
+        if let Some(n) = eval.numeric {
+            if n >= 1.0 {
+                return excel_serial_to_ru_date(n);
+            }
+        }
+        return eval.display.clone();
     }
     if let Some(n) = eval.numeric {
         return match style.format {

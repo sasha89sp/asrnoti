@@ -115,7 +115,7 @@ export component MainWindow inherits Window {
     in-out property <string> dictation-hotkey-label: "Ctrl + Alt + D"; in-out property <string> dictation-retention-label: "30 дн";
     in-out property <bool> android-side-button: true; in-out property <bool> android-wakelock-bt: true;
     in-out property <bool> android-widget-tile: true; in-out property <bool> android-proximity-guard: true; in-out property <bool> android-haptics: true;
-    in-out property <bool> tasks-widget-open: false; in-out property <bool> widget-open-on-startup: false; in-out property <string> widget-placement-mode: "normal";
+    in-out property <bool> tasks-widget-open: false; in-out property <bool> widget-open-on-startup: false; in-out property <string> widget-placement-mode: "normal"; in-out property <int> widget-opacity-pct: 92;
 
     in-out property <bool> is-locked: false; in-out property <string> lock-password-input: ""; in-out property <string> lock-error-message: "";
     in-out property <bool> vault-setup-open: false; in-out property <string> vault-setup-password: "";
@@ -192,7 +192,7 @@ export component MainWindow inherits Window {
     callback copy-dictation-item(string); callback promote-dictation-item(string); callback delete-dictation-item(string); callback clear-dictation-history(); callback set-clipboard-history-retention(int);
     callback test-local-llm(); callback set-local-llm-usage-mode(string); callback set-local-llm-provider(string); callback set-local-llm-idle-mins(int); callback install-local-llm-server(); callback stop-local-llm-server();
     callback download-local-llm-model(string); callback download-custom-gguf(string); callback select-local-llm-model(string); callback delete-local-llm-model(string); callback browse-custom-gguf();
-    callback toggle-tasks-widget(); callback set-widget-open-on-startup(bool); callback set-widget-placement(string);
+    callback toggle-tasks-widget(); callback set-widget-open-on-startup(bool); callback set-widget-placement(string); callback set-widget-opacity(int);
 
     public function capture-editor-view() { notes-ws.capture-editor-view(); }
     public function restore-editor-view(scroll-y: float, sel-start: int, sel-end: int, focus-editor: bool) { notes-ws.restore-editor-view(scroll-y, sel-start, sel-end, focus-editor); }
@@ -382,7 +382,7 @@ export component MainWindow inherits Window {
                             android-side-button <=> root.android-side-button; android-wakelock-bt <=> root.android-wakelock-bt;
                             android-widget-tile <=> root.android-widget-tile; android-proximity-guard <=> root.android-proximity-guard;
                             android-haptics <=> root.android-haptics; tasks-widget-open: root.tasks-widget-open;
-                            widget-open-on-startup <=> root.widget-open-on-startup; widget-placement-mode <=> root.widget-placement-mode;
+                            widget-open-on-startup <=> root.widget-open-on-startup; widget-placement-mode <=> root.widget-placement-mode; widget-opacity-pct <=> root.widget-opacity-pct;
                             win-minimize-tray <=> root.win-minimize-tray; win-autostart <=> root.win-autostart; win-autostart-method <=> root.win-autostart-method;
                             backup-auto-upload <=> root.backup-auto-upload; backup-interval-hours <=> root.backup-interval-hours;
                             win-auto-ducking <=> root.win-auto-ducking; win-paste-active <=> root.win-paste-active; win-protect-clipboard <=> root.win-protect-clipboard;
@@ -418,7 +418,7 @@ export component MainWindow inherits Window {
                             open-change-password => { root.change-pw-error = ""; root.change-pw-recovery = ""; root.change-pw-modal-open = true; } open-lock-screen => { root.lock-vault(); } create-backup => { root.create-backup(); } request-restore-backup(f) => { root.pending-restore-backup = f; root.confirm-restore-open = true; }
                             set-joplin-strategy(s) => { root.joplin-import-strategy = s; root.set-joplin-strategy(s); } export-jex => { root.export-jex(); } import-jex => { root.import-jex(); } export-joplin-raw => { root.export-joplin-raw(); } import-joplin-raw => { root.import-joplin-raw(); } export-plain-md => { root.export-plain-md(); }
                             refresh-diagnostics => { root.refresh-diagnostics(); } copy-diagnostic-report => { root.copy-diagnostic-report(); } clear-crash-log => { root.clear-crash-log(); } schedule-settings-autosave => { root.schedule-settings-autosave(); } flush-settings-autosave => { root.flush-settings-autosave(); } test-notification => { root.test-notification(); } check-and-resync-integrity => { root.check-and-resync-integrity(); } set-clipboard-history-retention(d) => { root.set-clipboard-history-retention(d); }
-                            toggle-tasks-widget => { root.toggle-tasks-widget(); } set-widget-open-on-startup(v) => { root.set-widget-open-on-startup(v); } set-widget-placement(p) => { root.set-widget-placement(p); }
+                            toggle-tasks-widget => { root.toggle-tasks-widget(); } set-widget-open-on-startup(v) => { root.set-widget-open-on-startup(v); } set-widget-placement(p) => { root.set-widget-placement(p); } set-widget-opacity(v) => { root.set-widget-opacity(v); }
                         }
                         }
                     }

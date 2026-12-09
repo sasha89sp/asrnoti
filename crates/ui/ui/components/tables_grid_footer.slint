@@ -1,0 +1,71 @@
+import { Theme } from "../theme.slint";
+import { I18nTables } from "../i18n_tables.slint";
+import { TablesState } from "../tables_state.slint";
+import { FluentButton } from "widgets.slint";
+
+/// Bottom strip of the Tables grid: optional row-action bar (when clicking a row number)
+/// plus the always-visible navigation arrows, selection Sum/Avg statistics, and 50%-200% zoom controls.
+export component TablesGridFooter inherits VerticalLayout {
+    spacing: 0px;
+    vertical-stretch: 0;
+
+    if TablesState.context-row >= 0 : Rectangle {
+        height: 34px;
+        vertical-stretch: 0;
+        background: Theme.bg-panel;
+        border-width: 1px;
+        border-color: Theme.accent;
+        HorizontalLayout {
+            padding-left: 8px; padding-right: 8px; spacing: 6px; alignment: start;
+            Text {
+                text: "Строка \{TablesState.context-row + 1}:";
+                font-size: 11px; font-weight: 700; color: Theme.accent; vertical-alignment: center;
+            }
+            VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-above; compact: true; clicked => { TablesState.insert-row-above(); TablesState.context-row = -1; } } }
+            VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-below; compact: true; clicked => { TablesState.insert-row-below(); TablesState.context-row = -1; } } }
+            VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-del; compact: true; danger: true; clicked => { TablesState.delete-active-row(); TablesState.context-row = -1; } } }
+            VerticalLayout { alignment: center; FluentButton { label: I18nTables.attach-receipt; has-icon: true; icon: @image-url("../icons/attach.svg"); compact: true; clicked => { TablesState.attach-receipt-to-row(TablesState.context-row); TablesState.context-row = -1; } } }
+            VerticalLayout { alignment: center; FluentButton { label: I18nTables.create-task-from-row; has-icon: true; icon: @image-url("../icons/calendar.svg"); compact: true; accent: true; clicked => { TablesState.create-task-from-row(TablesState.context-row); TablesState.context-row = -1; } } }
+            VerticalLayout { alignment: center; FluentButton { label: "Скрыть"; compact: true; clicked => { TablesState.hide-row(TablesState.context-row); TablesState.context-row = -1; } } }
+            VerticalLayout { alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; tooltip: "Закрыть"; clicked => { TablesState.context-row = -1; } } }
+        }
+    }
+
+    Rectangle {
+        height: 28px;
+        vertical-stretch: 0;
+        background: Theme.bg-panel;
+        Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Theme.border; }
+        HorizontalLayout {
+            padding-left: 8px; padding-right: 8px; spacing: 6px; alignment: space-between;
+            HorizontalLayout {
+                spacing: 3px; alignment: start;
+                VerticalLayout { alignment: center; FluentButton { label: "↑"; compact: true; flat: true; tooltip: "Прокрутить вверх"; clicked => { TablesState.scroll-grid(-10, 0); } } }
+                VerticalLayout { alignment: center; FluentButton { label: "↓"; compact: true; flat: true; tooltip: "Прокрутить вниз"; clicked => { TablesState.scroll-grid(10, 0); } } }
+                VerticalLayout { alignment: center; FluentButton { label: "←"; compact: true; flat: true; tooltip: "Прокрутить влево"; clicked => { TablesState.scroll-grid(0, -3); } } }
+                VerticalLayout { alignment: center; FluentButton { label: "→"; compact: true; flat: true; tooltip: "Прокрутить вправо"; clicked => { TablesState.scroll-grid(0, 3); } } }
+                VerticalLayout { alignment: center; Rectangle { width: 1px; height: 14px; background: Theme.border; } }
+                VerticalLayout { alignment: center; FluentButton { label: "A1"; compact: true; flat: true; tooltip: "В начало (Ctrl+Home)"; clicked => { TablesState.jump-home(); } } }
+                VerticalLayout { alignment: center; FluentButton { label: I18nTables.jump-end; compact: true; flat: true; tooltip: "К последней строке (Ctrl+↓)"; clicked => { TablesState.jump-end(); } } }
+            }
+            HorizontalLayout {
+                spacing: 8px; alignment: end;
+                Text {
+                    text: TablesState.selection-stats-text;
+                    font-size: 11px;
+                    font-weight: 500;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                VerticalLayout { alignment: center; Rectangle { width: 1px; height: 14px; background: Theme.border; } }
+                HorizontalLayout {
+                    spacing: 2px; alignment: center;
+                    VerticalLayout { alignment: center; FluentButton { label: "−"; compact: true; flat: true; tooltip: "Уменьшить масштаб (Ctrl+−)"; clicked => { TablesState.adjust-zoom(-10); } } }
+                    VerticalLayout { alignment: center; FluentButton { label: "\{TablesState.zoom-pct}%"; compact: true; flat: true; tooltip: "Сбросить масштаб 100% (Ctrl+0)"; clicked => { TablesState.reset-zoom(); } } }
+                    VerticalLayout { alignment: center; FluentButton { label: "+"; compact: true; flat: true; tooltip: "Увеличить масштаб (Ctrl++)"; clicked => { TablesState.adjust-zoom(10); } } }
+                }
+            }
+        }
+    }
+}

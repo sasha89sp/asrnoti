@@ -50,7 +50,9 @@ pub use windows_sys_ops::{
 };
 pub use windows_tray::{show_tray_balloon, start_windows_tray};
 pub use windows_widget::{
-    apply_widget_window_placement, capture_widget_window_rect, drag_widget_window_by_title,
+    apply_widget_window_opacity, apply_widget_window_placement, apply_widget_window_style,
+    begin_widget_drag_or_resize, capture_widget_window_rect, drag_widget_window_by_title,
+    end_widget_drag_or_resize, update_widget_drag_or_resize,
 };
 
 /// Delivery options for OS-level and always-on-top notifications.

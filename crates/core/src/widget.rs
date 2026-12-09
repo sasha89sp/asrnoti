@@ -17,6 +17,13 @@ fn default_widget_width() -> u32 {
 fn default_widget_height() -> u32 {
     480
 }
+fn default_widget_opacity() -> u8 {
+    92
+}
+
+pub fn clamp_widget_opacity(pct: u8) -> u8 {
+    pct.clamp(30, 100)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WidgetPeriod {
@@ -131,6 +138,8 @@ pub struct DesktopWidgetConfig {
     pub win_width: u32,
     #[serde(default = "default_widget_height")]
     pub win_height: u32,
+    #[serde(default = "default_widget_opacity")]
+    pub opacity_pct: u8,
 }
 
 impl Default for DesktopWidgetConfig {
@@ -146,6 +155,7 @@ impl Default for DesktopWidgetConfig {
             win_y: None,
             win_width: default_widget_width(),
             win_height: default_widget_height(),
+            opacity_pct: default_widget_opacity(),
         }
     }
 }

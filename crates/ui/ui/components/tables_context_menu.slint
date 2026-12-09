@@ -1,0 +1,203 @@
+import { Theme } from "../theme.slint";
+import { TablesState } from "../tables_state.slint";
+import { UiIcon } from "widgets.slint";
+
+component CtxMenuItem inherits Rectangle {
+    in property <string> label;
+    in property <string> shortcut: "";
+    in property <bool> has-icon: false;
+    in property <image> icon;
+    in property <bool> danger: false;
+    in property <bool> accent: false;
+    callback triggered();
+
+    height: 24px;
+    border-radius: 5px;
+    background: ta.has-hover ? (danger ? Theme.danger-bg : Theme.bg-hover) : Colors.transparent;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 7px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 7px;
+            alignment: start;
+
+            if root.has-icon : VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                UiIcon {
+                    source: root.icon;
+                    size: 13px;
+                    tint: root.danger ? Theme.danger : (root.accent ? Theme.accent : Theme.text-muted);
+                }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: root.label;
+                font-size: 11.5px;
+                font-weight: root.accent ? 600 : 500;
+                color: root.danger ? Theme.danger : (root.accent ? Theme.accent : Theme.text);
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        if root.shortcut != "" : Text {
+            horizontal-stretch: 0;
+            text: root.shortcut;
+            font-size: 10px;
+            color: Theme.text-dim;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        mouse-cursor: pointer;
+        clicked => { root.triggered(); }
+    }
+}
+
+component CtxMenuDivider inherits Rectangle {
+    height: 5px;
+    background: Colors.transparent;
+    Rectangle {
+        x: 6px; y: 2px; width: parent.width - 12px; height: 1px;
+        background: Theme.border;
+    }
+}
+
+/// Floating Excel-style right-click (ПКМ) context menu for table cells.
+export component TablesContextMenu inherits Rectangle {
+    in property <length> anchor-x: 0px;
+    in property <length> anchor-y: 0px;
+    callback edit-active-cell();
+    callback dismiss();
+
+    x: 0px;
+    y: 0px;
+    width: parent.width;
+    height: parent.height;
+    background: Colors.transparent;
+
+    // Click outside to close
+    TouchArea {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                root.dismiss();
+            }
+        }
+    }
+
+    menu := Rectangle {
+        width: 224px;
+        height: min(parent.height - 12px, menu-col.preferred-height + 2px);
+        x: max(6px, min(parent.width - self.width - 6px, root.anchor-x));
+        y: max(6px, min(parent.height - self.height - 6px, root.anchor-y));
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: #00000055;
+        clip: true;
+
+        TouchArea { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+
+        menu-col := VerticalLayout {
+            padding: 5px;
+            spacing: 1px;
+
+            CtxMenuItem {
+                label: "Редактировать ячейку"; shortcut: "F2";
+                has-icon: true; icon: @image-url("../icons/edit.svg");
+                triggered => { root.dismiss(); root.edit-active-cell(); }
+            }
+            CtxMenuDivider {}
+
+            CtxMenuItem {
+                label: "Копировать"; shortcut: "Ctrl+C";
+                has-icon: true; icon: @image-url("../icons/copy.svg");
+                triggered => { TablesState.copy-selection(); root.dismiss(); }
+            }
+            CtxMenuItem {
+                label: "Вырезать"; shortcut: "Ctrl+X";
+                has-icon: true; icon: @image-url("../icons/edit.svg");
+                triggered => { TablesState.cut-selection(); root.dismiss(); }
+            }
+            CtxMenuItem {
+                label: "Вставить"; shortcut: "Ctrl+V";
+                has-icon: true; icon: @image-url("../icons/paste.svg");
+                triggered => { TablesState.paste-selection(false); root.dismiss(); }
+            }
+            CtxMenuItem {
+                label: "Вставить только значения"; shortcut: "Ctrl+⇧+V";
+                triggered => { TablesState.paste-selection(true); root.dismiss(); }
+            }
+            CtxMenuItem {
+                label: "Очистить содержимое"; shortcut: "Del";
+                triggered => { TablesState.clear-selection(); root.dismiss(); }
+            }
+            CtxMenuItem {
+                label: "Очистить формат";
+                has-icon: true; icon: @image-url("../icons/eraser.svg");
+                triggered => { TablesState.clear-formatting(); root.dismiss(); }
+            }
+            CtxMenuDivider {}
+
+            CtxMenuItem {
+                label: "Вставить строку выше";
+                triggered => { TablesState.insert-row-above(); root.dismiss(); }
+            }
+            CtxMenuItem {
+                label: "Вставить строку ниже";
+                triggered => { TablesState.insert-row-below(); root.dismiss(); }
+            }
+            CtxMenuItem {
+                label: "Удалить строку"; danger: true;
+                triggered => { TablesState.delete-active-row(); root.dismiss(); }
+            }
+            CtxMenuItem {
+                label: "Вставить столбец справа";
+                triggered => { TablesState.insert-col-after(); root.dismiss(); }
+            }
+            CtxMenuItem {
+                label: "Удалить столбец"; danger: true;
+                triggered => { TablesState.delete-active-col(); root.dismiss(); }
+            }
+            CtxMenuItem {
+                label: "Объединить / разъединить";
+                has-icon: true; icon: @image-url("../icons/merge_cells.svg");
+                triggered => { TablesState.toggle-merge-selection(); root.dismiss(); }
+            }
+            CtxMenuDivider {}
+
+            CtxMenuItem {
+                label: "Вставить сегодняшнюю дату"; shortcut: "Ctrl+;";
+                has-icon: true; icon: @image-url("../icons/calendar.svg");
+                triggered => { TablesState.insert-today-date(); root.dismiss(); }
+            }
+            CtxMenuItem {
+                label: "Создать задачу из строки";
+                has-icon: true; icon: @image-url("../icons/tasks.svg");
+                triggered => { TablesState.create-task-from-row(TablesState.active-row); root.dismiss(); }
+            }
+            CtxMenuItem {
+                label: "Прикрепить чек к строке";
+                has-icon: true; icon: @image-url("../icons/attach.svg");
+                triggered => { TablesState.attach-receipt-to-row(TablesState.active-row); root.dismiss(); }
+            }
+            CtxMenuItem {
+                label: "Спросить ИИ по выделению"; accent: true;
+                has-icon: true; icon: @image-url("../icons/sparkles.svg");
+                triggered => { TablesState.open-ai-for-tables(); root.dismiss(); }
+            }
+        }
+    }
+}

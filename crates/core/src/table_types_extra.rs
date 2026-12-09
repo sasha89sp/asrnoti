@@ -20,7 +20,18 @@ pub struct WorkbookViewPosition {
     pub sheet_cursors: HashMap<String, SheetCursorState>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+fn default_zoom_pct() -> u16 {
+    100
+}
+
+pub fn clamp_table_zoom(pct: i32) -> u16 {
+    if pct <= 0 {
+        return 100;
+    }
+    pct.clamp(50, 200) as u16
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TableViewMemory {
     #[serde(default)]
     pub active_workbook_id: Option<String>,
@@ -30,6 +41,20 @@ pub struct TableViewMemory {
     pub recent_colors: Vec<String>,
     #[serde(default)]
     pub formula_protection: Option<bool>,
+    #[serde(default = "default_zoom_pct")]
+    pub zoom_pct: u16,
+}
+
+impl Default for TableViewMemory {
+    fn default() -> Self {
+        Self {
+            active_workbook_id: None,
+            workbooks: HashMap::new(),
+            recent_colors: Vec::new(),
+            formula_protection: None,
+            zoom_pct: 100,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

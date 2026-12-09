@@ -1,0 +1,195 @@
+import { I18nWidget } from "../i18n_widget.slint";
+
+export component WidgetIconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <bool> accent: false;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    in property <bool> dark: true;
+    in property <color> icon-tint-override: Colors.transparent;
+    callback clicked();
+
+    horizontal-stretch: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border-width: (accent || danger) ? 0px : 1px;
+    border-color: active ? #2563eb : (dark ? #363640 : #cbd5e1);
+    background: danger
+        ? (ta.has-hover ? #dc2626 : #ef4444)
+        : (accent
+            ? (ta.has-hover ? #1d4ed8 : #2563eb)
+            : (active ? (dark ? #1e3a5f : #dbeafe)
+            : (ta.has-hover ? (dark ? #2f2f38 : #e2e8f0) : (dark ? #25252d : #f1f5f9))));
+
+    Image {
+        x: (parent.width - 13px) / 2;
+        y: (parent.height - 13px) / 2;
+        width: 13px;
+        height: 13px;
+        source: root.icon;
+        image-fit: contain;
+        colorize: root.icon-tint-override != Colors.transparent
+            ? root.icon-tint-override
+            : ((accent || danger) ? #ffffff : (active ? #3b82f6 : (dark ? #e2e8f0 : #1e293b)));
+    }
+
+    ta := TouchArea {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component WidgetPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> dark: true;
+    callback clicked();
+
+    horizontal-stretch: 0;
+    height: 24px;
+    border-radius: 7px;
+    border-width: active ? 0px : 1px;
+    border-color: dark ? #363640 : #cbd5e1;
+    background: active ? #2563eb : (ta.has-hover ? (dark ? #2d2d37 : #e2e8f0) : (dark ? #23232a : #f1f5f9));
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-size: 11px;
+            font-weight: 600;
+            color: active ? #ffffff : (dark ? #cbd5e1 : #334155);
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ResizeStrip inherits TouchArea {
+    in property <string> edge;
+    callback begin-resize(string);
+    callback update-resize();
+    callback end-resize();
+
+    pointer-event(ev) => {
+        if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+            root.begin-resize(root.edge);
+        } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+            root.end-resize();
+        }
+    }
+    moved => {
+        if self.pressed {
+            root.update-resize();
+        }
+    }
+}
+
+export component WidgetOpacityBar inherits Rectangle {
+    in-out property <int> opacity-pct: 92;
+    in property <bool> dark-theme: true;
+    callback set-opacity(int, bool);
+
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.dark-theme ? #363640 : #cbd5e1;
+    background: root.dark-theme ? #222229 : #f8fafc;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: space-between;
+            Text {
+                text: I18nWidget.opacity-lbl;
+                font-size: 11px;
+                font-weight: 600;
+                color: root.dark-theme ? #cbd5e1 : #334155;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 20px;
+                background: Colors.transparent;
+
+                Rectangle {
+                    x: 0px;
+                    y: (parent.height - 6px) / 2;
+                    width: parent.width;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: root.dark-theme ? #34343f : #cbd5e1;
+
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width * max(0.0, min(1.0, (root.opacity-pct - 30) / 70.0));
+                        height: parent.height;
+                        border-radius: 3px;
+                        background: #2563eb;
+                    }
+                }
+
+                Rectangle {
+                    x: max(0px, min(parent.width - 14px, (parent.width - 14px) * max(0.0, min(1.0, (root.opacity-pct - 30) / 70.0))));
+                    y: (parent.height - 14px) / 2;
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 7px;
+                    background: #ffffff;
+                    border-width: 2px;
+                    border-color: #2563eb;
+                }
+
+                TouchArea {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    mouse-cursor: pointer;
+                    pointer-event(ev) => {
+                        if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                            root.opacity-pct = max(30, min(100, round(30 + (self.mouse-x / max(1px, self.width)) * 70)));
+                            root.set-opacity(root.opacity-pct, false);
+                        } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                            root.set-opacity(root.opacity-pct, true);
+                        }
+                    }
+                    moved => {
+                        if self.pressed {
+                            root.opacity-pct = max(30, min(100, round(30 + (self.mouse-x / max(1px, self.width)) * 70)));
+                            root.set-opacity(root.opacity-pct, false);
+                        }
+                    }
+                }
+            }
+            Text {
+                width: 34px;
+                text: "\{root.opacity-pct}%";
+                font-size: 11px;
+                font-weight: 700;
+                color: #3b82f6;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            WidgetPill { label: "50%"; active: root.opacity-pct == 50; dark: root.dark-theme; clicked => { root.opacity-pct = 50; root.set-opacity(50, true); } }
+            WidgetPill { label: "70%"; active: root.opacity-pct == 70; dark: root.dark-theme; clicked => { root.opacity-pct = 70; root.set-opacity(70, true); } }
+            WidgetPill { label: "85%"; active: root.opacity-pct == 85; dark: root.dark-theme; clicked => { root.opacity-pct = 85; root.set-opacity(85, true); } }
+            WidgetPill { label: "92%"; active: root.opacity-pct == 92; dark: root.dark-theme; clicked => { root.opacity-pct = 92; root.set-opacity(92, true); } }
+            WidgetPill { label: "100%"; active: root.opacity-pct == 100; dark: root.dark-theme; clicked => { root.opacity-pct = 100; root.set-opacity(100, true); } }
+        }
+    }
+}

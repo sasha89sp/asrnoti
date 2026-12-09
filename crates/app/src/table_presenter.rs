@@ -4,14 +4,54 @@ use slint::{Color, ModelRc, SharedString, VecModel};
 use std::collections::HashMap;
 use std::rc::Rc;
 use voicenote_core::{
-    col_to_letters, collect_column_autocomplete, compute_selection_stats, evaluate_sheet,
-    extract_formula_references, format_cell_ref, format_grouped_number, CellNumberFormat,
-    EvaluatedCell, SelectionStats, Sheet,
+    clamp_table_zoom, col_to_letters, collect_column_autocomplete, compute_selection_stats,
+    evaluate_sheet, extract_formula_references, format_cell_ref, format_grouped_number,
+    CellNumberFormat, EvaluatedCell, SelectionStats, Sheet,
 };
 use voicenote_ui::{
     ColorSwatchItem, SheetTabUiItem, TableCellUiItem, TableColHeaderItem, TableRowUiItem,
     TablesState, WorkbookUiItem,
 };
+
+pub fn scaled_px(base: f32, zoom_pct: u16) -> i32 {
+    let z = clamp_table_zoom(i32::from(zoom_pct)) as f32;
+    ((base * z) / 100.0).round().max(1.0) as i32
+}
+
+pub fn compute_row_height_px(
+    sheet: &Sheet,
+    row: u32,
+    is_frozen: bool,
+    vis_cols: &[u16],
+    eval_map: &HashMap<(u32, u16), EvaluatedCell>,
+    zoom_pct: u16,
+) -> i32 {
+    let mut base = sheet
+        .row_heights
+        .get(&row)
+        .copied()
+        .map(f32::from)
+        .unwrap_or(if is_frozen { 30.0 } else { 28.0 });
+    for &c in vis_cols {
+        if let Some(cell) = sheet.get_cell(row, c) {
+            let fs = if cell.style.font_size > 0 { cell.style.font_size as f32 } else { 12.0 };
+            if fs > 14.0 {
+                base = base.max(fs * 1.85 + 4.0);
+            }
+            if cell.style.wrap {
+                let text = eval_map.get(&(row, c)).map(|e| e.display.as_str()).unwrap_or(&cell.raw);
+                let chars = text.chars().count();
+                let col_w = sheet.col_width_px(c) as f32;
+                let per_line = ((col_w - 14.0) / (fs * 0.58)).max(5.0);
+                let lines = ((chars as f32 / per_line).ceil() as usize).clamp(1, 4);
+                if lines > 1 {
+                    base = base.max(lines as f32 * (fs * 1.38) + 10.0);
+                }
+            }
+        }
+    }
+    scaled_px(base.min(96.0), zoom_pct)
+}
 
 pub fn compute_visible_cols(sheet: &Sheet, scroll_col: u16) -> Vec<u16> {
     let mut vis = Vec::with_capacity(VIEWPORT_VISIBLE_COLS);
@@ -63,12 +103,12 @@ pub fn compute_visible_rows(
 }
 
 const REF_PALETTE: [(u8, u8, u8); 6] = [
-    (59, 130, 246),  // blue
-    (16, 185, 129),  // emerald
-    (245, 158, 11),  // amber
-    (168, 85, 247),  // purple
-    (236, 72, 153),  // pink
-    (6, 182, 212),   // cyan
+    (59, 130, 246),
+    (16, 185, 129),
+    (245, 158, 11),
+    (168, 85, 247),
+    (236, 72, 153),
+    (6, 182, 212),
 ];
 
 pub fn parse_hex_slint_color(hex: &str) -> Option<Color> {
@@ -84,6 +124,7 @@ pub fn parse_hex_slint_color(hex: &str) -> Option<Color> {
 
 pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
     let tbl = &state.tables;
+    let zoom = clamp_table_zoom(i32::from(tbl.zoom_pct));
     let all_wbs = state.store.list_workbooks();
     let all_sheets = state.store.list_sheets(None);
 
@@ -107,11 +148,7 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
             is_active,
             is_trashed: wb.deleted_at.is_some(),
         };
-        if wb.deleted_at.is_some() {
-            trashed_wbs.push(item);
-        } else {
-            active_wbs.push(item);
-        }
+        if wb.deleted_at.is_some() { trashed_wbs.push(item); } else { active_wbs.push(item); }
     }
 
     let wb_sheets: Vec<_> = all_sheets
@@ -164,6 +201,9 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
     ts.set_detached_window_open(tbl.detached_window_open);
     ts.set_find_status_text(tbl.find_status.clone().into());
     ts.set_formula_guard_confirm_open(tbl.pending_guard_value.is_some());
+    ts.set_zoom_pct(i32::from(zoom));
+    ts.set_row_header_w_px(scaled_px(56.0, zoom));
+    ts.set_col_header_h_px(scaled_px(28.0, zoom));
 
     let recent_swatches: Vec<ColorSwatchItem> = tbl
         .view_memory
@@ -181,6 +221,7 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
     let Some(sheet) = wb_sheets.iter().find(|s| s.id == tbl.active_sheet_id) else {
         ts.set_visible_cols(ModelRc::from(Rc::new(VecModel::<TableColHeaderItem>::default())));
         ts.set_visible_rows(ModelRc::from(Rc::new(VecModel::<TableRowUiItem>::default())));
+        ts.set_active_cell_visible(false);
         return;
     };
 
@@ -207,18 +248,21 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
     ts.set_cur_italic(cur_style.map(|s| s.italic).unwrap_or(false));
     ts.set_cur_underline(cur_style.map(|s| s.underline).unwrap_or(false));
     ts.set_cur_strike(cur_style.map(|s| s.strike).unwrap_or(false));
-    ts.set_cur_font_size(cur_style.map(|s| if s.font_size > 0 { s.font_size as i32 } else { 13 }).unwrap_or(13));
+    ts.set_cur_font_size(cur_style.map(|s| if s.font_size > 0 { s.font_size as i32 } else { 12 }).unwrap_or(12));
     ts.set_cur_align(cur_style.map(|s| s.align.as_str()).unwrap_or("auto").into());
     ts.set_cur_wrap(cur_style.map(|s| s.wrap).unwrap_or(false));
     ts.set_cur_format(cur_style.map(|s| s.format.as_str()).unwrap_or("plain").into());
     ts.set_cur_border(cur_style.map(|s| s.border.as_str()).unwrap_or("none").into());
+    ts.set_is_formula_editing(tbl.formula_draft.trim_start().starts_with('='));
+    ts.set_active_cell_is_checkbox(
+        cur_style.map(|s| s.format == CellNumberFormat::Checkbox).unwrap_or(false),
+    );
 
     let active_eval = eval_map.get(&(tbl.active_row, tbl.active_col));
     let is_cached = active_eval.map(|e| e.is_cached_excel).unwrap_or(false);
     ts.set_is_cached_excel_cell(is_cached);
     ts.set_cached_excel_hint(if is_cached { "Формула Excel (кэш)".into() } else { "".into() });
 
-    // Autocomplete hints for active column when typing non-formula text
     let ac: Vec<SharedString> = if !tbl.formula_draft.starts_with('=') && !tbl.formula_draft.trim().is_empty() {
         collect_column_autocomplete(sheet, tbl.active_col, tbl.active_row, &tbl.formula_draft)
             .into_iter()
@@ -231,14 +275,18 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
     };
     ts.set_autocomplete_items(ModelRc::from(Rc::new(VecModel::from(ac))));
 
-    // Build visible columns & rows slices using shared viewport helpers
     let vis_cols_idx = compute_visible_cols(sheet, tbl.scroll_col);
+    let col_widths_scaled: Vec<i32> = vis_cols_idx
+        .iter()
+        .map(|&c| scaled_px(sheet.col_width_px(c) as f32, zoom))
+        .collect();
     let col_headers: Vec<TableColHeaderItem> = vis_cols_idx
         .iter()
-        .map(|&c| TableColHeaderItem {
+        .zip(col_widths_scaled.iter())
+        .map(|(&c, &w)| TableColHeaderItem {
             col: c as i32,
             label: col_to_letters(c).into(),
-            width_px: sheet.col_width_px(c) as i32,
+            width_px: w,
             is_active: c == tbl.active_col,
             is_sorted_asc: tbl.sort_state == Some((c, true)),
             is_sorted_desc: tbl.sort_state == Some((c, false)),
@@ -251,10 +299,41 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
 
     let (sr1, sc1, sr2, sc2) = tbl.selection_bounds();
     let mut row_items = Vec::with_capacity(vis_rows_idx.len());
+    let mut cur_y_px = 0i32;
+    let mut found_active_rect = None::<(i32, i32, i32, i32)>;
+
     for (r, is_frozen) in vis_rows_idx {
+        let row_h = compute_row_height_px(sheet, r, is_frozen, &vis_cols_idx, &eval_map, zoom);
         let mut cell_items = Vec::with_capacity(vis_cols_idx.len());
-        for &c in &vis_cols_idx {
+        let mut cur_x_px = 0i32;
+
+        for (ci, &c) in vis_cols_idx.iter().enumerate() {
+            let base_w = col_widths_scaled[ci];
+            let merge_opt = sheet.merges.iter().find(|m| m.contains(r, c));
+            let (cell_w, is_merge_cont, style_src_rc) = if let Some(m) = merge_opt {
+                if c == m.c1 {
+                    let span_w: i32 = vis_cols_idx
+                        .iter()
+                        .zip(col_widths_scaled.iter())
+                        .filter(|(&vc, _)| vc >= m.c1 && vc <= m.c2)
+                        .map(|(_, &w)| w)
+                        .sum();
+                    (span_w.max(base_w), r > m.r1, (m.r1, m.c1))
+                } else {
+                    (0, true, (m.r1, m.c1))
+                }
+            } else {
+                (base_w, false, (r, c))
+            };
+
+            let is_active = r == tbl.active_row && c == tbl.active_col;
+            if is_active {
+                found_active_rect = Some((cur_x_px, cur_y_px, cell_w.max(base_w), row_h));
+            }
+            cur_x_px += cell_w;
+
             let cell = sheet.get_cell(r, c);
+            let style_cell = if style_src_rc == (r, c) { cell } else { sheet.get_cell(style_src_rc.0, style_src_rc.1) };
             let eval = eval_map.get(&(r, c));
             let ref_hl = ref_highlights.iter().find(|h| {
                 h.sheet_name.is_none() && r >= h.r1 && r <= h.r2 && c >= h.c1 && c <= h.c2
@@ -266,14 +345,16 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
                 }
                 None => (false, Color::from_argb_u8(0, 0, 0, 0)),
             };
-            let style = cell.map(|x| &x.style);
+            let style = style_cell.map(|x| &x.style);
             let fg_opt = style.and_then(|s| s.fg_hex.as_deref()).and_then(parse_hex_slint_color);
             let bg_opt = style.and_then(|s| s.bg_hex.as_deref()).and_then(parse_hex_slint_color);
-            let is_checkbox = style.map(|s| s.format == CellNumberFormat::Checkbox).unwrap_or(false);
-            let raw_str = cell.map(|x| x.raw.as_str()).unwrap_or("");
-            let display = eval
-                .map(|e| e.display.clone())
-                .unwrap_or_else(|| raw_str.to_string());
+            let is_checkbox = !is_merge_cont && style.map(|s| s.format == CellNumberFormat::Checkbox).unwrap_or(false);
+            let raw_str = if is_merge_cont { "" } else { cell.map(|x| x.raw.as_str()).unwrap_or("") };
+            let display = if is_merge_cont {
+                String::new()
+            } else {
+                eval.map(|e| e.display.clone()).unwrap_or_else(|| raw_str.to_string())
+            };
             let is_checked = is_checkbox && display == "☑";
             let align_str = style
                 .map(|s| {
@@ -284,14 +365,16 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
                     }
                 })
                 .unwrap_or("left");
+            let base_fs = style.map(|s| if s.font_size > 0 { f32::from(s.font_size) } else { 12.0 }).unwrap_or(12.0);
+            let scaled_fs = scaled_px(base_fs, zoom).clamp(7, 42);
 
             cell_items.push(TableCellUiItem {
                 row: r as i32,
                 col: c as i32,
-                width_px: sheet.col_width_px(c) as i32,
+                width_px: cell_w,
                 display: display.into(),
                 raw: raw_str.into(),
-                is_active: r == tbl.active_row && c == tbl.active_col,
+                is_active,
                 is_in_range: tbl.is_cell_selected(r, c),
                 has_ref_highlight: has_ref,
                 ref_color: ref_col,
@@ -305,7 +388,7 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
                 italic: style.map(|s| s.italic).unwrap_or(false),
                 underline: style.map(|s| s.underline).unwrap_or(false),
                 strike: style.map(|s| s.strike).unwrap_or(false),
-                font_size_px: style.map(|s| s.font_size as i32).unwrap_or(0),
+                font_size_px: scaled_fs,
                 has_fg: fg_opt.is_some(),
                 fg_color: fg_opt.unwrap_or_else(|| Color::from_rgb_u8(255, 255, 255)),
                 has_bg: bg_opt.is_some(),
@@ -313,11 +396,14 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
                 align: align_str.into(),
                 wrap: style.map(|s| s.wrap).unwrap_or(false),
                 border_mode: style.map(|s| s.border.as_str()).unwrap_or("none").into(),
+                is_merge_continuation: is_merge_cont,
             });
         }
+        cur_y_px += row_h;
         row_items.push(TableRowUiItem {
             row: r as i32,
             row_label: format!("{}", r + 1).into(),
+            height_px: row_h,
             is_frozen,
             is_active: r == tbl.active_row,
             attachment_count: sheet.row_attachments.get(&r).map(|v| v.len() as i32).unwrap_or(0),
@@ -325,6 +411,16 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
         });
     }
     ts.set_visible_rows(ModelRc::from(Rc::new(VecModel::from(row_items))));
+
+    if let Some((ax, ay, aw, ah)) = found_active_rect {
+        ts.set_active_cell_visible(true);
+        ts.set_active_cell_x_px(ax);
+        ts.set_active_cell_y_px(ay);
+        ts.set_active_cell_w_px(aw);
+        ts.set_active_cell_h_px(ah);
+    } else {
+        ts.set_active_cell_visible(false);
+    }
 
     let stats = if tbl.extra_selected_cells.is_empty() {
         compute_selection_stats(sheet, &eval_map, sr1, sc1, sr2, sc2)

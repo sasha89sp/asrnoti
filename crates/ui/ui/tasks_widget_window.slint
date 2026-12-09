@@ -8,18 +8,28 @@ export component TasksWidgetWindow inherits Window {
     always-on-top: root.placement-mode == "topmost";
     preferred-width: 380px;
     preferred-height: 480px;
-    min-width: 310px;
-    min-height: 260px;
-    background: Colors.transparent;
+    min-width: 300px;
+    min-height: 240px;
+    // Solid window surface prevents winit transparent-window hit-test bugs on Windows;
+    // smooth adjustable whole-window transparency is applied natively via Win32 WS_EX_LAYERED.
+    background: root.dark-theme ? #18181c : #ffffff;
 
     in-out property <[TaskWidgetItem]> tasks;
     in-out property <string> period: "today";
     in-out property <string> view-mode: "date";
     in-out property <bool> dark-theme: true;
     in-out property <string> placement-mode: "normal";
+    in-out property <int> opacity-pct: 92;
     in-out property <bool> syncing: false;
+    in-out property <bool> is-recording: false;
 
-    callback drag-window();
+    callback begin-drag();
+    callback update-drag();
+    callback end-drag();
+    callback begin-resize(string);
+    callback update-resize();
+    callback end-resize();
+    callback set-opacity(int, bool);
     callback start-voice-task();
     callback create-quick-task(string, string);
     callback toggle-theme();
@@ -41,9 +51,17 @@ export component TasksWidgetWindow inherits Window {
         view-mode <=> root.view-mode;
         dark-theme <=> root.dark-theme;
         placement-mode <=> root.placement-mode;
+        opacity-pct <=> root.opacity-pct;
         syncing: root.syncing;
+        is-recording: root.is-recording;
 
-        drag-window => { root.drag-window(); }
+        begin-drag => { root.begin-drag(); }
+        update-drag => { root.update-drag(); }
+        end-drag => { root.end-drag(); }
+        begin-resize(edge) => { root.begin-resize(edge); }
+        update-resize => { root.update-resize(); }
+        end-resize => { root.end-resize(); }
+        set-opacity(pct, save) => { root.set-opacity(pct, save); }
         start-voice-task => { root.start-voice-task(); }
         create-quick-task(title, due) => { root.create-quick-task(title, due); }
         toggle-theme => { root.toggle-theme(); }

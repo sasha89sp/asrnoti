@@ -57,6 +57,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
     in property <bool> tasks-widget-open: false;
     in-out property <bool> widget-open-on-startup: false;
     in-out property <string> widget-placement-mode: "normal";
+    in-out property <int> widget-opacity-pct: 92;
 
     callback set-theme-mode(string);
     callback set-accent-choice(bool, string);
@@ -79,6 +80,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
     callback toggle-tasks-widget();
     callback set-widget-open-on-startup(bool);
     callback set-widget-placement(string);
+    callback set-widget-opacity(int);
 
     property <string> cap-prefix: "";
     property <string> cap-key: "";
@@ -421,6 +423,17 @@ export component SettingsGeneralPane inherits VerticalLayout {
                     SegmentedBtn { label: I18nWidget.place-normal; active: root.widget-placement-mode == "normal"; accent-active: true; clicked => { root.widget-placement-mode = "normal"; root.set-widget-placement("normal"); } }
                     SegmentedBtn { label: I18nWidget.place-topmost; active: root.widget-placement-mode == "topmost"; accent-active: true; clicked => { root.widget-placement-mode = "topmost"; root.set-widget-placement("topmost"); } }
                     SegmentedBtn { label: I18nWidget.place-desktop; active: root.widget-placement-mode == "desktop"; accent-active: true; clicked => { root.widget-placement-mode = "desktop"; root.set-widget-placement("desktop"); } }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18nWidget.cfg-opacity-lbl + " (\{root.widget-opacity-pct}%)"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                SegmentedBar {
+                    SegmentedBtn { label: "50%"; active: root.widget-opacity-pct == 50; accent-active: true; clicked => { root.widget-opacity-pct = 50; root.set-widget-opacity(50); } }
+                    SegmentedBtn { label: "70%"; active: root.widget-opacity-pct == 70; accent-active: true; clicked => { root.widget-opacity-pct = 70; root.set-widget-opacity(70); } }
+                    SegmentedBtn { label: "85%"; active: root.widget-opacity-pct == 85; accent-active: true; clicked => { root.widget-opacity-pct = 85; root.set-widget-opacity(85); } }
+                    SegmentedBtn { label: "92%"; active: root.widget-opacity-pct == 92; accent-active: true; clicked => { root.widget-opacity-pct = 92; root.set-widget-opacity(92); } }
+                    SegmentedBtn { label: "100%"; active: root.widget-opacity-pct == 100; accent-active: true; clicked => { root.widget-opacity-pct = 100; root.set-widget-opacity(100); } }
                 }
             }
         }

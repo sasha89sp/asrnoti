@@ -1,14 +1,33 @@
 use crate::controller::refresh;
 use crate::state::AppState;
 use crate::table_controller::{commit_cell_value, mutate_active_sheet};
+use chrono::Local;
 use slint::{ComponentHandle, Weak};
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
     col_to_letters, delete_col, delete_row, evaluate_sheet, find_matches_in_sheet, format_cell_ref,
-    insert_col, insert_rows_bulk, sort_sheet_rows, toggle_merge_range, CellAlign, CellBorderStyle,
-    CellNumberFormat, SheetSnapshot, MAX_TABLE_COLS,
+    insert_col, insert_rows_bulk, normalize_ru_date_text, sort_sheet_rows, toggle_merge_range,
+    CellAlign, CellBorderStyle, CellNumberFormat, SheetSnapshot, MAX_TABLE_COLS,
 };
 use voicenote_ui::{MainWindow, TablesState};
+
+fn apply_sheet_undo_redo(s: &mut AppState, is_undo: bool) {
+    let wb_id = s.tables.active_workbook_id.clone();
+    let sh_id = s.tables.active_sheet_id.clone();
+    if let Some(mut sh) = s.store.list_sheets(Some(&wb_id)).into_iter().find(|x| x.id == sh_id) {
+        let cur = SheetSnapshot::from_sheet(&sh);
+        let stack = s.tables.undo_stacks.entry(sh_id).or_default();
+        let snap = if is_undo { stack.undo(cur) } else { stack.redo(cur) };
+        if let Some(target) = snap {
+            target.apply_to(&mut sh);
+            sh.rev += 1;
+            let wb_title = s.store.list_workbooks().into_iter().find(|x| x.id == wb_id).map(|x| x.title).unwrap_or_default();
+            let _ = s.store.upsert_sheet(sh, &wb_title, false);
+            s.tables.sync_formula_draft(s.store.as_ref());
+            s.mark_note_mutated();
+        }
+    }
+}
 
 /// Binds per-sheet Undo/Redo, full cell formatting, color palette, merge,
 /// column sizing, row/col operations, atomic bulk row insert, sort/filter,
@@ -20,41 +39,13 @@ pub fn bind_format_and_ops_cbs(
 ) {
     let (st, w) = (state.clone(), weak.clone());
     ts.on_undo(move || {
-        if let Ok(mut s) = st.lock() {
-            let wb_id = s.tables.active_workbook_id.clone();
-            let sh_id = s.tables.active_sheet_id.clone();
-            if let Some(mut sh) = s.store.list_sheets(Some(&wb_id)).into_iter().find(|x| x.id == sh_id) {
-                let cur = SheetSnapshot::from_sheet(&sh);
-                if let Some(prev) = s.tables.undo_stacks.entry(sh_id).or_default().undo(cur) {
-                    prev.apply_to(&mut sh);
-                    sh.rev += 1;
-                    let wb_title = s.store.list_workbooks().into_iter().find(|x| x.id == wb_id).map(|x| x.title).unwrap_or_default();
-                    let _ = s.store.upsert_sheet(sh, &wb_title, false);
-                    { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
-                    s.mark_note_mutated();
-                }
-            }
-        }
+        if let Ok(mut s) = st.lock() { apply_sheet_undo_redo(&mut s, true); }
         refresh(&st, &w);
     });
 
     let (st, w) = (state.clone(), weak.clone());
     ts.on_redo(move || {
-        if let Ok(mut s) = st.lock() {
-            let wb_id = s.tables.active_workbook_id.clone();
-            let sh_id = s.tables.active_sheet_id.clone();
-            if let Some(mut sh) = s.store.list_sheets(Some(&wb_id)).into_iter().find(|x| x.id == sh_id) {
-                let cur = SheetSnapshot::from_sheet(&sh);
-                if let Some(next) = s.tables.undo_stacks.entry(sh_id).or_default().redo(cur) {
-                    next.apply_to(&mut sh);
-                    sh.rev += 1;
-                    let wb_title = s.store.list_workbooks().into_iter().find(|x| x.id == wb_id).map(|x| x.title).unwrap_or_default();
-                    let _ = s.store.upsert_sheet(sh, &wb_title, false);
-                    { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
-                    s.mark_note_mutated();
-                }
-            }
-        }
+        if let Ok(mut s) = st.lock() { apply_sheet_undo_redo(&mut s, false); }
         refresh(&st, &w);
     });
 
@@ -90,8 +81,8 @@ pub fn bind_format_and_ops_cbs(
             mutate_active_sheet(&mut s, true, |sh| {
                 for (r, c) in coords {
                     let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
-                    let base = if cell.style.font_size == 0 { 13 } else { cell.style.font_size };
-                    cell.style.font_size = (base as i32 + delta).clamp(9, 24) as u8;
+                    let base = if cell.style.font_size == 0 { 12 } else { cell.style.font_size };
+                    cell.style.font_size = (base as i32 + delta).clamp(8, 28) as u8;
                     sh.set_cell(r, c, cell);
                 }
             });
@@ -119,14 +110,39 @@ pub fn bind_format_and_ops_cbs(
     ts.on_set_number_format(move |fmt_s| {
         if let Ok(mut s) = st.lock() {
             let coords = s.tables.selected_cells_vec();
+            let (ar, ac) = (s.tables.active_row, s.tables.active_col);
             let fmt = CellNumberFormat::from_str(fmt_s.as_str());
+            let today = Local::now().format("%d.%m.%Y").to_string();
             mutate_active_sheet(&mut s, true, |sh| {
+                let active_fmt = sh
+                    .get_cell(ar, ac)
+                    .map(|x| x.style.format)
+                    .unwrap_or(CellNumberFormat::Plain);
+                let active_empty = sh
+                    .get_cell(ar, ac)
+                    .map(|x| x.raw.trim().is_empty())
+                    .unwrap_or(true);
+                let target_fmt = if active_fmt == fmt && !(fmt == CellNumberFormat::DateRu && active_empty) {
+                    CellNumberFormat::Plain
+                } else {
+                    fmt
+                };
                 for (r, c) in coords {
                     let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
-                    cell.style.format = if cell.style.format == fmt { CellNumberFormat::Plain } else { fmt };
+                    cell.style.format = target_fmt;
+                    if target_fmt == CellNumberFormat::DateRu {
+                        if cell.raw.trim().is_empty() {
+                            cell.raw = today.clone();
+                        } else if let Some(norm) = normalize_ru_date_text(&cell.raw) {
+                            cell.raw = norm;
+                        }
+                    } else if target_fmt == CellNumberFormat::Checkbox && cell.raw.trim().is_empty() {
+                        cell.raw = "false".into();
+                    }
                     sh.set_cell(r, c, cell);
                 }
             });
+            { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
         }
         refresh(&st, &w);
     });
@@ -151,7 +167,14 @@ pub fn bind_format_and_ops_cbs(
     ts.on_apply_color(move |target, hex| {
         if let Ok(mut s) = st.lock() {
             let coords = s.tables.selected_cells_vec();
-            let h = hex.trim().to_string();
+            let raw_h = hex.trim();
+            let h = if raw_h.is_empty() {
+                String::new()
+            } else if raw_h.starts_with('#') {
+                raw_h.to_uppercase()
+            } else {
+                format!("#{}", raw_h.to_uppercase())
+            };
             let opt = if h.is_empty() { None } else { Some(h.clone()) };
             let is_bg = target.as_str() == "bg";
             mutate_active_sheet(&mut s, true, |sh| {

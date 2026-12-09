@@ -33,6 +33,9 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     ui.global::<I18nTables>().set_lang(if en { "en".into() } else { "ru".into() });
     ui.set_widget_open_on_startup(state.config.windows.tasks_widget.open_on_startup);
     ui.set_widget_placement_mode(state.config.windows.tasks_widget.placement.clone().into());
+    ui.set_widget_opacity_pct(i32::from(voicenote_core::clamp_widget_opacity(
+        state.config.windows.tasks_widget.opacity_pct,
+    )));
 
     project_lists_and_palette(state, ui);
     project_selected_editor(state, ui);
