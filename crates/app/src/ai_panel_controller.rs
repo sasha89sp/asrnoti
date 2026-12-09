@@ -128,6 +128,12 @@ pub fn bind_ai_panel_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     });
 
     let (st, w) = (state.clone(), weak.clone());
+    g.on_close_panel(move || {
+        if let Ok(mut s) = st.lock() { s.ai_panel.open = false; }
+        refresh(&st, &w);
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
     g.on_set_context_mode(move |m| {
         if let Ok(mut s) = st.lock() {
             s.ai_panel.context_mode = match m.as_str() {

@@ -78,9 +78,9 @@ export component StyledInput inherits Rectangle {
             ctx-col := VerticalLayout {
                 padding: 4px;
                 spacing: 2px;
-                InputCtxRow { label: I18n.clip-cut; clicked => { ctx-menu.close(); inp.focus(); inp.cut(); } }
+                InputCtxRow { label: I18n.clip-cut; clicked => { ctx-menu.close(); inp.focus(); inp.cut(); root.edited(inp.text); } }
                 InputCtxRow { label: I18n.clip-copy; clicked => { ctx-menu.close(); inp.focus(); inp.copy(); } }
-                InputCtxRow { label: I18n.clip-paste; clicked => { ctx-menu.close(); inp.focus(); inp.paste(); } }
+                InputCtxRow { label: I18n.clip-paste; clicked => { ctx-menu.close(); inp.focus(); inp.paste(); root.edited(inp.text); } }
                 Rectangle { height: 1px; background: Theme.border; }
                 InputCtxRow { label: I18n.clip-all; clicked => { ctx-menu.close(); inp.focus(); inp.select-all(); } }
             }
@@ -92,85 +92,99 @@ export component StyledInput inherits Rectangle {
         clicked => { inp.focus(); }
         pointer-event(ev) => {
             if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
-                inp.focus();
                 root.ctx-x = max(0px, min(max(0px, root.width - 170px), self.mouse-x));
                 root.ctx-y = root.height + 2px;
                 ctx-menu.show();
             }
         }
-    }
 
-    HorizontalLayout {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        height: parent.height;
-        padding-left: compact ? 8px : 10px;
-        padding-right: compact ? 8px : 10px;
-        spacing: 6px;
+        HorizontalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            padding-left: compact ? 8px : 10px;
+            padding-right: compact ? 8px : 10px;
+            spacing: 6px;
 
-        if root.has-icon : VerticalLayout {
-            horizontal-stretch: 0;
-            alignment: center;
-            UiIcon {
-                source: root.icon;
-                size: 13px;
-                tint: inp.has-focus ? Theme.accent : Theme.text-dim;
-            }
-        }
-
-        Rectangle {
-            horizontal-stretch: 1;
-            vertical-stretch: 1;
-            min-width: 0px;
-            background: Colors.transparent;
-            clip: true;
-
-            if root.text == "" && root.placeholder-text != "" : Text {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: parent.height;
-                text: root.placeholder-text;
-                font-size: root.font-size;
-                color: Theme.text-dim;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-
-            FocusScope {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: parent.height;
-
-                key-pressed(event) => {
-                    if event.modifiers.control && (event.text == "м" || event.text == "М") { inp.paste(); return accept; }
-                    if event.modifiers.control && (event.text == "с" || event.text == "С") { inp.copy(); return accept; }
-                    if event.modifiers.control && (event.text == "ч" || event.text == "Ч") { inp.cut(); return accept; }
-                    if event.modifiers.control && (event.text == "ф" || event.text == "Ф") { inp.select-all(); return accept; }
-                    if event.modifiers.shift && event.text == Key.Insert { inp.paste(); return accept; }
-                    if event.modifiers.control && event.text == Key.Insert { inp.copy(); return accept; }
-                    if event.modifiers.shift && event.text == Key.Delete { inp.cut(); return accept; }
-                    return reject;
+            if root.has-icon : VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                UiIcon {
+                    source: root.icon;
+                    size: 13px;
+                    tint: inp.has-focus ? Theme.accent : Theme.text-dim;
                 }
+            }
 
-                inp := TextInput {
+            Rectangle {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                min-width: 0px;
+                background: Colors.transparent;
+                clip: true;
+
+                if root.text == "" && root.placeholder-text != "" : Text {
                     x: 0px;
                     y: 0px;
                     width: parent.width;
                     height: parent.height;
-                    text <=> root.text;
+                    text: root.placeholder-text;
                     font-size: root.font-size;
-                    color: Theme.text;
-                    input-type: root.input-type;
-                    single-line: true;
+                    color: Theme.text-dim;
                     vertical-alignment: center;
-                    selection-background-color: Theme.accent;
-                    selection-foreground-color: #ffffff;
+                    overflow: elide;
+                }
 
-                    edited => { root.edited(self.text); }
-                    accepted => { root.accepted(self.text); }
+                FocusScope {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+
+                    key-pressed(event) => {
+                        if event.modifiers.control && (event.text == "м" || event.text == "М") { inp.paste(); return accept; }
+                        if event.modifiers.control && (event.text == "с" || event.text == "С") { inp.copy(); return accept; }
+                        if event.modifiers.control && (event.text == "ч" || event.text == "Ч") { inp.cut(); return accept; }
+                        if event.modifiers.control && (event.text == "ф" || event.text == "Ф") { inp.select-all(); return accept; }
+                        if event.modifiers.shift && event.text == Key.Insert { inp.paste(); return accept; }
+                        if event.modifiers.control && event.text == Key.Insert { inp.copy(); return accept; }
+                        if event.modifiers.shift && event.text == Key.Delete { inp.cut(); return accept; }
+                        return reject;
+                    }
+
+                    TouchArea {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        mouse-cursor: MouseCursor.text;
+                        pointer-event(ev) => {
+                            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
+                                root.ctx-x = max(0px, min(max(0px, root.width - 170px), self.mouse-x));
+                                root.ctx-y = root.height + 2px;
+                                ctx-menu.show();
+                            }
+                        }
+
+                        inp := TextInput {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width;
+                            height: parent.height;
+                            text <=> root.text;
+                            font-size: root.font-size;
+                            color: Theme.text;
+                            input-type: root.input-type;
+                            single-line: true;
+                            vertical-alignment: center;
+                            selection-background-color: Theme.accent;
+                            selection-foreground-color: #ffffff;
+
+                            edited => { root.edited(self.text); }
+                            accepted => { root.accepted(self.text); }
+                        }
+                    }
                 }
             }
         }

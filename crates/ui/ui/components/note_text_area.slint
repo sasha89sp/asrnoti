@@ -31,7 +31,7 @@ export component NoteTextArea inherits Rectangle {
     in-out property <string> text: "";
     in property <length> font-size: Theme.editor-font-size;
     in property <string> placeholder-text: "";
-    out property <float> scroll-y-px: -flick.viewport-y / 1px;
+    out property <float> scroll-y-px: -flick.content-y / 1px;
     out property <bool> has-focus: inp.has-focus;
     out property <float> cursor-x-px: 0.0;
     out property <float> cursor-y-px: 0.0;
@@ -56,7 +56,7 @@ export component NoteTextArea inherits Rectangle {
 
     public function restore-view(scroll-y: float, sel-start: int, sel-end: int, focus-editor: bool) {
         root.restoring-view = true;
-        flick.viewport-y = -max(0px, min(max(0px, flick.viewport-height - flick.height), scroll-y * 1px));
+        flick.content-y = -max(0px, min(max(0px, flick.content-height - flick.height), scroll-y * 1px));
         if sel-end > sel-start || sel-start > 0 {
             if focus-editor { inp.focus(); }
             inp.set-selection-offsets(sel-start, sel-end);
@@ -94,11 +94,23 @@ export component NoteTextArea inherits Rectangle {
             ctx-col := VerticalLayout {
                 padding: 4px;
                 spacing: 2px;
-                TextCtxRow { label: I18n.clip-cut; clicked => { ctx-menu.close(); inp.focus(); inp.cut(); } }
-                TextCtxRow { label: I18n.clip-copy; clicked => { ctx-menu.close(); inp.focus(); inp.copy(); } }
-                TextCtxRow { label: I18n.clip-paste; clicked => { ctx-menu.close(); inp.focus(); inp.paste(); } }
+                TextCtxRow {
+                    label: I18n.clip-cut;
+                    clicked => { ctx-menu.close(); inp.focus(); inp.cut(); root.edited(inp.text); }
+                }
+                TextCtxRow {
+                    label: I18n.clip-copy;
+                    clicked => { ctx-menu.close(); inp.focus(); inp.copy(); }
+                }
+                TextCtxRow {
+                    label: I18n.clip-paste;
+                    clicked => { ctx-menu.close(); inp.focus(); inp.paste(); root.edited(inp.text); }
+                }
                 Rectangle { height: 1px; background: Theme.border; }
-                TextCtxRow { label: I18n.clip-all; clicked => { ctx-menu.close(); inp.focus(); inp.select-all(); } }
+                TextCtxRow {
+                    label: I18n.clip-all;
+                    clicked => { ctx-menu.close(); inp.focus(); inp.select-all(); }
+                }
             }
         }
     }
@@ -108,92 +120,110 @@ export component NoteTextArea inherits Rectangle {
         y: 0px;
         width: parent.width;
         height: parent.height;
-        viewport-width: self.width;
-        viewport-height: max(self.height, inp.preferred-height + 24px);
+        content-width: self.width;
+        content-height: max(self.height, inp.preferred-height + 24px);
 
+        // Parent TouchArea wraps FocusScope + TextInput so right-clicks ignored by TextInput
+        // bubble directly up to open the context menu without disturbing active selection.
         ta := TouchArea {
             x: 0px;
             y: 0px;
-            width: flick.viewport-width;
-            height: flick.viewport-height;
+            width: flick.content-width;
+            height: flick.content-height;
             mouse-cursor: MouseCursor.text;
             clicked => { inp.focus(); }
             pointer-event(ev) => {
                 if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
-                    inp.focus();
-                    root.ctx-x = max(4px, min(root.width - 180px, self.mouse-x));
-                    root.ctx-y = max(4px, min(root.height - 130px, self.mouse-y + flick.viewport-y));
+                    root.ctx-x = max(4px, min(max(4px, root.width - 180px), self.mouse-x));
+                    root.ctx-y = max(4px, min(max(4px, root.height - 134px), self.mouse-y + flick.content-y));
                     ctx-menu.show();
                 }
             }
-        }
 
-        if root.text == "" && root.placeholder-text != "" : Text {
-            x: 10px;
-            y: 8px;
-            width: flick.viewport-width - 24px;
-            text: root.placeholder-text;
-            font-size: root.font-size;
-            color: Theme.text-dim;
-            wrap: word-wrap;
-        }
-
-        FocusScope {
-            x: 10px;
-            y: 8px;
-            width: max(80px, flick.width - 24px);
-            height: max(flick.height - 16px, inp.preferred-height + 8px);
-
-            key-pressed(event) => {
-                if event.modifiers.control && (event.text == "м" || event.text == "М") { inp.paste(); return accept; }
-                if event.modifiers.control && (event.text == "с" || event.text == "С") { inp.copy(); return accept; }
-                if event.modifiers.control && (event.text == "ч" || event.text == "Ч") { inp.cut(); return accept; }
-                if event.modifiers.control && (event.text == "ф" || event.text == "Ф") { inp.select-all(); return accept; }
-                if event.modifiers.shift && event.text == Key.Insert { inp.paste(); return accept; }
-                if event.modifiers.control && event.text == Key.Insert { inp.copy(); return accept; }
-                if event.modifiers.shift && event.text == Key.Delete { inp.cut(); return accept; }
-                return reject;
+            if root.text == "" && root.placeholder-text != "" : Text {
+                x: 10px;
+                y: 8px;
+                width: flick.content-width - 24px;
+                text: root.placeholder-text;
+                font-size: root.font-size;
+                color: Theme.text-dim;
+                wrap: word-wrap;
             }
 
-            inp := TextInput {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: parent.height;
-                text <=> root.text;
-                font-size: root.font-size;
-                color: Theme.text;
-                selection-background-color: Theme.accent;
-                selection-foreground-color: #ffffff;
-                single-line: false;
-                wrap: word-wrap;
+            FocusScope {
+                x: 10px;
+                y: 8px;
+                width: max(80px, flick.width - 24px);
+                height: max(flick.height - 16px, inp.preferred-height + 8px);
 
-                edited => {
-                    root.cursor-touched = true;
-                    root.edited(self.text);
+                key-pressed(event) => {
+                    if event.modifiers.control && (event.text == "м" || event.text == "М") { inp.paste(); return accept; }
+                    if event.modifiers.control && (event.text == "с" || event.text == "С") { inp.copy(); return accept; }
+                    if event.modifiers.control && (event.text == "ч" || event.text == "Ч") { inp.cut(); return accept; }
+                    if event.modifiers.control && (event.text == "ф" || event.text == "Ф") { inp.select-all(); return accept; }
+                    if event.modifiers.shift && event.text == Key.Insert { inp.paste(); return accept; }
+                    if event.modifiers.control && event.text == Key.Insert { inp.copy(); return accept; }
+                    if event.modifiers.shift && event.text == Key.Delete { inp.cut(); return accept; }
+                    return reject;
                 }
 
-                cursor-position-changed(pt) => {
-                    if !root.restoring-view {
-                        root.cursor-x-px = pt.x / 1px;
-                        root.cursor-y-px = pt.y / 1px;
-                        root.cursor-touched = true;
+                // Direct parent TouchArea around TextInput guarantees right-click bubbles even
+                // before FocusScope has focus (Slint FocusScope may consume first press).
+                TouchArea {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: MouseCursor.text;
+                    pointer-event(ev) => {
+                        if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
+                            root.ctx-x = max(4px, min(max(4px, root.width - 180px), self.mouse-x + 10px));
+                            root.ctx-y = max(4px, min(max(4px, root.height - 134px), self.mouse-y + 8px + flick.content-y));
+                            ctx-menu.show();
+                        }
                     }
-                    if pt.y + flick.viewport-y < 8px {
-                        flick.viewport-y = -max(0px, pt.y - 8px);
-                    } else if pt.y + flick.viewport-y + 28px > flick.height {
-                        flick.viewport-y = -max(0px, pt.y + 28px - flick.height);
+
+                    inp := TextInput {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        text <=> root.text;
+                        font-size: root.font-size;
+                        color: Theme.text;
+                        selection-background-color: Theme.accent;
+                        selection-foreground-color: #ffffff;
+                        single-line: false;
+                        wrap: word-wrap;
+
+                        edited => {
+                            root.cursor-touched = true;
+                            root.edited(self.text);
+                        }
+
+                        cursor-position-changed(pt) => {
+                            if !root.restoring-view {
+                                root.cursor-x-px = pt.x / 1px;
+                                root.cursor-y-px = pt.y / 1px;
+                                root.cursor-touched = true;
+                            }
+                            if pt.y + flick.content-y < 8px {
+                                flick.content-y = -max(0px, pt.y - 8px);
+                            } else if pt.y + flick.content-y + 28px > flick.height {
+                                flick.content-y = -max(0px, pt.y + 28px - flick.height);
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    if flick.viewport-height > flick.height : Rectangle {
+    if flick.content-height > flick.height : Rectangle {
         x: parent.width - 6px;
-        y: 3px + (-flick.viewport-y / max(1px, flick.viewport-height - flick.height)) * max(0px, (parent.height - 6px) - max(24px, (parent.height - 6px) * (flick.height / flick.viewport-height)));
+        y: 3px + (-flick.content-y / max(1px, flick.content-height - flick.height)) * max(0px, (parent.height - 6px) - max(24px, (parent.height - 6px) * (flick.height / flick.content-height)));
         width: 4px;
-        height: max(24px, (parent.height - 6px) * (flick.height / flick.viewport-height));
+        height: max(24px, (parent.height - 6px) * (flick.height / flick.content-height));
         border-radius: 2px;
         background: Theme.border-strong;
     }

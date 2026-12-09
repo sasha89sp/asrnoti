@@ -59,18 +59,18 @@ export component TablesColorAndFormatPanel inherits Rectangle {
 
             HorizontalLayout {
                 spacing: 4px;
-                FluentButton { label: "⟸"; compact: true; active: TablesState.cur-align == "left"; clicked => { TablesState.set-align("left"); } }
-                FluentButton { label: "≡"; compact: true; active: TablesState.cur-align == "center"; clicked => { TablesState.set-align("center"); } }
-                FluentButton { label: "⟹"; compact: true; active: TablesState.cur-align == "right"; clicked => { TablesState.set-align("right"); } }
-                Rectangle { width: 1px; background: Theme.border; }
+                FluentButton { label: "Лево"; compact: true; active: TablesState.cur-align == "left"; clicked => { TablesState.set-align("left"); } }
+                FluentButton { label: "Центр"; compact: true; active: TablesState.cur-align == "center"; clicked => { TablesState.set-align("center"); } }
+                FluentButton { label: "Право"; compact: true; active: TablesState.cur-align == "right"; clicked => { TablesState.set-align("right"); } }
+                VerticalLayout { alignment: center; Rectangle { width: 1px; height: 18px; background: Theme.border; } }
                 FluentButton { label: "Нет границ"; compact: true; active: TablesState.cur-border == "none"; clicked => { TablesState.set-border-style("none"); } }
                 FluentButton { label: "Все"; compact: true; active: TablesState.cur-border == "all"; clicked => { TablesState.set-border-style("all"); } }
                 FluentButton { label: "Внешние"; compact: true; active: TablesState.cur-border == "outer"; clicked => { TablesState.set-border-style("outer"); } }
-                FluentButton { label: "Итог ═"; compact: true; active: TablesState.cur-border == "bottom_total"; clicked => { TablesState.set-border-style("bottom_total"); } }
-                Rectangle { width: 1px; background: Theme.border; }
-                FluentButton { label: "❄ A"; compact: true; active: TablesState.freeze-col-a; clicked => { TablesState.toggle-freeze-col-a(); } }
+                FluentButton { label: "Итог"; compact: true; active: TablesState.cur-border == "bottom_total"; clicked => { TablesState.set-border-style("bottom_total"); } }
+                VerticalLayout { alignment: center; Rectangle { width: 1px; height: 18px; background: Theme.border; } }
+                FluentButton { label: "Столб. A"; has-icon: true; icon: @image-url("../icons/freeze.svg"); compact: true; active: TablesState.freeze-col-a; clicked => { TablesState.toggle-freeze-col-a(); } }
                 FluentButton { label: "Показать скрытые"; compact: true; clicked => { TablesState.unhide-all(); } }
-                FluentButton { label: "×"; compact: true; flat: true; clicked => { TablesState.color-picker-open = false; } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; tooltip: "Закрыть"; clicked => { TablesState.color-picker-open = false; } }
             }
         }
 

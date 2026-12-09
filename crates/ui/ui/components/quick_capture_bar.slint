@@ -146,7 +146,7 @@ export component QuickCaptureBar inherits Rectangle {
                     icon: @image-url("../icons/sparkles.svg");
                     compact: true;
                     active: AiPanelState.open;
-                    tooltip: "✦ ИИ-панель (Ctrl+J)";
+                    tooltip: "ИИ-панель (Ctrl+J)";
                     clicked => { AiPanelState.open-for-current-context(); }
                 } }
                 VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: I18n.btn-new; has-icon: true; icon: @image-url("../icons/plus.svg"); accent: true; compact: true; clicked => { root.create-note(false); } } }

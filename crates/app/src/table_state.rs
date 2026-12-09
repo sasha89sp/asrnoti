@@ -1,5 +1,5 @@
 use chrono::Utc;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use voicenote_core::{
     generate_joplin_id, CellNumberFormat, CellStyle, Sheet, SheetCursorState, SheetSnapshot,
@@ -7,8 +7,8 @@ use voicenote_core::{
 };
 use voicenote_infra::{load_json_or_default, save_json_atomic, NoteStore};
 
-pub const VIEWPORT_VISIBLE_ROWS: usize = 24;
-pub const VIEWPORT_VISIBLE_COLS: usize = 10;
+pub const VIEWPORT_VISIBLE_ROWS: usize = 36;
+pub const VIEWPORT_VISIBLE_COLS: usize = 20;
 
 pub struct TableAppState {
     pub active_workbook_id: String,
@@ -17,6 +17,7 @@ pub struct TableAppState {
     pub active_col: u16,
     pub range_end_row: u32,
     pub range_end_col: u16,
+    pub extra_selected_cells: BTreeSet<(u32, u16)>,
     pub scroll_row: u32,
     pub scroll_col: u16,
     pub formula_draft: String,
@@ -96,6 +97,7 @@ impl TableAppState {
             active_col: cursor.active_col,
             range_end_row: cursor.active_row,
             range_end_col: cursor.active_col,
+            extra_selected_cells: BTreeSet::new(),
             scroll_row: cursor.scroll_row,
             scroll_col: cursor.scroll_col,
             formula_draft: initial_raw,
@@ -151,6 +153,7 @@ impl TableAppState {
         self.active_col = cursor.active_col;
         self.range_end_row = cursor.active_row;
         self.range_end_col = cursor.active_col;
+        self.extra_selected_cells.clear();
         self.scroll_row = cursor.scroll_row;
         self.scroll_col = cursor.scroll_col;
         self.sync_formula_draft(store);
@@ -206,6 +209,23 @@ impl TableAppState {
             self.active_row.max(self.range_end_row),
             self.active_col.max(self.range_end_col),
         )
+    }
+
+    pub fn is_cell_selected(&self, row: u32, col: u16) -> bool {
+        let (r1, c1, r2, c2) = self.selection_bounds();
+        (row >= r1 && row <= r2 && col >= c1 && col <= c2)
+            || self.extra_selected_cells.contains(&(row, col))
+    }
+
+    pub fn selected_cells_vec(&self) -> Vec<(u32, u16)> {
+        let (r1, c1, r2, c2) = self.selection_bounds();
+        let mut all = self.extra_selected_cells.clone();
+        for r in r1..=r2 {
+            for c in c1..=c2 {
+                all.insert((r, c));
+            }
+        }
+        all.into_iter().collect()
     }
 }
 

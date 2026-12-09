@@ -4,6 +4,18 @@ import { TablesState } from "../tables_state.slint";
 import { FluentButton, UiIcon } from "widgets.slint";
 import { StyledInput } from "form_controls.slint";
 
+component ToolbarDivider inherits VerticalLayout {
+    horizontal-stretch: 0;
+    alignment: center;
+    padding-left: 2px;
+    padding-right: 2px;
+    Rectangle {
+        width: 1px;
+        height: 18px;
+        background: Theme.border;
+    }
+}
+
 export component TablesToolbar inherits Rectangle {
     background: Theme.bg-panel;
     border-radius: Theme.radius-md;
@@ -11,12 +23,12 @@ export component TablesToolbar inherits Rectangle {
     border-color: Theme.border;
 
     VerticalLayout {
-        padding: 6px;
-        spacing: 5px;
+        padding: 7px;
+        spacing: 6px;
 
-        // Row 1: Workbook switcher + Excel / PDF / Detached Window / AI
+        // Row 1: Workbook switcher + Excel / PDF / Detached Window / Trash / AI
         HorizontalLayout {
-            spacing: 5px;
+            spacing: 6px;
             alignment: space-between;
 
             HorizontalLayout {
@@ -24,43 +36,66 @@ export component TablesToolbar inherits Rectangle {
                 spacing: 4px;
                 alignment: start;
 
-                for wb in TablesState.workbooks : FluentButton {
-                    label: wb.title;
-                    compact: true;
-                    active: wb.is-active;
-                    clicked => { TablesState.select-workbook(wb.id); }
+                for wb in TablesState.workbooks : VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    FluentButton {
+                        label: wb.title;
+                        compact: true;
+                        active: wb.is-active;
+                        clicked => { TablesState.select-workbook(wb.id); }
+                    }
                 }
-                FluentButton {
-                    label: I18nTables.new-workbook;
-                    compact: true;
-                    clicked => { TablesState.create-workbook(); }
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    FluentButton {
+                        label: I18nTables.new-workbook;
+                        compact: true;
+                        clicked => { TablesState.create-workbook(); }
+                    }
                 }
-                if !TablesState.workbook-rename-open : FluentButton {
-                    label: "✎";
-                    compact: true;
-                    flat: true;
-                    tooltip: I18nTables.rename-sheet;
-                    clicked => {
-                        TablesState.workbook-rename-input = TablesState.active-workbook-title;
-                        TablesState.workbook-rename-open = true;
+                if !TablesState.workbook-rename-open : VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    FluentButton {
+                        has-icon: true;
+                        icon: @image-url("../icons/edit.svg");
+                        compact: true;
+                        flat: true;
+                        tooltip: I18nTables.rename-sheet;
+                        clicked => {
+                            TablesState.workbook-rename-input = TablesState.active-workbook-title;
+                            TablesState.workbook-rename-open = true;
+                        }
                     }
                 }
                 if TablesState.workbook-rename-open : HorizontalLayout {
                     spacing: 4px;
-                    StyledInput {
-                        width: 150px; height: 26px;
-                        text <=> TablesState.workbook-rename-input;
-                        placeholder-text: "Название таблицы";
-                        accepted(v) => {
-                            TablesState.rename-workbook(v);
-                            TablesState.workbook-rename-open = false;
+                    VerticalLayout {
+                        alignment: center;
+                        StyledInput {
+                            width: 150px; height: 26px;
+                            text <=> TablesState.workbook-rename-input;
+                            placeholder-text: "Название таблицы";
+                            accepted(v) => {
+                                TablesState.rename-workbook(v);
+                                TablesState.workbook-rename-open = false;
+                            }
                         }
                     }
-                    FluentButton {
-                        label: "✓"; compact: true; accent: true;
-                        clicked => {
-                            TablesState.rename-workbook(TablesState.workbook-rename-input);
-                            TablesState.workbook-rename-open = false;
+                    VerticalLayout {
+                        alignment: center;
+                        FluentButton {
+                            has-icon: true;
+                            icon: @image-url("../icons/check.svg");
+                            compact: true;
+                            accent: true;
+                            tooltip: "Сохранить название";
+                            clicked => {
+                                TablesState.rename-workbook(TablesState.workbook-rename-input);
+                                TablesState.workbook-rename-open = false;
+                            }
                         }
                     }
                 }
@@ -71,116 +106,137 @@ export component TablesToolbar inherits Rectangle {
                 spacing: 4px;
                 alignment: end;
 
-                FluentButton {
+                VerticalLayout { alignment: center; FluentButton {
                     label: I18nTables.import-xlsx;
                     has-icon: true; icon: @image-url("../icons/upload.svg");
                     compact: true;
                     clicked => { TablesState.import-excel(); }
-                }
-                FluentButton {
+                } }
+                VerticalLayout { alignment: center; FluentButton {
                     label: I18nTables.export-xlsx;
                     has-icon: true; icon: @image-url("../icons/download.svg");
                     compact: true;
                     clicked => { TablesState.export-excel(); }
-                }
-                FluentButton {
+                } }
+                VerticalLayout { alignment: center; FluentButton {
                     label: I18nTables.export-pdf;
                     compact: true;
                     clicked => { TablesState.export-pdf(); }
-                }
-                if !Theme.is-mobile : FluentButton {
-                    label: "❐";
+                } }
+                if !Theme.is-mobile : VerticalLayout { alignment: center; FluentButton {
+                    has-icon: true;
+                    icon: @image-url("../icons/external_window.svg");
                     compact: true;
                     active: TablesState.detached-window-open;
                     tooltip: I18nTables.detach-window;
                     clicked => { TablesState.toggle-detached-window(); }
-                }
-                FluentButton {
-                    label: "🗑";
+                } }
+                VerticalLayout { alignment: center; FluentButton {
+                    has-icon: true;
+                    icon: @image-url("../icons/trash.svg");
                     compact: true;
                     active: TablesState.show-trash-drawer;
                     tooltip: I18nTables.trash-tables;
                     clicked => { TablesState.show-trash-drawer = !TablesState.show-trash-drawer; }
-                }
-                FluentButton {
-                    label: "✦ " + I18nTables.ai-button;
+                } }
+                VerticalLayout { alignment: center; FluentButton {
+                    label: I18nTables.ai-button;
+                    has-icon: true;
+                    icon: @image-url("../icons/sparkles.svg");
                     compact: true;
                     accent: true;
+                    tooltip: "ИИ-анализ и генерация таблиц";
                     clicked => { TablesState.open-ai-for-tables(); }
-                }
+                } }
             }
         }
+
+        Rectangle { height: 1px; background: Theme.border; opacity: 0.65; }
 
         // Row 2: Formatting, Number formats, Colors, Borders, Row/Col ops, Freeze, Protection
         HorizontalLayout {
             spacing: 3px;
             alignment: start;
 
-            FluentButton { label: "↶"; compact: true; flat: !TablesState.can-undo; clicked => { TablesState.undo(); } }
-            FluentButton { label: "↷"; compact: true; flat: !TablesState.can-redo; clicked => { TablesState.redo(); } }
-            Rectangle { width: 1px; background: Theme.border; }
+            FluentButton { has-icon: true; icon: @image-url("../icons/undo.svg"); compact: true; flat: !TablesState.can-undo; tooltip: "Отменить (Ctrl+Z)"; clicked => { TablesState.undo(); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/redo.svg"); compact: true; flat: !TablesState.can-redo; tooltip: "Повторить (Ctrl+Y)"; clicked => { TablesState.redo(); } }
+            ToolbarDivider {}
 
-            FluentButton { label: "B"; compact: true; label-bold: true; active: TablesState.cur-bold; clicked => { TablesState.toggle-style("bold"); } }
-            FluentButton { label: "I"; compact: true; label-italic: true; active: TablesState.cur-italic; clicked => { TablesState.toggle-style("italic"); } }
-            FluentButton { label: "U"; compact: true; label-underline: true; active: TablesState.cur-underline; clicked => { TablesState.toggle-style("underline"); } }
-            FluentButton { label: "S"; compact: true; label-strike: true; active: TablesState.cur-strike; clicked => { TablesState.toggle-style("strike"); } }
-            FluentButton { label: "A−"; compact: true; clicked => { TablesState.adjust-font-size(-1); } }
-            FluentButton { label: "A+"; compact: true; clicked => { TablesState.adjust-font-size(1); } }
+            FluentButton { label: "B"; compact: true; label-bold: true; active: TablesState.cur-bold; tooltip: "Жирный"; clicked => { TablesState.toggle-style("bold"); } }
+            FluentButton { label: "I"; compact: true; label-italic: true; active: TablesState.cur-italic; tooltip: "Курсив"; clicked => { TablesState.toggle-style("italic"); } }
+            FluentButton { label: "U"; compact: true; label-underline: true; active: TablesState.cur-underline; tooltip: "Подчёркнутый"; clicked => { TablesState.toggle-style("underline"); } }
+            FluentButton { label: "S"; compact: true; label-strike: true; active: TablesState.cur-strike; tooltip: "Зачёркнутый"; clicked => { TablesState.toggle-style("strike"); } }
+            FluentButton { label: "A−"; compact: true; tooltip: "Уменьшить шрифт"; clicked => { TablesState.adjust-font-size(-1); } }
+            FluentButton { label: "A+"; compact: true; tooltip: "Увеличить шрифт"; clicked => { TablesState.adjust-font-size(1); } }
             FluentButton {
-                label: "🎨"; compact: true; active: TablesState.color-picker-open && TablesState.color-picker-target == "bg";
+                has-icon: true; icon: @image-url("../icons/fill_color.svg");
+                compact: true;
+                active: TablesState.color-picker-open && TablesState.color-picker-target == "bg";
+                tooltip: "Цвет заливки и выравнивание";
                 clicked => {
                     TablesState.color-picker-target = "bg";
                     TablesState.color-picker-open = !TablesState.color-picker-open;
                 }
             }
             FluentButton {
-                label: "A🎨"; compact: true; active: TablesState.color-picker-open && TablesState.color-picker-target == "fg";
+                has-icon: true; icon: @image-url("../icons/text_color.svg");
+                compact: true;
+                active: TablesState.color-picker-open && TablesState.color-picker-target == "fg";
+                tooltip: "Цвет текста";
                 clicked => {
                     TablesState.color-picker-target = "fg";
                     TablesState.color-picker-open = !TablesState.color-picker-open;
                 }
             }
-            Rectangle { width: 1px; background: Theme.border; }
+            ToolbarDivider {}
 
-            FluentButton { label: "₽"; compact: true; active: TablesState.cur-format == "currency_rub"; clicked => { TablesState.set-number-format("currency_rub"); } }
-            FluentButton { label: "%"; compact: true; active: TablesState.cur-format == "percent"; clicked => { TablesState.set-number-format("percent"); } }
-            FluentButton { label: ".00"; compact: true; active: TablesState.cur-format == "decimal2"; clicked => { TablesState.set-number-format("decimal2"); } }
-            FluentButton { label: "Дата"; compact: true; active: TablesState.cur-format == "date_ru"; clicked => { TablesState.set-number-format("date_ru"); } }
-            FluentButton { label: "☑"; compact: true; active: TablesState.cur-format == "checkbox"; clicked => { TablesState.set-number-format("checkbox"); } }
-            FluentButton { label: "↩"; compact: true; active: TablesState.cur-wrap; clicked => { TablesState.toggle-style("wrap"); } }
-            FluentButton { label: "⊞"; compact: true; active: TablesState.cur-border != "none"; clicked => { TablesState.set-border-style(TablesState.cur-border == "none" ? "all" : (TablesState.cur-border == "all" ? "bottom_total" : "none")); } }
-            FluentButton { label: "⇔"; compact: true; tooltip: "Объединить ячейки"; clicked => { TablesState.toggle-merge-selection(); } }
-            FluentButton { label: "🖌"; compact: true; active: TablesState.format-painter-active; clicked => { TablesState.toggle-format-painter(); } }
-            FluentButton { label: "🧹"; compact: true; clicked => { TablesState.clear-formatting(); } }
-            Rectangle { width: 1px; background: Theme.border; }
+            FluentButton { label: "₽"; compact: true; active: TablesState.cur-format == "currency_rub"; tooltip: "Валюта (₽)"; clicked => { TablesState.set-number-format("currency_rub"); } }
+            FluentButton { label: "%"; compact: true; active: TablesState.cur-format == "percent"; tooltip: "Проценты (%)"; clicked => { TablesState.set-number-format("percent"); } }
+            FluentButton { label: ".00"; compact: true; active: TablesState.cur-format == "decimal2"; tooltip: "Десятичный (0,00)"; clicked => { TablesState.set-number-format("decimal2"); } }
+            FluentButton { label: "Дата"; compact: true; active: TablesState.cur-format == "date_ru"; tooltip: "Формат даты"; clicked => { TablesState.set-number-format("date_ru"); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; active: TablesState.cur-format == "checkbox"; tooltip: "Чекбокс"; clicked => { TablesState.set-number-format("checkbox"); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/wrap_text.svg"); compact: true; active: TablesState.cur-wrap; tooltip: "Перенос текста"; clicked => { TablesState.toggle-style("wrap"); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/borders.svg"); compact: true; active: TablesState.cur-border != "none"; tooltip: "Границы ячеек"; clicked => { TablesState.set-border-style(TablesState.cur-border == "none" ? "all" : (TablesState.cur-border == "all" ? "bottom_total" : "none")); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/merge_cells.svg"); compact: true; tooltip: "Объединить ячейки"; clicked => { TablesState.toggle-merge-selection(); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/format_painter.svg"); compact: true; active: TablesState.format-painter-active; tooltip: "Формат по образцу"; clicked => { TablesState.toggle-format-painter(); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/eraser.svg"); compact: true; tooltip: "Очистить форматирование"; clicked => { TablesState.clear-formatting(); } }
+            ToolbarDivider {}
 
-            FluentButton { label: I18nTables.bulk-rows; compact: true; clicked => { TablesState.bulk-rows-modal-open = true; } }
-            FluentButton { label: I18nTables.col-add; compact: true; clicked => { TablesState.insert-col-after(); } }
-            FluentButton { label: I18nTables.col-del; compact: true; clicked => { TablesState.delete-active-col(); } }
-            FluentButton { label: "❄"; compact: true; active: TablesState.freeze-header; tooltip: I18nTables.freeze-panes; clicked => { TablesState.toggle-freeze-header(); } }
-            FluentButton { label: "🔒"; compact: true; active: TablesState.formula-protection; tooltip: I18nTables.formula-lock; clicked => { TablesState.toggle-formula-protection(); } }
-            FluentButton { label: "🔍"; compact: true; active: TablesState.find-replace-open; tooltip: I18nTables.find-replace; clicked => { TablesState.find-replace-open = !TablesState.find-replace-open; } }
+            FluentButton { label: I18nTables.bulk-rows; compact: true; tooltip: "Массовая вставка строк"; clicked => { TablesState.bulk-rows-modal-open = true; } }
+            FluentButton { label: I18nTables.col-add; compact: true; tooltip: "Вставить столбец справа"; clicked => { TablesState.insert-col-after(); } }
+            FluentButton { label: I18nTables.col-del; compact: true; tooltip: "Удалить текущий столбец"; clicked => { TablesState.delete-active-col(); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/freeze.svg"); compact: true; active: TablesState.freeze-header; tooltip: I18nTables.freeze-panes; clicked => { TablesState.toggle-freeze-header(); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; active: TablesState.formula-protection; tooltip: I18nTables.formula-lock; clicked => { TablesState.toggle-formula-protection(); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/search.svg"); compact: true; active: TablesState.find-replace-open; tooltip: I18nTables.find-replace; clicked => { TablesState.find-replace-open = !TablesState.find-replace-open; } }
         }
+
+        Rectangle { height: 1px; background: Theme.border; opacity: 0.65; }
 
         // Row 3: Formula Bar (active cell ref + AutoSum Σ + fx input + cached Excel badge)
         HorizontalLayout {
             spacing: 6px;
-            Rectangle {
-                width: 56px; height: 28px;
-                border-radius: Theme.radius-sm;
-                border-width: 1px; border-color: Theme.border;
-                background: Theme.bg-input;
-                Text {
-                    text: TablesState.active-cell-ref;
-                    font-size: 12px; font-weight: 700; color: Theme.accent;
-                    horizontal-alignment: center; vertical-alignment: center;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 56px; height: 28px;
+                    border-radius: Theme.radius-sm;
+                    border-width: 1px; border-color: Theme.border;
+                    background: Theme.bg-input;
+                    Text {
+                        text: TablesState.active-cell-ref;
+                        font-size: 12px; font-weight: 700; color: Theme.accent;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
                 }
             }
-            FluentButton {
-                label: "Σ";
-                compact: true;
-                tooltip: I18nTables.autosum-tt;
-                clicked => { TablesState.insert-autosum(); }
+            VerticalLayout {
+                alignment: center;
+                FluentButton {
+                    label: "Σ";
+                    compact: true;
+                    tooltip: I18nTables.autosum-tt;
+                    clicked => { TablesState.insert-autosum(); }
+                }
             }
             Text {
                 text: "fx";
@@ -195,21 +251,30 @@ export component TablesToolbar inherits Rectangle {
                 edited(v) => { TablesState.formula-bar-changed(v); }
                 accepted(v) => { TablesState.commit-formula-bar(v); }
             }
-            FluentButton {
-                label: "✓";
-                compact: true;
-                accent: true;
-                clicked => { TablesState.commit-formula-bar(TablesState.formula-input); }
+            VerticalLayout {
+                alignment: center;
+                FluentButton {
+                    has-icon: true;
+                    icon: @image-url("../icons/check.svg");
+                    compact: true;
+                    accent: true;
+                    tooltip: "Применить (Enter)";
+                    clicked => { TablesState.commit-formula-bar(TablesState.formula-input); }
+                }
             }
-            if TablesState.is-cached-excel-cell : Rectangle {
-                height: 26px; border-radius: 6px;
-                background: Theme.bg-input; border-width: 1px; border-color: Theme.warning;
-                HorizontalLayout {
-                    padding-left: 7px; padding-right: 7px;
-                    Text {
-                        text: "ℹ Формула Excel (кэш)";
-                        font-size: 10.5px; font-weight: 600; color: Theme.warning;
-                        vertical-alignment: center;
+            if TablesState.is-cached-excel-cell : VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 26px; border-radius: 6px;
+                    background: Theme.bg-input; border-width: 1px; border-color: Theme.warning;
+                    HorizontalLayout {
+                        padding-left: 7px; padding-right: 7px; spacing: 4px;
+                        VerticalLayout { alignment: center; UiIcon { source: @image-url("../icons/warning.svg"); size: 12px; tint: Theme.warning; } }
+                        Text {
+                            text: "Формула Excel (кэш)";
+                            font-size: 10.5px; font-weight: 600; color: Theme.warning;
+                            vertical-alignment: center;
+                        }
                     }
                 }
             }

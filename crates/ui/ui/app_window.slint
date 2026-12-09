@@ -203,14 +203,14 @@ export component MainWindow inherits Window {
         key-pressed(event) => {
             if event.modifiers.control && (event.text == "k" || event.text == "K") { root.open-cmd-palette(); return accept; }
             if event.modifiers.control && event.modifiers.alt && (event.text == "z" || event.text == "Z") { root.undo-app-action(); return accept; }
-            if event.modifiers.control && (event.text == "j" || event.text == "J") { if AiPanelState.open { AiPanelState.open = false; } else { AiPanelState.open-for-current-context(); } return accept; }
+            if event.modifiers.control && (event.text == "j" || event.text == "J") { if AiPanelState.open { AiPanelState.close-panel(); } else { AiPanelState.open-for-current-context(); } return accept; }
             if event.modifiers.control && event.modifiers.shift && (event.text == "a" || event.text == "A") { root.ai-assistant-open = !root.ai-assistant-open; return accept; }
             if event.modifiers.control && event.modifiers.shift && (event.text == "f" || event.text == "F") { GlobalSearchState.open-modal(); return accept; }
             if event.modifiers.control && (event.text == "f" || event.text == "F") { if !root.in-settings { root.find-bar-open = !root.find-bar-open; } return accept; }
             if event.text == Key.Escape {
                 if root.hotkey-capturing { root.hotkey-capturing = false; root.hotkey-capture-target = ""; return accept; }
                 if GlobalSearchState.open { GlobalSearchState.open = false; return accept; }
-                if AiPanelState.open { AiPanelState.open = false; return accept; }
+                if AiPanelState.open { AiPanelState.close-panel(); return accept; }
                 if root.ai-assistant-open { root.ai-assistant-open = false; return accept; }
                 if root.due-picker-open { root.due-picker-open = false; return accept; }
                 if root.action-history-open { root.action-history-open = false; return accept; }

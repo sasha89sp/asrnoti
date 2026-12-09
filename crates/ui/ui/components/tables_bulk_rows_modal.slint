@@ -16,11 +16,11 @@ export component TablesBulkRowsPanel inherits Rectangle {
         HorizontalLayout {
             alignment: space-between;
             Text {
-                text: "＋N строк — массовая вставка (атомарно, 1 шаг ↶ Отмены)";
+                text: "+N строк — массовая вставка (1 шаг отмены)";
                 font-size: 12px; font-weight: 700; color: Theme.text; vertical-alignment: center;
             }
             FluentButton {
-                label: "×"; compact: true; flat: true;
+                has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; tooltip: "Закрыть";
                 clicked => { TablesState.bulk-rows-modal-open = false; }
             }
         }

@@ -1,15 +1,66 @@
 use crate::state::AppState;
 use crate::table_state::{VIEWPORT_VISIBLE_COLS, VIEWPORT_VISIBLE_ROWS};
 use slint::{Color, ModelRc, SharedString, VecModel};
+use std::collections::HashMap;
 use std::rc::Rc;
 use voicenote_core::{
     col_to_letters, collect_column_autocomplete, compute_selection_stats, evaluate_sheet,
     extract_formula_references, format_cell_ref, format_grouped_number, CellNumberFormat,
+    EvaluatedCell, SelectionStats, Sheet,
 };
 use voicenote_ui::{
     ColorSwatchItem, SheetTabUiItem, TableCellUiItem, TableColHeaderItem, TableRowUiItem,
     TablesState, WorkbookUiItem,
 };
+
+pub fn compute_visible_cols(sheet: &Sheet, scroll_col: u16) -> Vec<u16> {
+    let mut vis = Vec::with_capacity(VIEWPORT_VISIBLE_COLS);
+    if sheet.frozen_cols > 0 && !sheet.hidden_cols.contains(&0) {
+        vis.push(0u16);
+    }
+    let mut c = scroll_col;
+    while vis.len() < VIEWPORT_VISIBLE_COLS && c < sheet.col_count {
+        if !sheet.hidden_cols.contains(&c) && !vis.contains(&c) {
+            vis.push(c);
+        }
+        c += 1;
+    }
+    vis
+}
+
+pub fn compute_visible_rows(
+    sheet: &Sheet,
+    eval_map: &HashMap<(u32, u16), EvaluatedCell>,
+    scroll_row: u32,
+    active_col: u16,
+    filter_query: &str,
+) -> Vec<(u32, bool)> {
+    let filter_needle = filter_query.trim().to_lowercase();
+    let mut vis = Vec::with_capacity(VIEWPORT_VISIBLE_ROWS + 1);
+    if sheet.frozen_rows > 0 && !sheet.hidden_rows.contains(&0) {
+        vis.push((0, true));
+    }
+    let mut r = if sheet.frozen_rows > 0 { scroll_row.max(1) } else { scroll_row };
+    while vis.len() < VIEWPORT_VISIBLE_ROWS + 1 && r < sheet.row_count {
+        if !sheet.hidden_rows.contains(&r) && !vis.iter().any(|(xr, _)| *xr == r) {
+            let pass_filter = if filter_needle.is_empty() {
+                true
+            } else {
+                let txt = eval_map
+                    .get(&(r, active_col))
+                    .map(|e| e.display.to_lowercase())
+                    .or_else(|| sheet.get_cell(r, active_col).map(|x| x.raw.to_lowercase()))
+                    .unwrap_or_default();
+                txt.contains(&filter_needle)
+            };
+            if pass_filter {
+                vis.push((r, false));
+            }
+        }
+        r += 1;
+    }
+    vis
+}
 
 const REF_PALETTE: [(u8, u8, u8); 6] = [
     (59, 130, 246),  // blue
@@ -180,18 +231,8 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
     };
     ts.set_autocomplete_items(ModelRc::from(Rc::new(VecModel::from(ac))));
 
-    // Build visible columns slice (honoring hidden_cols and frozen_cols)
-    let mut vis_cols_idx = Vec::with_capacity(VIEWPORT_VISIBLE_COLS);
-    if sheet.frozen_cols > 0 && !sheet.hidden_cols.contains(&0) {
-        vis_cols_idx.push(0u16);
-    }
-    let mut c_cursor = tbl.scroll_col;
-    while vis_cols_idx.len() < VIEWPORT_VISIBLE_COLS && c_cursor < sheet.col_count {
-        if !sheet.hidden_cols.contains(&c_cursor) && !vis_cols_idx.contains(&c_cursor) {
-            vis_cols_idx.push(c_cursor);
-        }
-        c_cursor += 1;
-    }
+    // Build visible columns & rows slices using shared viewport helpers
+    let vis_cols_idx = compute_visible_cols(sheet, tbl.scroll_col);
     let col_headers: Vec<TableColHeaderItem> = vis_cols_idx
         .iter()
         .map(|&c| TableColHeaderItem {
@@ -206,31 +247,7 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
         .collect();
     ts.set_visible_cols(ModelRc::from(Rc::new(VecModel::from(col_headers))));
 
-    // Build visible rows slice (honoring frozen_rows, hidden_rows, and quick filter)
-    let filter_needle = tbl.col_filter_query.trim().to_lowercase();
-    let mut vis_rows_idx: Vec<(u32, bool)> = Vec::with_capacity(VIEWPORT_VISIBLE_ROWS + 1);
-    if sheet.frozen_rows > 0 && !sheet.hidden_rows.contains(&0) {
-        vis_rows_idx.push((0, true));
-    }
-    let mut r_cursor = if sheet.frozen_rows > 0 { tbl.scroll_row.max(1) } else { tbl.scroll_row };
-    while vis_rows_idx.len() < VIEWPORT_VISIBLE_ROWS + 1 && r_cursor < sheet.row_count {
-        if !sheet.hidden_rows.contains(&r_cursor) && !vis_rows_idx.iter().any(|(r, _)| *r == r_cursor) {
-            let pass_filter = if filter_needle.is_empty() {
-                true
-            } else {
-                let txt = eval_map
-                    .get(&(r_cursor, tbl.active_col))
-                    .map(|e| e.display.to_lowercase())
-                    .or_else(|| sheet.get_cell(r_cursor, tbl.active_col).map(|x| x.raw.to_lowercase()))
-                    .unwrap_or_default();
-                txt.contains(&filter_needle)
-            };
-            if pass_filter {
-                vis_rows_idx.push((r_cursor, false));
-            }
-        }
-        r_cursor += 1;
-    }
+    let vis_rows_idx = compute_visible_rows(sheet, &eval_map, tbl.scroll_row, tbl.active_col, &tbl.col_filter_query);
 
     let (sr1, sc1, sr2, sc2) = tbl.selection_bounds();
     let mut row_items = Vec::with_capacity(vis_rows_idx.len());
@@ -275,7 +292,7 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
                 display: display.into(),
                 raw: raw_str.into(),
                 is_active: r == tbl.active_row && c == tbl.active_col,
-                is_in_range: r >= sr1 && r <= sr2 && c >= sc1 && c <= sc2,
+                is_in_range: tbl.is_cell_selected(r, c),
                 has_ref_highlight: has_ref,
                 ref_color: ref_col,
                 is_formula: eval.map(|e| e.is_formula).unwrap_or(false),
@@ -309,7 +326,23 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
     }
     ts.set_visible_rows(ModelRc::from(Rc::new(VecModel::from(row_items))));
 
-    let stats = compute_selection_stats(sheet, &eval_map, sr1, sc1, sr2, sc2);
+    let stats = if tbl.extra_selected_cells.is_empty() {
+        compute_selection_stats(sheet, &eval_map, sr1, sc1, sr2, sc2)
+    } else {
+        let coords = tbl.selected_cells_vec();
+        let mut st = SelectionStats { cell_count: coords.len(), ..SelectionStats::default() };
+        for (r, c) in coords {
+            if sheet.get_cell(r, c).map(|x| !x.raw.trim().is_empty()).unwrap_or(false) {
+                st.non_empty_count += 1;
+            }
+            if let Some(n) = eval_map.get(&(r, c)).and_then(|e| e.numeric) {
+                st.numeric_count += 1;
+                st.sum += n;
+            }
+        }
+        if st.numeric_count > 0 { st.avg = st.sum / st.numeric_count as f64; }
+        st
+    };
     let stats_text = if stats.numeric_count > 0 {
         format!(
             "{} · Ячеек: {} · Чисел: {} · Сумма: {} · Среднее: {}",

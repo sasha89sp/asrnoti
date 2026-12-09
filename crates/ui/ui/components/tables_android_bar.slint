@@ -28,7 +28,7 @@ export component TablesAndroidBar inherits Rectangle {
             spacing: 4px;
             FluentButton { label: "Tab →"; compact: true; clicked => { TablesState.insert-android-token("tab"); } }
             FluentButton { label: "Enter ↓"; compact: true; accent: true; clicked => { TablesState.insert-android-token("enter"); } }
-            FluentButton { label: "🎙"; compact: true; clicked => { TablesState.open-ai-for-tables(); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/mic.svg"); compact: true; clicked => { TablesState.open-ai-for-tables(); } }
         }
     }
 }

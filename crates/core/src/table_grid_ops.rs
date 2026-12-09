@@ -88,6 +88,10 @@ pub fn insert_col(sheet: &mut Sheet, at_col: u16) {
     sheet.hidden_cols = sheet.hidden_cols.iter()
         .map(|&c| if c >= at_col { c + 1 } else { c })
         .filter(|&c| c < MAX_TABLE_COLS).collect();
+    for m in &mut sheet.merges {
+        if m.c1 >= at_col { m.c1 = (m.c1 + 1).min(MAX_TABLE_COLS - 1); }
+        if m.c2 >= at_col { m.c2 = (m.c2 + 1).min(MAX_TABLE_COLS - 1); }
+    }
 }
 
 pub fn delete_col(sheet: &mut Sheet, at_col: u16) {
@@ -105,6 +109,7 @@ pub fn delete_col(sheet: &mut Sheet, at_col: u16) {
         if !next_cols.is_empty() { new_cells.insert(r, next_cols); }
     }
     sheet.cells = new_cells;
+    sheet.col_count = sheet.col_count.saturating_sub(1).max(1);
     sheet.col_widths = std::mem::take(&mut sheet.col_widths).into_iter()
         .filter(|(c, _)| *c != at_col)
         .map(|(c, w)| (if c > at_col { c - 1 } else { c }, w)).collect();

@@ -71,25 +71,33 @@ export component GlobalSearchModal inherits Rectangle {
                         clicked => { GlobalSearchState.set-scope("all"); }
                     }
                     SegmentedBtn {
-                        label: "📊 Таблицы";
+                        label: "Таблицы";
+                        has-icon: true;
+                        icon: @image-url("../icons/table.svg");
                         active: GlobalSearchState.scope == "tables";
                         accent-active: true;
                         clicked => { GlobalSearchState.set-scope("tables"); }
                     }
                     SegmentedBtn {
-                        label: "📝 Заметки";
+                        label: "Заметки";
+                        has-icon: true;
+                        icon: @image-url("../icons/notes.svg");
                         active: GlobalSearchState.scope == "notes";
                         accent-active: true;
                         clicked => { GlobalSearchState.set-scope("notes"); }
                     }
                     SegmentedBtn {
-                        label: "☑ Задачи";
+                        label: "Задачи";
+                        has-icon: true;
+                        icon: @image-url("../icons/tasks.svg");
                         active: GlobalSearchState.scope == "tasks";
                         accent-active: true;
                         clicked => { GlobalSearchState.set-scope("tasks"); }
                     }
                     SegmentedBtn {
-                        label: "🗑 Корзина";
+                        label: "Корзина";
+                        has-icon: true;
+                        icon: @image-url("../icons/trash.svg");
                         active: GlobalSearchState.scope == "trash";
                         accent-active: true;
                         clicked => { GlobalSearchState.set-scope("trash"); }

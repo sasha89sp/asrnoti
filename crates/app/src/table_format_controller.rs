@@ -4,9 +4,9 @@ use crate::table_controller::{commit_cell_value, mutate_active_sheet};
 use slint::{ComponentHandle, Weak};
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
-    delete_col, delete_row, evaluate_sheet, find_matches_in_sheet, format_cell_ref, insert_col,
-    insert_rows_bulk, sort_sheet_rows, toggle_merge_range, CellAlign, CellBorderStyle,
-    CellNumberFormat, SheetSnapshot,
+    col_to_letters, delete_col, delete_row, evaluate_sheet, find_matches_in_sheet, format_cell_ref,
+    insert_col, insert_rows_bulk, sort_sheet_rows, toggle_merge_range, CellAlign, CellBorderStyle,
+    CellNumberFormat, SheetSnapshot, MAX_TABLE_COLS,
 };
 use voicenote_ui::{MainWindow, TablesState};
 
@@ -61,23 +61,22 @@ pub fn bind_format_and_ops_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_toggle_style(move |kind| {
         if let Ok(mut s) = st.lock() {
-            let (r1, c1, r2, c2) = s.tables.selection_bounds();
+            let coords = s.tables.selected_cells_vec();
+            let (ar, ac) = (s.tables.active_row, s.tables.active_col);
             let k = kind.to_string();
             mutate_active_sheet(&mut s, true, |sh| {
-                let cur = sh.get_cell(r1, c1).map(|x| x.style.clone()).unwrap_or_default();
-                for r in r1..=r2 {
-                    for c in c1..=c2 {
-                        let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
-                        match k.as_str() {
-                            "bold" => cell.style.bold = !cur.bold,
-                            "italic" => cell.style.italic = !cur.italic,
-                            "underline" => cell.style.underline = !cur.underline,
-                            "strike" => cell.style.strike = !cur.strike,
-                            "wrap" => cell.style.wrap = !cur.wrap,
-                            _ => {}
-                        }
-                        sh.set_cell(r, c, cell);
+                let cur = sh.get_cell(ar, ac).map(|x| x.style.clone()).unwrap_or_default();
+                for (r, c) in coords {
+                    let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
+                    match k.as_str() {
+                        "bold" => cell.style.bold = !cur.bold,
+                        "italic" => cell.style.italic = !cur.italic,
+                        "underline" => cell.style.underline = !cur.underline,
+                        "strike" => cell.style.strike = !cur.strike,
+                        "wrap" => cell.style.wrap = !cur.wrap,
+                        _ => {}
                     }
+                    sh.set_cell(r, c, cell);
                 }
             });
         }
@@ -87,15 +86,13 @@ pub fn bind_format_and_ops_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_adjust_font_size(move |delta| {
         if let Ok(mut s) = st.lock() {
-            let (r1, c1, r2, c2) = s.tables.selection_bounds();
+            let coords = s.tables.selected_cells_vec();
             mutate_active_sheet(&mut s, true, |sh| {
-                for r in r1..=r2 {
-                    for c in c1..=c2 {
-                        let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
-                        let base = if cell.style.font_size == 0 { 13 } else { cell.style.font_size };
-                        cell.style.font_size = (base as i32 + delta).clamp(9, 24) as u8;
-                        sh.set_cell(r, c, cell);
-                    }
+                for (r, c) in coords {
+                    let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
+                    let base = if cell.style.font_size == 0 { 13 } else { cell.style.font_size };
+                    cell.style.font_size = (base as i32 + delta).clamp(9, 24) as u8;
+                    sh.set_cell(r, c, cell);
                 }
             });
         }
@@ -105,15 +102,13 @@ pub fn bind_format_and_ops_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_set_align(move |a| {
         if let Ok(mut s) = st.lock() {
-            let (r1, c1, r2, c2) = s.tables.selection_bounds();
+            let coords = s.tables.selected_cells_vec();
             let align = CellAlign::from_str(a.as_str());
             mutate_active_sheet(&mut s, true, |sh| {
-                for r in r1..=r2 {
-                    for c in c1..=c2 {
-                        let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
-                        cell.style.align = align;
-                        sh.set_cell(r, c, cell);
-                    }
+                for (r, c) in coords {
+                    let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
+                    cell.style.align = align;
+                    sh.set_cell(r, c, cell);
                 }
             });
         }
@@ -123,15 +118,13 @@ pub fn bind_format_and_ops_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_set_number_format(move |fmt_s| {
         if let Ok(mut s) = st.lock() {
-            let (r1, c1, r2, c2) = s.tables.selection_bounds();
+            let coords = s.tables.selected_cells_vec();
             let fmt = CellNumberFormat::from_str(fmt_s.as_str());
             mutate_active_sheet(&mut s, true, |sh| {
-                for r in r1..=r2 {
-                    for c in c1..=c2 {
-                        let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
-                        cell.style.format = if cell.style.format == fmt { CellNumberFormat::Plain } else { fmt };
-                        sh.set_cell(r, c, cell);
-                    }
+                for (r, c) in coords {
+                    let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
+                    cell.style.format = if cell.style.format == fmt { CellNumberFormat::Plain } else { fmt };
+                    sh.set_cell(r, c, cell);
                 }
             });
         }
@@ -141,15 +134,13 @@ pub fn bind_format_and_ops_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_set_border_style(move |b_s| {
         if let Ok(mut s) = st.lock() {
-            let (r1, c1, r2, c2) = s.tables.selection_bounds();
+            let coords = s.tables.selected_cells_vec();
             let border = CellBorderStyle::from_str(b_s.as_str());
             mutate_active_sheet(&mut s, true, |sh| {
-                for r in r1..=r2 {
-                    for c in c1..=c2 {
-                        let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
-                        cell.style.border = border;
-                        sh.set_cell(r, c, cell);
-                    }
+                for (r, c) in coords {
+                    let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
+                    cell.style.border = border;
+                    sh.set_cell(r, c, cell);
                 }
             });
         }
@@ -159,17 +150,15 @@ pub fn bind_format_and_ops_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_apply_color(move |target, hex| {
         if let Ok(mut s) = st.lock() {
-            let (r1, c1, r2, c2) = s.tables.selection_bounds();
+            let coords = s.tables.selected_cells_vec();
             let h = hex.trim().to_string();
             let opt = if h.is_empty() { None } else { Some(h.clone()) };
             let is_bg = target.as_str() == "bg";
             mutate_active_sheet(&mut s, true, |sh| {
-                for r in r1..=r2 {
-                    for c in c1..=c2 {
-                        let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
-                        if is_bg { cell.style.bg_hex = opt.clone(); } else { cell.style.fg_hex = opt.clone(); }
-                        sh.set_cell(r, c, cell);
-                    }
+                for (r, c) in coords {
+                    let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
+                    if is_bg { cell.style.bg_hex = opt.clone(); } else { cell.style.fg_hex = opt.clone(); }
+                    sh.set_cell(r, c, cell);
                 }
             });
             if !h.is_empty() {
@@ -205,14 +194,12 @@ pub fn bind_format_and_ops_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_clear_formatting(move || {
         if let Ok(mut s) = st.lock() {
-            let (r1, c1, r2, c2) = s.tables.selection_bounds();
+            let coords = s.tables.selected_cells_vec();
             mutate_active_sheet(&mut s, true, |sh| {
-                for r in r1..=r2 {
-                    for c in c1..=c2 {
-                        if let Some(mut cell) = sh.get_cell(r, c).cloned() {
-                            cell.style = Default::default();
-                            sh.set_cell(r, c, cell);
-                        }
+                for (r, c) in coords {
+                    if let Some(mut cell) = sh.get_cell(r, c).cloned() {
+                        cell.style = Default::default();
+                        sh.set_cell(r, c, cell);
                     }
                 }
             });
@@ -343,8 +330,18 @@ pub fn bind_format_and_ops_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_insert_col_after(move || {
         if let Ok(mut s) = st.lock() {
-            let c = s.tables.active_col + 1;
-            mutate_active_sheet(&mut s, true, |sh| insert_col(sh, c));
+            let c = (s.tables.active_col + 1).min(MAX_TABLE_COLS - 1);
+            let mut total_cols = 0u16;
+            mutate_active_sheet(&mut s, true, |sh| {
+                insert_col(sh, c);
+                total_cols = sh.col_count;
+            });
+            s.tables.extra_selected_cells.clear();
+            s.tables.active_col = c;
+            s.tables.range_end_col = c;
+            s.tables.ensure_cursor_visible();
+            { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
+            s.set_toast(format!("Добавлен столбец {} (всего {})", col_to_letters(c), total_cols), None);
         }
         refresh(&st, &w);
     });
@@ -352,8 +349,17 @@ pub fn bind_format_and_ops_cbs(
     ts.on_delete_active_col(move || {
         if let Ok(mut s) = st.lock() {
             let c = s.tables.active_col;
-            mutate_active_sheet(&mut s, true, |sh| delete_col(sh, c));
+            let mut total_cols = 1u16;
+            mutate_active_sheet(&mut s, true, |sh| {
+                delete_col(sh, c);
+                total_cols = sh.col_count;
+            });
+            s.tables.extra_selected_cells.clear();
+            s.tables.active_col = s.tables.active_col.min(total_cols.saturating_sub(1));
+            s.tables.range_end_col = s.tables.active_col;
+            s.tables.ensure_cursor_visible();
             { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
+            s.set_toast(format!("Столбец {} удалён (осталось {})", col_to_letters(c), total_cols), None);
         }
         refresh(&st, &w);
     });

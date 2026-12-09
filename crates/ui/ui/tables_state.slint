@@ -157,6 +157,9 @@ export global TablesState {
     callback restore-sheet(string);
 
     callback click-cell(int, int, bool, bool);
+    callback pointer-down-grid(float, float, bool, bool);
+    callback pointer-drag-grid(float, float);
+    callback pointer-double-click-grid(float, float);
     callback double-click-cell(int, int);
     callback toggle-checkbox-cell(int, int);
     callback commit-formula-bar(string);
@@ -164,6 +167,7 @@ export global TablesState {
     callback insert-autosum();
     callback insert-android-token(string);
     callback confirm-formula-guard-edit();
+    callback cancel-formula-guard();
 
     callback scroll-grid(int, int);
     callback jump-home();
