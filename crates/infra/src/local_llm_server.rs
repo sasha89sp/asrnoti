@@ -230,7 +230,7 @@ fn stop_child_locked(state: &mut LlamaServerState) {
 
 fn new_silent_llama_cmd(binary: &Path) -> Command {
     #[cfg(target_os = "windows")]
-    let mut cmd = {
+    let cmd = {
         let mut c = Command::new(binary);
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         c.creation_flags(CREATE_NO_WINDOW);
