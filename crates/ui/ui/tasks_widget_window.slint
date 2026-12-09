@@ -1,0 +1,58 @@
+import { TaskWidgetItem } from "types.slint";
+import { TasksWidgetView } from "components/tasks_widget_view.slint";
+
+export component TasksWidgetWindow inherits Window {
+    title: "VoiceNote — Задачи";
+    icon: @image-url("icons/app_icon.png");
+    no-frame: true;
+    always-on-top: root.placement-mode == "topmost";
+    preferred-width: 380px;
+    preferred-height: 480px;
+    min-width: 310px;
+    min-height: 260px;
+    background: Colors.transparent;
+
+    in-out property <[TaskWidgetItem]> tasks;
+    in-out property <string> period: "today";
+    in-out property <string> view-mode: "date";
+    in-out property <bool> dark-theme: true;
+    in-out property <string> placement-mode: "normal";
+    in-out property <bool> syncing: false;
+
+    callback drag-window();
+    callback start-voice-task();
+    callback create-quick-task(string, string);
+    callback toggle-theme();
+    callback trigger-sync();
+    callback set-period(string);
+    callback toggle-view-mode();
+    callback toggle-task(string);
+    callback open-task(string);
+    callback cycle-placement();
+    callback close-widget();
+
+    TasksWidgetView {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        tasks: root.tasks;
+        period <=> root.period;
+        view-mode <=> root.view-mode;
+        dark-theme <=> root.dark-theme;
+        placement-mode <=> root.placement-mode;
+        syncing: root.syncing;
+
+        drag-window => { root.drag-window(); }
+        start-voice-task => { root.start-voice-task(); }
+        create-quick-task(title, due) => { root.create-quick-task(title, due); }
+        toggle-theme => { root.toggle-theme(); }
+        trigger-sync => { root.trigger-sync(); }
+        set-period(p) => { root.set-period(p); }
+        toggle-view-mode => { root.toggle-view-mode(); }
+        toggle-task(id) => { root.toggle-task(id); }
+        open-task(id) => { root.open-task(id); }
+        cycle-placement => { root.cycle-placement(); }
+        close-widget => { root.close-widget(); }
+    }
+}

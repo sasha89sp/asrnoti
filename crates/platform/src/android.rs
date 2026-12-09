@@ -20,6 +20,7 @@ static SHARE_TEXT_HOOK: OnceLock<fn(&str, &str) -> Result<(), String>> = OnceLoc
 static POCKET_GUARD_HOOK: OnceLock<fn(bool)> = OnceLock::new();
 static SAF_OPEN_HOOK: OnceLock<fn(&str, &str) -> bool> = OnceLock::new();
 static SAF_SAVE_HOOK: OnceLock<fn(&str, &str, &str) -> bool> = OnceLock::new();
+static WIDGET_NOTIFY_HOOK: OnceLock<fn()> = OnceLock::new();
 
 pub fn register_android_haptic_hook(cb: fn(bool)) {
     let _ = HAPTIC_HOOK.set(cb);
@@ -107,6 +108,16 @@ pub fn trigger_android_saf_save(src_path: &str, suggested_name: &str, mime: &str
         .unwrap_or(false)
 }
 
+pub fn register_android_widget_notify_hook(cb: fn()) {
+    let _ = WIDGET_NOTIFY_HOOK.set(cb);
+}
+
+pub fn notify_android_tasks_widget_updated() {
+    if let Some(cb) = WIDGET_NOTIFY_HOOK.get() {
+        cb();
+    }
+}
+
 /// Updates cached Android system dark mode and Material You accent color from JNI.
 pub fn update_android_system_appearance(is_dark: bool, accent_hex: String) {
     ANDROID_DARK_THEME.store(is_dark, Ordering::SeqCst);
@@ -145,13 +156,26 @@ pub enum AndroidIntentAction {
     PermissionsUpdated(AndroidPermissionState),
     CompleteTask(String),
     SnoozeTask(String, u32),
+    StartVoiceTask,
+    OpenNote(String),
+    CreateQuickTask(String, String),
+    TriggerSync,
 }
 
 /// Parses incoming `voicenote://` URIs used by the hardware side button, Widget, Quick Tile, and Notifications.
 pub fn parse_voicenote_uri(uri: &str) -> Option<AndroidIntentAction> {
     let normalized = uri.trim();
     let lower = normalized.to_lowercase();
-    if lower.starts_with("voicenote://toggle") {
+    if lower.starts_with("voicenote://voice-task") {
+        Some(AndroidIntentAction::StartVoiceTask)
+    } else if lower.starts_with("voicenote://open/") {
+        let orig = normalized["voicenote://open/".len()..].trim_end_matches('/');
+        Some(AndroidIntentAction::OpenNote(orig.to_string()))
+    } else if lower.starts_with("voicenote://open") {
+        Some(AndroidIntentAction::OpenNote(String::new()))
+    } else if lower.starts_with("voicenote://sync") {
+        Some(AndroidIntentAction::TriggerSync)
+    } else if lower.starts_with("voicenote://toggle") {
         Some(AndroidIntentAction::ToggleRecording)
     } else if lower.starts_with("voicenote://record") {
         Some(AndroidIntentAction::StartRecording)
@@ -187,6 +211,18 @@ pub fn dispatch_android_action(action: AndroidIntentAction) {
         }
         AndroidIntentAction::CompleteTask(id) => PlatformEvent::CompleteTask(id),
         AndroidIntentAction::SnoozeTask(id, mins) => PlatformEvent::SnoozeTask(id, mins),
+        AndroidIntentAction::StartVoiceTask => PlatformEvent::StartVoiceTaskFromWidget,
+        AndroidIntentAction::OpenNote(id) => {
+            if id.is_empty() {
+                PlatformEvent::FocusMainWindow
+            } else {
+                PlatformEvent::FocusNote(id)
+            }
+        }
+        AndroidIntentAction::CreateQuickTask(title, due_preset) => {
+            PlatformEvent::CreateQuickTask { title, due_preset }
+        }
+        AndroidIntentAction::TriggerSync => PlatformEvent::TriggerSync,
     };
     push_platform_event(ev);
 }

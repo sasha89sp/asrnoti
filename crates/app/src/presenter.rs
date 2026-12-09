@@ -9,7 +9,7 @@ use voicenote_core::{
     OfflineSttMode, PasteMode, ThemeMode, UnlockMode,
 };
 use voicenote_infra::list_vnbak_backups;
-use voicenote_ui::{BackupItem, I18n, MainWindow, OfflineModelItem, Theme, EMBEDDED_CHANGELOG};
+use voicenote_ui::{BackupItem, I18n, I18nWidget, MainWindow, OfflineModelItem, Theme, EMBEDDED_CHANGELOG};
 
 pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     let en = state.config.language == Language::En;
@@ -25,8 +25,10 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     theme.set_has_android_ops(
         caps.has_foreground_service || caps.has_widget_and_tile || caps.has_android_keystore,
     );
-    ui.global::<I18n>()
-        .set_lang(if en { "en".into() } else { "ru".into() });
+    ui.global::<I18n>().set_lang(if en { "en".into() } else { "ru".into() });
+    ui.global::<I18nWidget>().set_en(en);
+    ui.set_widget_open_on_startup(state.config.windows.tasks_widget.open_on_startup);
+    ui.set_widget_placement_mode(state.config.windows.tasks_widget.placement.clone().into());
 
     project_lists_and_palette(state, ui);
     project_selected_editor(state, ui);

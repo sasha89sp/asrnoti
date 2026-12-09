@@ -191,3 +191,13 @@ export struct CalendarDayItem {
 export struct CalendarWeekItem {
     days: [CalendarDayItem],
 }
+
+export struct TaskWidgetItem {
+    id: string,
+    title: string,
+    due_label: string,
+    is_done: bool,
+    is_overdue: bool,
+    priority: int,
+    tone: int,
+}

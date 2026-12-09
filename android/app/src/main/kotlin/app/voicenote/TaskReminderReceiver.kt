@@ -33,6 +33,8 @@ class TaskReminderReceiver : BroadcastReceiver() {
                     TaskReminderScheduler.cancelAlarm(context, noteId)
                     NotificationManagerCompat.from(context)
                         .cancel(TaskReminderScheduler.notificationIdFor(noteId))
+                    TasksWidgetStorage.recordToggleOptimistic(context, noteId)
+                    VoiceNoteWidgetProvider.notifyAllWidgets(context)
                     NativeBridge.initHost(context)
                     NativeBridge.pushAction("complete_task", noteId)
                 }

@@ -13,6 +13,7 @@ pub mod windows_paste;
 pub mod windows_secrets;
 pub mod windows_sys_ops;
 pub mod windows_tray;
+pub mod windows_widget;
 
 use chrono::Utc;
 use std::collections::VecDeque;
@@ -48,6 +49,9 @@ pub use windows_sys_ops::{
     SingleInstanceGuard,
 };
 pub use windows_tray::{show_tray_balloon, start_windows_tray};
+pub use windows_widget::{
+    apply_widget_window_placement, capture_widget_window_rect, drag_widget_window_by_title,
+};
 
 /// Delivery options for OS-level and always-on-top notifications.
 #[derive(Debug, Clone)]
@@ -192,6 +196,9 @@ pub enum PlatformEvent {
     AndroidPermissionsUpdated(AndroidPermissionState),
     CompleteTask(String),
     SnoozeTask(String, u32),
+    ToggleTasksWidget,
+    StartVoiceTaskFromWidget,
+    CreateQuickTask { title: String, due_preset: String },
 }
 
 static EVENT_QUEUE: OnceLock<Mutex<VecDeque<PlatformEvent>>> = OnceLock::new();

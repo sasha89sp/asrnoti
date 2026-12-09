@@ -73,6 +73,7 @@ pub fn start_windows_tray() -> bool {
         const CMD_RECORD: usize = 1002;
         const CMD_SYNC: usize = 1003;
         const CMD_EXIT: usize = 1004;
+        const CMD_WIDGET: usize = 1005;
 
         unsafe extern "system" fn tray_wnd_proc(
             hwnd: HWND,
@@ -100,10 +101,12 @@ pub fn start_windows_tray() -> bool {
                     let menu = CreatePopupMenu();
                     if !menu.is_null() {
                         let open_txt = to_wide("Открыть VoiceNote");
+                        let widget_txt = to_wide("Виджет задач");
                         let rec_txt = to_wide("Начать / остановить запись");
                         let sync_txt = to_wide("Синхронизировать WebDAV");
                         let exit_txt = to_wide("Выход");
                         AppendMenuW(menu, MF_STRING, CMD_OPEN, open_txt.as_ptr());
+                        AppendMenuW(menu, MF_STRING, CMD_WIDGET, widget_txt.as_ptr());
                         AppendMenuW(menu, MF_STRING, CMD_RECORD, rec_txt.as_ptr());
                         AppendMenuW(menu, MF_STRING, CMD_SYNC, sync_txt.as_ptr());
                         AppendMenuW(menu, MF_SEPARATOR, 0, null());
@@ -125,6 +128,7 @@ pub fn start_windows_tray() -> bool {
 
                         match cmd {
                             CMD_OPEN => push_platform_event(PlatformEvent::FocusMainWindow),
+                            CMD_WIDGET => push_platform_event(PlatformEvent::ToggleTasksWidget),
                             CMD_RECORD => push_platform_event(PlatformEvent::ToggleRecording),
                             CMD_SYNC => push_platform_event(PlatformEvent::TriggerSync),
                             CMD_EXIT => push_platform_event(PlatformEvent::RequestExit),

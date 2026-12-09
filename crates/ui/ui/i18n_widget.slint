@@ -1,0 +1,36 @@
+export global I18nWidget {
+    in-out property <bool> en: false;
+
+    out property <string> title: en ? "Tasks" : "Задачи";
+    out property <string> period-today: en ? "Today" : "Сегодня";
+    out property <string> period-7d: en ? "7d" : "7д";
+    out property <string> period-30d: en ? "30d" : "30д";
+    out property <string> period-all: en ? "All" : "Все";
+    out property <string> view-date: en ? "View: date" : "Вид: дата";
+    out property <string> view-list: en ? "View: list" : "Вид: список";
+    out property <string> empty: en ? "No tasks for selected period" : "Нет задач за выбранный период";
+    out property <string> quick-ph: en ? "Quick task title…" : "Текст быстрой задачи…";
+    out property <string> due-today: en ? "Today 18:00" : "Сегодня";
+    out property <string> due-tomorrow: en ? "Tomorrow 09:00" : "Завтра";
+    out property <string> due-none: en ? "No due" : "Без срока";
+    out property <string> btn-add: en ? "Add" : "Добавить";
+
+    out property <string> place-normal: en ? "Normal" : "Обычное";
+    out property <string> place-topmost: en ? "On Top" : "Поверх";
+    out property <string> place-desktop: en ? "Desktop" : "Раб. стол";
+
+    out property <string> tt-voice: en ? "Start voice task" : "Голосовая задача";
+    out property <string> tt-add: en ? "Quick add text task" : "Быстрая текстовая задача";
+    out property <string> tt-theme: en ? "Toggle dark / light theme" : "Переключить тёмную / светлую тему";
+    out property <string> tt-sync: en ? "Sync with WebDAV" : "Синхронизация WebDAV";
+    out property <string> tt-pin: en ? "Pin mode: Normal / On Top / Desktop" : "Режим: Обычное / Поверх окон / Рабочий стол";
+    out property <string> tt-close: en ? "Hide widget" : "Скрыть виджет";
+
+    out property <string> btn-widget: en ? "Widget" : "Виджет";
+    out property <string> tt-open-widget: en ? "Show or hide Desktop Tasks Widget" : "Показать или скрыть виджет задач";
+    out property <string> cfg-card-title: en ? "Desktop Tasks Widget" : "Виджет задач рабочего стола";
+    out property <string> cfg-toggle-show: en ? "Show Widget" : "Показать виджет";
+    out property <string> cfg-toggle-hide: en ? "Hide Widget" : "Скрыть виджет";
+    out property <string> cfg-open-startup: en ? "Open Tasks Widget automatically on launch" : "Открывать виджет задач при запуске приложения";
+    out property <string> cfg-placement-lbl: en ? "Window pin placement" : "Закрепление окна виджета";
+}

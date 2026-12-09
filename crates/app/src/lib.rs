@@ -26,6 +26,7 @@ pub mod sync_workers;
 pub mod todo_controller;
 pub mod todo_scheduler;
 pub mod vault_controller;
+pub mod widget_controller;
 pub mod workers;
 
 use slint::{CloseRequestResponse, ComponentHandle};
@@ -68,22 +69,32 @@ pub fn run_app(
 
     let capture = Rc::new(RefCell::new(AudioCaptureController::new()));
     let recorder: Rc<RefCell<Option<StreamingRecorder>>> = Rc::new(RefCell::new(None));
-    controller::bind_callbacks(&window, app_state.clone(), capture.clone(), recorder.clone());
+    let widget_handle: widget_controller::TasksWidgetHandle = Rc::new(RefCell::new(None));
+    controller::bind_callbacks(
+        &window,
+        app_state.clone(),
+        capture.clone(),
+        recorder.clone(),
+        widget_handle.clone(),
+    );
 
     if is_desktop {
         let st_close = app_state.clone();
         let weak_close = window.as_weak();
+        let wh_close = widget_handle.clone();
         window.window().on_close_requested(move || {
             if let Some(w) = weak_close.upgrade() {
                 w.invoke_capture_editor_view();
             }
             let minimize = if let (Ok(mut s), Some(w)) = (st_close.lock(), weak_close.upgrade()) {
                 s.persist_editor_memory();
-                appearance_controller::capture_and_save_window_geometry(&w, &mut s);
                 let min_tray = s.config.windows.minimize_to_tray_on_close;
                 if min_tray {
                     s.window_hidden = true;
+                } else {
+                    widget_controller::capture_widget_geometry(&mut s);
                 }
+                appearance_controller::capture_and_save_window_geometry(&w, &mut s);
                 min_tray
             } else {
                 false
@@ -94,6 +105,7 @@ pub fn run_app(
                 }
                 CloseRequestResponse::KeepWindowShown
             } else {
+                *wh_close.borrow_mut() = None;
                 voicenote_infra::shutdown_local_llm_server();
                 let _ = slint::quit_event_loop();
                 CloseRequestResponse::HideWindow
@@ -106,6 +118,7 @@ pub fn run_app(
         app_state.clone(),
         capture,
         recorder,
+        widget_handle.clone(),
     );
     if is_desktop {
         if !start_minimized {
@@ -115,6 +128,13 @@ pub fn run_app(
             }
             focus_existing_voicenote_window();
             install_windows_drop_target();
+        }
+        let open_widget = app_state
+            .lock()
+            .map(|s| s.config.windows.tasks_widget.open_on_startup || s.config.windows.tasks_widget.open)
+            .unwrap_or(false);
+        if open_widget {
+            widget_controller::open_desktop_widget(&app_state, &window, &widget_handle);
         }
         let res = slint::run_event_loop_until_quit();
         voicenote_infra::shutdown_local_llm_server();

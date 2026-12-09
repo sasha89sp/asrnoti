@@ -1,4 +1,31 @@
 import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+
+component TextCtxRow inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    height: 28px;
+    border-radius: Theme.radius-sm;
+    background: rta.has-hover ? Theme.bg-hover : Colors.transparent;
+
+    Text {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.label;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: Theme.text;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    rta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
 
 export component NoteTextArea inherits Rectangle {
     in-out property <string> text: "";
@@ -11,29 +38,16 @@ export component NoteTextArea inherits Rectangle {
     out property <float> text-area-width-px: max(80px, flick.width - 24px) / 1px;
     out property <bool> cursor-touched: false;
     property <bool> restoring-view: false;
+    property <length> ctx-x: 12px;
+    property <length> ctx-y: 12px;
 
     callback edited(string);
 
-    public function copy() {
-        inp.copy();
-    }
-
-    public function cut() {
-        inp.cut();
-    }
-
-    public function paste() {
-        inp.paste();
-    }
-
-    public function select-all() {
-        inp.focus();
-        inp.select-all();
-    }
-
-    public function focus-editor() {
-        inp.focus();
-    }
+    public function copy() { inp.copy(); }
+    public function cut() { inp.cut(); }
+    public function paste() { inp.focus(); inp.paste(); }
+    public function select-all() { inp.focus(); inp.select-all(); }
+    public function focus-editor() { inp.focus(); }
 
     public function apply-selection(sel-start: int, sel-end: int) {
         inp.focus();
@@ -44,9 +58,7 @@ export component NoteTextArea inherits Rectangle {
         root.restoring-view = true;
         flick.viewport-y = -max(0px, min(max(0px, flick.viewport-height - flick.height), scroll-y * 1px));
         if sel-end > sel-start || sel-start > 0 {
-            if focus-editor {
-                inp.focus();
-            }
+            if focus-editor { inp.focus(); }
             inp.set-selection-offsets(sel-start, sel-end);
         } else {
             inp.clear-selection();
@@ -61,6 +73,36 @@ export component NoteTextArea inherits Rectangle {
     background: Theme.bg-input;
     clip: true;
 
+    ctx-menu := PopupWindow {
+        x: root.ctx-x;
+        y: root.ctx-y;
+        width: 176px;
+        height: ctx-col.preferred-height;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        Rectangle {
+            width: parent.width;
+            height: ctx-col.preferred-height;
+            border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            background: Theme.bg-panel;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000066;
+            drop-shadow-offset-y: 3px;
+
+            ctx-col := VerticalLayout {
+                padding: 4px;
+                spacing: 2px;
+                TextCtxRow { label: I18n.clip-cut; clicked => { ctx-menu.close(); inp.focus(); inp.cut(); } }
+                TextCtxRow { label: I18n.clip-copy; clicked => { ctx-menu.close(); inp.focus(); inp.copy(); } }
+                TextCtxRow { label: I18n.clip-paste; clicked => { ctx-menu.close(); inp.focus(); inp.paste(); } }
+                Rectangle { height: 1px; background: Theme.border; }
+                TextCtxRow { label: I18n.clip-all; clicked => { ctx-menu.close(); inp.focus(); inp.select-all(); } }
+            }
+        }
+    }
+
     flick := Flickable {
         x: 0px;
         y: 0px;
@@ -69,13 +111,21 @@ export component NoteTextArea inherits Rectangle {
         viewport-width: self.width;
         viewport-height: max(self.height, inp.preferred-height + 24px);
 
-        TouchArea {
+        ta := TouchArea {
             x: 0px;
             y: 0px;
             width: flick.viewport-width;
             height: flick.viewport-height;
             mouse-cursor: MouseCursor.text;
             clicked => { inp.focus(); }
+            pointer-event(ev) => {
+                if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
+                    inp.focus();
+                    root.ctx-x = max(4px, min(root.width - 180px, self.mouse-x));
+                    root.ctx-y = max(4px, min(root.height - 130px, self.mouse-y + flick.viewport-y));
+                    ctx-menu.show();
+                }
+            }
         }
 
         if root.text == "" && root.placeholder-text != "" : Text {
@@ -88,34 +138,52 @@ export component NoteTextArea inherits Rectangle {
             wrap: word-wrap;
         }
 
-        inp := TextInput {
+        FocusScope {
             x: 10px;
             y: 8px;
             width: max(80px, flick.width - 24px);
-            height: max(flick.height - 16px, self.preferred-height + 8px);
-            text <=> root.text;
-            font-size: root.font-size;
-            color: Theme.text;
-            selection-background-color: Theme.accent;
-            selection-foreground-color: #ffffff;
-            single-line: false;
-            wrap: word-wrap;
+            height: max(flick.height - 16px, inp.preferred-height + 8px);
 
-            edited => {
-                root.cursor-touched = true;
-                root.edited(self.text);
+            key-pressed(event) => {
+                if event.modifiers.control && (event.text == "м" || event.text == "М") { inp.paste(); return accept; }
+                if event.modifiers.control && (event.text == "с" || event.text == "С") { inp.copy(); return accept; }
+                if event.modifiers.control && (event.text == "ч" || event.text == "Ч") { inp.cut(); return accept; }
+                if event.modifiers.control && (event.text == "ф" || event.text == "Ф") { inp.select-all(); return accept; }
+                if event.modifiers.shift && event.text == Key.Insert { inp.paste(); return accept; }
+                if event.modifiers.control && event.text == Key.Insert { inp.copy(); return accept; }
+                if event.modifiers.shift && event.text == Key.Delete { inp.cut(); return accept; }
+                return reject;
             }
 
-            cursor-position-changed(pt) => {
-                if !root.restoring-view {
-                    root.cursor-x-px = pt.x / 1px;
-                    root.cursor-y-px = pt.y / 1px;
+            inp := TextInput {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                text <=> root.text;
+                font-size: root.font-size;
+                color: Theme.text;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: #ffffff;
+                single-line: false;
+                wrap: word-wrap;
+
+                edited => {
                     root.cursor-touched = true;
+                    root.edited(self.text);
                 }
-                if pt.y + flick.viewport-y < 8px {
-                    flick.viewport-y = -max(0px, pt.y - 8px);
-                } else if pt.y + flick.viewport-y + 28px > flick.height {
-                    flick.viewport-y = -max(0px, pt.y + 28px - flick.height);
+
+                cursor-position-changed(pt) => {
+                    if !root.restoring-view {
+                        root.cursor-x-px = pt.x / 1px;
+                        root.cursor-y-px = pt.y / 1px;
+                        root.cursor-touched = true;
+                    }
+                    if pt.y + flick.viewport-y < 8px {
+                        flick.viewport-y = -max(0px, pt.y - 8px);
+                    } else if pt.y + flick.viewport-y + 28px > flick.height {
+                        flick.viewport-y = -max(0px, pt.y + 28px - flick.height);
+                    }
                 }
             }
         }

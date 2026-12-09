@@ -48,7 +48,7 @@ pub fn complete_task_by_id(s: &mut AppState, note_id: &str) {
     let is_repeating = note
         .todo_repeat
         .as_deref()
-        .map(|r| matches!(r, "daily" | "weekly" | "monthly"))
+        .map(|r| matches!(r, "daily" | "weekly" | "monthly" | "yearly"))
         .unwrap_or(false);
 
     if is_repeating {

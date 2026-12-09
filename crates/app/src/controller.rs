@@ -42,6 +42,7 @@ pub fn bind_callbacks(
     state: Arc<Mutex<AppState>>,
     capture: Rc<RefCell<AudioCaptureController>>,
     recorder: Rc<RefCell<Option<StreamingRecorder>>>,
+    widget_handle: crate::widget_controller::TasksWidgetHandle,
 ) {
     bind_navigation_callbacks(ui, &state);
     bind_editor_callbacks(ui, &state);
@@ -58,6 +59,7 @@ pub fn bind_callbacks(
     bind_editor_view_memory_callbacks(ui, &state);
     crate::dictation_controller::bind_dictation_history_callbacks(ui, &state);
     crate::local_llm_controller::bind_local_llm_callbacks(ui, &state);
+    crate::widget_controller::bind_widget_main_callbacks(ui, &state, &widget_handle);
 }
 
 fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {

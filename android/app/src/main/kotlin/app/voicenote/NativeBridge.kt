@@ -19,6 +19,9 @@ object NativeBridge {
     private var loaded: Boolean = false
 
     @Volatile
+    private var hostInitialized: Boolean = false
+
+    @Volatile
     private var appContext: Context? = null
 
     @Volatile
@@ -44,11 +47,14 @@ object NativeBridge {
         }
     }
 
+    fun isHostInitialized(): Boolean = loaded && hostInitialized
+
     fun initHost(context: Context): Boolean {
         appContext = context.applicationContext
         if (ensureLoaded()) {
             return try {
                 nativeInitHost()
+                hostInitialized = true
                 true
             } catch (err: Throwable) {
                 val detail = "nativeInitHost failed: ${err.javaClass.simpleName}: ${err.message}"
@@ -266,6 +272,15 @@ object NativeBridge {
         val ctx = appContext ?: return
         try {
             TaskReminderScheduler.cancelAlarm(ctx, noteId)
+        } catch (_: Exception) {
+        }
+    }
+
+    @JvmStatic
+    fun notifyTasksWidgetUpdated() {
+        val ctx = appContext ?: return
+        try {
+            VoiceNoteWidgetProvider.notifyAllWidgets(ctx)
         } catch (_: Exception) {
         }
     }

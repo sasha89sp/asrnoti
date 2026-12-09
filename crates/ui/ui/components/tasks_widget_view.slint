@@ -1,0 +1,417 @@
+import { ScrollView } from "std-widgets.slint";
+import { I18nWidget } from "../i18n_widget.slint";
+import { TaskWidgetItem } from "../types.slint";
+
+component WidgetIconBtn inherits Rectangle {
+    in property <image> icon;
+    in property <bool> accent: false;
+    in property <bool> active: false;
+    in property <bool> dark: true;
+    in property <color> icon-tint-override: Colors.transparent;
+    callback clicked();
+
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    border-width: accent ? 0px : 1px;
+    border-color: active ? #2563eb : (dark ? #363640 : #cbd5e1);
+    background: accent
+        ? (ta.has-hover ? #1d4ed8 : #2563eb)
+        : (active ? (dark ? #1e3a5f : #dbeafe)
+        : (ta.has-hover ? (dark ? #2f2f38 : #e2e8f0) : (dark ? #25252d : #f1f5f9)));
+
+    Image {
+        x: (parent.width - 14px) / 2;
+        y: (parent.height - 14px) / 2;
+        width: 14px;
+        height: 14px;
+        source: root.icon;
+        image-fit: contain;
+        colorize: root.icon-tint-override != Colors.transparent
+            ? root.icon-tint-override
+            : (accent ? #ffffff : (active ? #3b82f6 : (dark ? #e2e8f0 : #1e293b)));
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component WidgetPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> dark: true;
+    callback clicked();
+
+    horizontal-stretch: 0;
+    height: 24px;
+    border-radius: 7px;
+    border-width: active ? 0px : 1px;
+    border-color: dark ? #363640 : #cbd5e1;
+    background: active ? #2563eb : (ta.has-hover ? (dark ? #2d2d37 : #e2e8f0) : (dark ? #23232a : #f1f5f9));
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-size: 11px;
+            font-weight: 600;
+            color: active ? #ffffff : (dark ? #cbd5e1 : #334155);
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TasksWidgetView inherits Rectangle {
+    in property <[TaskWidgetItem]> tasks;
+    in-out property <string> period: "today";
+    in-out property <string> view-mode: "date";
+    in-out property <bool> dark-theme: true;
+    in-out property <string> placement-mode: "normal";
+    in property <bool> syncing: false;
+
+    property <bool> quick-add-open: false;
+    property <string> quick-title: "";
+    property <string> quick-due: "today";
+
+    callback drag-window();
+    callback start-voice-task();
+    callback create-quick-task(string, string);
+    callback toggle-theme();
+    callback trigger-sync();
+    callback set-period(string);
+    callback toggle-view-mode();
+    callback toggle-task(string);
+    callback open-task(string);
+    callback cycle-placement();
+    callback close-widget();
+
+    background: root.dark-theme ? #18181c : #ffffff;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: root.dark-theme ? #2f2f37 : #cbd5e1;
+    clip: true;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 9px;
+
+        // Header bar (draggable)
+        Rectangle {
+            height: 30px;
+            background: Colors.transparent;
+
+            TouchArea {
+                pointer-event(ev) => {
+                    if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                        root.drag-window();
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    alignment: start;
+
+                    Text {
+                        text: I18nWidget.title;
+                        font-size: 15px;
+                        font-weight: 700;
+                        color: root.dark-theme ? #f8fafc : #0f172a;
+                        vertical-alignment: center;
+                    }
+
+                    if root.placement-mode != "normal" : VerticalLayout {
+                        horizontal-stretch: 0;
+                        alignment: center;
+                        Rectangle {
+                            height: 18px;
+                            border-radius: 5px;
+                            background: root.dark-theme ? #1e3a5f : #dbeafe;
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                Text {
+                                    text: root.placement-mode == "topmost" ? I18nWidget.place-topmost : I18nWidget.place-desktop;
+                                    font-size: 9.5px;
+                                    font-weight: 700;
+                                    color: #3b82f6;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 4px;
+                    alignment: center;
+
+                    WidgetIconBtn { icon: @image-url("../icons/mic.svg"); dark: root.dark-theme; clicked => { root.start-voice-task(); } }
+                    WidgetIconBtn { icon: @image-url("../icons/plus.svg"); accent: true; dark: root.dark-theme; clicked => { root.quick-add-open = !root.quick-add-open; if root.quick-add-open { qa-inp.focus(); } } }
+                    WidgetIconBtn {
+                        icon: root.dark-theme ? @image-url("../icons/sun.svg") : @image-url("../icons/moon.svg");
+                        dark: root.dark-theme;
+                        icon-tint-override: root.dark-theme ? #fbbf24 : #334155;
+                        clicked => { root.toggle-theme(); }
+                    }
+                    WidgetIconBtn { icon: @image-url("../icons/sync.svg"); active: root.syncing; dark: root.dark-theme; clicked => { root.trigger-sync(); } }
+                    WidgetIconBtn { icon: @image-url("../icons/pin.svg"); active: root.placement-mode != "normal"; dark: root.dark-theme; clicked => { root.cycle-placement(); } }
+                    WidgetIconBtn { icon: @image-url("../icons/close.svg"); dark: root.dark-theme; clicked => { root.close-widget(); } }
+                }
+            }
+        }
+
+        // Inline Quick-Add drawer
+        if root.quick-add-open : Rectangle {
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: #2563eb;
+            background: root.dark-theme ? #222229 : #f8fafc;
+
+            VerticalLayout {
+                padding: 8px;
+                spacing: 6px;
+
+                Rectangle {
+                    height: 28px;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: qa-inp.has-focus ? #2563eb : (root.dark-theme ? #383844 : #cbd5e1);
+                    background: root.dark-theme ? #16161a : #ffffff;
+                    clip: true;
+
+                    if root.quick-title == "" : Text {
+                        x: 8px; y: 0px; width: parent.width - 16px; height: parent.height;
+                        text: I18nWidget.quick-ph;
+                        font-size: 12px;
+                        color: #64748b;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    FocusScope {
+                        x: 8px; y: 0px; width: parent.width - 16px; height: parent.height;
+                        key-pressed(event) => {
+                            if event.modifiers.control && (event.text == "м" || event.text == "М") { qa-inp.paste(); return accept; }
+                            if event.modifiers.shift && event.text == Key.Insert { qa-inp.paste(); return accept; }
+                            if event.modifiers.control && (event.text == "ф" || event.text == "Ф") { qa-inp.select-all(); return accept; }
+                            if event.text == Key.Escape { root.quick-add-open = false; return accept; }
+                            return reject;
+                        }
+                        qa-inp := TextInput {
+                            x: 0px; y: 0px; width: parent.width; height: parent.height;
+                            text <=> root.quick-title;
+                            font-size: 12px;
+                            color: root.dark-theme ? #f8fafc : #0f172a;
+                            single-line: true;
+                            vertical-alignment: center;
+                            selection-background-color: #2563eb;
+                            selection-foreground-color: #ffffff;
+                            accepted => {
+                                if root.quick-title != "" {
+                                    root.create-quick-task(root.quick-title, root.quick-due);
+                                    root.quick-title = "";
+                                    root.quick-add-open = false;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: space-between;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        WidgetPill { label: I18nWidget.due-today; active: root.quick-due == "today"; dark: root.dark-theme; clicked => { root.quick-due = "today"; } }
+                        WidgetPill { label: I18nWidget.due-tomorrow; active: root.quick-due == "tomorrow"; dark: root.dark-theme; clicked => { root.quick-due = "tomorrow"; } }
+                        WidgetPill { label: I18nWidget.due-none; active: root.quick-due == "none"; dark: root.dark-theme; clicked => { root.quick-due = "none"; } }
+                    }
+                    WidgetPill {
+                        label: I18nWidget.btn-add;
+                        active: true;
+                        dark: root.dark-theme;
+                        clicked => {
+                            if root.quick-title != "" {
+                                root.create-quick-task(root.quick-title, root.quick-due);
+                                root.quick-title = "";
+                                root.quick-add-open = false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Filter pills & view switcher row
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 4px;
+                WidgetPill { label: I18nWidget.period-today; active: root.period == "today"; dark: root.dark-theme; clicked => { root.period = "today"; root.set-period("today"); } }
+                WidgetPill { label: I18nWidget.period-7d; active: root.period == "7d"; dark: root.dark-theme; clicked => { root.period = "7d"; root.set-period("7d"); } }
+                WidgetPill { label: I18nWidget.period-30d; active: root.period == "30d"; dark: root.dark-theme; clicked => { root.period = "30d"; root.set-period("30d"); } }
+                WidgetPill { label: I18nWidget.period-all; active: root.period == "all"; dark: root.dark-theme; clicked => { root.period = "all"; root.set-period("all"); } }
+            }
+
+            WidgetPill {
+                label: root.view-mode == "list" ? I18nWidget.view-list : I18nWidget.view-date;
+                active: false;
+                dark: root.dark-theme;
+                clicked => { root.toggle-view-mode(); }
+            }
+        }
+
+        // Scrollable tasks list
+        wsv := ScrollView {
+            vertical-stretch: 1;
+            content-width: wsv.visible-width;
+
+            VerticalLayout {
+                width: wsv.visible-width;
+                padding-right: 4px;
+                padding-bottom: 4px;
+                spacing: root.view-mode == "list" ? 4px : 6px;
+                alignment: start;
+
+                if root.tasks.length == 0 : Rectangle {
+                    height: 96px;
+                    background: Colors.transparent;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: I18nWidget.empty;
+                        font-size: 12px;
+                        color: root.dark-theme ? #64748b : #94a3b8;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+
+                for item in root.tasks : Rectangle {
+                    border-radius: root.view-mode == "list" ? 7px : 10px;
+                    border-width: 1px;
+                    border-color: card-ta.has-hover ? #2563eb : (root.dark-theme ? #2f2f38 : #e2e8f0);
+                    background: root.dark-theme ? #222229 : #f8fafc;
+                    clip: true;
+
+                    card-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-task(item.id); }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 10px;
+                        padding-top: root.view-mode == "list" ? 6px : 9px;
+                        padding-bottom: root.view-mode == "list" ? 6px : 9px;
+                        spacing: 8px;
+                        alignment: space-between;
+
+                        // Left interactive stripe + checkbox hit target
+                        Rectangle {
+                            horizontal-stretch: 0;
+                            width: 30px;
+                            background: Colors.transparent;
+
+                            toggle-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.toggle-task(item.id); }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 7px;
+                                alignment: center;
+
+                                Rectangle {
+                                    width: root.view-mode == "list" ? 3px : 4px;
+                                    height: root.view-mode == "list" ? 16px : 32px;
+                                    border-radius: 2px;
+                                    background: item.tone == 2 ? #10b981 : (item.tone == 1 ? #f97316 : #2563eb);
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 16px;
+                                        height: 16px;
+                                        border-radius: 4px;
+                                        border-width: 1.5px;
+                                        border-color: item.is_done ? #10b981 : (toggle-ta.has-hover ? #2563eb : (root.dark-theme ? #64748b : #94a3b8));
+                                        background: item.is_done ? #10b981 : Colors.transparent;
+
+                                        if item.is_done : Image {
+                                            x: 2.5px; y: 2.5px; width: 11px; height: 11px;
+                                            source: @image-url("../icons/check.svg");
+                                            colorize: #ffffff;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.view-mode != "list" : VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            alignment: center;
+                            Text {
+                                text: item.title;
+                                font-size: 12.5px;
+                                font-weight: 600;
+                                color: item.is_done ? #64748b : (root.dark-theme ? #f8fafc : #0f172a);
+                                overflow: elide;
+                            }
+                            if item.due_label != "" : Text {
+                                text: item.due_label;
+                                font-size: 10.5px;
+                                color: (item.is_overdue && !item.is_done) ? #f97316 : (root.dark-theme ? #94a3b8 : #64748b);
+                                overflow: elide;
+                            }
+                        }
+
+                        if root.view-mode == "list" : HorizontalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+                            alignment: space-between;
+                            Text {
+                                horizontal-stretch: 1;
+                                text: item.title;
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: item.is_done ? #64748b : (root.dark-theme ? #f8fafc : #0f172a);
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            if item.due_label != "" : Text {
+                                horizontal-stretch: 0;
+                                text: item.due_label;
+                                font-size: 10.5px;
+                                color: (item.is_overdue && !item.is_done) ? #f97316 : (root.dark-theme ? #94a3b8 : #64748b);
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

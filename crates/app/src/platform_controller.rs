@@ -6,19 +6,20 @@ use crate::dictation_controller::{finish_clipboard_dictation, handle_clipboard_d
 use crate::presenter::project_to_ui;
 use crate::state::AppState;
 use crate::vault_controller::trigger_webdav_sync;
+use crate::widget_controller::{
+    capture_widget_geometry, handle_widget_platform_event, replay_pending_widget_actions,
+    sync_desktop_widget, TasksWidgetHandle,
+};
 use crate::workers::spawn_audio_transcription;
 use chrono::Local;
 use slint::{ComponentHandle, Timer, TimerMode, Weak};
 use std::cell::RefCell;
-use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-use voicenote_core::{Note, PasteMode, SttStatus};
-use voicenote_infra::{
-    import_jex_archive, AudioCaptureController, StreamingRecorder, SttRequest,
-};
+use std::{fs, time::{Duration, Instant}};
+use voicenote_core::{Language, Note, PasteMode, SttStatus};
+use voicenote_infra::{import_jex_archive, AudioCaptureController, StreamingRecorder, SttRequest};
 use voicenote_platform::{
     build_sanitized_diagnostic_report, clear_crash_log, copy_text_to_clipboard,
     drain_platform_events, paste_into_window_with_options, push_platform_event, PlatformEvent,
@@ -29,52 +30,34 @@ use voicenote_ui::MainWindow;
 const MAX_INCOMING_AUDIO_BYTES: u64 = 50 * 1024 * 1024;
 
 pub fn bind_diagnostics_and_platform(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
-    let st = state.clone();
-    let weak = ui.as_weak();
+    let (st, weak) = (state.clone(), ui.as_weak());
     ui.on_refresh_diagnostics(move || {
-        if let Ok(mut s) = st.lock() {
-            s.refresh_diagnostics();
-        }
+        if let Ok(mut s) = st.lock() { s.refresh_diagnostics(); }
         refresh(&st, &weak);
     });
 
-    let st = state.clone();
-    let weak = ui.as_weak();
+    let (st, weak) = (state.clone(), ui.as_weak());
     ui.on_copy_diagnostic_report(move || {
         if let Ok(mut s) = st.lock() {
             s.refresh_diagnostics();
             let report = build_sanitized_diagnostic_report(
-                env!("CARGO_PKG_VERSION"),
-                &s.diagnostics,
-                s.sync_rev,
-                s.vault_manager.is_initialized(),
-                s.config.webdav.e2ee_enabled,
-                &s.event_log,
-                &s.crash_log_tail,
+                env!("CARGO_PKG_VERSION"), &s.diagnostics, s.sync_rev, s.vault_manager.is_initialized(),
+                s.config.webdav.e2ee_enabled, &s.event_log, &s.crash_log_tail,
             );
-            let report_path = s.platform.paths().data_root.join("diagnostics_report.txt");
-            let _ = fs::write(&report_path, &report);
+            let _ = fs::write(s.platform.paths().data_root.join("diagnostics_report.txt"), &report);
             let _ = copy_text_to_clipboard(&report);
             s.push_log("Безопасный диагностический отчёт скопирован (секреты удалены)");
-            s.set_toast(
-                "Безопасный отчёт скопирован в буфер и сохранён в UserData/diagnostics_report.txt",
-                None,
-            );
+            s.set_toast("Безопасный отчёт скопирован в буфер и сохранён в UserData/diagnostics_report.txt", None);
         }
         refresh(&st, &weak);
     });
 
-    let st = state.clone();
-    let weak = ui.as_weak();
+    let (st, weak) = (state.clone(), ui.as_weak());
     ui.on_clear_crash_log(move || {
         if let Ok(mut s) = st.lock() {
             let path = s.platform.paths().crash_log_path.clone();
             match clear_crash_log(&path) {
-                Ok(()) => {
-                    s.refresh_diagnostics();
-                    s.push_log("Файл crash.log очищен");
-                    s.set_toast("crash.log очищен", None);
-                }
+                Ok(()) => { s.refresh_diagnostics(); s.push_log("Файл crash.log очищен"); s.set_toast("crash.log очищен", None); }
                 Err(err) => s.set_toast(format!("Не удалось очистить crash.log: {err}"), None),
             }
         }
@@ -85,26 +68,13 @@ pub fn bind_diagnostics_and_platform(ui: &MainWindow, state: &Arc<Mutex<AppState
 pub fn enqueue_cli_file_args() -> bool {
     let mut start_minimized = false;
     for arg in std::env::args().skip(1) {
-        if arg == "--minimized" {
-            start_minimized = true;
-            continue;
-        }
+        if arg == "--minimized" { start_minimized = true; continue; }
         let path = PathBuf::from(&arg);
-        if !path.is_file() {
-            continue;
-        }
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("")
-            .to_lowercase();
+        if !path.is_file() { continue; }
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
         match ext.as_str() {
-            "wav" | "ogg" | "mp3" | "m4a" | "flac" | "audio" => {
-                push_platform_event(PlatformEvent::IncomingAudioFile(path));
-            }
-            "jex" => {
-                push_platform_event(PlatformEvent::IncomingJexFile(path));
-            }
+            "wav" | "ogg" | "mp3" | "m4a" | "flac" | "audio" => push_platform_event(PlatformEvent::IncomingAudioFile(path)),
+            "jex" => push_platform_event(PlatformEvent::IncomingJexFile(path)),
             _ => {}
         }
     }
@@ -116,6 +86,7 @@ pub fn start_platform_event_pump(
     state: Arc<Mutex<AppState>>,
     capture: Rc<RefCell<AudioCaptureController>>,
     recorder: Rc<RefCell<Option<StreamingRecorder>>>,
+    widget_handle: TasksWidgetHandle,
 ) -> Timer {
     let timer = Timer::default();
     let weak = ui.as_weak();
@@ -124,11 +95,10 @@ pub fn start_platform_event_pump(
     let smoothed_level = RefCell::new(0.0_f32);
     let last_rec_sec = RefCell::new(None::<u64>);
     let tick_counter = RefCell::new(0_u32);
+    let last_widget_sig = RefCell::new((None::<Instant>, false, 0_u64, false));
 
     timer.start(TimerMode::Repeated, Duration::from_millis(60), move || {
-        let Some(window) = weak.upgrade() else {
-            return;
-        };
+        let Some(window) = weak.upgrade() else { return; };
         let tick = {
             let mut c = tick_counter.borrow_mut();
             *c = c.wrapping_add(1);
@@ -232,13 +202,20 @@ pub fn start_platform_event_pump(
         }
 
         for ev in drain_platform_events() {
-            handle_platform_event(ev, &window, &state, &weak, &capture, &recorder, &ducker);
+            handle_platform_event(ev, &window, &state, &weak, &capture, &recorder, &ducker, &widget_handle);
         }
 
         let mut tr = tracker.borrow_mut();
-        pump_policies_and_triggers(
-            tick, live_rms, &window, &state, &weak, &capture, &recorder, &ducker, &mut tr,
-        );
+        pump_policies_and_triggers(tick, live_rms, &window, &state, &weak, &capture, &recorder, &ducker, &mut tr);
+        if let Ok(s) = state.lock() {
+            let sig = (s.last_note_mutation_at, s.sync_in_flight, s.sync_rev, s.config.language == Language::En);
+            let mut prev = last_widget_sig.borrow_mut();
+            if *prev != sig {
+                *prev = sig;
+                sync_desktop_widget(&s, &widget_handle);
+            }
+            window.set_tasks_widget_open(widget_handle.borrow().is_some());
+        }
         if tick % 30 == 0 {
             crate::todo_scheduler::pump_todo_reminders(&state, &window);
             let idle_secs = state.lock().map(|s| s.config.local_llm.idle_unload_secs).unwrap_or(300);
@@ -262,7 +239,9 @@ fn handle_platform_event(
     capture: &Rc<RefCell<AudioCaptureController>>,
     recorder: &Rc<RefCell<Option<StreamingRecorder>>>,
     ducker: &Rc<RefCell<WindowsAutoDucker>>,
+    widget_handle: &TasksWidgetHandle,
 ) {
+    if handle_widget_platform_event(&ev, window, state, widget_handle) { return; }
     match ev {
         PlatformEvent::ToggleRecording => window.invoke_toggle_record(),
         PlatformEvent::StartRecording => {
@@ -293,6 +272,7 @@ fn handle_platform_event(
         PlatformEvent::FocusMainWindow => {
             let cfg_snap = state.lock().ok().map(|mut s| {
                 s.window_hidden = false;
+                if replay_pending_widget_actions(&mut s) { project_to_ui(&s, window); }
                 s.config.clone()
             });
             reveal_main_window(window, cfg_snap.as_ref());
@@ -300,6 +280,7 @@ fn handle_platform_event(
         PlatformEvent::FocusNote(note_id) => {
             let cfg_snap = state.lock().ok().map(|mut s| {
                 s.window_hidden = false;
+                replay_pending_widget_actions(&mut s);
                 crate::editor_controller::select_note(&mut s, &note_id);
                 project_to_ui(&s, window);
                 s.config.clone()
@@ -329,8 +310,10 @@ fn handle_platform_event(
             voicenote_infra::shutdown_local_llm_server();
             if let Ok(mut s) = state.lock() {
                 s.persist_editor_memory();
+                capture_widget_geometry(&mut s);
                 capture_and_save_window_geometry(window, &mut s);
             }
+            *widget_handle.borrow_mut() = None;
             let _ = slint::quit_event_loop();
         }
         PlatformEvent::ShareInText(text) => {
@@ -379,9 +362,7 @@ fn handle_platform_event(
             }
         }
         PlatformEvent::SystemAppearanceChanged => {
-            if let Ok(s) = state.lock() {
-                crate::appearance_controller::apply_theme_and_accent_to_ui(&s, window);
-            }
+            if let Ok(s) = state.lock() { crate::appearance_controller::apply_theme_and_accent_to_ui(&s, window); }
         }
         PlatformEvent::BiometricUnlockApproved => {
             if let Ok(mut s) = state.lock() {
@@ -396,20 +377,12 @@ fn handle_platform_event(
             }
         }
         PlatformEvent::AndroidSafExportResult(msg) => {
-            if let Ok(mut s) = state.lock() {
-                s.push_log(msg.clone());
-                s.set_toast(msg, None);
-                project_to_ui(&s, window);
-            }
+            if let Ok(mut s) = state.lock() { s.push_log(msg.clone()); s.set_toast(msg, None); project_to_ui(&s, window); }
         }
         PlatformEvent::ProximityChanged(near) => {
             if let Ok(mut s) = state.lock() {
                 if s.is_recording && s.config.android.proximity_pocket_guard {
-                    s.push_log(if near {
-                        "Датчик приближения: телефон в кармане (защита экрана)"
-                    } else {
-                        "Датчик приближения: экран открыт"
-                    });
+                    s.push_log(if near { "Датчик приближения: телефон в кармане" } else { "Датчик приближения: экран открыт" });
                 }
             }
         }
@@ -417,20 +390,20 @@ fn handle_platform_event(
             if let Ok(mut s) = state.lock() {
                 s.android_permissions = perm;
                 project_to_ui(&s, window);
-                if s.platform.is_mobile() && !perm.record_audio_granted {
-                    window.set_permissions_modal_open(true);
-                }
+                if s.platform.is_mobile() && !perm.record_audio_granted { window.set_permissions_modal_open(true); }
             }
         }
         PlatformEvent::CompleteTask(note_id) => {
             if let Ok(mut s) = state.lock() {
                 crate::todo_scheduler::complete_task_by_id(&mut s, &note_id);
+                sync_desktop_widget(&s, widget_handle);
                 project_to_ui(&s, window);
             }
         }
         PlatformEvent::SnoozeTask(note_id, mins) => {
             if let Ok(mut s) = state.lock() {
                 crate::todo_scheduler::snooze_task_by_id(&mut s, &note_id, mins);
+                sync_desktop_widget(&s, widget_handle);
                 project_to_ui(&s, window);
             }
         }
@@ -447,23 +420,13 @@ fn reveal_main_window(window: &MainWindow, cfg: Option<&voicenote_core::AppConfi
     window.set_in_settings(false);
 }
 
-fn handle_incoming_audio_file(
-    path: PathBuf,
-    state: &Arc<Mutex<AppState>>,
-    weak: &Weak<MainWindow>,
-) {
+fn handle_incoming_audio_file(path: PathBuf, state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>) {
     let Ok(meta) = fs::metadata(&path) else { return };
-    if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_INCOMING_AUDIO_BYTES {
-        return;
-    }
+    if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_INCOMING_AUDIO_BYTES { return; }
     let Ok(bytes) = fs::read(&path) else { return };
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     let mime = match ext.as_str() {
-        "ogg" => "audio/ogg",
-        "mp3" => "audio/mpeg",
-        "m4a" => "audio/mp4",
-        "flac" => "audio/flac",
-        _ => "audio/wav",
+        "ogg" => "audio/ogg", "mp3" => "audio/mpeg", "m4a" => "audio/mp4", "flac" => "audio/flac", _ => "audio/wav",
     };
 
     let Ok(mut s) = state.lock() else { return };
@@ -478,22 +441,14 @@ fn handle_incoming_audio_file(
     s.push_log(format!("Импортирован аудиофайл (Share-in / Drop): {fname}"));
     s.set_toast(format!("Распознавание {fname}…"), None);
     let (key, gem, aud, models_dir) = (
-        s.gemini_api_key.clone(),
-        s.config.gemini.clone(),
-        s.config.audio.clone(),
-        s.platform.paths().models_dir.clone(),
+        s.gemini_api_key.clone(), s.config.gemini.clone(), s.config.audio.clone(), s.platform.paths().models_dir.clone(),
     );
     drop(s);
 
     refresh(state, weak);
     let req = SttRequest {
-        audio_bytes: bytes,
-        mime_type: mime.into(),
-        mode: gem.active_preset.clone(),
-        custom_dictionary: gem.custom_dictionary.clone(),
-        include_timestamps: gem.include_timestamps,
+        audio_bytes: bytes, mime_type: mime.into(), mode: gem.active_preset.clone(),
+        custom_dictionary: gem.custom_dictionary.clone(), include_timestamps: gem.include_timestamps,
     };
-    spawn_audio_transcription(
-        key, gem, aud, models_dir, req, nid, false, state.clone(), weak.clone(),
-    );
+    spawn_audio_transcription(key, gem, aud, models_dir, req, nid, false, state.clone(), weak.clone());
 }

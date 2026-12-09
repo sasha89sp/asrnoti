@@ -278,6 +278,27 @@ class MainActivity : NativeActivity(), SensorEventListener {
     private fun handleIncomingIntent(intent: Intent) {
         val dataUri = intent.dataString
         if (dataUri != null) {
+            if (dataUri.startsWith("voicenote://voice-task")) {
+                PermissionOnboardingHelper.triggerHapticPulse(this, doublePulse = false)
+                NativeBridge.pushAction("voice_task")
+                startRecordingServiceAction(RecordingForegroundService.ACTION_START)
+                return
+            }
+            if (dataUri.startsWith("voicenote://open/")) {
+                val noteId = dataUri.removePrefix("voicenote://open/").trimEnd('/')
+                if (noteId.isNotEmpty()) {
+                    NativeBridge.pushAction("open_note", noteId)
+                }
+                return
+            }
+            if (dataUri.startsWith("voicenote://open")) {
+                NativeBridge.pushAction("open_note", "")
+                return
+            }
+            if (dataUri.startsWith("voicenote://sync")) {
+                NativeBridge.pushAction("trigger_sync", "")
+                return
+            }
             if (dataUri.startsWith("voicenote://toggle")) {
                 PermissionOnboardingHelper.triggerHapticPulse(this, doublePulse = false)
                 NativeBridge.pushAction("toggle")
@@ -295,6 +316,7 @@ class MainActivity : NativeActivity(), SensorEventListener {
                 if (noteId.isNotEmpty()) {
                     NativeBridge.pushAction("complete_task", noteId)
                     TaskReminderScheduler.cancelAlarm(this, noteId)
+                    VoiceNoteWidgetProvider.notifyAllWidgets(this)
                 }
                 return
             }

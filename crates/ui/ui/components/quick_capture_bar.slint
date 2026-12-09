@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
+import { I18nWidget } from "../i18n_widget.slint";
 import { FluentButton } from "widgets.slint";
 import { SegmentedBar, SegmentedBtn, ToggleSwitch } from "form_controls.slint";
 
@@ -16,6 +17,7 @@ export component QuickCaptureBar inherits Rectangle {
     in property <int> action-undo-count: 0;
     in property <string> undo-action-tooltip: "";
     in property <string> redo-action-tooltip: "";
+    in property <bool> tasks-widget-open: false;
 
     callback show-sidebar();
     callback toggle-record();
@@ -27,6 +29,7 @@ export component QuickCaptureBar inherits Rectangle {
     callback undo-app-action();
     callback redo-app-action();
     callback open-action-history();
+    callback toggle-tasks-widget();
 
     background: Theme.bg-card;
     border-radius: Theme.radius-md;
@@ -138,6 +141,7 @@ export component QuickCaptureBar inherits Rectangle {
                 VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: I18n.btn-new; has-icon: true; icon: @image-url("../icons/plus.svg"); accent: true; compact: true; clicked => { root.create-note(false); } } }
                 if !Theme.is-mobile && !root.narrow-desktop : VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: I18n.btn-task; has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; clicked => { root.create-note(true); } } }
                 if !Theme.is-mobile && !root.narrow-desktop : VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: I18n.btn-template; compact: true; clicked => { root.create-from-template(); } } }
+                if !Theme.is-mobile : VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: root.narrow-desktop ? "" : I18nWidget.btn-widget; has-icon: true; icon: @image-url("../icons/pin.svg"); compact: true; active: root.tasks-widget-open; tooltip: I18nWidget.tt-open-widget; clicked => { root.toggle-tasks-widget(); } } }
                 if !Theme.is-mobile && !root.narrow-desktop : HorizontalLayout {
                     spacing: 5px;
                     alignment: center;

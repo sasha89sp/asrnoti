@@ -324,6 +324,13 @@ export component NoteEditorPane inherits Rectangle {
             selected-is-todo <=> root.selected-is-todo;
             undo-edit => { root.undo-edit(); }
             redo-edit => { root.redo-edit(); }
+            paste-text => {
+                if root.editor-view-mode == "preview" {
+                    root.set-view-mode("edit");
+                }
+                editor-input.paste();
+                root.body-edited(editor-input.text);
+            }
             apply-md(a) => {
                 if root.editor-view-mode != "preview" && root.begin-md-selection-capture() {
                     editor-input.copy();

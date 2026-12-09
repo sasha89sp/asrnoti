@@ -30,6 +30,7 @@
 - `crates/core/src/editor_state.rs` — персистентная память прокрутки, курсора и выделения текста по заметкам (`PersistedEditorSelection`, `EditorViewMemory`, `find_closest_occurrence`).
 - `crates/core/src/dictation_history.rs` — изолированный журнал диктовок в буфер обмена (`ClipboardDictationEntry`, автоочистка с настраиваемым сроком от 7 дней до бессрочного хранения).
 - `crates/core/src/local_llm_config.rs` — конфигурация гибридной локальной LLM (`LocalLlmUsageMode`: `Off` / `OfflineFallback` / `Always`, `LocalLlmProvider`: `EmbeddedLlamaServer` / `ExternalApi`, 4 переключателя задач и правила маршрутизации).
+- `crates/core/src/widget.rs` — модель данных, периоды (`Сегодня`/`7д`/`30д`/`Все`), режимы (`Вид: дата`/`список`), размещение, форматирование сроков и сортировка задач для Виджета задач.
 
 ## `crates/infra` — Хранилище, криптография, сеть, STT, обмен
 - `crates/infra/Cargo.toml` — манифест крейта `voicenote-infra`.
@@ -81,7 +82,8 @@
 - `crates/platform/src/windows_overlay_toast.rs` — нативные Win32-уведомления поверх всех окон (`HWND_TOPMOST` + `WS_EX_NOACTIVATE`, GDI) с интерактивными кнопками «Выполнить / +15 мин / Открыть / ×».
 - `crates/platform/src/windows_tray.rs` — нативная иконка системного трея (`Shell_NotifyIconW`) с контекстным меню и уведомлениями.
 - `crates/platform/src/windows_paste.rs` — запоминание активного `HWND`, системный буфер обмена `CF_UNICODETEXT`, автовставка `Ctrl+V` и `send_shift_left_keys` (`SendInput`) для сохранения выделения после форматирования.
-- `crates/platform/src/android.rs` — адаптер Android, атомарный статус записи для Quick Settings Tile и диспетчер JNI-действий.
+- `crates/platform/src/windows_widget.rs` — перетаскивание безрамочного окна виджета (`WM_NCLBUTTONDOWN`), режимы размещения (`normal` / `topmost` / `desktop`) и сохранение геометрии окна виджета.
+- `crates/platform/src/android.rs` — адаптер Android, атомарный статус записи для Quick Settings Tile, уведомление об обновлении виджета и диспетчер JNI-действий.
 - `crates/platform/src/unix_desktop.rs` — адаптер Linux (`XDG_DATA_HOME`) и macOS (`Application Support`).
 - `crates/platform/src/fallback.rs` — модульный резервный адаптер для прочих платформ (iOS/тесты).
 
@@ -92,7 +94,8 @@
 - `crates/ui/ui/theme.slint` — токены Windows 11 Fluent (тёмная/светлая тема, настраиваемый акцент, размеры шрифта S/M/L, флаги `PlatformCapabilities`).
 - `crates/ui/ui/i18n.slint` — реактивный словарь локализации `I18n` (`ru` / `en`) для всех экранов Slint.
 - `crates/ui/ui/i18n_llm.slint` — реактивный словарь `I18nLlm` (`ru` / `en`) для `gemini-3.5-transcribe` и настроек локальной LLM.
-- `crates/ui/ui/types.slint` — общие структуры моделей данных Slint (включая `LocalLlmModelUiItem`, `LocalLlmStatusUi`, `DictationHistoryItem`, `AiChatItem`, `DraftTaskUiItem`).
+- `crates/ui/ui/i18n_widget.slint` — реактивный словарь `I18nWidget` (`ru` / `en`) для десктопного Виджета задач и его настроек.
+- `crates/ui/ui/types.slint` — общие структуры моделей данных Slint (включая `LocalLlmModelUiItem`, `LocalLlmStatusUi`, `DictationHistoryItem`, `AiChatItem`, `DraftTaskUiItem`, `TaskWidgetItem`).
 - `crates/ui/ui/components/widgets.slint` — переиспользуемые Fluent-кнопки (`flat: true` для второстепенных/иконочных кнопок), бейджи, селектор акцента, адаптивный `DesktopStatusBar` (с индикатором целостности `✓/⚠ #HASH`) и перетаскиваемый `PanelSplitter`.
 - `crates/ui/ui/components/form_controls.slint` — кастомные стилизованные контролы вместо `std-widgets` (`StyledInput`, `SegmentedBar`/`SegmentedBtn`, `MiniCheckBox`, `ToggleSwitch`).
 - `crates/ui/ui/components/tooltip_overlay.slint` — глобальное состояние `TooltipState` и верхний слой всплывающей подсказки `TooltipOverlay`.
@@ -122,6 +125,8 @@
 - `crates/ui/ui/components/settings_view.slint` — корневой экран 5 вкладок Настроек с автосохранением (`✓ Автосохранение`, без кнопки «Сохранить»).
 - `crates/ui/ui/components/mobile_chrome.slint` — мобильный заголовок, выдвижное 3-зонное меню со свайпом (`MobileSwipeEdge` + `MobileDrawerOverlay`), нижняя панель из 5 действий и мобильный статус-бар.
 - `crates/ui/ui/components/window_overlays.slint` — хост модальных окон (включая `AiAssistantModal` и `ActionHistoryModal`), блокировки, `QuickResultOverlay`, `ContextMenuOverlay`, `TooltipOverlay` и тостов с отменой.
+- `crates/ui/ui/components/tasks_widget_view.slint` — содержимое Виджета задач (шапка `🎙️ / + / ☀🌙 / ↻ / 📌 / ×`, инлайн-добавление задачи, фильтры `Сегодня / 7д / 30д / Все`, переключение `Вид: дата / Вид: список`).
+- `crates/ui/ui/tasks_widget_window.slint` — компактное безрамочное окно рабочего стола Windows `TasksWidgetWindow`.
 - `crates/ui/ui/app_window.slint` — корневое окно `MainWindow` (`min-width: 640px`, авто-свёртывание меню `< 980px`, нисходящие ширины панелей, `Ctrl+K`/`Ctrl+F`/`Ctrl+Alt+Z`/`Ctrl+Shift+A`/`Esc`, Desktop + Mobile).
 
 ## `crates/app` — Координатор и точки входа
@@ -152,6 +157,7 @@
 - `crates/app/src/settings_controller.rs` — связывание настроек, языка `RU / EN`, микрофона, горячих клавиш (включая диктовку в буфер и срок автоочистки), уведомлений, загрузки моделей и авто-установки бинарников офлайн-STT.
 - `crates/app/src/joplin_controller.rs` — обработчики импорта/экспорта Joplin `.jex` и плоского Markdown `.md` с нативными диалогами ОС.
 - `crates/app/src/vault_controller.rs` — обработчики E2EE-ключа/смены пароля/разблокировки (пароль, Recovery Key, OS Keystore), WebDAV-теста/синхронизации, сверки целостности, конфликтов и `.vnbak`.
+- `crates/app/src/widget_controller.rs` — жизненный цикл десктопного `TasksWidgetWindow`, экспорт снимка `tasks_widget_state.json`, воспроизведение офлайн-действий виджета и обработка событий/быстрого добавления задач.
 - `crates/app/src/local_llm_controller.rs` — проекция `LocalLlmUiState` / моделей GGUF / статуса `llama-server` в UI и обработчики выбора, удаления, тестирования, переключения режимов и пикера `.gguf`.
 - `crates/app/src/model_download_workers.rs` — фоновые потоки загрузки офлайн-STT моделей/раннеров и `llama-server.exe` + `.gguf` моделей с живым прогресс-баром.
 - `crates/app/src/stt_queue_worker.rs` — фоновый авто-повтор распознавания заметок в статусах `Queued` / `OfflineDraft` с интервалом и кулдауном.
@@ -172,11 +178,14 @@
 - `android/app/src/main/kotlin/app/voicenote/MainActivity.kt` — тонкий наследник `NativeActivity` (перехват необработанных исключений в `voicenote_boot.log`, отложенный запрос разрешений, deep links, Share-in/Share-out, SAF-пикеры, `PROXIMITY_SCREEN_OFF_WAKE_LOCK`, тёмная тема и акцент Material You, Haptics).
 - `android/app/src/main/kotlin/app/voicenote/RecordingForegroundService.kt` — фоновая служба записи с `WakeLock`, Bluetooth-микрофоном, Haptics и уведомлением «Стоп/Отмена».
 - `android/app/src/main/kotlin/app/voicenote/QuickRecordTileService.kt` — плитка шторки Quick Settings с отображением активной записи из Rust.
-- `android/app/src/main/kotlin/app/voicenote/VoiceNoteWidgetProvider.kt` — виджет рабочего стола.
+- `android/app/src/main/kotlin/app/voicenote/VoiceNoteWidgetProvider.kt` — интерактивный виджет задач главного экрана Android (`🎙️ / + / ☀🌙 / ↻`, периоды `Сегодня / 7д / 30д / Все`, режим `Вид: дата / список`, завершение в 1 тап и автообновление).
+- `android/app/src/main/kotlin/app/voicenote/TasksWidgetRemoteService.kt` — сервис прокручиваемого списка карточек и компактных строк задач для `ListView` виджета.
+- `android/app/src/main/kotlin/app/voicenote/QuickTaskWidgetActivity.kt` — лёгкий диалог быстрого создания задачи прямо с рабочего стола Android без открытия полного окна.
+- `android/app/src/main/kotlin/app/voicenote/TasksWidgetStorage.kt` — чтение/фильтрация `tasks_widget_state.json`, настройки виджета в `SharedPreferences` и офлайн-очереди действий с защитой от дублирования.
 - `android/app/src/main/kotlin/app/voicenote/TaskReminderScheduler.kt` — планировщик будильников `AlarmManager` для напоминаний To-Do.
 - `android/app/src/main/kotlin/app/voicenote/TaskReminderReceiver.kt` — приёмник будильников и показ уведомлений задач с переходом в заметку.
 - `android/app/src/main/kotlin/app/voicenote/BootCompletedReceiver.kt` — восстановление напоминаний задач после перезагрузки устройства.
-- `android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`, `ic_launcher_round.xml`, `android/app/src/main/res/values/colors.xml`, `android/app/src/main/res/xml/voicenote_widget_info.xml`, `android/app/src/main/res/layout/widget_voicenote.xml`, `android/app/src/main/res/values/strings.xml` — векторные иконки лаунчера и ресурсы Android.
+- `android/app/src/main/res/` (`mipmap-anydpi-v26/`, `drawable/widget_*`, `layout/widget_*`, `layout/activity_quick_task_widget.xml`, `xml/voicenote_widget_info.xml`, `values/`) — векторные иконки, разметка виджета и ресурсы Android.
 
 ## Среда предпросмотра AI Studio (не входит в бинарники Rust/Android)
 - `package.json`, `index.html`, `vite.config.ts`, `src/App.tsx`, `public/assets/aistudio/voicenote_rust_slint_ui_simulator_cfd1eaed.html`, `metadata.json` — веб-обвязка среды Google AI Studio Build с встраиванием оригинального интерактивного HTML-симулятора (исключена из сборок Cargo и Gradle).

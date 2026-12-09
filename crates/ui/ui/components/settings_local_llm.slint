@@ -251,7 +251,7 @@ export component SettingsLocalLlmCard inherits Rectangle {
                             spacing: 5px;
                             VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
                                 text: m.is_active ? I18nLlm.badge-active : (m.is_downloading ? I18n.mdl-loading + "\{m.progress_pct}%" : (m.installed ? I18n.mdl-ready : m.recommended_badge));
-                                tone: m.is_active ? 2 : (m.is_downloading ? 1 : (m.installed ? 3 : 0));
+                                tone: m.is_active ? 2 : (m.is_downloading ? 1 : (m.installed ? 2 : 0));
                             } }
                             if !m.installed && !m.is_downloading : FluentButton {
                                 label: I18n.btn-download; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true;

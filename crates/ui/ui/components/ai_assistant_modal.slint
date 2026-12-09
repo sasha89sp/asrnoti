@@ -228,23 +228,36 @@ export component AiAssistantModal inherits Rectangle {
 
                 HorizontalLayout {
                     spacing: 6px;
-                    NoteTextArea {
+                    chat-input := NoteTextArea {
                         horizontal-stretch: 1;
                         height: 68px;
                         font-size: 11.5px;
                         text <=> root.prompt-input;
                         placeholder-text: I18n.ai-ph-prompt;
                     }
-                    VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
-                        label: root.ai-busy ? "…" : I18n.ai-btn-send;
-                        accent: true;
-                        clicked => {
-                            if !root.ai-busy && root.prompt-input != "" {
-                                root.send-message(root.prompt-input);
-                                root.prompt-input = "";
+                    VerticalLayout {
+                        horizontal-stretch: 0;
+                        alignment: center;
+                        spacing: 4px;
+                        FluentButton {
+                            label: I18n.clip-paste;
+                            has-icon: true;
+                            icon: @image-url("../icons/paste.svg");
+                            compact: true;
+                            flat: true;
+                            clicked => { chat-input.paste(); }
+                        }
+                        FluentButton {
+                            label: root.ai-busy ? "…" : I18n.ai-btn-send;
+                            accent: true;
+                            clicked => {
+                                if !root.ai-busy && root.prompt-input != "" {
+                                    root.send-message(root.prompt-input);
+                                    root.prompt-input = "";
+                                }
                             }
                         }
-                    } }
+                    }
                 }
             }
 
@@ -259,7 +272,7 @@ export component AiAssistantModal inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                NoteTextArea {
+                offline-input := NoteTextArea {
                     vertical-stretch: 1;
                     min-height: 110px;
                     font-size: 12px;
@@ -270,6 +283,13 @@ export component AiAssistantModal inherits Rectangle {
                 HorizontalLayout {
                     alignment: end;
                     spacing: 6px;
+                    FluentButton {
+                        label: I18n.clip-paste;
+                        has-icon: true;
+                        icon: @image-url("../icons/paste.svg");
+                        compact: true;
+                        clicked => { offline-input.paste(); }
+                    }
                     FluentButton {
                         label: I18n.ai-btn-parse-list;
                         has-icon: true;

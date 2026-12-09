@@ -40,8 +40,7 @@ export component NotesWorkspace inherits Rectangle {
     in property <bool> can-undo-action: false;
     in property <bool> can-redo-action: false;
     in property <int> action-undo-count: 0;
-    in property <string> undo-action-tooltip: "";
-    in property <string> redo-action-tooltip: "";
+    in property <string> undo-action-tooltip: ""; in property <string> redo-action-tooltip: ""; in property <bool> tasks-widget-open: false;
 
     in-out property <string> selected-title: "";
     in-out property <string> selected-body: "";
@@ -148,9 +147,7 @@ export component NotesWorkspace inherits Rectangle {
     callback move-selected-note(string);
     callback save-editor-view-state(float, bool, float, float, float, float, bool);
     callback open-ai-assistant();
-    callback undo-app-action();
-    callback redo-app-action();
-    callback open-action-history();
+    callback undo-app-action(); callback redo-app-action(); callback open-action-history(); callback toggle-tasks-widget();
 
     public function capture-editor-view() {
         note-editor.capture-editor-view();
@@ -203,28 +200,16 @@ export component NotesWorkspace inherits Rectangle {
         }
 
         QuickCaptureBar {
-            is-recording: root.is-recording;
-            rec-timer: root.rec-timer;
-            audio-level: root.audio-level;
-            quick-mode: root.quick-mode;
-            walk-mode <=> root.walk-mode;
-            sidebar-is-hidden: root.sidebar-is-hidden;
-            narrow-desktop: root.narrow-desktop;
-            can-undo-action: root.can-undo-action;
-            can-redo-action: root.can-redo-action;
-            action-undo-count: root.action-undo-count;
-            undo-action-tooltip: root.undo-action-tooltip;
-            redo-action-tooltip: root.redo-action-tooltip;
-            show-sidebar => { root.show-sidebar(); }
-            toggle-record => { root.toggle-record(); }
-            set-quick-mode(m) => { root.set-quick-mode(m); }
-            toggle-walk-mode(v) => { root.toggle-walk-mode(v); }
-            create-note(todo) => { root.create-note(todo); }
-            create-from-template => { root.create-from-template(); }
-            open-ai-assistant => { root.open-ai-assistant(); }
-            undo-app-action => { root.undo-app-action(); }
-            redo-app-action => { root.redo-app-action(); }
-            open-action-history => { root.open-action-history(); }
+            is-recording: root.is-recording; rec-timer: root.rec-timer; audio-level: root.audio-level; quick-mode: root.quick-mode;
+            walk-mode <=> root.walk-mode; sidebar-is-hidden: root.sidebar-is-hidden; narrow-desktop: root.narrow-desktop;
+            can-undo-action: root.can-undo-action; can-redo-action: root.can-redo-action; action-undo-count: root.action-undo-count;
+            undo-action-tooltip: root.undo-action-tooltip; redo-action-tooltip: root.redo-action-tooltip; tasks-widget-open: root.tasks-widget-open;
+            show-sidebar => { root.show-sidebar(); } toggle-record => { root.toggle-record(); }
+            set-quick-mode(m) => { root.set-quick-mode(m); } toggle-walk-mode(v) => { root.toggle-walk-mode(v); }
+            create-note(todo) => { root.create-note(todo); } create-from-template => { root.create-from-template(); }
+            open-ai-assistant => { root.open-ai-assistant(); } undo-app-action => { root.undo-app-action(); }
+            redo-app-action => { root.redo-app-action(); } open-action-history => { root.open-action-history(); }
+            toggle-tasks-widget => { root.toggle-tasks-widget(); }
         }
 
         notes-stage := Rectangle {

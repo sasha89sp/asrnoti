@@ -9,6 +9,7 @@ export component EditorToolbar inherits Rectangle {
 
     callback undo-edit();
     callback redo-edit();
+    callback paste-text();
     callback apply-md(string);
     callback copy-internal-link();
     callback attach-file();
@@ -39,6 +40,7 @@ export component EditorToolbar inherits Rectangle {
                 alignment: start;
                 FluentButton { has-icon: true; icon: @image-url("../icons/undo.svg"); compact: true; flat: true; tooltip: I18n.tt-undo; clicked => { root.undo-edit(); } }
                 FluentButton { has-icon: true; icon: @image-url("../icons/redo.svg"); compact: true; flat: true; tooltip: I18n.tt-redo; clicked => { root.redo-edit(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/paste.svg"); compact: true; flat: true; tooltip: I18n.clip-paste; clicked => { root.paste-text(); } }
                 VerticalLayout { alignment: center; Rectangle { width: 1px; height: 15px; background: Theme.border; } }
                 FluentButton { label: "B"; label-bold: true; compact: true; flat: true; tooltip: I18n.tt-bold; clicked => { root.apply-md("bold"); } }
                 FluentButton { label: "I"; label-italic: true; compact: true; flat: true; tooltip: I18n.tt-italic; clicked => { root.apply-md("italic"); } }
@@ -73,6 +75,7 @@ export component EditorToolbar inherits Rectangle {
                 spacing: 2px;
                 FluentButton { has-icon: true; icon: @image-url("../icons/undo.svg"); compact: true; flat: true; tooltip: I18n.tt-undo; clicked => { root.undo-edit(); } }
                 FluentButton { has-icon: true; icon: @image-url("../icons/redo.svg"); compact: true; flat: true; tooltip: I18n.tt-redo; clicked => { root.redo-edit(); } }
+                FluentButton { has-icon: true; icon: @image-url("../icons/paste.svg"); compact: true; flat: true; tooltip: I18n.clip-paste; clicked => { root.paste-text(); } }
                 FluentButton { label: "B"; label-bold: true; compact: true; flat: true; tooltip: I18n.tt-bold; clicked => { root.apply-md("bold"); } }
                 FluentButton { label: "I"; label-italic: true; compact: true; flat: true; tooltip: I18n.tt-italic; clicked => { root.apply-md("italic"); } }
                 FluentButton { label: "U"; label-underline: true; compact: true; flat: true; tooltip: I18n.tt-underline; clicked => { root.apply-md("underline"); } }

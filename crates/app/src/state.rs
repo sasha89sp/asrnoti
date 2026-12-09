@@ -23,9 +23,7 @@ use voicenote_platform::{
 };
 
 #[derive(Debug, Clone)]
-pub enum PendingUndo {
-    RestoreTrash(Vec<String>),
-}
+pub enum PendingUndo { RestoreTrash(Vec<String>) }
 
 pub struct AppState {
     pub platform: Box<dyn PlatformAdapter>,
@@ -163,14 +161,10 @@ impl AppState {
         };
 
         if let Ok(purged) = store.purge_old_trash(config.trash_retention_days) {
-            if purged > 0 {
-                event_log.push(format!("[db] Автоочистка корзины: удалено {purged} шт."));
-            }
+            if purged > 0 { event_log.push(format!("[db] Автоочистка корзины: удалено {purged} шт.")); }
         }
         let orphan_blobs = cleanup_orphan_blobs(&paths.blobs_dir, store.as_ref());
-        if orphan_blobs > 0 {
-            event_log.push(format!("[storage] Удалено сиротских блобов: {orphan_blobs}"));
-        }
+        if orphan_blobs > 0 { event_log.push(format!("[storage] Удалено сиротских блобов: {orphan_blobs}")); }
 
         let interrupted_sessions = scan_interrupted_sessions(&paths.blobs_dir);
         let init_notes = store.list_notes();
@@ -206,7 +200,7 @@ impl AppState {
         event_log.reverse();
 
         let startup_sync_pending = config.webdav.auto_sync_triggers;
-        Self {
+        let mut s = Self {
             platform,
             config,
             store,
@@ -281,7 +275,10 @@ impl AppState {
             pending_undo: None,
             toast_message: String::new(),
             toast_expires_at: None,
-        }
+        };
+        crate::widget_controller::replay_pending_widget_actions(&mut s);
+        crate::widget_controller::export_tasks_widget_snapshot(&s);
+        s
     }
 
     pub fn mark_note_mutated(&mut self) {
@@ -293,6 +290,7 @@ impl AppState {
         let nbs = self.store.list_notebooks();
         let notes = self.store.list_notes();
         self.local_integrity = compute_integrity_summary(&nbs, &notes);
+        crate::widget_controller::export_tasks_widget_snapshot(self);
     }
 
     pub fn persist_editor_memory(&self) {
@@ -301,9 +299,7 @@ impl AppState {
     }
 
     pub fn should_notify_event(&self, kind: &str) -> bool {
-        if !self.config.notifications_enabled || !self.config.notifications.enabled {
-            return false;
-        }
+        if !self.config.notifications_enabled || !self.config.notifications.enabled { return false; }
         match kind {
             "task" => self.config.notifications.notify_tasks,
             "transcription" => self.config.notifications.notify_transcription_done,

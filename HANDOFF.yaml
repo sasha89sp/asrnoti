@@ -1,8 +1,8 @@
 project: VoiceNote
 version: 0.7.0
-current_step: 24
+current_step: 25
 step_status: completed
-last_updated: "2026-12-08"
+last_updated: "2026-12-09"
 
 completed_milestones:
   - id: step_1_foundation
@@ -183,6 +183,14 @@ completed_milestones:
       - "settings_general.slint: перенос StatusBadge хоткеев в шапку карточки и фикс 0px шкалы теста микрофона (убран alignment: start, min-width: 60px)"
       - "local_llm_controller.rs / model_download_workers.rs / settings_local_llm.slint: запрет «Активна» для неустановленных моделей с авто-фоллбэком на скачанный GGUF, сброс старых ошибок state=3 при смене режима/провайдера/скачивании и дедупликация красного баннера ошибки"
 
+  - id: step_25_clipboard_pkm_and_tasks_widget
+    title: "Полноценная вставка текста/ПКМ/RU-хоткеев и интерактивный Виджет задач (Windows + Android)"
+    deliverables:
+      - "Буфер обмена, ПКМ и раскладка: кнопка Вставить (paste.svg), работа Ctrl+C/V/X/A в RU и EN раскладках и ContextMenuOverlay в StyledInput, AiAssistantModal (Чат + Быстрый список) и NoteTextArea/EditorToolbar; полировка бейджей в settings_local_llm.slint и settings_stt.slint"
+      - "Core & Platform виджета: crates/core/src/widget.rs (периоды Сегодня/7д/30д/Все, Вид дата/список, сортировка, подписи сроков), windows_widget.rs (перетаскивание, Поверх окон / На рабочем столе, геометрия), windows_tray.rs («Виджет задач») и android.rs (диплинки и события виджета)"
+      - "Windows Desktop UI & Controller: TasksWidgetWindow / TasksWidgetView / i18n_widget.slint, кнопка в QuickCaptureBar, карточка настроек в settings_general.slint, widget_controller.rs и живая синхронизация из platform_controller.rs / state.rs / lib.rs"
+      - "Android Home Screen AppWidget: VoiceNoteWidgetProvider, TasksWidgetRemoteService, QuickTaskWidgetActivity, TasksWidgetStorage и XML-ресурсы (шапка с 🎙️/+/☀🌙/↻, скролл-список дата/список, фильтрация, тап для завершения со снятием будильника и защитой от двойного проигрывания)"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -191,5 +199,5 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все изменения Шага 24 выполнены и проверены статическим аудитом (размеры файлов < 500 строк, баланс скобок, валидность I18n/иконок, сигнатуры коллбэков Slint <-> Rust)."
+  - "Все изменения Шага 25 выполнены и проверены расширенным статическим аудитом (размеры всех файлов .rs/.slint/.kt/.xml < 500 строк, ноль todo!/unimplemented!, валидность Android XML/R.*/Manifest, баланс скобок Slint, I18n/иконки и сигнатуры Rust <-> Slint <-> JNI)."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

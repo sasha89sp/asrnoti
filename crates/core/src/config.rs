@@ -1,5 +1,6 @@
 pub use crate::config_sync::{merge_portable_configs, ConfigMergeOutcome, PortableSyncConfig};
 pub use crate::local_llm_config::{LocalLlmConfig, LocalLlmProvider, LocalLlmUsageMode};
+pub use crate::widget::DesktopWidgetConfig;
 use serde::{Deserialize, Serialize};
 
 fn default_true() -> bool {
@@ -328,6 +329,8 @@ pub struct WindowsConfig {
     #[serde(default = "default_win_pos")]
     pub win_y: i32,
     pub hotkeys: HotkeyConfig,
+    #[serde(default)]
+    pub tasks_widget: DesktopWidgetConfig,
 }
 
 impl Default for WindowsConfig {
@@ -352,6 +355,7 @@ impl Default for WindowsConfig {
             win_x: default_win_pos(),
             win_y: default_win_pos(),
             hotkeys: HotkeyConfig::default(),
+            tasks_widget: DesktopWidgetConfig::default(),
         }
     }
 }

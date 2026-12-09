@@ -1,6 +1,33 @@
 import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
 import { TooltipState } from "tooltip_overlay.slint";
 import { UiIcon } from "widgets.slint";
+
+component InputCtxRow inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    height: 28px;
+    border-radius: Theme.radius-sm;
+    background: ita.has-hover ? Theme.bg-hover : Colors.transparent;
+
+    Text {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.label;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: Theme.text;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    ita := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
 
 export component StyledInput inherits Rectangle {
     in-out property <string> text: "";
@@ -10,9 +37,17 @@ export component StyledInput inherits Rectangle {
     in property <bool> compact: false;
     in property <bool> has-icon: false;
     in property <image> icon;
+    property <length> ctx-x: 4px;
+    property <length> ctx-y: 28px;
 
     callback edited(string);
     callback accepted(string);
+
+    public function focus-input() { inp.focus(); }
+    public function paste() { inp.focus(); inp.paste(); }
+    public function copy() { inp.focus(); inp.copy(); }
+    public function cut() { inp.focus(); inp.cut(); }
+    public function select-all() { inp.focus(); inp.select-all(); }
 
     height: compact ? 26px : 30px;
     vertical-stretch: 0;
@@ -22,9 +57,47 @@ export component StyledInput inherits Rectangle {
     background: Theme.bg-input;
     clip: true;
 
+    ctx-menu := PopupWindow {
+        x: root.ctx-x;
+        y: root.ctx-y;
+        width: 170px;
+        height: ctx-col.preferred-height;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        Rectangle {
+            width: parent.width;
+            height: ctx-col.preferred-height;
+            border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            background: Theme.bg-panel;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000066;
+            drop-shadow-offset-y: 3px;
+
+            ctx-col := VerticalLayout {
+                padding: 4px;
+                spacing: 2px;
+                InputCtxRow { label: I18n.clip-cut; clicked => { ctx-menu.close(); inp.focus(); inp.cut(); } }
+                InputCtxRow { label: I18n.clip-copy; clicked => { ctx-menu.close(); inp.focus(); inp.copy(); } }
+                InputCtxRow { label: I18n.clip-paste; clicked => { ctx-menu.close(); inp.focus(); inp.paste(); } }
+                Rectangle { height: 1px; background: Theme.border; }
+                InputCtxRow { label: I18n.clip-all; clicked => { ctx-menu.close(); inp.focus(); inp.select-all(); } }
+            }
+        }
+    }
+
     TouchArea {
         mouse-cursor: MouseCursor.text;
         clicked => { inp.focus(); }
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
+                inp.focus();
+                root.ctx-x = max(0px, min(max(0px, root.width - 170px), self.mouse-x));
+                root.ctx-y = root.height + 2px;
+                ctx-menu.show();
+            }
+        }
     }
 
     HorizontalLayout {
@@ -65,22 +138,40 @@ export component StyledInput inherits Rectangle {
                 overflow: elide;
             }
 
-            inp := TextInput {
+            FocusScope {
                 x: 0px;
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
-                text <=> root.text;
-                font-size: root.font-size;
-                color: Theme.text;
-                input-type: root.input-type;
-                single-line: true;
-                vertical-alignment: center;
-                selection-background-color: Theme.accent;
-                selection-foreground-color: #ffffff;
 
-                edited => { root.edited(self.text); }
-                accepted => { root.accepted(self.text); }
+                key-pressed(event) => {
+                    if event.modifiers.control && (event.text == "м" || event.text == "М") { inp.paste(); return accept; }
+                    if event.modifiers.control && (event.text == "с" || event.text == "С") { inp.copy(); return accept; }
+                    if event.modifiers.control && (event.text == "ч" || event.text == "Ч") { inp.cut(); return accept; }
+                    if event.modifiers.control && (event.text == "ф" || event.text == "Ф") { inp.select-all(); return accept; }
+                    if event.modifiers.shift && event.text == Key.Insert { inp.paste(); return accept; }
+                    if event.modifiers.control && event.text == Key.Insert { inp.copy(); return accept; }
+                    if event.modifiers.shift && event.text == Key.Delete { inp.cut(); return accept; }
+                    return reject;
+                }
+
+                inp := TextInput {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    text <=> root.text;
+                    font-size: root.font-size;
+                    color: Theme.text;
+                    input-type: root.input-type;
+                    single-line: true;
+                    vertical-alignment: center;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: #ffffff;
+
+                    edited => { root.edited(self.text); }
+                    accepted => { root.accepted(self.text); }
+                }
             }
         }
     }

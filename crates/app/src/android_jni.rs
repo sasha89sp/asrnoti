@@ -13,7 +13,7 @@ mod jni_exports {
         register_android_biometric_hook, register_android_haptic_hook,
         register_android_notify_hook, register_android_pocket_guard_hook,
         register_android_saf_hooks, register_android_share_hook,
-        update_android_system_appearance, AndroidIntentAction,
+        register_android_widget_notify_hook, update_android_system_appearance, AndroidIntentAction,
     };
     use voicenote_platform::{
         register_external_secret_hooks, AndroidPermissionState, ExternalSecretHooks,
@@ -186,12 +186,13 @@ mod jni_exports {
             let Ok(j_id) = env.new_string(note_id) else {
                 return;
             };
-            let _ = env.call_static_method(
-                cls,
-                "cancelAndroidTaskAlarm",
-                "(Ljava/lang/String;)V",
-                &[JValue::Object(&j_id)],
-            );
+            let _ = env.call_static_method(cls, "cancelAndroidTaskAlarm", "(Ljava/lang/String;)V", &[JValue::Object(&j_id)]);
+        });
+    }
+
+    fn jni_notify_tasks_widget_updated() {
+        let _ = with_bridge_class(|env, cls| {
+            let _ = env.call_static_method(cls, "notifyTasksWidgetUpdated", "()V", &[]);
         });
     }
 
@@ -343,6 +344,7 @@ mod jni_exports {
         register_android_share_hook(jni_share_text);
         register_android_pocket_guard_hook(jni_set_pocket_guard);
         register_android_saf_hooks(jni_saf_open, jni_saf_save);
+        register_android_widget_notify_hook(jni_notify_tasks_widget_updated);
     }
 
     #[no_mangle]
@@ -393,6 +395,13 @@ mod jni_exports {
             "saf_export_done" => Some(AndroidIntentAction::SafExportResult(payload_str)),
             "complete_task" => Some(AndroidIntentAction::CompleteTask(payload_str)),
             "snooze_task" => Some(AndroidIntentAction::SnoozeTask(payload_str, 15)),
+            "voice_task" => Some(AndroidIntentAction::StartVoiceTask),
+            "open_note" => Some(AndroidIntentAction::OpenNote(payload_str)),
+            "trigger_sync" => Some(AndroidIntentAction::TriggerSync),
+            "create_quick_task" => {
+                let (t, p) = payload_str.split_once('\n').unwrap_or((payload_str.as_str(), "today"));
+                Some(AndroidIntentAction::CreateQuickTask(t.trim().into(), p.trim().into()))
+            }
             _ => None,
         };
         if let Some(ev) = mapped {

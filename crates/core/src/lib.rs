@@ -11,6 +11,7 @@ pub mod markdown;
 pub mod markdown_preview;
 pub mod models;
 pub mod sync_merge;
+pub mod widget;
 
 pub use action_history::{ActionHistory, ActionRecord};
 pub use audio_policy::{
@@ -18,10 +19,11 @@ pub use audio_policy::{
     StreamingSessionMeta,
 };
 pub use config::{
-    AndroidConfig, AppConfig, AudioPolicyConfig, AutostartMethod, EditorFontSize, GeminiConfig,
-    HotkeyConfig, JoplinImportStrategy, Language, LocalLlmConfig, LocalLlmProvider,
-    LocalLlmUsageMode, MobileStatusBarPos, NotificationConfig, NotificationDeliveryMode,
-    OfflineSttMode, PasteMode, SidebarMode, ThemeMode, UnlockMode, WebDavConfig, WindowsConfig,
+    AndroidConfig, AppConfig, AudioPolicyConfig, AutostartMethod, DesktopWidgetConfig,
+    EditorFontSize, GeminiConfig, HotkeyConfig, JoplinImportStrategy, Language, LocalLlmConfig,
+    LocalLlmProvider, LocalLlmUsageMode, MobileStatusBarPos, NotificationConfig,
+    NotificationDeliveryMode, OfflineSttMode, PasteMode, SidebarMode, ThemeMode, UnlockMode,
+    WebDavConfig, WindowsConfig,
 };
 pub use config_sync::{merge_portable_configs, ConfigMergeOutcome, PortableSyncConfig};
 pub use dictation_history::{
@@ -55,3 +57,8 @@ pub use models::{
     SyncState,
 };
 pub use sync_merge::{merge_notes, plan_joplin_import, ImportAction, ImportReport, MergeOutcome};
+pub use widget::{
+    build_widget_snapshot_items, compute_quick_task_due_ms, filter_widget_items,
+    format_widget_due_label, WidgetPendingQuickTask, WidgetPeriod, WidgetPlacement,
+    WidgetSnapshotPayload, WidgetTaskSnapshotItem, WidgetViewMode,
+};
