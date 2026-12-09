@@ -3,7 +3,7 @@ use crate::model_download_workers::{spawn_gguf_download, spawn_llama_server_inst
 use crate::presenter::project_to_ui;
 use crate::settings_controller::save_config_from_ui_silent;
 use crate::state::AppState;
-use slint::{ComponentHandle, ModelRc, VecModel, Weak};
+use slint::{ComponentHandle, ModelRc, VecModel};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};

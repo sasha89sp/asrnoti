@@ -111,8 +111,7 @@ fn bind_workbook_and_sheet_cbs(
             let sheet = Sheet::new(sh_id.clone(), &wb_id, "Лист 1", 0, &now);
             let _ = s.store.upsert_workbook(wb.clone());
             let _ = s.store.upsert_sheet(sheet, &wb.title, false);
-            s.tables
-                .restore_sheet_position(s.store.as_ref(), &wb_id, &sh_id);
+            { let app = &mut *s; app.tables.restore_sheet_position(app.store.as_ref(), &wb_id, &sh_id); }
             let root = s.platform.paths().data_root.clone();
             s.tables.record_position(&root);
             s.mark_note_mutated();
@@ -141,8 +140,7 @@ fn bind_workbook_and_sheet_cbs(
                         .map(|sh| sh.id.clone())
                 })
                 .unwrap_or_default();
-            s.tables
-                .restore_sheet_position(s.store.as_ref(), &wb_s, &target_sh);
+            { let app = &mut *s; app.tables.restore_sheet_position(app.store.as_ref(), &wb_s, &target_sh); }
             let root = s.platform.paths().data_root.clone();
             s.tables.record_position(&root);
         }
@@ -243,8 +241,7 @@ fn bind_workbook_and_sheet_cbs(
                     .map(|x| x.title)
                     .unwrap_or_default();
                 let _ = s.store.upsert_sheet(sheet, &wb_title, false);
-                s.tables
-                    .restore_sheet_position(s.store.as_ref(), &wb_id, &sh_id);
+                { let app = &mut *s; app.tables.restore_sheet_position(app.store.as_ref(), &wb_id, &sh_id); }
                 let root = s.platform.paths().data_root.clone();
                 s.tables.record_position(&root);
                 s.mark_note_mutated();
@@ -257,8 +254,7 @@ fn bind_workbook_and_sheet_cbs(
     ts.on_select_sheet(move |sh_id| {
         if let Ok(mut s) = st.lock() {
             let wb_id = s.tables.active_workbook_id.clone();
-            s.tables
-                .restore_sheet_position(s.store.as_ref(), &wb_id, sh_id.as_str());
+            { let app = &mut *s; app.tables.restore_sheet_position(app.store.as_ref(), &wb_id, sh_id.as_str()); }
             let root = s.platform.paths().data_root.clone();
             s.tables.record_position(&root);
         }
@@ -299,8 +295,7 @@ fn bind_workbook_and_sheet_cbs(
                     .map(|x| x.title)
                     .unwrap_or_default();
                 let _ = s.store.upsert_sheet(copy, &wb_title, false);
-                s.tables
-                    .restore_sheet_position(s.store.as_ref(), &wb_id, &new_id);
+                { let app = &mut *s; app.tables.restore_sheet_position(app.store.as_ref(), &wb_id, &new_id); }
                 s.mark_note_mutated();
                 s.set_toast("Лист продублирован", None);
             }
@@ -332,8 +327,7 @@ fn bind_workbook_and_sheet_cbs(
                     .map(|x| x.title)
                     .unwrap_or_default();
                 let _ = s.store.upsert_sheet(next, &wb_title, false);
-                s.tables
-                    .restore_sheet_position(s.store.as_ref(), &wb_id, &new_id);
+                { let app = &mut *s; app.tables.restore_sheet_position(app.store.as_ref(), &wb_id, &new_id); }
                 s.mark_note_mutated();
                 s.set_toast(
                     "Создан «Новый месяц»: шапка и формулы сохранены, числа очищены",
@@ -412,8 +406,7 @@ fn bind_workbook_and_sheet_cbs(
                     .unwrap_or_default();
                 let _ = s.store.upsert_sheet(cur, &wb_title, false);
                 if let Some(next) = sheets.iter().find(|x| x.id != s.tables.active_sheet_id) {
-                    s.tables
-                        .restore_sheet_position(s.store.as_ref(), &wb_id, &next.id);
+                    { let app = &mut *s; app.tables.restore_sheet_position(app.store.as_ref(), &wb_id, &next.id); }
                 }
                 s.mark_note_mutated();
                 s.set_toast("Лист перемещён в Корзину (можно восстановить)", None);
@@ -439,8 +432,7 @@ fn bind_workbook_and_sheet_cbs(
                     .map(|x| x.title)
                     .unwrap_or_default();
                 let _ = s.store.upsert_sheet(sh, &wb_title, false);
-                s.tables
-                    .restore_sheet_position(s.store.as_ref(), &wb_id, &id);
+                { let app = &mut *s; app.tables.restore_sheet_position(app.store.as_ref(), &wb_id, &id); }
                 s.mark_note_mutated();
                 s.set_toast("Лист восстановлен из Корзины", None);
             }
