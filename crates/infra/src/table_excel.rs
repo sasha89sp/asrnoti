@@ -285,7 +285,7 @@ fn build_xlsx_format(style: &voicenote_core::CellStyle) -> Format {
     if style.bold { f = f.set_bold(); }
     if style.italic { f = f.set_italic(); }
     if style.underline { f = f.set_underline(rust_xlsxwriter::FormatUnderline::Single); }
-    if style.strike { f = f.set_font_strikeout(); }
+    if style.strike { f = f.set_font_strikethrough(); }
     if style.font_size >= 8 { f = f.set_font_size(style.font_size as f64); }
     if style.wrap { f = f.set_text_wrap(); }
     if let Some(hex) = style.fg_hex.as_deref().and_then(parse_hex_rgb) {
