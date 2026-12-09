@@ -268,10 +268,10 @@ mod tests {
             active_sheet_id: Some("sh1".into()),
             rev: 1,
         };
-        let mut sh = Sheet::new("sh1".into(), "wb1", "Расходы", 0, "2026-04-01T00:00:00Z");
+        let mut sh = Sheet::new("sh1", "wb1", "Расходы", 0, "2026-04-01T00:00:00Z");
         sh.set_cell(0, 0, TableCell::with_raw("Сумма"));
         sh.set_cell(1, 0, TableCell::with_raw("1250"));
-        let mut deleted_sh = Sheet::new("sh2".into(), "wb1", "Удалён", 1, "2026-04-01T00:00:00Z");
+        let mut deleted_sh = Sheet::new("sh2", "wb1", "Удалён", 1, "2026-04-01T00:00:00Z");
         deleted_sh.deleted_at = Some("2026-04-02T00:00:00Z".into());
 
         let base = compute_integrity_summary_full(&[nb.clone()], &[], &[], &[]);
