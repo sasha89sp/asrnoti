@@ -407,6 +407,9 @@ fn handle_platform_event(
                 project_to_ui(&s, window);
             }
         }
+        PlatformEvent::ToggleTasksWidget
+        | PlatformEvent::StartVoiceTaskFromWidget
+        | PlatformEvent::CreateQuickTask { .. } => {}
     }
 }
 

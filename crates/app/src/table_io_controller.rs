@@ -3,7 +3,7 @@ use crate::presenter::project_to_ui;
 use crate::state::AppState;
 use crate::table_controller::mutate_active_sheet;
 use chrono::Utc;
-use slint::{ComponentHandle, Weak};
+use slint::Weak;
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
     evaluate_sheet, format_cell_ref, generate_joplin_id, Note, ScopeFilter,
@@ -57,7 +57,7 @@ pub fn bind_table_io_and_links(
                             for sh in sheets {
                                 let _ = s.store.upsert_sheet(sh, &wb_title, false);
                             }
-                            s.tables.restore_sheet_position(s.store.as_ref(), &wb_id, &first_sh);
+                            { let app = &mut *s; app.tables.restore_sheet_position(app.store.as_ref(), &wb_id, &first_sh); }
                             let root = s.platform.paths().data_root.clone();
                             s.tables.record_position(&root);
                             let summary = format!(
@@ -217,7 +217,7 @@ pub fn bind_table_io_and_links(
 
     let (st, w) = (state.clone(), weak.clone());
     ts.on_open_row_attachments(move |row| {
-        if let Ok(mut s) = st.lock() {
+        if let Ok(s) = st.lock() {
             let r = row.max(0) as u32;
             let blob_opt = s.store.list_sheets(Some(&s.tables.active_workbook_id)).into_iter()
                 .find(|x| x.id == s.tables.active_sheet_id)

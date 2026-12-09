@@ -58,7 +58,7 @@ pub fn bind_cell_and_nav_cbs(
                     s.tables.active_col = c;
                     s.tables.range_end_row = r;
                     s.tables.range_end_col = c;
-                    s.tables.sync_formula_draft(s.store.as_ref());
+                    { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
                 }
                 let root = s.platform.paths().data_root.clone();
                 s.tables.record_position(&root);
@@ -74,7 +74,7 @@ pub fn bind_cell_and_nav_cbs(
             s.tables.active_col = col.max(0) as u16;
             s.tables.range_end_row = s.tables.active_row;
             s.tables.range_end_col = s.tables.active_col;
-            s.tables.sync_formula_draft(s.store.as_ref());
+            { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
         }
         refresh(&st, &w);
     });
@@ -96,7 +96,7 @@ pub fn bind_cell_and_nav_cbs(
             });
             s.tables.active_row = r;
             s.tables.active_col = c;
-            s.tables.sync_formula_draft(s.store.as_ref());
+            { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
         }
         refresh(&st, &w);
     });
@@ -151,7 +151,7 @@ pub fn bind_cell_and_nav_cbs(
                 "tab" => {
                     s.tables.active_col = (s.tables.active_col + 1).min(MAX_TABLE_COLS - 1);
                     s.tables.range_end_col = s.tables.active_col;
-                    s.tables.sync_formula_draft(s.store.as_ref());
+                    { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
                 }
                 "enter" => {
                     let (r, c, d) = (
@@ -162,7 +162,7 @@ pub fn bind_cell_and_nav_cbs(
                     commit_cell_value(&mut s, r, c, d, false);
                     s.tables.active_row = (s.tables.active_row + 1).min(MAX_TABLE_ROWS - 1);
                     s.tables.range_end_row = s.tables.active_row;
-                    s.tables.sync_formula_draft(s.store.as_ref());
+                    { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
                 }
                 _ => {
                     s.tables.formula_draft.push_str(tok.as_str());
@@ -195,7 +195,7 @@ pub fn bind_cell_and_nav_cbs(
             s.tables.range_end_col = 0;
             s.tables.scroll_row = 0;
             s.tables.scroll_col = 0;
-            s.tables.sync_formula_draft(s.store.as_ref());
+            { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
             let root = s.platform.paths().data_root.clone();
             s.tables.record_position(&root);
         }
@@ -215,7 +215,7 @@ pub fn bind_cell_and_nav_cbs(
             s.tables.active_row = max_r;
             s.tables.range_end_row = max_r;
             s.tables.scroll_row = max_r.saturating_sub(VIEWPORT_VISIBLE_ROWS as u32 / 2);
-            s.tables.sync_formula_draft(s.store.as_ref());
+            { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
             let root = s.platform.paths().data_root.clone();
             s.tables.record_position(&root);
         }
@@ -237,7 +237,7 @@ pub fn bind_cell_and_nav_cbs(
                     .clamp(0, (MAX_TABLE_COLS - 1) as i64) as u16;
                 s.tables.range_end_row = s.tables.active_row;
                 s.tables.range_end_col = s.tables.active_col;
-                s.tables.sync_formula_draft(s.store.as_ref());
+                { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
             }
             s.tables.ensure_cursor_visible();
             let root = s.platform.paths().data_root.clone();
@@ -287,7 +287,7 @@ pub fn bind_cell_and_nav_cbs(
                         }
                     }
                 });
-                s.tables.sync_formula_draft(s.store.as_ref());
+                { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
             }
         }
         refresh(&st, &w);

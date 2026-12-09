@@ -30,7 +30,7 @@ pub fn bind_format_and_ops_cbs(
                     sh.rev += 1;
                     let wb_title = s.store.list_workbooks().into_iter().find(|x| x.id == wb_id).map(|x| x.title).unwrap_or_default();
                     let _ = s.store.upsert_sheet(sh, &wb_title, false);
-                    s.tables.sync_formula_draft(s.store.as_ref());
+                    { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
                     s.mark_note_mutated();
                 }
             }
@@ -50,7 +50,7 @@ pub fn bind_format_and_ops_cbs(
                     sh.rev += 1;
                     let wb_title = s.store.list_workbooks().into_iter().find(|x| x.id == wb_id).map(|x| x.title).unwrap_or_default();
                     let _ = s.store.upsert_sheet(sh, &wb_title, false);
-                    s.tables.sync_formula_draft(s.store.as_ref());
+                    { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
                     s.mark_note_mutated();
                 }
             }
@@ -336,7 +336,7 @@ pub fn bind_format_and_ops_cbs(
         if let Ok(mut s) = st.lock() {
             let r = s.tables.active_row;
             mutate_active_sheet(&mut s, true, |sh| delete_row(sh, r));
-            s.tables.sync_formula_draft(s.store.as_ref());
+            { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
         }
         refresh(&st, &w);
     });
@@ -353,7 +353,7 @@ pub fn bind_format_and_ops_cbs(
         if let Ok(mut s) = st.lock() {
             let c = s.tables.active_col;
             mutate_active_sheet(&mut s, true, |sh| delete_col(sh, c));
-            s.tables.sync_formula_draft(s.store.as_ref());
+            { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
         }
         refresh(&st, &w);
     });
@@ -418,7 +418,7 @@ pub fn bind_format_and_ops_cbs(
                     s.tables.range_end_row = r;
                     s.tables.range_end_col = c;
                     s.tables.ensure_cursor_visible();
-                    s.tables.sync_formula_draft(s.store.as_ref());
+                    { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
                     s.tables.find_cursor = (idx + 1) % hits.len();
                     s.tables.find_status = format!("{} / {} ({})", idx + 1, hits.len(), format_cell_ref(r, c));
                 }
@@ -446,7 +446,7 @@ pub fn bind_format_and_ops_cbs(
                     }
                 });
                 s.tables.find_status = format!("Заменено: {count}");
-                s.tables.sync_formula_draft(s.store.as_ref());
+                { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
             }
         }
         refresh(&st, &w);
