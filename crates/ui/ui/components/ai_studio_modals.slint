@@ -1,0 +1,359 @@
+import { Theme } from "../theme.slint";
+import { AiPanelState } from "../ai_panel_state.slint";
+import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { MiniCheckBox, SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
+
+/// 1. Cross-Context Picker Modal (Все / Таблицы / Заметки / Задачи)
+export component AiContextPickerModal inherits Rectangle {
+    background: #00000077;
+    TouchArea { clicked => { AiPanelState.picker-open = false; } }
+
+    Rectangle {
+        width: min(parent.width - 28px, 560px);
+        height: min(parent.height - 28px, 520px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                vertical-stretch: 0;
+                alignment: space-between;
+                Text { text: "Выбор контекста для ИИ-Студии"; font-size: 13.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { AiPanelState.picker-open = false; } }
+            }
+
+            HorizontalLayout {
+                vertical-stretch: 0;
+                spacing: 6px;
+                SegmentedBar {
+                    SegmentedBtn { label: "Все"; active: AiPanelState.picker-tab == "all"; accent-active: true; clicked => { AiPanelState.set-picker-tab("all"); } }
+                    SegmentedBtn { label: "Таблицы"; active: AiPanelState.picker-tab == "tables"; accent-active: true; clicked => { AiPanelState.set-picker-tab("tables"); } }
+                    SegmentedBtn { label: "Заметки"; active: AiPanelState.picker-tab == "notes"; accent-active: true; clicked => { AiPanelState.set-picker-tab("notes"); } }
+                    SegmentedBtn { label: "Задачи"; active: AiPanelState.picker-tab == "tasks"; accent-active: true; clicked => { AiPanelState.set-picker-tab("tasks"); } }
+                }
+                StyledInput {
+                    horizontal-stretch: 1;
+                    compact: true;
+                    has-icon: true;
+                    icon: @image-url("../icons/search.svg");
+                    text <=> AiPanelState.picker-query;
+                    placeholder-text: "Фильтр...";
+                    edited(q) => { AiPanelState.set-picker-query(q); }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.bg-app;
+                clip: true;
+
+                Flickable {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    content-height: pick-col.preferred-height + 12px;
+                    pick-col := VerticalLayout {
+                        padding: 6px;
+                        spacing: 4px;
+                        for item in AiPanelState.picker-items : Rectangle {
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: item.is-checked ? Theme.accent : Theme.border;
+                            background: item.is-checked ? Theme.accent-soft : Theme.bg-card;
+                            HorizontalLayout {
+                                padding: 7px;
+                                spacing: 7px;
+                                MiniCheckBox {
+                                    checked: item.is-checked;
+                                    toggled => { AiPanelState.toggle-picker-item(item.id); }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 1px;
+                                    Text { text: item.title; font-size: 12px; font-weight: 600; color: Theme.text; overflow: elide; }
+                                    Text { text: item.subtitle; font-size: 10.5px; color: Theme.text-muted; overflow: elide; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                vertical-stretch: 0;
+                alignment: end;
+                FluentButton { label: "Готово"; accent: true; compact: true; clicked => { AiPanelState.picker-open = false; } }
+            }
+        }
+    }
+}
+
+/// 2. Persisted History Modal (Last 10 AI Studio Sessions)
+export component AiHistoryModal inherits Rectangle {
+    background: #00000077;
+    TouchArea { clicked => { AiPanelState.history-open = false; } }
+
+    Rectangle {
+        width: min(parent.width - 28px, 460px);
+        height: min(parent.height - 28px, 460px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                vertical-stretch: 0;
+                alignment: space-between;
+                Text { text: "История диалогов ИИ-Студии (до 10)"; font-size: 13.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                HorizontalLayout {
+                    spacing: 4px;
+                    FluentButton { label: "+ Чат"; compact: true; accent: true; clicked => { AiPanelState.history-open = false; AiPanelState.start-new-chat(); } }
+                    FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { AiPanelState.history-open = false; } }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.bg-app;
+                clip: true;
+
+                Flickable {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    content-height: hist-col.preferred-height + 12px;
+                    hist-col := VerticalLayout {
+                        padding: 6px;
+                        spacing: 5px;
+                        if AiPanelState.sessions.length == 0 : Text {
+                            text: "Сохранённых сессий пока нет.";
+                            font-size: 11.5px;
+                            color: Theme.text-dim;
+                        }
+                        for sess in AiPanelState.sessions : Rectangle {
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: sess.is-active ? Theme.accent : Theme.border;
+                            background: sess.is-active ? Theme.accent-soft : Theme.bg-card;
+                            HorizontalLayout {
+                                padding: 8px;
+                                spacing: 6px;
+                                alignment: space-between;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text { text: sess.title; font-size: 12px; font-weight: 600; color: Theme.text; overflow: elide; }
+                                    Text { text: sess.meta; font-size: 10.5px; color: Theme.text-muted; overflow: elide; }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    FluentButton { label: "Открыть"; compact: true; clicked => { AiPanelState.history-open = false; AiPanelState.load-session(sess.id); } }
+                                    FluentButton { has-icon: true; icon: @image-url("../icons/trash.svg"); compact: true; danger: true; clicked => { AiPanelState.delete-session(sess.id); } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 3. Style Prompt, Offline Vision+Text Models Catalog & WebDAV-synced ★ Custom Commands Modal
+export component AiStyleModelsModal inherits Rectangle {
+    background: #00000077;
+    TouchArea { clicked => { AiPanelState.style-open = false; } }
+
+    Rectangle {
+        width: min(parent.width - 28px, 660px);
+        height: min(parent.height - 24px, 620px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                vertical-stretch: 0;
+                alignment: space-between;
+                Text { text: "Стиль ИИ, Офлайн-модели (Текст + Фото) и ★ Команды"; font-size: 13.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { AiPanelState.style-open = false; } }
+            }
+
+            Flickable {
+                vertical-stretch: 1;
+                content-height: sm-col.preferred-height + 16px;
+                sm-col := VerticalLayout {
+                    spacing: 10px;
+
+                    // Personal Style Prompt
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Персональный стиль ответов (добавляется к каждому запросу)"; font-size: 11.5px; font-weight: 700; color: Theme.text-muted; }
+                        Rectangle {
+                            height: 60px;
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            background: Theme.bg-input;
+                            VerticalLayout {
+                                padding: 6px;
+                                TextInput {
+                                    text <=> AiPanelState.style-prompt-input;
+                                    font-size: 11.5px;
+                                    color: Theme.text;
+                                    single-line: false;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+
+                    // Offline Local Server + Vision/Text Catalog
+                    VerticalLayout {
+                        spacing: 5px;
+                        Text { text: "Локальный сервер (Ollama / LM Studio / llama.cpp)"; font-size: 11.5px; font-weight: 700; color: Theme.text-muted; }
+                        HorizontalLayout {
+                            spacing: 5px;
+                            StyledInput {
+                                horizontal-stretch: 1;
+                                compact: true;
+                                text <=> AiPanelState.local-endpoint-input;
+                                placeholder-text: "http://127.0.0.1:11434";
+                            }
+                            FluentButton {
+                                label: "Проверить / Обновить";
+                                has-icon: true;
+                                icon: @image-url("../icons/sync.svg");
+                                compact: true;
+                                clicked => { AiPanelState.refresh-local-models(); }
+                            }
+                        }
+                        if AiPanelState.local-status-text != "" : Text {
+                            text: AiPanelState.local-status-text;
+                            font-size: 11px;
+                            color: Theme.accent;
+                            wrap: word-wrap;
+                        }
+
+                        for lm in AiPanelState.local-models : Rectangle {
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: lm.is-active ? Theme.accent : Theme.border;
+                            background: lm.is-active ? Theme.accent-soft : Theme.bg-card;
+                            HorizontalLayout {
+                                padding: 7px;
+                                spacing: 8px;
+                                alignment: space-between;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        Text { text: lm.display-name; font-size: 12px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                                        StatusBadge { text: lm.badge; tone: lm.supports-vision ? 1 : 0; }
+                                        if lm.size-label != "" : Text { text: lm.size-label; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
+                                    }
+                                    Text { text: lm.note; font-size: 10.5px; color: Theme.text-muted; wrap: word-wrap; }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    if lm.installed : FluentButton {
+                                        label: lm.is-active ? "Выбрана" : "Выбрать";
+                                        compact: true;
+                                        accent: lm.is-active;
+                                        clicked => { AiPanelState.select-local-model(lm.id); }
+                                    }
+                                    if !lm.installed && !lm.is-downloading : FluentButton {
+                                        label: "Скачать";
+                                        has-icon: true;
+                                        icon: @image-url("../icons/download.svg");
+                                        compact: true;
+                                        clicked => { AiPanelState.pull-local-model(lm.id); }
+                                    }
+                                    if lm.is-downloading : StatusBadge {
+                                        text: "Загрузка " + lm.progress-pct + "%";
+                                        tone: 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // WebDAV-synced ★ Custom Commands
+                    VerticalLayout {
+                        spacing: 5px;
+                        Text { text: "★ Мои быстрые команды (синхронизируются через WebDAV)"; font-size: 11.5px; font-weight: 700; color: Theme.text-muted; }
+                        for cmd in AiPanelState.custom-commands : Rectangle {
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            background: Theme.bg-card;
+                            HorizontalLayout {
+                                padding: 6px;
+                                spacing: 6px;
+                                alignment: space-between;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 1px;
+                                    Text { text: "★ " + cmd.label; font-size: 11.5px; font-weight: 600; color: Theme.text; }
+                                    Text { text: cmd.prompt; font-size: 10.5px; color: Theme.text-muted; overflow: elide; }
+                                }
+                                FluentButton { has-icon: true; icon: @image-url("../icons/trash.svg"); compact: true; danger: true; clicked => { AiPanelState.delete-custom-command(cmd.id); } }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 5px;
+                            StyledInput { width: 150px; compact: true; text <=> AiPanelState.new-cmd-label; placeholder-text: "Название кнопки"; }
+                            StyledInput { horizontal-stretch: 1; compact: true; text <=> AiPanelState.new-cmd-prompt; placeholder-text: "Инструкция для ИИ..."; }
+                            FluentButton {
+                                label: "Добавить";
+                                compact: true;
+                                accent: true;
+                                clicked => { AiPanelState.add-custom-command(AiPanelState.new-cmd-label, AiPanelState.new-cmd-prompt); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                vertical-stretch: 0;
+                alignment: end;
+                spacing: 6px;
+                FluentButton {
+                    label: "Сохранить и закрыть";
+                    accent: true;
+                    compact: true;
+                    clicked => {
+                        AiPanelState.save-style-and-models(AiPanelState.style-prompt-input, AiPanelState.local-endpoint-input);
+                        AiPanelState.style-open = false;
+                    }
+                }
+            }
+        }
+    }
+}

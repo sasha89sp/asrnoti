@@ -36,6 +36,7 @@ pub fn trigger_webdav_sync(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>
                     workbooks: s.store.list_workbooks(),
                     sheets: s.store.list_sheets(None),
                     profiles: s.store.list_ai_profiles(),
+                    custom_commands: s.store.list_ai_custom_commands(),
                 },
                 s.platform.paths().blobs_dir.clone(),
                 std::fs::read(s.vault_manager.meta_path()).ok(),

@@ -1,0 +1,426 @@
+import { Theme } from "../theme.slint";
+import { AiPanelState } from "../ai_panel_state.slint";
+import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
+import { AiStudioComposer } from "ai_studio_composer.slint";
+
+/// Left column of 2-column AI Studio: Context Chips, Token Budget, Vision/Overflow Guards,
+/// Stretched Chat Feed (zero vertical gap), Soft JSON Fallback, Quick Actions & Composer.
+export component AiStudioLeft inherits Rectangle {
+    background: Theme.bg-panel;
+    clip: true;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 7px;
+
+        // 1. Context Chips + Picker Button + Colored Token Counter
+        Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.bg-card;
+
+            VerticalLayout {
+                padding: 7px;
+                spacing: 5px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 5px;
+                        alignment: start;
+                        FluentButton {
+                            label: "Выбрать";
+                            has-icon: true;
+                            icon: @image-url("../icons/plus.svg");
+                            compact: true;
+                            active: AiPanelState.context-chips.length > 0;
+                            tooltip: "Выбрать таблицы, заметки и задачи в контекст";
+                            clicked => { AiPanelState.open-picker(); }
+                        }
+                        if AiPanelState.context-chips.length == 0 : Text {
+                            text: "Свободный чат без контекста";
+                            font-size: 11px;
+                            color: Theme.text-dim;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                    StatusBadge {
+                        text: AiPanelState.token-badge-text;
+                        tone: AiPanelState.token-badge-tone == 2 ? 4 : (AiPanelState.token-badge-tone == 1 ? 3 : 2);
+                    }
+                }
+
+                if AiPanelState.context-chips.length > 0 : Flickable {
+                    height: 26px;
+                    content-width: chips-row.preferred-width;
+                    chips-row := HorizontalLayout {
+                        spacing: 5px;
+                        alignment: start;
+                        for chip in AiPanelState.context-chips : Rectangle {
+                            height: 24px;
+                            border-radius: 12px;
+                            border-width: 1px;
+                            border-color: Theme.accent;
+                            background: Theme.accent-soft;
+                            HorizontalLayout {
+                                padding-left: 7px;
+                                padding-right: 4px;
+                                spacing: 4px;
+                                alignment: center;
+                                VerticalLayout {
+                                    horizontal-stretch: 0;
+                                    alignment: center;
+                                    UiIcon {
+                                        source: (chip.kind == "table" || chip.kind == "sheet" || chip.kind == "range")
+                                            ? @image-url("../icons/table.svg")
+                                            : (chip.kind == "task" ? @image-url("../icons/tasks.svg")
+                                            : (chip.kind == "attachment" ? @image-url("../icons/attach.svg")
+                                            : @image-url("../icons/notes.svg")));
+                                        size: 11px;
+                                        tint: Theme.accent;
+                                    }
+                                }
+                                Text { text: chip.label; font-size: 10.5px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                                Rectangle {
+                                    width: 16px;
+                                    height: 16px;
+                                    border-radius: 8px;
+                                    background: xta.has-hover ? Theme.bg-hover : Colors.transparent;
+                                    UiIcon { x: 3px; y: 3px; source: @image-url("../icons/close.svg"); size: 10px; tint: Theme.text-muted; }
+                                    xta := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { AiPanelState.remove-context-chip(chip.id); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Table Scope & Rules bar
+        if AiPanelState.has-table-context || AiPanelState.context-mode == "tables" : Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.bg-card;
+
+            VerticalLayout {
+                padding: 6px;
+                spacing: 5px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: 5px;
+                    SegmentedBar {
+                        SegmentedBtn { label: "Выделение"; active: AiPanelState.table-scope == "selection"; accent-active: true; clicked => { AiPanelState.set-table-scope("selection"); } }
+                        SegmentedBtn { label: "Шапка + 20"; active: AiPanelState.table-scope == "header20"; accent-active: true; clicked => { AiPanelState.set-table-scope("header20"); } }
+                        SegmentedBtn { label: "Весь лист"; active: AiPanelState.table-scope == "full"; accent-active: true; clicked => { AiPanelState.set-table-scope("full"); } }
+                    }
+                    FluentButton {
+                        label: "В правила";
+                        has-icon: true;
+                        icon: @image-url("../icons/plus.svg");
+                        compact: true;
+                        clicked => { AiPanelState.save-profile-open = !AiPanelState.save-profile-open; }
+                    }
+                }
+                if AiPanelState.profiles.length > 0 : Flickable {
+                    height: 26px;
+                    content-width: prof-row.preferred-width;
+                    prof-row := HorizontalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        for prof in AiPanelState.profiles : FluentButton {
+                            label: prof.name;
+                            compact: true;
+                            active: prof.is-active;
+                            clicked => { AiPanelState.select-profile(prof.id); }
+                        }
+                        if AiPanelState.active-profile-id != "" : FluentButton {
+                            has-icon: true;
+                            icon: @image-url("../icons/trash.svg");
+                            compact: true;
+                            danger: true;
+                            tooltip: "Удалить профиль";
+                            clicked => { AiPanelState.delete-active-profile(); }
+                        }
+                    }
+                }
+                if AiPanelState.save-profile-open : HorizontalLayout {
+                    spacing: 4px;
+                    StyledInput {
+                        horizontal-stretch: 1;
+                        compact: true;
+                        text <=> AiPanelState.profile-name-input;
+                        placeholder-text: "Имя профиля (напр. Чеки Магнит)";
+                        accepted(v) => { AiPanelState.save-current-profile(v); AiPanelState.save-profile-open = false; }
+                    }
+                    FluentButton {
+                        label: "Сохранить";
+                        compact: true;
+                        accent: true;
+                        clicked => { AiPanelState.save-current-profile(AiPanelState.profile-name-input); AiPanelState.save-profile-open = false; }
+                    }
+                }
+            }
+        }
+
+        // 3. Vision Capability Warning Banner (amber)
+        if AiPanelState.vision-warning-visible : Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.warning;
+            background: Theme.warning-bg;
+            VerticalLayout {
+                padding: 7px;
+                spacing: 5px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon { source: @image-url("../icons/warning.svg"); size: 13px; tint: Theme.warning; } }
+                    Text { horizontal-stretch: 1; text: AiPanelState.vision-warning-text; font-size: 11px; font-weight: 600; color: Theme.warning; wrap: word-wrap; }
+                }
+                HorizontalLayout {
+                    spacing: 5px;
+                    alignment: start;
+                    if AiPanelState.vision-fallback-model-id != "" : FluentButton {
+                        label: "Переключить на " + AiPanelState.vision-fallback-model-label;
+                        compact: true;
+                        accent: true;
+                        clicked => { AiPanelState.select-local-model(AiPanelState.vision-fallback-model-id); }
+                    }
+                    FluentButton { label: "Gemini Flash"; compact: true; clicked => { AiPanelState.set-engine("flash"); } }
+                    FluentButton { label: "Модели Vision"; compact: true; flat: true; clicked => { AiPanelState.style-open = true; } }
+                }
+            }
+        }
+
+        // 4. Local Context Overflow Guard Banner (red)
+        if AiPanelState.local-overflow-visible : Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.danger;
+            background: Theme.danger-bg;
+            VerticalLayout {
+                padding: 7px;
+                spacing: 5px;
+                Text { text: AiPanelState.local-overflow-text; font-size: 11px; font-weight: 600; color: Theme.danger; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 5px;
+                    alignment: start;
+                    if AiPanelState.has-table-context && AiPanelState.table-scope != "header20" : FluentButton {
+                        label: "Только Шапка + 20";
+                        compact: true;
+                        clicked => { AiPanelState.set-table-scope("header20"); }
+                    }
+                    if AiPanelState.attached-files.length > 0 : FluentButton {
+                        label: "Убрать вложения";
+                        compact: true;
+                        clicked => { AiPanelState.clear-attachments(); }
+                    }
+                    FluentButton { label: "Gemini Flash (1M)"; compact: true; accent: true; clicked => { AiPanelState.set-engine("flash"); } }
+                }
+            }
+        }
+
+        // 5. Stretched Chat Feed (vertical-stretch: 1 eliminates any empty vertical gap)
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 90px;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.bg-app;
+            clip: true;
+
+            Flickable {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                content-height: feed-col.preferred-height + 16px;
+
+                feed-col := VerticalLayout {
+                    padding: 9px;
+                    spacing: 8px;
+
+                    if AiPanelState.chat-messages.length == 0 && !AiPanelState.busy : Rectangle {
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        background: Theme.bg-card;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 4px;
+                            Text {
+                                text: "Задайте вопрос по выбранному контексту или попросите подготовить правки";
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: Theme.text;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: "Информационные вопросы отвечают прямо в чат. Правки таблиц, задач и заметок сначала появляются в правом предпросмотре с полной Отменой.";
+                                font-size: 11px;
+                                color: Theme.text-muted;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    for msg in AiPanelState.chat-messages : Rectangle {
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: msg.role == "user" ? Theme.accent : Theme.border;
+                        background: msg.role == "user" ? Theme.accent-soft
+                            : (msg.role == "system" ? Theme.bg-input : Theme.bg-card);
+
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 4px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    spacing: 5px;
+                                    Text {
+                                        text: msg.role == "user" ? "Вы" : (msg.role == "system" ? "Система" : "ИИ");
+                                        font-size: 10.5px;
+                                        font-weight: 700;
+                                        color: msg.role == "user" ? Theme.accent : Theme.text-muted;
+                                        vertical-alignment: center;
+                                    }
+                                    if msg.has-preview-badge : StatusBadge { text: "Предпросмотр готов"; tone: 1; }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    Text { text: msg.time-label; font-size: 10px; color: Theme.text-dim; vertical-alignment: center; }
+                                    if msg.role == "assistant" : FluentButton {
+                                        has-icon: true;
+                                        icon: @image-url("../icons/copy.svg");
+                                        compact: true;
+                                        flat: true;
+                                        tooltip: "Копировать ответ";
+                                        clicked => { AiPanelState.copy-chat-message(msg.id); }
+                                    }
+                                }
+                            }
+                            Text { text: msg.text; font-size: 12px; color: Theme.text; wrap: word-wrap; }
+                        }
+                    }
+
+                    if AiPanelState.busy : Rectangle {
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: Theme.accent;
+                        background: Theme.bg-card;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 4px;
+                            Text {
+                                text: AiPanelState.status-text != "" ? AiPanelState.status-text : "ИИ печатает...";
+                                font-size: 10.5px;
+                                font-weight: 700;
+                                color: Theme.accent;
+                            }
+                            Text {
+                                text: AiPanelState.streaming-text != "" ? AiPanelState.streaming-text : "Обработка контекста...";
+                                font-size: 12px;
+                                color: Theme.text;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. Soft JSON Fallback Recovery Banner (amber)
+        if AiPanelState.json-fallback-visible : Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.warning;
+            background: Theme.warning-bg;
+            VerticalLayout {
+                padding: 7px;
+                spacing: 5px;
+                Text { text: "Модель ответила свободным текстом вместо строгой структуры JSON."; font-size: 11px; font-weight: 600; color: Theme.warning; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 5px;
+                    alignment: start;
+                    FluentButton { label: "Повторить в JSON"; has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; accent: true; clicked => { AiPanelState.retry-strict-json(); } }
+                    FluentButton { label: "Вставить как текст"; compact: true; clicked => { AiPanelState.insert-fallback-as-text(); } }
+                    FluentButton { label: AiPanelState.show-raw-response ? "Скрыть сырой" : "Сырой ответ"; compact: true; flat: true; clicked => { AiPanelState.show-raw-response = !AiPanelState.show-raw-response; } }
+                }
+            }
+        }
+
+        // 7. Error & E2EE Queue Banners
+        if AiPanelState.error-text != "" : Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.danger;
+            background: Theme.danger-bg;
+            HorizontalLayout {
+                padding: 7px;
+                spacing: 6px;
+                alignment: space-between;
+                Text { horizontal-stretch: 1; text: AiPanelState.error-text; font-size: 11px; color: Theme.danger; wrap: word-wrap; vertical-alignment: center; }
+                FluentButton { label: "Повторить"; has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; accent: true; clicked => { AiPanelState.retry-last-request(); } }
+            }
+        }
+
+        if AiPanelState.offline-queue.length > 0 : Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.warning;
+            background: Theme.bg-card;
+            VerticalLayout {
+                padding: 6px;
+                spacing: 4px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Офлайн-очередь E2EE (" + AiPanelState.offline-queue.length + ")"; font-size: 11px; font-weight: 700; color: Theme.warning; vertical-alignment: center; }
+                    FluentButton { label: "Отправить все"; has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; accent: true; clicked => { AiPanelState.retry-offline-queue(); } }
+                }
+                for q in AiPanelState.offline-queue : HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: q.file-name + " · " + q.status-label; font-size: 10.5px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                    FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { AiPanelState.remove-offline-queue-item(q.id); } }
+                }
+            }
+        }
+
+        // 8. Quick Actions + ★ Custom Commands
+        if AiPanelState.action-chips.length > 0 : Flickable {
+            vertical-stretch: 0;
+            height: 28px;
+            content-width: qa-row.preferred-width;
+            qa-row := HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                for chip in AiPanelState.action-chips : FluentButton {
+                    label: chip.label;
+                    has-icon: chip.is-custom;
+                    icon: @image-url("../icons/star_filled.svg");
+                    compact: true;
+                    clicked => { AiPanelState.run-quick-action(chip.id); }
+                }
+            }
+        }
+
+        // 9. Multiline Composer
+        AiStudioComposer {}
+    }
+}

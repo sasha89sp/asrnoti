@@ -5,7 +5,7 @@ use flate2::Compression;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
-use voicenote_core::{generate_joplin_id, AiParsingProfile, Sheet, Workbook};
+use voicenote_core::{generate_joplin_id, AiCustomCommand, AiParsingProfile, Sheet, Workbook};
 
 use crate::crypto::CryptoVault;
 use crate::webdav_client::WebDavClient;
@@ -17,6 +17,7 @@ enum TableSyncChunk {
     Workbook(Workbook),
     Sheet { sheet: Sheet, origin: String },
     AiProfile(AiParsingProfile),
+    AiCustomCmd(AiCustomCommand),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -24,6 +25,7 @@ pub struct TableSyncOutcome {
     pub updated_workbooks: Vec<Workbook>,
     pub updated_sheets: Vec<Sheet>,
     pub updated_profiles: Vec<AiParsingProfile>,
+    pub updated_custom_commands: Vec<AiCustomCommand>,
     pub pushed_sheets: usize,
     pub pulled_sheets: usize,
     pub sheet_conflicts: usize,
@@ -80,16 +82,19 @@ pub fn sync_tables_chunked(
     local_workbooks: &[Workbook],
     local_sheets: &[Sheet],
     local_profiles: &[AiParsingProfile],
+    local_custom_commands: &[AiCustomCommand],
 ) -> Result<TableSyncOutcome, SyncError> {
     let mut out = TableSyncOutcome::default();
     let mut remote_wbs: HashMap<String, Workbook> = HashMap::new();
     let mut remote_sheets: HashMap<String, (Sheet, String)> = HashMap::new();
     let mut remote_profiles: HashMap<String, AiParsingProfile> = HashMap::new();
+    let mut remote_cmds: HashMap<String, AiCustomCommand> = HashMap::new();
 
     for file_name in remote_files {
         let is_table_obj = file_name.starts_with("wb_")
             || file_name.starts_with("sheet_")
-            || file_name.starts_with("aiprofile_");
+            || file_name.starts_with("aiprofile_")
+            || file_name.starts_with("aicmd_");
         if !is_table_obj {
             continue;
         }
@@ -102,6 +107,7 @@ pub fn sync_tables_chunked(
                 TableSyncChunk::Workbook(wb) => { remote_wbs.insert(wb.id.clone(), wb); }
                 TableSyncChunk::Sheet { sheet, origin } => { remote_sheets.insert(sheet.id.clone(), (sheet, origin)); }
                 TableSyncChunk::AiProfile(p) => { remote_profiles.insert(p.id.clone(), p); }
+                TableSyncChunk::AiCustomCmd(c) => { remote_cmds.insert(c.id.clone(), c); }
             }
         }
     }
@@ -214,6 +220,28 @@ pub fn sync_tables_chunked(
         if push {
             let (ext, data) = encode_chunk(&TableSyncChunk::AiProfile(l_p.clone()), e2ee, vault)?;
             client.put_bytes(&format!("objects/aiprofile_{}.{ext}", l_p.id), &data)?;
+        }
+    }
+
+    // 4. AI Studio Custom Commands (★)
+    let local_c_map: HashMap<&str, &AiCustomCommand> = local_custom_commands.iter().map(|c| (c.id.as_str(), c)).collect();
+    for (id, r_c) in &remote_cmds {
+        let pull = match local_c_map.get(id.as_str()) {
+            None => true,
+            Some(l_c) => r_c.rev > l_c.rev || (r_c.rev == l_c.rev && r_c.updated_at > l_c.updated_at),
+        };
+        if pull {
+            out.updated_custom_commands.push(r_c.clone());
+        }
+    }
+    for l_c in local_custom_commands {
+        let push = match remote_cmds.get(&l_c.id) {
+            None => true,
+            Some(r_c) => l_c.rev > r_c.rev || (l_c.rev == r_c.rev && l_c.updated_at > r_c.updated_at),
+        };
+        if push {
+            let (ext, data) = encode_chunk(&TableSyncChunk::AiCustomCmd(l_c.clone()), e2ee, vault)?;
+            client.put_bytes(&format!("objects/aicmd_{}.{ext}", l_c.id), &data)?;
         }
     }
 

@@ -110,6 +110,40 @@ fn bind_workbook_and_sheet_cbs(
     weak: &Weak<MainWindow>,
 ) {
     let (st, w) = (state.clone(), weak.clone());
+    ts.on_toggle_selection_mode(move || {
+        if let Ok(mut s) = st.lock() {
+            if s.tables.selection_mode && s.tables.checked_tables_count() > 0 {
+                s.tables.clear_selection_checks();
+            } else {
+                s.tables.selection_mode = !s.tables.selection_mode;
+            }
+        }
+        refresh(&st, &w);
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
+    ts.on_toggle_workbook_checked(move |wb_id| {
+        if let Ok(mut s) = st.lock() {
+            let key = wb_id.to_string();
+            if !s.tables.checked_workbook_ids.remove(&key) {
+                s.tables.checked_workbook_ids.insert(key);
+            }
+        }
+        refresh(&st, &w);
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
+    ts.on_toggle_sheet_checked(move |sh_id| {
+        if let Ok(mut s) = st.lock() {
+            let key = sh_id.to_string();
+            if !s.tables.checked_sheet_ids.remove(&key) {
+                s.tables.checked_sheet_ids.insert(key);
+            }
+        }
+        refresh(&st, &w);
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
     ts.on_create_workbook(move || {
         if let Ok(mut s) = st.lock() {
             let now = Utc::now().to_rfc3339();

@@ -50,6 +50,9 @@ pub struct FtsHit {
 pub trait NoteStore: Send + Sync {
     fn list_notebooks(&self) -> Vec<Notebook>;
     fn list_notes(&self) -> Vec<Note>;
+    fn get_note(&self, note_id: &str) -> Option<Note> {
+        self.list_notes().into_iter().find(|n| n.id == note_id)
+    }
     fn upsert_notebook(&mut self, notebook: Notebook) -> Result<(), StorageError>;
     fn rename_notebook(&mut self, notebook_id: &str, new_title: &str) -> Result<(), StorageError>;
     fn set_default_voice_notebook(&mut self, notebook_id: &str) -> Result<(), StorageError>;
@@ -89,6 +92,14 @@ pub trait NoteStore: Send + Sync {
     fn save_note_undo(&mut self, note_id: &str, entry: &NoteUndoEntry) -> Result<(), StorageError>;
     fn load_sheet_undo(&self, sheet_id: &str) -> SheetUndoStack;
     fn save_sheet_undo(&mut self, sheet_id: &str, stack: &SheetUndoStack) -> Result<(), StorageError>;
+    fn list_ai_sessions(&self) -> Vec<voicenote_core::AiStudioSession>;
+    fn upsert_ai_session(&mut self, session: &voicenote_core::AiStudioSession) -> Result<(), StorageError>;
+    fn delete_ai_session(&mut self, session_id: &str) -> Result<(), StorageError>;
+    fn list_ai_custom_commands(&self) -> Vec<voicenote_core::AiCustomCommand>;
+    fn upsert_ai_custom_command(&mut self, cmd: &voicenote_core::AiCustomCommand) -> Result<(), StorageError>;
+    fn delete_ai_custom_command(&mut self, cmd_id: &str) -> Result<(), StorageError>;
+    fn load_ai_studio_prefs(&self) -> voicenote_core::AiStudioPrefs;
+    fn save_ai_studio_prefs(&mut self, prefs: &voicenote_core::AiStudioPrefs) -> Result<(), StorageError>;
     fn snapshot_to(&self, destination: &Path) -> Result<(), StorageError>;
 }
 

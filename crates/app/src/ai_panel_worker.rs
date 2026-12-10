@@ -1,25 +1,34 @@
-use crate::action_history_controller::record_notes_action;
+use crate::ai_studio_context::assemble_multi_context_block;
 use crate::controller::refresh;
 use crate::presenter::project_to_ui;
 use crate::state::AppState;
-use crate::table_controller::{commit_cell_value, mutate_active_sheet};
-use crate::todo_scheduler::sync_note_alarm_to_os;
-use chrono::Utc;
-use slint::Weak;
+use chrono::{Local, Utc};
+use slint::{ComponentHandle, Weak};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use voicenote_core::{generate_joplin_id, Note, TableCell};
-use voicenote_infra::{
-    build_sheet_ai_context, run_universal_ai_panel_request, AiPanelContextMode, AiPanelRequest,
-    DraftTaskItem, QueuedReceiptItem,
+use std::time::Instant;
+use voicenote_core::{
+    estimate_context_tokens, generate_joplin_id, is_informational_question,
+    is_local_context_overflow, preserve_joplin_links, AiChatRole, AiEngineKind, AiStudioMessage,
+    AiStudioSession, AiTargetKind,
 };
-use voicenote_ui::MainWindow;
+use voicenote_infra::{
+    attachment_sha256_hex, decrypt_queued_payload_e2ee, discover_local_models,
+    encrypt_queued_payload_e2ee, pull_ollama_model, run_ai_studio_streaming_request,
+    AiAttachmentInput, AiPanelRequest, QueuedReceiptItem,
+};
+use voicenote_ui::{AiPanelState, MainWindow};
 
-pub fn dispatch_ai_panel_request(
+/// Dispatches an AI Studio request on a background thread with real SSE/NDJSON streaming,
+/// Vision & Overflow guards, ask-vs-edit separation, SHA-256 attachment caching, Soft JSON
+/// fallback, E2EE offline queue fallback, and SQLite session persistence.
+pub fn dispatch_ai_studio_request(
     state: &Arc<Mutex<AppState>>,
     weak: &Weak<MainWindow>,
     user_prompt: String,
     action_id: Option<String>,
+    force_structured: bool,
+    force_strict_json: bool,
 ) {
     let job = if let Ok(mut s) = state.lock() {
         if s.ai_panel.busy {
@@ -31,97 +40,263 @@ pub fn dispatch_ai_panel_request(
                 s.gemini_api_key = ui_key.trim().to_string();
             }
         }
+
+        let clean_prompt = user_prompt.trim().to_string();
+        let (resolved_action, resolved_prompt) = resolve_custom_or_builtin_action(&s, &clean_prompt, action_id);
+        if resolved_prompt.is_empty() && resolved_action.is_none() && s.ai_panel.attachments.is_empty() {
+            return;
+        }
+
+        // Guard 1: Local Vision capability check when visual files are attached
+        let is_local = s.ai_panel.engine == AiEngineKind::Local;
+        if is_local && s.ai_panel.has_visual_attachments() && !s.ai_panel.active_local_model_supports_vision() {
+            s.ai_panel.error_text = format!(
+                "Модель «{}» не поддерживает фото/PDF. Выберите Vision-модель (qwen2.5-vl:7b / gemma3:4b) или переключитесь на Gemini Flash.",
+                s.ai_panel.prefs.local_model_name
+            );
+            return;
+        }
+
+        let (multi_ctx, few_shot, total_chars, img_count, pdf_count) = assemble_multi_context_block(&s);
+        let tokens = estimate_context_tokens(total_chars + resolved_prompt.chars().count(), img_count, pdf_count);
+        // Guard 2: Strict Local Context Overflow guard
+        if is_local_context_overflow(tokens, is_local, s.ai_panel.local_max_ctx_tokens()) {
+            s.ai_panel.error_text = format!(
+                "Контекст (~{tokens} ток.) превышает лимит локальной модели ({} ток.). Сократите охват до «Шапка + 20» или переключитесь на Gemini Flash.",
+                s.ai_panel.local_max_ctx_tokens()
+            );
+            return;
+        }
+
+        let ask_only = !force_structured
+            && !force_strict_json
+            && resolved_action.is_none()
+            && s.ai_panel.attachments.is_empty()
+            && is_informational_question(&resolved_prompt);
+
         let cancel_flag = Arc::new(AtomicBool::new(false));
         s.ai_panel.cancel_flag = cancel_flag.clone();
         s.ai_panel.busy = true;
+        s.ai_panel.streaming_text.clear();
         s.ai_panel.error_text.clear();
-        s.ai_panel.status_text.clear();
-        s.ai_panel.last_prompt = user_prompt.clone();
-        s.ai_panel.last_action_id = action_id.clone();
+        s.ai_panel.json_fallback_visible = false;
+        s.ai_panel.status_text = if is_local {
+            format!("Локальная модель ({}) печатает…", s.ai_panel.prefs.local_model_name)
+        } else {
+            format!("Gemini ({}) печатает…", s.ai_panel.engine.as_key())
+        };
+        s.ai_panel.last_prompt = resolved_prompt.clone();
+        s.ai_panel.last_action_id = resolved_action.clone();
+        s.ai_panel.last_force_structured = force_structured || !ask_only;
 
-        let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
-        let active_sheet = sheets
+        // Record user turn in chat feed
+        let display_user_text = if !resolved_prompt.is_empty() {
+            resolved_prompt.clone()
+        } else if let Some(act) = &resolved_action {
+            format!("Быстрая команда: {act}")
+        } else {
+            format!("Разобрать вложения ({})", s.ai_panel.attachments.len())
+        };
+        s.ai_panel.messages.push(AiStudioMessage {
+            id: generate_joplin_id(),
+            role: AiChatRole::User,
+            text: display_user_text,
+            time_label: Local::now().format("%H:%M").to_string(),
+            has_preview_badge: false,
+            raw_json: String::new(),
+        });
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<AiPanelState>().set_prompt_input("".into());
+        }
+
+        let history: Vec<(String, String)> = s
+            .ai_panel
+            .messages
             .iter()
-            .find(|sh| sh.id == s.tables.active_sheet_id)
-            .cloned();
-        let (sheet_ctx, few_shot) = build_sheet_ai_context(
-            &sheets,
-            &s.tables.active_sheet_id,
-            s.ai_panel.table_scope,
-            s.tables.selection_bounds(),
-        );
+            .rev()
+            .skip(1)
+            .take(8)
+            .rev()
+            .filter(|m| m.role != AiChatRole::System)
+            .map(|m| {
+                let role = if m.role == AiChatRole::User { "user" } else { "assistant" };
+                (role.to_string(), m.text.clone())
+            })
+            .collect();
+
+        let active_sheet = s
+            .store
+            .list_sheets(Some(&s.tables.active_workbook_id))
+            .into_iter()
+            .find(|sh| sh.id == s.tables.active_sheet_id);
         let active_profile = s
             .store
             .list_ai_profiles()
             .into_iter()
             .find(|p| p.id == s.ai_panel.active_profile_id);
-        let note_ctx = s.selected_note().map(|n| (n.title, n.body_smart));
-        let tasks_summary = s
-            .store
-            .list_notes()
-            .into_iter()
-            .filter(|n| !n.is_trashed && n.is_todo && n.todo_completed.is_none())
-            .take(25)
-            .map(|n| format!("- {}", n.title))
-            .collect::<Vec<_>>()
-            .join("\n");
+
+        let att_hashes: Vec<String> = s
+            .ai_panel
+            .attachments
+            .iter()
+            .map(|a| attachment_sha256_hex(&a.bytes))
+            .collect();
 
         let req = AiPanelRequest {
             mode: s.ai_panel.context_mode,
-            model_tier: s.ai_panel.model_tier,
+            engine: s.ai_panel.engine,
+            target_kind: s.ai_panel.active_target,
             table_scope: s.ai_panel.table_scope,
-            user_prompt,
-            action_id,
-            note_context: note_ctx,
-            tasks_summary,
-            sheet_context: sheet_ctx,
+            ask_only,
+            force_strict_json,
+            user_prompt: resolved_prompt,
+            action_id: resolved_action,
+            style_prompt: s.ai_panel.prefs.style_prompt.clone(),
+            multi_context_block: multi_ctx,
+            conversation_history: history,
             few_shot_examples: few_shot,
             active_profile,
             default_notebook: "Задачи".into(),
             attachments: s.ai_panel.attachments.clone(),
+            local_endpoint_url: s.ai_panel.prefs.local_endpoint_url.clone(),
+            local_model_name: s.ai_panel.prefs.local_model_name.clone(),
+            local_api_key: s.local_llm_api_key.clone(),
         };
+
         Some((
             s.gemini_api_key.clone(),
             s.config.gemini.clone(),
             req,
             active_sheet,
             cancel_flag,
+            att_hashes,
         ))
     } else {
         None
     };
     refresh(state, weak);
 
-    let Some((api_key, gemini_cfg, req, active_sheet, cancel_flag)) = job else {
+    let Some((api_key, gemini_cfg, req, active_sheet, cancel_flag, att_hashes)) = job else {
         return;
     };
     let (st_bg, w_bg) = (state.clone(), weak.clone());
     std::thread::spawn(move || {
-        let outcome =
-            run_universal_ai_panel_request(&api_key, &gemini_cfg, &req, active_sheet.as_ref());
+        let mut streamed_acc = String::new();
+        let mut last_ui_push = Instant::now();
+        let w_stream = w_bg.clone();
+        let cancel_stream = cancel_flag.clone();
+
+        let outcome = run_ai_studio_streaming_request(
+            &api_key,
+            &gemini_cfg,
+            &req,
+            active_sheet.as_ref(),
+            &cancel_flag,
+            |delta| {
+                if cancel_stream.load(Ordering::Relaxed) {
+                    return;
+                }
+                streamed_acc.push_str(delta);
+                if last_ui_push.elapsed().as_millis() >= 60 {
+                    last_ui_push = Instant::now();
+                    let snapshot = streamed_acc.clone();
+                    let w_ui = w_stream.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = w_ui.upgrade() {
+                            ui.global::<AiPanelState>().set_streaming_text(snapshot.into());
+                        }
+                    });
+                }
+            },
+        );
+
         let _ = slint::invoke_from_event_loop(move || {
             if cancel_flag.load(Ordering::SeqCst) {
                 return;
             }
-            let Ok(mut s) = st_bg.lock() else {
-                return;
-            };
+            let Ok(mut s) = st_bg.lock() else { return };
             s.ai_panel.busy = false;
+            s.ai_panel.streaming_text.clear();
+
             match outcome {
-                Ok(res) => {
-                    s.ai_panel.preview = Some(res);
-                    s.ai_panel.status_text =
-                        "Готово — проверьте предпросмотр и нажмите «Применить».".into();
+                Ok(mut res) => {
+                    // Cache extracted attachment summary by SHA-256 for this session
+                    if let Some(summary) = res.extracted_summary.clone().filter(|t| !t.trim().is_empty()) {
+                        for h in att_hashes {
+                            s.ai_panel.attachment_summary_cache.insert(h, summary.clone());
+                        }
+                    }
+
+                    // Protect Joplin :/id links when editing an existing note or fragment
+                    if matches!(
+                        s.ai_panel.active_target,
+                        AiTargetKind::ActiveNoteReplace | AiTargetKind::ActiveNoteFragment
+                    ) {
+                        if let Some(md) = res.note_markdown.take() {
+                            let (safe_md, restored) = preserve_joplin_links(&s.ai_panel.preview_note_before, &md);
+                            s.ai_panel.restored_links_count = restored.len();
+                            res.note_markdown = Some(safe_md);
+                        }
+                    } else {
+                        s.ai_panel.restored_links_count = 0;
+                    }
+
+                    let reply_txt = if !res.reply.trim().is_empty() {
+                        res.reply.clone()
+                    } else if res.note_markdown.is_some() {
+                        "Подготовлен обновлённый текст в предпросмотре справа.".into()
+                    } else if !res.table_rows.is_empty() {
+                        format!("Подготовлено строк таблицы: {} (проверьте справа).", res.table_rows.len())
+                    } else if !res.draft_tasks.is_empty() {
+                        format!("Подготовлено задач: {} (проверьте справа).", res.draft_tasks.len())
+                    } else {
+                        "Ответ получен.".into()
+                    };
+
+                    let has_structured = !res.is_ask_only_reply
+                        && (res.note_markdown.is_some()
+                            || !res.table_rows.is_empty()
+                            || !res.draft_tasks.is_empty()
+                            || res.table_formula.is_some());
+
+                    s.ai_panel.messages.push(AiStudioMessage {
+                        id: generate_joplin_id(),
+                        role: AiChatRole::Assistant,
+                        text: reply_txt,
+                        time_label: Local::now().format("%H:%M").to_string(),
+                        has_preview_badge: has_structured,
+                        raw_json: res.raw_response.clone(),
+                    });
+
+                    if res.is_ask_only_reply {
+                        s.ai_panel.status_text = "Ответ в чате (предпросмотр не изменён).".into();
+                    } else if res.json_parse_failed {
+                        s.ai_panel.json_fallback_visible = true;
+                        s.ai_panel.preview = Some(res);
+                        s.ai_panel.status_text = "Модель вернула свободный текст — выберите действие ниже.".into();
+                    } else {
+                        s.ai_panel.json_fallback_visible = false;
+                        s.ai_panel.preview = Some(res);
+                        s.ai_panel.right_pane_mode = "preview".into();
+                        if s.platform.is_mobile() && has_structured {
+                            s.ai_panel.mobile_tab = "preview".into();
+                        }
+                        s.ai_panel.status_text = "Готово — проверьте предпросмотр справа и нажмите «Применить».".into();
+                    }
+
+                    persist_current_session(&mut s);
                 }
                 Err(err) => {
                     let msg = format!("Ошибка ИИ: {err}");
                     s.ai_panel.error_text = msg.clone();
+                    s.ai_panel.status_text.clear();
                     if !s.ai_panel.attachments.is_empty()
                         && (msg.contains("Нет связи")
                             || msg.contains("timeout")
-                            || msg.contains("API-ключ"))
+                            || msg.contains("API-ключ")
+                            || msg.contains("error sending request"))
                     {
-                        enqueue_offline_receipts(&mut s);
+                        enqueue_current_attachments_e2ee(&mut s);
                     }
                     s.record_error(msg);
                 }
@@ -133,142 +308,175 @@ pub fn dispatch_ai_panel_request(
     });
 }
 
-fn enqueue_offline_receipts(s: &mut AppState) {
+fn resolve_custom_or_builtin_action(s: &AppState, prompt: &str, action_id: Option<String>) -> (Option<String>, String) {
+    if let Some(id) = action_id {
+        if let Some(cid) = id.strip_prefix("custom:") {
+            if let Some(cmd) = s.ai_panel.custom_commands.iter().find(|c| c.id == cid) {
+                let merged = if prompt.is_empty() { cmd.prompt.clone() } else { format!("{}\n\nДополнение пользователя: {prompt}", cmd.prompt) };
+                return (None, merged);
+            }
+        }
+        return (Some(id), prompt.to_string());
+    }
+    (None, prompt.to_string())
+}
+
+pub fn persist_current_session(s: &mut AppState) {
+    if s.ai_panel.messages.is_empty() { return; }
+    let title = s.ai_panel.messages.iter().find(|m| m.role == AiChatRole::User)
+        .map(|m| m.text.chars().take(48).collect::<String>())
+        .unwrap_or_else(|| "Диалог ИИ-Студии".into());
+    let sess = AiStudioSession {
+        id: s.ai_panel.session_id.clone(), title, updated_at: Utc::now().to_rfc3339(),
+        section_key: format!("{:?}", s.ai_panel.context_mode),
+        engine_key: s.ai_panel.engine.as_key().into(),
+        messages: s.ai_panel.messages.clone(),
+    };
+    let _ = s.store.upsert_ai_session(&sess);
+    s.ai_panel.sessions = s.store.list_ai_sessions();
+}
+
+/// Encrypts attached receipts/files with E2EE AES-256-GCM when vault is unlocked and saves to offline queue.
+pub fn enqueue_current_attachments_e2ee(s: &mut AppState) {
     let root = s.platform.paths().data_root.clone();
     let blobs = s.platform.paths().blobs_dir.clone();
     let to_queue: Vec<_> = s.ai_panel.attachments.drain(..).collect();
+    if to_queue.is_empty() { return; }
     for att in to_queue {
         let qid = generate_joplin_id();
-        let p = blobs.join(format!("aiq_{qid}_{}", att.file_name));
-        if std::fs::write(&p, &att.bytes).is_ok() {
+        let p = blobs.join(format!("aiq_{qid}_{}.enc", att.file_name));
+        let payload = encrypt_queued_payload_e2ee(s.vault_manager.vault(), &att.bytes);
+        if std::fs::write(&p, &payload).is_ok() {
             s.ai_panel.offline_queue.push(QueuedReceiptItem {
-                id: qid,
-                workbook_id: s.tables.active_workbook_id.clone(),
-                sheet_id: s.tables.active_sheet_id.clone(),
-                file_name: att.file_name,
-                mime_type: att.mime_type,
-                blob_path: p.to_string_lossy().to_string(),
-                profile_id: (!s.ai_panel.active_profile_id.is_empty())
-                    .then(|| s.ai_panel.active_profile_id.clone()),
-                prompt: s.ai_panel.last_prompt.clone(),
-                created_at: Utc::now().to_rfc3339(),
+                id: qid, workbook_id: s.tables.active_workbook_id.clone(),
+                sheet_id: s.tables.active_sheet_id.clone(), file_name: att.file_name,
+                mime_type: att.mime_type, blob_path: p.to_string_lossy().to_string(),
+                profile_id: (!s.ai_panel.active_profile_id.is_empty()).then(|| s.ai_panel.active_profile_id.clone()),
+                prompt: s.ai_panel.last_prompt.clone(), created_at: Utc::now().to_rfc3339(),
                 status: "waiting_network".into(),
             });
         }
     }
     s.ai_panel.persist_offline_queue(&root);
-    s.ai_panel.status_text =
-        "⏳ Чеки сохранены в офлайн-очередь — отправьте при появлении сети.".into();
+    s.ai_panel.status_text = "Вложения сохранены в E2EE офлайн-очередь.".into();
 }
 
-pub fn apply_ai_panel_preview(s: &mut AppState) {
-    let Some(prev) = s.ai_panel.preview.clone() else {
-        return;
-    };
-    match s.ai_panel.context_mode {
-        AiPanelContextMode::Tables => {
-            if let Some(formula) = prev.table_formula {
-                let (r, c) = (s.tables.active_row, s.tables.active_col);
-                commit_cell_value(s, r, c, formula, true);
-                s.set_toast("Формула вставлена в ячейку (можно отменить ↶)", None);
-            }
-            if !prev.table_rows.is_empty() {
-                let mut attached_blob_ids = Vec::new();
-                for att in s.ai_panel.attachments.drain(..) {
-                    let ext = att.file_name.rsplit('.').next().unwrap_or("bin");
-                    let bid = format!("receipt_{}.{ext}", generate_joplin_id());
-                    let dest = s.platform.paths().blobs_dir.join(&bid);
-                    let res = if let Some(v) = s.vault_manager.vault() {
-                        v.encrypt_bytes(&att.bytes)
-                            .ok()
-                            .and_then(|enc| std::fs::write(&dest, enc).ok())
-                    } else {
-                        std::fs::write(&dest, &att.bytes).ok()
-                    };
-                    if res.is_some() {
-                        attached_blob_ids.push(bid);
+pub fn dequeue_first_offline_item(s: &mut AppState) -> Option<String> {
+    let item = s.ai_panel.offline_queue.first().cloned()?;
+    let raw = std::fs::read(&item.blob_path).ok()?;
+    let bytes = decrypt_queued_payload_e2ee(s.vault_manager.vault(), &raw);
+    s.ai_panel.attachments = vec![AiAttachmentInput { file_name: item.file_name.clone(), mime_type: item.mime_type.clone(), bytes }];
+    s.ai_panel.offline_queue.retain(|x| x.id != item.id);
+    let _ = std::fs::remove_file(&item.blob_path);
+    let root = s.platform.paths().data_root.clone();
+    s.ai_panel.persist_offline_queue(&root);
+    Some(item.prompt)
+}
+
+/// Auto-discovers installed local models via `/api/tags` & `/v1/models` on a background thread.
+pub fn spawn_discover_local_models(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>) {
+    let params = state.lock().ok().map(|mut s| {
+        s.ai_panel.local_status_text = "Проверка локального сервера…".into();
+        (s.ai_panel.prefs.local_endpoint_url.clone(), s.local_llm_api_key.clone(), s.config.gemini.proxy_url.clone())
+    });
+    let Some((endpoint, api_key, proxy)) = params else { return };
+    refresh(state, weak);
+
+    let (st_bg, w_bg) = (state.clone(), weak.clone());
+    std::thread::spawn(move || {
+        let res = discover_local_models(&endpoint, &api_key, &proxy);
+        let _ = slint::invoke_from_event_loop(move || {
+            let Ok(mut s) = st_bg.lock() else { return };
+            s.ai_panel.local_server_checked = true;
+            match res {
+                Ok(models) => {
+                    s.ai_panel.local_server_ok = true;
+                    let vision_cnt = models.iter().filter(|m| m.supports_vision).count();
+                    s.ai_panel.local_status_text = format!(
+                        "Сервер доступен · найдено моделей: {} (Vision: {vision_cnt})",
+                        models.len()
+                    );
+                    if !models.is_empty()
+                        && !models.iter().any(|m| m.name.eq_ignore_ascii_case(&s.ai_panel.prefs.local_model_name))
+                    {
+                        let preferred = models.iter().find(|m| m.supports_vision).unwrap_or(&models[0]);
+                        s.ai_panel.prefs.local_model_name = preferred.name.clone();
+                        let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
                     }
+                    s.ai_panel.discovered_local_models = models;
                 }
-                let count = prev.table_rows.len();
-                mutate_active_sheet(s, true, |sh| {
-                    let mut next_r = sh.max_used_row() + 1;
-                    for row in &prev.table_rows {
-                        for (c_idx, val) in row.cells.iter().enumerate() {
-                            sh.set_cell(next_r, c_idx as u16, TableCell::with_raw(val.clone()));
+                Err(err) => {
+                    s.ai_panel.local_server_ok = false;
+                    s.ai_panel.local_status_text = format!("Локальный сервер недоступен: {err}");
+                }
+            }
+            if let Some(ui) = w_bg.upgrade() {
+                project_to_ui(&s, &ui);
+            }
+        });
+    });
+}
+
+/// Downloads an Ollama Vision/Text model in one click via `POST /api/pull` with live percentage progress.
+pub fn spawn_pull_ollama_model(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>, model_id: String) {
+    let setup = state.lock().ok().and_then(|mut s| {
+        if s.ai_panel.pulling_model_id.is_some() {
+            return None;
+        }
+        s.ai_panel.pulling_model_id = Some(model_id.clone());
+        s.ai_panel.pull_progress_pct = 0;
+        s.ai_panel.local_status_text = format!("Загрузка модели {model_id} через Ollama…");
+        Some((s.ai_panel.prefs.local_endpoint_url.clone(), Arc::new(AtomicBool::new(false))))
+    });
+    let Some((endpoint, cancel)) = setup else { return };
+    refresh(state, weak);
+
+    let (st_bg, w_bg, mid_bg) = (state.clone(), weak.clone(), model_id);
+    std::thread::spawn(move || {
+        let mut last_tick = Instant::now();
+        let (st_p, w_p) = (st_bg.clone(), w_bg.clone());
+        let res = pull_ollama_model(&endpoint, &mid_bg, &cancel, |pct, status| {
+            if last_tick.elapsed().as_millis() >= 250 || pct == 100 {
+                last_tick = Instant::now();
+                let (st_u, w_u) = (st_p.clone(), w_p.clone());
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Ok(mut s) = st_u.lock() {
+                        s.ai_panel.pull_progress_pct = pct;
+                        s.ai_panel.local_status_text = format!("Загрузка: {status} ({pct}%)");
+                        if let Some(ui) = w_u.upgrade() {
+                            project_to_ui(&s, &ui);
                         }
-                        if !attached_blob_ids.is_empty() {
-                            sh.row_attachments
-                                .entry(next_r)
-                                .or_default()
-                                .extend(attached_blob_ids.clone());
-                        }
-                        next_r += 1;
                     }
                 });
-                s.set_toast(format!("Добавлено строк: {count} (1 шаг Отмены ↶)"), None);
             }
-        }
-        AiPanelContextMode::Notes => {
-            if let Some(md) = prev.note_markdown {
-                if let Some(mut note) = s.selected_note() {
-                    let before = note.clone();
-                    crate::history_sync::push_note_local_snapshot(s, &before);
-                    note.body_smart = md;
-                    note.touch();
-                    let after = note.clone();
-                    let _ = s.store.upsert_note(note);
-                    record_notes_action(
-                        s,
-                        "Применён результат ИИ к заметке",
-                        vec![before],
-                        vec![after],
-                        vec![],
-                    );
-                    s.mark_note_mutated();
-                    s.set_toast("Изменения ИИ применены к заметке (можно отменить ↶)", None);
+        });
+
+        let _ = slint::invoke_from_event_loop(move || {
+            let ok = if let Ok(mut s) = st_bg.lock() {
+                s.ai_panel.pulling_model_id = None;
+                s.ai_panel.pull_progress_pct = 0;
+                match res {
+                    Ok(()) => {
+                        s.ai_panel.prefs.local_model_name = mid_bg.clone();
+                        let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+                        s.ai_panel.local_status_text = format!("Модель {mid_bg} успешно загружена и выбрана!");
+                        true
+                    }
+                    Err(err) => {
+                        s.ai_panel.local_status_text = format!("Ошибка загрузки {mid_bg}: {err}");
+                        false
+                    }
+                }
+            } else {
+                false
+            };
+            if ok {
+                spawn_discover_local_models(&st_bg, &w_bg);
+            } else if let Ok(s) = st_bg.lock() {
+                if let Some(ui) = w_bg.upgrade() {
+                    project_to_ui(&s, &ui);
                 }
             }
-            if !prev.draft_tasks.is_empty() {
-                create_tasks_from_preview(s, &prev.draft_tasks);
-            }
-        }
-        AiPanelContextMode::Tasks => {
-            if !prev.draft_tasks.is_empty() {
-                create_tasks_from_preview(s, &prev.draft_tasks);
-            }
-        }
-    }
-    s.ai_panel.preview = None;
-}
-
-fn create_tasks_from_preview(s: &mut AppState, tasks: &[DraftTaskItem]) {
-    let fid = s.default_tasks_folder_id();
-    let mut created_ids = Vec::new();
-    let mut created_notes = Vec::new();
-    for item in tasks {
-        let mut note = Note::new_text(fid.clone(), item.title.clone(), true);
-        note.body_smart = if item.body.is_empty() {
-            format!("- [ ] {}", item.title)
-        } else {
-            item.body.clone()
-        };
-        note.todo_due = item.due_at_ms;
-        note.todo_priority = item.priority.min(3);
-        note.todo_repeat = (!item.recurrence.is_empty()).then(|| item.recurrence.clone());
-        note.tags = item.tags.clone();
-        sync_note_alarm_to_os(&note);
-        created_ids.push(note.id.clone());
-        created_notes.push(note.clone());
-        let _ = s.store.upsert_note(note);
-    }
-    let count = created_ids.len();
-    record_notes_action(
-        s,
-        format!("Создано задач ИИ ({count})"),
-        vec![],
-        created_notes,
-        created_ids,
-    );
-    s.mark_note_mutated();
-    s.set_toast(format!("Создано задач: {count} (можно отменить ↶)"), None);
+        });
+    });
 }

@@ -42,6 +42,9 @@ pub struct TableAppState {
     pub resizing_row_start: Option<(u32, u16)>,
     pub pre_resize_sheet: Option<Sheet>,
     pub voice_target_cell: Option<(String, String, u32, u16)>,
+    pub selection_mode: bool,
+    pub checked_workbook_ids: BTreeSet<String>,
+    pub checked_sheet_ids: BTreeSet<String>,
 }
 
 impl TableAppState {
@@ -134,6 +137,9 @@ impl TableAppState {
             resizing_row_start: None,
             pre_resize_sheet: None,
             voice_target_cell: None,
+            selection_mode: false,
+            checked_workbook_ids: BTreeSet::new(),
+            checked_sheet_ids: BTreeSet::new(),
         }
     }
 
@@ -247,6 +253,16 @@ impl TableAppState {
             }
         }
         all.into_iter().collect()
+    }
+
+    pub fn checked_tables_count(&self) -> usize {
+        self.checked_workbook_ids.len() + self.checked_sheet_ids.len()
+    }
+
+    pub fn clear_selection_checks(&mut self) {
+        self.checked_workbook_ids.clear();
+        self.checked_sheet_ids.clear();
+        self.selection_mode = false;
     }
 }
 

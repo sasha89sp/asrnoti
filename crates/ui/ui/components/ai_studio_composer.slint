@@ -1,0 +1,184 @@
+import { Theme } from "../theme.slint";
+import { AiPanelState } from "../ai_panel_state.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
+
+/// Bottom composer of AI Studio left column: attached files strip, multiline input
+/// (Enter send / Shift+Enter newline), inline Voice dictation, Build Edits, Privacy badge & Stop/Send.
+export component AiStudioComposer inherits Rectangle {
+    vertical-stretch: 0;
+    background: Colors.transparent;
+
+    VerticalLayout {
+        spacing: 6px;
+
+        if AiPanelState.attached-files.length > 0 : HorizontalLayout {
+            vertical-stretch: 0;
+            spacing: 5px;
+            alignment: start;
+            for fname in AiPanelState.attached-files : StatusBadge {
+                text: fname;
+                has-icon: true;
+                icon: @image-url("../icons/attach.svg");
+                tone: 1;
+            }
+            FluentButton {
+                label: "Очистить";
+                compact: true;
+                danger: true;
+                clicked => { AiPanelState.clear-attachments(); }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: prompt-inp.has-focus ? Theme.accent : Theme.border-strong;
+            background: Theme.bg-input;
+
+            VerticalLayout {
+                padding: 7px;
+                spacing: 6px;
+
+                Rectangle {
+                    height: 54px;
+                    background: Colors.transparent;
+                    clip: true;
+
+                    if AiPanelState.prompt-input == "" : Text {
+                        x: 2px;
+                        y: 2px;
+                        width: parent.width - 4px;
+                        text: "Напишите запрос (Enter — отправить, Shift+Enter — новая строка) или нажмите микрофон...";
+                        font-size: 11.5px;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                    }
+
+                    FocusScope {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        key-pressed(ev) => {
+                            if ev.text == Key.Return && !ev.modifiers.shift {
+                                if !AiPanelState.busy && !AiPanelState.local-overflow-visible {
+                                    AiPanelState.run-prompt(AiPanelState.prompt-input);
+                                }
+                                return accept;
+                            }
+                            if ev.modifiers.control && (ev.text == "м" || ev.text == "М") { prompt-inp.paste(); return accept; }
+                            if ev.modifiers.control && (ev.text == "с" || ev.text == "С") { prompt-inp.copy(); return accept; }
+                            if ev.modifiers.control && (ev.text == "ч" || ev.text == "Ч") { prompt-inp.cut(); return accept; }
+                            if ev.modifiers.control && (ev.text == "ф" || ev.text == "Ф") { prompt-inp.select-all(); return accept; }
+                            return reject;
+                        }
+
+                        prompt-flick := Flickable {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width;
+                            height: parent.height;
+                            content-height: max(parent.height, prompt-inp.preferred-height + 8px);
+
+                            prompt-inp := TextInput {
+                                x: 2px;
+                                y: 2px;
+                                width: parent.width - 4px;
+                                height: max(prompt-flick.height - 4px, self.min-height);
+                                text <=> AiPanelState.prompt-input;
+                                font-size: 12px;
+                                color: Theme.text;
+                                single-line: false;
+                                wrap: word-wrap;
+                                selection-background-color: Theme.accent;
+                                selection-foreground-color: #ffffff;
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: 5px;
+
+                    HorizontalLayout {
+                        spacing: 4px;
+                        FluentButton {
+                            has-icon: true;
+                            icon: @image-url("../icons/attach.svg");
+                            compact: true;
+                            tooltip: "Прикрепить фото, чек или PDF";
+                            clicked => { AiPanelState.pick-attachments(); }
+                        }
+                        FluentButton {
+                            has-icon: true;
+                            icon: @image-url("../icons/paste.svg");
+                            compact: true;
+                            tooltip: "Вставить текст из буфера";
+                            clicked => { AiPanelState.paste-clipboard-attachment(); }
+                        }
+                        FluentButton {
+                            label: AiPanelState.voice-recording ? "Стоп" : "";
+                            has-icon: true;
+                            icon: AiPanelState.voice-recording ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
+                            compact: true;
+                            danger: AiPanelState.voice-recording;
+                            tooltip: AiPanelState.voice-recording ? "Завершить диктовку" : "Продиктовать запрос голосом";
+                            clicked => { AiPanelState.toggle-voice-input(); }
+                        }
+                        FluentButton {
+                            label: "Собрать правки";
+                            has-icon: true;
+                            icon: @image-url("../icons/sparkles.svg");
+                            compact: true;
+                            tooltip: "Собрать структурированные правки для правого предпросмотра";
+                            clicked => { AiPanelState.build-structured-edits(); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 5px;
+                        VerticalLayout {
+                            horizontal-stretch: 0;
+                            alignment: center;
+                            StatusBadge {
+                                text: AiPanelState.privacy-route-label;
+                                has-icon: true;
+                                icon: AiPanelState.privacy-is-local ? @image-url("../icons/lock.svg") : @image-url("../icons/globe.svg");
+                                tone: AiPanelState.privacy-is-local ? 2 : 0;
+                            }
+                        }
+                        if AiPanelState.attached-files.length > 0 && !AiPanelState.busy : FluentButton {
+                            label: "В очередь";
+                            compact: true;
+                            tooltip: "Сохранить чек в шифрованную E2EE-очередь";
+                            clicked => { AiPanelState.enqueue-offline-request(); }
+                        }
+                        if !AiPanelState.busy : FluentButton {
+                            label: "Отправить";
+                            has-icon: true;
+                            icon: @image-url("../icons/sparkles.svg");
+                            compact: true;
+                            accent: !AiPanelState.local-overflow-visible;
+                            danger: AiPanelState.local-overflow-visible;
+                            clicked => {
+                                if !AiPanelState.local-overflow-visible {
+                                    AiPanelState.run-prompt(AiPanelState.prompt-input);
+                                }
+                            }
+                        }
+                        if AiPanelState.busy : FluentButton {
+                            label: "Стоп";
+                            has-icon: true;
+                            icon: @image-url("../icons/stop.svg");
+                            compact: true;
+                            danger: true;
+                            clicked => { AiPanelState.stop-request(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

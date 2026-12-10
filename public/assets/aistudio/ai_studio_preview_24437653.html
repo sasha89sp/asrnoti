@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceNote — Финальный симулятор ИИ-Студии (Офлайн Текст+Фото + Чекбоксы)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Consolas', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    @keyframes pulseSoft { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+    .pulse-soft { animation: pulseSoft 1.1s infinite; }
+    .col-splitter { width: 6px; cursor: col-resize; transition: background 0.15s; }
+    .col-splitter:hover, .col-splitter.active { background: rgba(139, 92, 246, 0.55); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(113, 113, 122, 0.35); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(139, 92, 246, 0.55); }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 font-sans min-h-screen flex flex-col transition-colors duration-200 selection:bg-violet-600/30">
+
+  <!-- Верхняя панель симулятора -->
+  <header class="sticky top-0 z-30 bg-zinc-900/95 border-b border-zinc-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs backdrop-blur">
+    <div class="flex items-center gap-2 flex-wrap">
+      <span class="font-bold uppercase tracking-wider text-[10px] text-zinc-400">Финальный симулятор</span>
+      <div class="inline-flex bg-zinc-950 border border-zinc-800 rounded-lg p-0.5">
+        <button id="btnPlatDesktop" onclick="setPlatform('desktop')" class="px-2.5 py-1 rounded-md font-medium bg-zinc-800 text-white transition">Windows</button>
+        <button id="btnPlatMobile" onclick="setPlatform('mobile')" class="px-2.5 py-1 rounded-md font-medium text-zinc-400 hover:text-white transition">Android</button>
+      </div>
+      <div class="inline-flex bg-zinc-950 border border-zinc-800 rounded-lg p-0.5">
+        <button id="btnThemeDark" onclick="setTheme('dark')" class="px-2 py-1 rounded-md font-medium bg-zinc-800 text-white transition">Тёмная</button>
+        <button id="btnThemeLight" onclick="setTheme('light')" class="px-2 py-1 rounded-md font-medium text-zinc-400 hover:text-white transition">Светлая</button>
+      </div>
+      <button id="btnNetToggle" onclick="toggleOfflineSim()" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 font-semibold transition">
+        🌐 Онлайн
+      </button>
+    </div>
+
+    <!-- 5 сценариев работы -->
+    <div class="flex items-center gap-1 flex-wrap">
+      <button id="scBtnTables" onclick="loadScenario('tables')" class="px-2.5 py-1 rounded-lg bg-violet-600 text-white font-semibold transition">📊 Таблицы (чекбоксы)</button>
+      <button id="scBtnRange" onclick="loadScenario('range')" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium transition">🔲 Ячейки B2:D5</button>
+      <button id="scBtnTasks" onclick="loadScenario('tasks')" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium transition">☑ 3 задачи</button>
+      <button id="scBtnFragment" onclick="loadScenario('fragment')" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium transition">✂ Фрагмент + :/id</button>
+      <button id="scBtnFree" onclick="loadScenario('free')" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium transition">💬 Свободный</button>
+    </div>
+  </header>
+
+  <!-- Основная сцена -->
+  <main class="flex-1 flex justify-center items-start p-3 sm:p-5 overflow-auto">
+    <div id="studioShell" style="max-width: 1240px; height: 780px;" class="w-full bg-white dark:bg-[#111115] text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col transition-all duration-200 relative">
+
+      <!-- Шапка ИИ-Студии -->
+      <div class="bg-zinc-50 dark:bg-[#16161b] border-b border-zinc-200 dark:border-zinc-800 px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0 flex-wrap">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-6 h-6 rounded-lg bg-violet-600 text-white flex items-center justify-center font-bold text-xs shadow-sm shrink-0">✦</div>
+          <span class="font-bold text-sm truncate">ИИ-Студия</span>
+          <span id="studioSectionBadge" class="px-2 py-0.5 rounded-full bg-violet-600/15 text-violet-600 dark:text-violet-400 border border-violet-500/30 text-[11px] font-semibold shrink-0">Таблицы</span>
+          <span id="offlineQueueBadge" class="hidden px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30 text-[10.5px] font-semibold shrink-0 cursor-pointer" onclick="processOfflineQueue()">⏳ Очередь: 0</span>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+          <!-- Переключатель движка + статус локального сервера -->
+          <div class="inline-flex bg-zinc-200/80 dark:bg-[#0e0e12] border border-zinc-300 dark:border-zinc-800 p-0.5 rounded-lg text-[11px] items-center">
+            <button id="btnModelFlash" onclick="setModel('Flash')" class="px-2 py-0.5 rounded-md font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition">Flash</button>
+            <button id="btnModelPro" onclick="setModel('Pro')" class="px-2 py-0.5 rounded-md font-semibold bg-violet-600 text-white shadow-sm transition">Pro</button>
+            <button id="btnModelLocal" onclick="setModel('Local')" class="px-2 py-0.5 rounded-md font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition flex items-center gap-1.5" title="Локальный офлайн-движок (Текст + Фото)">
+              <span id="localStatusDot" class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+              <span>🏠 Локальный</span>
+            </button>
+          </div>
+
+          <!-- Селектор локальной модели (виден при выбранном 🏠 Локальный) -->
+          <select id="localModelSelect" onchange="onLocalModelChange(this.value)" class="hidden bg-white dark:bg-[#1e1e25] border border-emerald-500/45 rounded-lg px-2 py-1 text-[11px] font-medium focus:outline-none">
+            <option value="qwen2.5-vl:7b" selected>qwen2.5-vl:7b · 📷 Фото+Текст (8k)</option>
+            <option value="gemma3:4b">gemma3:4b · 📷 Фото+Текст (8k)</option>
+            <option value="minicpm-v:8b">minicpm-v:8b · 📷 OCR+Текст (8k)</option>
+            <option value="qwen2.5:7b">qwen2.5:7b · Только текст (8k)</option>
+          </select>
+
+          <button onclick="openHistoryModal()" class="px-2 py-1 rounded-lg bg-white dark:bg-[#1e1e25] hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-[11px] font-medium transition">🕘 История</button>
+          <button onclick="openStyleModal()" class="px-2 py-1 rounded-lg bg-white dark:bg-[#1e1e25] hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-[11px] font-medium transition">⚙ Стиль / Модели</button>
+          <button onclick="loadScenario('free')" class="px-2 py-1 rounded-lg bg-white dark:bg-[#1e1e25] hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 text-[11px] font-medium transition">+ Чат</button>
+          <button onclick="showToast('ИИ-Студия свёрнута (Ctrl+J)')" class="w-7 h-7 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center text-xs transition">✕</button>
+        </div>
+      </div>
+
+      <!-- Мобильные вкладки (Android) -->
+      <div id="mobileTabBar" class="hidden grid-cols-2 bg-zinc-100 dark:bg-[#131318] border-b border-zinc-200 dark:border-zinc-800 p-1.5 gap-1.5 shrink-0 text-xs">
+        <button id="mTabChat" onclick="setMobileTab('chat')" class="py-1.5 rounded-lg bg-violet-600 text-white font-semibold transition">💬 Чат с ИИ</button>
+        <button id="mTabPreview" onclick="setMobileTab('preview')" class="py-1.5 rounded-lg bg-white dark:bg-[#1d1d24] text-zinc-600 dark:text-zinc-300 font-semibold flex items-center justify-center gap-1.5 transition">
+          <span>👁 Предпросмотр</span>
+          <span id="mPreviewCount" class="px-1.5 py-0.2 rounded-full bg-violet-600/20 text-violet-500 font-mono text-[10px]">0</span>
+        </button>
+      </div>
+
+      <!-- Тело 2-колоночной ИИ-Студии -->
+      <div id="studioSplitWrap" class="flex-1 flex min-h-0 overflow-hidden relative">
+
+        <!-- ЛЕВАЯ КОЛОНКА: Единый контекст + Диалог + Потоковый вывод + Ввод -->
+        <section id="leftChatCol" style="width: 44%;" class="w-full md:min-w-[310px] md:max-w-[70%] border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#131318] flex flex-col min-h-0 shrink-0"
+          ondragover="event.preventDefault(); this.classList.add('ring-2','ring-inset','ring-violet-500');"
+          ondragleave="this.classList.remove('ring-2','ring-inset','ring-violet-500');"
+          ondrop="event.preventDefault(); this.classList.remove('ring-2','ring-inset','ring-violet-500'); attachReceiptDemo();">
+
+          <!-- Полоска контекста -->
+          <div class="px-3 py-2 border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-[#16161c] shrink-0 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Контекст ИИ</span>
+                <span id="tokenCounterBadge" class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-mono text-[10px] font-semibold">~1.6k ток.</span>
+              </div>
+              <button onclick="openContextPicker('table')" class="px-2 py-0.5 rounded-md bg-violet-600/15 hover:bg-violet-600/25 text-violet-600 dark:text-violet-400 text-[11px] font-semibold transition">
+                ☑ Выбрать / + Добавить
+              </button>
+            </div>
+            <div id="contextChips" class="flex flex-wrap gap-1.5"></div>
+
+            <!-- Блок правил и объёма для таблиц -->
+            <div id="tableContextControls" class="hidden pt-1 border-t border-zinc-200/70 dark:border-zinc-800 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+              <select id="sheetRuleSel" onchange="showToast('Правило листа: ' + this.selectedOptions[0].text)" class="flex-1 min-w-[140px] bg-zinc-100 dark:bg-[#101015] border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-1 focus:outline-none">
+                <option value="utilities">Правило: ЖКХ (порядок услуг → C)</option>
+                <option value="auto">Правило: Авто (по шапке листа)</option>
+                <option value="receipt">Правило: Чек магазина → до ИТОГО</option>
+              </select>
+              <select id="tableScopeSel" onchange="updateTokenCounter();updatePrivacyAndLocalState();" class="bg-zinc-100 dark:bg-[#101015] border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-1 focus:outline-none">
+                <option value="selection">Выделение (B2:D5)</option>
+                <option value="sample" selected>Шапка + 20 строк</option>
+                <option value="all">Весь лист (5 000 стр.)</option>
+              </select>
+            </div>
+
+            <!-- Предупреждение о Vision для чисто текстовой локальной модели -->
+            <div id="localVisionWarn" class="hidden p-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-600 dark:text-amber-300 text-[11px] flex items-center justify-between gap-2">
+              <span>⚠ Модель <code>qwen2.5:7b</code> не видит фото/PDF.</span>
+              <div class="flex items-center gap-1 shrink-0">
+                <button onclick="switchToLocalVision()" class="px-2 py-0.5 rounded bg-emerald-600 text-white font-bold">qwen2.5-vl</button>
+                <button onclick="setModel('Flash')" class="px-2 py-0.5 rounded bg-amber-500 text-zinc-950 font-bold">Flash</button>
+              </div>
+            </div>
+
+            <!-- Жёсткая страховка от переполнения окна локальной LLM -->
+            <div id="localOverflowWarn" class="hidden p-2 rounded-lg bg-red-500/15 border border-red-500/40 text-red-500 dark:text-red-300 text-[11px] flex items-center justify-between gap-2">
+              <span>⛔ Контекст (~16k) больше окна локальной модели (8k).</span>
+              <button onclick="fixLocalOverflow()" class="px-2 py-0.5 rounded bg-red-500 text-white font-bold shrink-0">Шапка + 20</button>
+            </div>
+          </div>
+
+          <!-- Лента диалога -->
+          <div id="chatMessages" class="flex-1 overflow-y-auto p-3 space-y-3 text-xs"></div>
+
+          <!-- Мягкий фолбэк при сбое / нестрогом JSON -->
+          <div id="errorRecoveryBar" class="hidden mx-2.5 mb-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-[11px] text-amber-600 dark:text-amber-300 space-y-1.5">
+            <div>⚠ Локальная модель вернула нестрогий JSON (фото и текст сохранены).</div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button onclick="retryLastMessage()" class="px-2 py-1 rounded bg-violet-600 text-white font-semibold">↻ Повторить строго в JSON</button>
+              <button onclick="insertFallbackAsText()" class="px-2 py-1 rounded bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-medium">📝 Вставить как текст</button>
+              <button onclick="showRawErrorResponse()" class="px-2 py-1 rounded bg-zinc-200 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">Сырой ответ</button>
+            </div>
+          </div>
+
+          <!-- Нижний блок ввода -->
+          <div class="p-2.5 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#15151b] space-y-2 shrink-0">
+            <!-- Быстрые действия + Мои команды ★ -->
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <div id="quickActionChips" class="flex items-center gap-1.5"></div>
+              <button onclick="saveCustomCommand()" class="px-2 py-1 rounded-full bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[10.5px] font-semibold whitespace-nowrap shrink-0 transition" title="Сохранить свой частый промпт">
+                + ★ Команда
+              </button>
+            </div>
+
+            <div class="rounded-xl bg-zinc-100 dark:bg-[#0f0f13] border border-zinc-300 dark:border-zinc-700 focus-within:border-violet-500 transition p-2 flex flex-col gap-1.5">
+              <textarea id="chatInput" rows="3"
+                class="w-full bg-transparent text-xs leading-relaxed resize-none focus:outline-none placeholder:text-zinc-500"
+                placeholder="Спросите вопрос (чат) или попросите правку (предпросмотр)... Подсказка: введите «сколько?» или «json» для теста"
+                onkeydown="onChatInputKeydown(event)"
+                onpaste="onChatPaste(event)"></textarea>
+
+              <div class="flex items-center justify-between gap-2 pt-1 border-t border-zinc-200/70 dark:border-zinc-800 flex-wrap">
+                <div class="flex items-center gap-1">
+                  <button onclick="attachReceiptDemo()" class="px-2 py-1 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 text-[11px] font-medium transition" title="Фото сжимается до 1600px для ИИ, оригинал в E2EE">
+                    📎 Чек / PDF
+                  </button>
+                  <button id="btnVoiceInput" onclick="toggleVoiceInput()" class="px-2 py-1 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 text-[11px] font-medium transition">
+                    🎙️ Голос
+                  </button>
+                  <button onclick="triggerBuildPreview()" class="px-2 py-1 rounded-lg bg-violet-600/15 hover:bg-violet-600/25 text-violet-600 dark:text-violet-400 text-[11px] font-semibold transition" title="Перейти от обсуждения к сборке предпросмотра">
+                    ✦ Собрать правки
+                  </button>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                  <span id="privacyRouteBadge" class="text-[10px] font-medium text-zinc-400 hidden sm:inline">☁ Gemini Pro</span>
+                  <button id="btnStopGen" onclick="stopGeneration()" class="hidden px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-500 border border-red-500/35 text-xs font-semibold transition">
+                    ⏹ Стоп
+                  </button>
+                  <button id="btnSendMsg" onclick="sendChatMessage()" class="px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-1 transition shadow-sm">
+                    <span id="btnSendLabel">Отправить</span>
+                    <span>→</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Подвижный разделитель колонок -->
+        <div id="colSplitter" class="hidden md:block col-splitter bg-transparent shrink-0" title="Потяните, чтобы изменить ширину колонок"></div>
+
+        <!-- ПРАВАЯ КОЛОНКА: Умный обзор контекста → Предпросмотр с кликабельной 🎯 Цель -->
+        <section id="rightPreviewCol" class="flex-1 bg-white dark:bg-[#101014] flex flex-col min-h-0 min-w-0">
+
+          <!-- Шапка правой колонки + кликабельная 🎯 Цель (с кросс-преобразованием) -->
+          <div class="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-[#141419] space-y-1.5 shrink-0">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-2 min-w-0">
+                <span id="previewTypeIcon" class="text-sm">📊</span>
+                <span id="previewHeaderTitle" class="font-bold text-xs truncate">Предпросмотр</span>
+                <span id="previewStatusBadge" class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[10px] font-semibold shrink-0">Ожидает подтверждения</span>
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <!-- Переключатель: Обзор контекста / Предпросмотр -->
+                <div class="inline-flex bg-zinc-200/80 dark:bg-[#0e0e12] p-0.5 rounded-lg text-[10.5px]">
+                  <button id="rpOverviewBtn" onclick="setRightPaneMode('overview')" class="px-2 py-0.5 rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition">Обзор</button>
+                  <button id="rpPreviewBtn" onclick="setRightPaneMode('preview')" class="px-2 py-0.5 rounded-md bg-white dark:bg-[#22222b] font-semibold shadow-sm transition">Предпросмотр</button>
+                </div>
+
+                <!-- Режимы предпросмотра для заметок -->
+                <div id="notePreviewModes" class="hidden inline-flex bg-zinc-200/80 dark:bg-[#0e0e12] p-0.5 rounded-lg text-[10.5px]">
+                  <button id="npClean" onclick="setNotePreviewMode('clean')" class="px-2 py-0.5 rounded-md bg-white dark:bg-[#22222b] font-semibold shadow-sm transition">Итог</button>
+                  <button id="npDiff" onclick="setNotePreviewMode('diff')" class="px-2 py-0.5 rounded-md text-zinc-500 dark:text-zinc-400 transition">Было→Стало</button>
+                  <button id="npEdit" onclick="setNotePreviewMode('edit')" class="px-2 py-0.5 rounded-md text-zinc-500 dark:text-zinc-400 transition">Править</button>
+                </div>
+
+                <!-- Галочки для задач -->
+                <div id="tasksPreviewControls" class="hidden flex items-center gap-1 text-[10.5px]">
+                  <button onclick="toggleAllPreviewTasks(true)" class="text-violet-500 hover:underline font-medium">Все</button>
+                  <span class="text-zinc-400">/</span>
+                  <button onclick="toggleAllPreviewTasks(false)" class="text-zinc-500 hover:underline">Снять</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Кликабельная 🎯 Цель (смена листа/заметки и кросс-преобразование!) -->
+            <div class="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+              <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                <span class="font-semibold text-violet-600 dark:text-violet-400 shrink-0">🎯 Цель:</span>
+                <select id="targetDestSelect" onchange="onTargetDestChange(this.value)" class="max-w-full bg-white dark:bg-[#1c1c24] border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-0.5 text-[11px] font-medium focus:outline-none focus:border-violet-500">
+                  <option value="sheet_dec">📊 Лист «Декабрь» (обновить)</option>
+                  <option value="sheet_new">📊 + Создать новый лист</option>
+                  <option value="tasks_new">☑ Преобразовать в Задачи (кросс-режим)</option>
+                  <option value="note_frag">✂ Заменить выделенный фрагмент</option>
+                  <option value="note_new">📝 + Создать новую заметку</option>
+                </select>
+              </div>
+              <button onclick="simulateRevConflict()" class="text-[10px] text-zinc-400 hover:text-amber-400 underline shrink-0" title="Проверить защиту от устаревшего rev при синхронизации">
+                Тест rev-конфликта
+              </button>
+            </div>
+          </div>
+
+          <!-- Баннер rev-конфликта синхронизации -->
+          <div id="revConflictBanner" class="hidden mx-4 mt-3 p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/45 text-amber-600 dark:text-amber-300 text-[11px] flex items-center justify-between gap-2">
+            <span>⚠ Запись обновилась по синхронизации (Android · rev #53). Пересобрать предпросмотр поверх новой версии?</span>
+            <button onclick="resolveRevConflict()" class="px-2.5 py-1 rounded-lg bg-amber-500 text-zinc-950 font-bold shrink-0">Пересобрать</button>
+          </div>
+
+          <!-- Основной холст -->
+          <div id="previewCanvas" class="flex-1 overflow-y-auto p-4 text-xs"></div>
+
+          <!-- Нижняя панель безопасного применения -->
+          <div class="px-4 py-2.5 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#141419] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <span id="previewFooterHint" class="text-[11px] text-zinc-500 dark:text-zinc-400">Атомарный откат через ↶ · Автосброс чекбоксов</span>
+            <div id="previewFooterActions" class="flex items-center gap-2 flex-wrap"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Единое окно выбора с чекбоксами: Таблицы / Заметки / Задачи / Файлы -->
+      <div id="contextPickerModal" class="hidden absolute inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeContextPicker()">
+        <div class="w-full max-w-lg bg-white dark:bg-[#16161c] border border-zinc-300 dark:border-zinc-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[84%]">
+          <div class="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+            <span class="font-bold text-sm">☑ Выбрать объекты для ИИ (единые чекбоксы)</span>
+            <button onclick="closeContextPicker()" class="text-zinc-400 hover:text-zinc-100 px-1.5">✕</button>
+          </div>
+          <div class="px-4 pt-2.5 pb-2 border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-1.5 text-xs flex-wrap">
+            <button id="pkTabAll" onclick="setPickerTab('all')" class="px-2.5 py-1 rounded-lg bg-violet-600 text-white font-semibold transition">Все</button>
+            <button id="pkTabTable" onclick="setPickerTab('table')" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-[#22222b] text-zinc-600 dark:text-zinc-300 font-medium transition">📊 Таблицы и листы</button>
+            <button id="pkTabNote" onclick="setPickerTab('note')" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-[#22222b] text-zinc-600 dark:text-zinc-300 font-medium transition">📝 Заметки</button>
+            <button id="pkTabTask" onclick="setPickerTab('task')" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-[#22222b] text-zinc-600 dark:text-zinc-300 font-medium transition">☑ Задачи</button>
+            <button id="pkTabFile" onclick="setPickerTab('file')" class="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-[#22222b] text-zinc-600 dark:text-zinc-300 font-medium transition">📎 Чеки / PDF</button>
+          </div>
+          <div id="contextPickerList" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs"></div>
+          <div class="px-4 py-2.5 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#121217] flex items-center justify-between">
+            <span id="pickerSelectedSummary" class="text-[11px] text-zinc-400">Выбрано: 0</span>
+            <button onclick="closeContextPicker()" class="px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold">Готово</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Модальное окно «🕘 История» -->
+      <div id="historyModal" class="hidden absolute inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeHistoryModal()">
+        <div class="w-full max-w-md bg-white dark:bg-[#16161c] border border-zinc-300 dark:border-zinc-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+          <div class="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+            <span class="font-bold text-sm">🕘 Недавние диалоги (SQLCipher)</span>
+            <button onclick="closeHistoryModal()" class="text-zinc-400 hover:text-zinc-100 px-1.5">✕</button>
+          </div>
+          <div class="p-3 space-y-1.5 text-xs">
+            <button onclick="closeHistoryModal();loadScenario('tables')" class="w-full text-left p-2.5 rounded-xl bg-zinc-50 dark:bg-[#1d1d25] hover:bg-violet-600/15 border border-zinc-200 dark:border-zinc-800 transition">
+              <div class="font-semibold">📊 Ноябрь + Декабрь и квитанция ЖКХ</div>
+              <div class="text-[10.5px] text-zinc-400">Сегодня · 🏠 qwen2.5-vl:7b (Фото+Текст)</div>
+            </button>
+            <button onclick="closeHistoryModal();loadScenario('tasks')" class="w-full text-left p-2.5 rounded-xl bg-zinc-50 dark:bg-[#1d1d25] hover:bg-violet-600/15 border border-zinc-200 dark:border-zinc-800 transition">
+              <div class="font-semibold">☑ Разбор 3 задач на 15 декабря</div>
+              <div class="text-[10.5px] text-zinc-400">Вчера · Gemini Pro</div>
+            </button>
+            <button onclick="closeHistoryModal();loadScenario('fragment')" class="w-full text-left p-2.5 rounded-xl bg-zinc-50 dark:bg-[#1d1d25] hover:bg-violet-600/15 border border-zinc-200 dark:border-zinc-800 transition">
+              <div class="font-semibold">✂ Правка абзаца с защитой :/id вложений</div>
+              <div class="text-[10.5px] text-zinc-400">2 дня назад · 🏠 gemma3:4b</div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Модальное окно «⚙ Стиль и Офлайн-модели (Текст + Фото)» -->
+      <div id="styleModal" class="hidden absolute inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this)closeStyleModal()">
+        <div class="w-full max-w-lg bg-white dark:bg-[#16161c] border border-zinc-300 dark:border-zinc-700 rounded-2xl shadow-2xl p-4 space-y-3 text-xs max-h-[86%] overflow-y-auto">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-sm">⚙ Личный стиль и Офлайн-модели (Текст + Фото)</span>
+            <button onclick="closeStyleModal()" class="text-zinc-400 hover:text-zinc-100">✕</button>
+          </div>
+
+          <div class="space-y-1">
+            <label class="text-[11px] font-semibold text-zinc-400">Ваш системный стиль по умолчанию</label>
+            <textarea id="userStylePrompt" rows="2" class="w-full rounded-xl bg-zinc-100 dark:bg-[#101015] border border-zinc-300 dark:border-zinc-700 p-2 text-xs focus:outline-none focus:border-violet-500">Отвечай кратко, на русском, без воды. Задачи начинай с глагола, суммы в ₽.</textarea>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <label class="text-[11px] font-semibold text-zinc-400">Локальный сервер (Ollama / LM Studio / llama.cpp)</label>
+              <span class="text-[10.5px] text-emerald-500 font-semibold">● Подключено (автосписок OK)</span>
+            </div>
+            <input id="localLlmUrl" type="text" value="http://127.0.0.1:11434" class="w-full rounded-lg bg-zinc-100 dark:bg-[#101015] border border-zinc-300 dark:border-zinc-700 px-2.5 py-1.5 font-mono text-[11px]" />
+          </div>
+
+          <!-- Готовый каталог офлайн-моделей Текст + Фото -->
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-semibold text-zinc-400">Каталог офлайн-моделей (UserData/models/ · Ollama)</div>
+            <div class="space-y-1.5">
+              <div class="p-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/5 flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-bold">qwen2.5-vl:7b <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-500 text-[10px]">📷 Фото + Текст</span></div>
+                  <div class="text-[10.5px] text-zinc-400">5.5 ГБ · Отлично читает русские чеки, квитанции и таблицы</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-500 font-semibold text-[10.5px]">Установлена ✓</span>
+              </div>
+              <div class="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#1c1c24] flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-bold">gemma3:4b <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-500 text-[10px]">📷 Фото + Текст</span></div>
+                  <div class="text-[10.5px] text-zinc-400">3.3 ГБ · Компактная и быстрая для ноутбуков</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-500 font-semibold text-[10.5px]">Установлена ✓</span>
+              </div>
+              <div class="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#1c1c24] flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-bold">minicpm-v:8b <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-500 text-[10px]">📷 OCR + Текст</span></div>
+                  <div class="text-[10.5px] text-zinc-400">5.5 ГБ · Точный OCR мелкого шрифта на чеках</div>
+                </div>
+                <button onclick="showToast('⬇ Загрузка minicpm-v:8b в UserData/models/...')" class="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold text-[10.5px]">Скачать</button>
+              </div>
+              <div class="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#1c1c24] flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-bold">qwen2.5:7b <span class="ml-1 px-1.5 py-0.5 rounded bg-zinc-500/20 text-zinc-400 text-[10px]">Только текст</span></div>
+                  <div class="text-[10.5px] text-zinc-400">4.7 ГБ · Быстрая орфография, тезисы и разбор задач</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-500 font-semibold text-[10.5px]">Установлена ✓</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-1">
+            <button onclick="closeStyleModal()" class="px-3 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 font-medium">Закрыть</button>
+            <button onclick="closeStyleModal();showToast('⚙ Настройки стиля и моделей сохранены')" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold">Сохранить</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Toast с атомарной отменой (↶) -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-zinc-900 dark:bg-zinc-800 text-white border border-violet-500/60 text-xs font-medium shadow-2xl opacity-0 pointer-events-none transition-opacity duration-200 z-50 flex items-center gap-3">
+    <span id="toastText"></span>
+    <button id="toastUndoBtn" onclick="undoLastApply()" class="hidden px-2 py-0.5 rounded-full bg-violet-600 hover:bg-violet-500 text-white font-semibold text-[11px] pointer-events-auto">↶ Отменить</button>
+  </div>
+
+  <script>
+    const allVaultItems = [
+      { id: "s_dec", type: "table", icon: "📊", label: "Бюджет 2026 → Декабрь", meta: "Лист таблицы · 6 строк · Правило «ЖКХ»", sample: "Электроэнергия: 2 950 ₽ · Интернет: 2 500 ₽ · Транспорт: 7 400 ₽" },
+      { id: "s_nov", type: "table", icon: "📊", label: "Бюджет 2026 → Ноябрь", meta: "Лист таблицы · 5 строк", sample: "Электроэнергия: 3 050 ₽ · Интернет: 2 500 ₽ · ИТОГО: 45 900 ₽" },
+      { id: "s_range", type: "table", icon: "🔲", label: "Бюджет 2026 → Декабрь · B2:D5", meta: "Выделенный блок ячеек (только внутри диапазона)", sample: "B2:D5 · План / Факт / Остаток (4 строки)" },
+      { id: "s_tech", type: "table", icon: "📊", label: "Учёт техники.xlsx → Устройства", meta: "Отдельная книга · 4 строки", sample: "HyperX SoloCast (6 900 ₽), Sony WH-1000XM5 (32 000 ₽)" },
+      { id: "t1", type: "task", icon: "☑", label: "Закрыть маме счёт в Яндекс (15.12)", meta: "Задача · 15.12.2026 10:00", sample: "Проверить остаток и получить справку о закрытии" },
+      { id: "t2", type: "task", icon: "☑", label: "Маша — проверить переход СИМ", meta: "Задача · Сегодня 10:00", sample: "Уточнить статус переноса номера у оператора" },
+      { id: "t3", type: "task", icon: "☑", label: "Тинькофф (мой кредит)", meta: "Задача · 15.12.2026 10:00", sample: "Проверить списание и занести в таблицу Декабрь" },
+      { id: "n_frag", type: "note", icon: "✂", label: "Фрагмент (178 симв.) · «Выписка»", meta: "Выделенный абзац + ссылка на скан :/9f8e7d", sample: "15.12.26 - открыл у мамы счёт + ![chek.png](:/9f8e7d)" },
+      { id: "n1", type: "note", icon: "📝", label: "Заметка: Выписка и переписка", meta: "Входящие · Сегодня", sample: "Полный текст заметки с вложениями :/id" },
+      { id: "f1", type: "file", icon: "📎", label: "Квитанция_ЖКХ_Декабрь.pdf", meta: "Сжата до 1600px для ИИ · оригинал в E2EE · кэш в сессии", sample: "Электроэнергия 3 120 ₽, Интернет 2 950 ₽, ТКО 480 ₽" }
+    ];
+
+    const localModelMeta = {
+      "qwen2.5-vl:7b": { vision: true, maxTokens: 8192 },
+      "gemma3:4b": { vision: true, maxTokens: 8192 },
+      "minicpm-v:8b": { vision: true, maxTokens: 8192 },
+      "qwen2.5:7b": { vision: false, maxTokens: 8192 }
+    };
+
+    const state = {
+      platform: "desktop",
+      mobileTab: "chat",
+      model: "Pro",
+      localModel: "qwen2.5-vl:7b",
+      offline: false,
+      offlineQueue: [],
+      generating: false,
+      streamInterval: null,
+      lastUserPrompt: "",
+      scenario: "tables",
+      pickerTab: "all",
+      rightPaneMode: "preview", // overview | preview
+      notePreviewMode: "clean",
+      voiceRecording: false,
+      contextIds: [],
+      messages: [],
+      preview: null,
+      appliedOnce: false,
+      customCommands: ["★ Кратко для мамы"]
+    };
+
+    const scenarios = {
+      tables: {
+        section: "Таблицы",
+        defaultTarget: "sheet_dec",
+        contextIds: ["s_dec", "s_nov", "f1"],
+        quickActions: [
+          { label: "🧾 Разложить чек", prompt: "Разложи суммы из Квитанция_ЖКХ_Декабрь.pdf по порядку строк листа Декабрь" },
+          { label: "❓ Сколько перерасход?", prompt: "Сколько всего перерасход в Декабре по сравнению с Ноябрём?" },
+          { label: "ƒx Формула словами", prompt: "Напиши формулу суммы перерасходов через =СУММЕСЛИ" }
+        ],
+        messages: [
+          { role: "user", text: "Отметил чекбоксами листы «Ноябрь» и «Декабрь» и прикрепил квитанцию ЖКХ. Разнеси новые суммы в Декабрь по моему порядку и покажи разницу с Ноябрём." },
+          { role: "ai", text: "Разобрал `Квитанция_ЖКХ_Декабрь.pdf` (кэшировано в сессии) и сверил с «Ноябрём»:\n• Обновил столбец `C` в листе **Декабрь** (+1 новая строка перед `ИТОГО`)\n• Интернет вырос на **+450 ₽** к Ноябрю\n• Через **`🎯 Цель`** сверху можно записать в «Декабрь», создать новый лист или сразу сделать Задачи." }
+        ],
+        preview: {
+          type: "table",
+          title: "Бюджет 2026 → Декабрь (по квитанции)",
+          headers: ["#", "A · Услуга", "B · План", "C · Факт", "D · Остаток", "Статус"],
+          rows: [
+            { num: 2, status: "modified", cols: ["Электроэнергия 📎", "3 200 ₽", "2 950 → 3 120 ₽", "+80 ₽", "Из квитанции"] },
+            { num: 3, status: "modified", cols: ["Интернет и связь 📎", "2 500 ₽", "2 500 → 2 950 ₽", "−450 ₽", "+450 ₽ к Ноябрю"] },
+            { num: 4, status: "unchanged", cols: ["Транспорт и авто", "12 000 ₽", "7 400 ₽", "+4 600 ₽", "Без изменений"] },
+            { num: 5, status: "added", cols: ["Вывоз ТКО (новая) 📎", "0 ₽", "480 ₽", "−480 ₽", "+ Новая строка"] },
+            { num: 6, status: "total", cols: ["ИТОГО", "17 700 ₽", "13 950 ₽", "+3 750 ₽", "=СУММ(C2:C5)"] }
+          ]
+        }
+      },
+      range: {
+        section: "Таблицы · Блок",
+        defaultTarget: "sheet_dec",
+        contextIds: ["s_range"],
+        quickActions: [
+          { label: "🔢 Округлить до 100", prompt: "Округли суммы факта в выделенном блоке B2:D5 до сотен" },
+          { label: "🌐 Перевести блок", prompt: "Переведи названия в блоке на английский" }
+        ],
+        messages: [
+          { role: "user", text: "Выделил мышкой диапазон B2:D5. Округли суммы факта до сотни, остальной лист не трогай." },
+          { role: "ai", text: "Подготовил правки **строго внутри `B2:D5`** — остальные ячейки и строка `ИТОГО` физически защищены." }
+        ],
+        preview: {
+          type: "table",
+          title: "Точечная правка диапазона B2:D5",
+          headers: ["#", "B · План", "C · Факт", "D · Остаток"],
+          rows: [
+            { num: 2, status: "modified", cols: ["3 200 ₽", "2 950 → 3 000 ₽", "+200 ₽"] },
+            { num: 3, status: "modified", cols: ["2 500 ₽", "2 950 → 3 000 ₽", "−500 ₽"] },
+            { num: 4, status: "unchanged", cols: ["12 000 ₽", "7 400 ₽", "+4 600 ₽"] },
+            { num: 5, status: "unchanged", cols: ["3 200 ₽", "1 900 ₽", "+1 300 ₽"] }
+          ]
+        }
+      },
+      tasks: {
+        section: "Задачи",
+        defaultTarget: "tasks_new",
+        contextIds: ["t1", "t2", "t3"],
+        quickActions: [
+          { label: "⏰ Перенести сроки", prompt: "Перенеси задачи с 15 декабря на понедельник 10:00" },
+          { label: "🪜 Подзадачи", prompt: "Разбей задачу про СИМ на пошаговый чек-лист" }
+        ],
+        messages: [
+          { role: "user", text: "Выбрал через «☑ Выбрать» 3 задачи. По Маше добавь чек-лист, а платёжные поставь с напоминанием за день." },
+          { role: "ai", text: "Собрал пакет из **3 обновлений** справа. Сними лишние галочки при необходимости — при применении выделение чекбоксами сбросится автоматически." }
+        ],
+        preview: {
+          type: "tasks",
+          title: "Пакет изменений для 3 выбранных задач",
+          items: [
+            {
+              id: "p1", checked: true, action: "Обновить + чек-лист", badgeCls: "bg-violet-500/15 text-violet-400",
+              title: "Маша — проверить переход СИМ", diff: "Сегодня 10:00 · +3 подзадачи",
+              details: "- [ ] Уточнить статус MNP\n- [ ] Проверить SMS от оператора\n- [ ] Переставить SIM после переноса"
+            },
+            {
+              id: "p2", checked: true, action: "Приоритет + срок", badgeCls: "bg-amber-500/15 text-amber-400",
+              title: "Закрыть маме счёт в Яндекс", diff: "Напоминание 14.12 18:00 · 🔥 Высокий",
+              details: "Сохранить справку о закрытии счёта в заметку."
+            },
+            {
+              id: "p3", checked: true, action: "Приоритет + срок", badgeCls: "bg-amber-500/15 text-amber-400",
+              title: "Тинькофф (мой кредит)", diff: "Напоминание 14.12 18:00 · 🔥 Высокий",
+              details: "Проверить списание и внести сумму в таблицу Декабрь."
+            }
+          ]
+        }
+      },
+      fragment: {
+        section: "Заметки · Фрагмент",
+        defaultTarget: "note_frag",
+        contextIds: ["n_frag"],
+        quickActions: [
+          { label: "✓ Орфография", prompt: "Исправь ошибки только в выделенном фрагменте" },
+          { label: "✂️ Короче", prompt: "Сделай абзац короче" }
+        ],
+        messages: [
+          { role: "user", text: "Исправь орфографию в выделенном абзаце и оформи списком. Внутри есть ссылка на скан чека!" },
+          { role: "ai", text: "Готово! Обрати внимание: `core` автоматически **защитил ссылку на вложение `![chek.png](:/9f8e7d)`**, чтобы скан не отвязался от заметки." }
+        ],
+        preview: {
+          type: "fragment",
+          title: "Правка фрагмента + защита ссылок :/id",
+          preservedLinks: ["![chek.png](:/9f8e7d)"],
+          beforeText: "15.12.26 - открыл у мамы на Яндекс счет (Здраствуйте, закрыть его надо до конца месяца чтоб не списывалась комисия, еще проверить у машы симку)\n![chek.png](:/9f8e7d)",
+          afterText: "- **15.12.2026** — открыт счёт в Яндексе (мама): закрыть до конца месяца без комиссии.\n- Проверить переход SIM-карты у Маши.\n\n![chek.png](:/9f8e7d)"
+        }
+      },
+      free: {
+        section: "Свободный чат",
+        defaultTarget: "note_new",
+        contextIds: [],
+        quickActions: [
+          { label: "📋 Сделать план", prompt: "Составь короткий план на выходные" },
+          { label: "☑ Вытащить задачи", prompt: "Сделай список задач из этого текста" }
+        ],
+        messages: [
+          { role: "user", text: "Просто накидал мысли: купить подарок маме до 20 декабря (5 000 ₽), записаться на ТО машины и проверить ОСАГО." },
+          { role: "ai", text: "Разложил мысли по пунктам! Справа выбери **`🎯 Цель`** — можно сразу создать заметку, задачи или строки в таблице." }
+        ],
+        preview: {
+          type: "free",
+          title: "Свободный результат (без привязки)",
+          beforeText: "",
+          afterText: "## Личные дела (Декабрь)\n- [ ] Купить подарок маме до **20.12.2026** (5 000 ₽)\n- [ ] Записаться на плановое ТО машины\n- [ ] Проверить дату окончания ОСАГО"
+        }
+      }
+    };
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function formatSimpleMd(s) {
+      return escapeHtml(s)
+        .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+        .replace(/`([^`]+)`/g, "<code class='font-mono px-1 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-[11px]'>$1</code>");
+    }
+
+    function loadScenario(key) {
+      stopGeneration(true);
+      state.scenario = key;
+      state.appliedOnce = false;
+      state.rightPaneMode = "preview";
+      state.notePreviewMode = "clean";
+      const sc = scenarios[key];
+      state.contextIds = [...sc.contextIds];
+      state.messages = sc.messages.map(m => ({ ...m }));
+      state.preview = JSON.parse(JSON.stringify(sc.preview));
+
+      document.getElementById("studioSectionBadge").textContent = sc.section;
+      document.getElementById("targetDestSelect").value = sc.defaultTarget;
+      document.getElementById("errorRecoveryBar").classList.add("hidden");
+      document.getElementById("revConflictBanner").classList.add("hidden");
+
+      const btnMap = { tables: "scBtnTables", range: "scBtnRange", tasks: "scBtnTasks", fragment: "scBtnFragment", free: "scBtnFree" };
+      Object.keys(btnMap).forEach(k => {
+        document.getElementById(btnMap[k]).className = k === key
+          ? "px-2.5 py-1 rounded-lg bg-violet-600 text-white font-semibold transition"
+          : "px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-medium transition";
+      });
+
+      renderContextChips();
+      renderQuickActions(sc.quickActions);
+      renderMessages();
+      renderPreview();
+      updatePrivacyAndLocalState();
+    }
+
+    function renderContextChips() {
+      const box = document.getElementById("contextChips");
+      box.innerHTML = "";
+      if (!state.contextIds.length) {
+        box.innerHTML = `<span class="text-[11px] text-zinc-400 italic">Свободный режим — напишите запрос или нажмите «☑ Выбрать»</span>`;
+      } else {
+        state.contextIds.forEach(id => {
+          const item = allVaultItems.find(x => x.id === id);
+          if (!item) return;
+          const chip = document.createElement("span");
+          chip.className = "inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-[#22222b] border border-zinc-300 dark:border-zinc-700 text-[11px] font-medium max-w-full";
+          chip.innerHTML = `<span>${item.icon}</span><span class="truncate max-w-[175px]">${escapeHtml(item.label)}</span><button onclick="removeContextItem('${item.id}')" class="text-zinc-400 hover:text-red-500 ml-0.5 font-bold">×</button>`;
+          box.appendChild(chip);
+        });
+      }
+      const hasTable = state.contextIds.some(id => allVaultItems.find(x => x.id === id)?.type === "table");
+      document.getElementById("tableContextControls").classList.toggle("hidden", !hasTable);
+      updateTokenCounter();
+      updatePrivacyAndLocalState();
+    }
+
+    function removeContextItem(id) {
+      state.contextIds = state.contextIds.filter(x => x !== id);
+      renderContextChips();
+      if (state.rightPaneMode === "overview") renderPreview();
+    }
+
+    function calcTokens() {
+      let tokens = 280 + state.contextIds.length * 420;
+      const hasTable = state.contextIds.some(id => allVaultItems.find(x => x.id === id)?.type === "table");
+      if (hasTable) {
+        const sc = document.getElementById("tableScopeSel")?.value || "sample";
+        if (sc === "all") tokens += 14800;
+        else if (sc === "sample") tokens += 900;
+      }
+      return tokens;
+    }
+
+    function updateTokenCounter() {
+      const badge = document.getElementById("tokenCounterBadge");
+      const tokens = calcTokens();
+      const k = (tokens / 1000).toFixed(1);
+      badge.textContent = `~${k}k ток.`;
+      const meta = localModelMeta[state.localModel] || { maxTokens: 8192 };
+      const overflow = state.model === "Local" && tokens > meta.maxTokens;
+      if (overflow) {
+        badge.className = "px-1.5 py-0.5 rounded bg-red-500/20 text-red-500 font-mono text-[10px] font-bold";
+      } else if (tokens > 4000) {
+        badge.className = "px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 font-mono text-[10px] font-semibold";
+      } else {
+        badge.className = "px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-mono text-[10px] font-semibold";
+      }
+      return overflow;
+    }
+
+    function updatePrivacyAndLocalState() {
+      const hasFile = state.contextIds.some(id => allVaultItems.find(x => x.id === id)?.type === "file");
+      const meta = localModelMeta[state.localModel] || { vision: true, maxTokens: 8192 };
+      const visionProblem = state.model === "Local" && hasFile && !meta.vision;
+      const overflow = updateTokenCounter();
+
+      document.getElementById("localModelSelect").classList.toggle("hidden", state.model !== "Local");
+      document.getElementById("localVisionWarn").classList.toggle("hidden", !visionProblem);
+      document.getElementById("localOverflowWarn").classList.toggle("hidden", !overflow);
+      document.getElementById("btnSendMsg").disabled = overflow;
+
+      const route = document.getElementById("privacyRouteBadge");
+      const sendLbl = document.getElementById("btnSendLabel");
+      if (state.model === "Local") {
+        route.textContent = `🏠 ${state.localModel} (${meta.vision ? "Фото+Текст" : "Текст"})`;
+        route.className = "text-[10px] font-semibold text-emerald-500 hidden sm:inline";
+        sendLbl.textContent = "Отправить";
+      } else if (state.offline) {
+        route.textContent = "⏳ Офлайн-очередь E2EE";
+        route.className = "text-[10px] font-semibold text-amber-500 hidden sm:inline";
+        sendLbl.textContent = "В очередь";
+      } else {
+        route.textContent = `☁ Gemini ${state.model} (${state.contextIds.length} об.)`;
+        route.className = "text-[10px] font-medium text-zinc-400 hidden sm:inline";
+        sendLbl.textContent = "Отправить";
+      }
+    }
+
+    function onLocalModelChange(val) {
+      state.localModel = val;
+      updatePrivacyAndLocalState();
+      showToast(`🏠 Локальная модель: ${val}`);
+    }
+
+    function switchToLocalVision() {
+      state.localModel = "qwen2.5-vl:7b";
+      document.getElementById("localModelSelect").value = "qwen2.5-vl:7b";
+      updatePrivacyAndLocalState();
+      showToast("📷 Выбрана офлайн Vision-модель qwen2.5-vl:7b");
+    }
+
+    function fixLocalOverflow() {
+      document.getElementById("tableScopeSel").value = "sample";
+      updatePrivacyAndLocalState();
+      showToast("Переключено на «Шапка + 20 строк» — контекст в пределах окна 8k");
+    }
+
+    function renderQuickActions(actions) {
+      const box = document.getElementById("quickActionChips");
+      box.innerHTML = "";
+      actions.forEach(a => {
+        const b = document.createElement("button");
+        b.className = "px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-[#1e1e26] hover:bg-violet-600/15 hover:text-violet-600 dark:hover:text-violet-300 border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium whitespace-nowrap transition shrink-0";
+        b.textContent = a.label;
+        b.onclick = () => sendChatMessage(a.prompt);
+        box.appendChild(b);
+      });
+      state.customCommands.forEach(cmd => {
+        const b = document.createElement("button");
+        b.className = "px-2.5 py-1 rounded-full bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30 text-[11px] font-medium whitespace-nowrap transition shrink-0";
+        b.textContent = cmd;
+        b.onclick = () => sendChatMessage(cmd.replace(/^★\s*/, ""));
+        box.appendChild(b);
+      });
+    }
+
+    function saveCustomCommand() {
+      const inp = document.getElementById("chatInput");
+      const val = inp.value.trim() || "Вытащи суммы и сроки";
+      const label = "★ " + (val.length > 22 ? val.slice(0, 22) + "…" : val);
+      if (!state.customCommands.includes(label)) state.customCommands.push(label);
+      renderQuickActions(scenarios[state.scenario].quickActions);
+      showToast(`★ Сохранено в «Мои команды» (SQLCipher): ${label}`);
+    }
+
+    function renderMessages() {
+      const box = document.getElementById("chatMessages");
+      box.innerHTML = "";
+      state.messages.forEach((m, idx) => {
+        const wrap = document.createElement("div");
+        wrap.className = m.role === "user" ? "flex justify-end" : "flex justify-start";
+        const bubble = document.createElement("div");
+        bubble.className = m.role === "user"
+          ? "max-w-[88%] rounded-2xl rounded-br-sm bg-violet-600 text-white px-3 py-2 leading-relaxed whitespace-pre-line shadow-sm"
+          : "max-w-[92%] rounded-2xl rounded-bl-sm bg-white dark:bg-[#1c1c24] border border-zinc-200 dark:border-zinc-800 px-3 py-2 leading-relaxed whitespace-pre-line shadow-sm";
+        bubble.innerHTML = formatSimpleMd(m.text) + (m.streaming ? `<span class="inline-block w-1.5 h-3.5 bg-violet-500 ml-0.5 align-middle pulse-soft"></span>` : "") + (m.role === "ai" && !m.streaming
+          ? `<div class="mt-1.5"><button onclick="copyAiMessage(${idx})" class="inline-flex items-center gap-1 text-[10px] text-zinc-400 hover:text-violet-400 transition">📋 Копировать</button></div>`
+          : "");
+        wrap.appendChild(bubble);
+        box.appendChild(wrap);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function copyAiMessage(idx) {
+      const m = state.messages[idx];
+      if (!m) return;
+      const ta = document.createElement("textarea");
+      ta.value = m.text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta);
+      showToast("📋 Ответ ИИ скопирован");
+    }
+
+    function setRightPaneMode(mode) {
+      state.rightPaneMode = mode;
+      renderPreview();
+    }
+
+    function onTargetDestChange(dest) {
+      if (dest === "tasks_new" && state.preview.type !== "tasks") {
+        state.preview = {
+          type: "tasks",
+          title: "Кросс-преобразование → Задачи",
+          items: [
+            { id: "c1", checked: true, action: "Новая задача", badgeCls: "bg-emerald-500/15 text-emerald-500", title: "Оплатить Электроэнергию — 3 120 ₽", diff: "Срок: 15.12 · из таблицы «Декабрь»", details: "Ссылка обратно на лист Декабрь!A2" },
+            { id: "c2", checked: true, action: "Новая задача", badgeCls: "bg-emerald-500/15 text-emerald-500", title: "Проверить перерасход Интернета (+450 ₽)", diff: "Срок: Завтра 10:00 · 🔥 Высокий", details: "Ссылка обратно на лист Декабрь!A3" }
+          ]
+        };
+        showToast("🎯 Кросс-преобразование: данные таблицы переведены в Задачи!");
+      } else if (dest === "sheet_dec" && state.preview.type !== "table") {
+        state.preview = JSON.parse(JSON.stringify(scenarios.tables.preview));
+        showToast("🎯 Кросс-преобразование: предпросмотр перестроен под таблицу «Декабрь»!");
+      }
+      state.rightPaneMode = "preview";
+      renderPreview();
+    }
+
+    function renderPreview() {
+      const p = state.preview;
+      const canvas = document.getElementById("previewCanvas");
+      const noteModes = document.getElementById("notePreviewModes");
+      const taskCtrls = document.getElementById("tasksPreviewControls");
+      const footerActions = document.getElementById("previewFooterActions");
+      const mCount = document.getElementById("mPreviewCount");
+      const statusBadge = document.getElementById("previewStatusBadge");
+
+      document.getElementById("rpOverviewBtn").className = state.rightPaneMode === "overview"
+        ? "px-2 py-0.5 rounded-md bg-white dark:bg-[#22222b] font-semibold shadow-sm transition"
+        : "px-2 py-0.5 rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition";
+      document.getElementById("rpPreviewBtn").className = state.rightPaneMode === "preview"
+        ? "px-2 py-0.5 rounded-md bg-white dark:bg-[#22222b] font-semibold shadow-sm transition"
+        : "px-2 py-0.5 rounded-md text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition";
+
+      if (state.rightPaneMode === "overview") {
+        document.getElementById("previewTypeIcon").textContent = "👁";
+        document.getElementById("previewHeaderTitle").textContent = "Обзор выбранного контекста";
+        statusBadge.textContent = `${state.contextIds.length} объектов`;
+        statusBadge.className = "px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-500 border border-blue-500/30 text-[10px] font-semibold shrink-0";
+        noteModes.classList.add("hidden");
+        taskCtrls.classList.add("hidden");
+        footerActions.innerHTML = `<button onclick="setRightPaneMode('preview')" class="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold">Перейти к предпросмотру →</button>`;
+
+        if (!state.contextIds.length) {
+          canvas.innerHTML = `<div class="p-8 text-center text-zinc-400">Контекст пуст (свободный режим). Напишите запрос слева или выберите таблицы/заметки через «☑ Выбрать».</div>`;
+        } else {
+          canvas.innerHTML = `<div class="space-y-2.5">${state.contextIds.map(id => {
+            const it = allVaultItems.find(x => x.id === id);
+            if (!it) return "";
+            return `<div class="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#16161d] space-y-1">
+              <div class="font-bold flex items-center gap-1.5"><span>${it.icon}</span><span>${escapeHtml(it.label)}</span></div>
+              <div class="text-[10.5px] text-zinc-400">${escapeHtml(it.meta)}</div>
+              <div class="font-mono text-[11px] bg-white dark:bg-[#101015] border border-zinc-200 dark:border-zinc-800 rounded-lg p-2 text-zinc-600 dark:text-zinc-300">${escapeHtml(it.sample)}</div>
+            </div>`;
+          }).join("")}</div>`;
+        }
+        return;
+      }
+
+      document.getElementById("previewHeaderTitle").textContent = p.title;
+      statusBadge.textContent = state.appliedOnce ? "Применено ✓" : "Ожидает подтверждения";
+      statusBadge.className = state.appliedOnce
+        ? "px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 text-[10px] font-semibold shrink-0"
+        : "px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-[10px] font-semibold shrink-0";
+
+      const isTextLike = p.type === "fragment" || p.type === "free";
+      noteModes.classList.toggle("hidden", !isTextLike);
+      taskCtrls.classList.toggle("hidden", p.type !== "tasks");
+
+      if (p.type === "tasks") {
+        document.getElementById("previewTypeIcon").textContent = "☑";
+        const checkedCount = p.items.filter(i => i.checked).length;
+        mCount.textContent = checkedCount;
+        footerActions.innerHTML = `
+          <button onclick="applyAsNewNote()" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1e1e25] border border-zinc-300 dark:border-zinc-700 text-xs font-medium">+ Как заметку</button>
+          <button onclick="applyPreview()" class="px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold shadow-sm">✓ Применить выбранное (${checkedCount})</button>
+        `;
+        canvas.innerHTML = `<div class="space-y-2.5">${p.items.map(it => `
+          <label class="flex items-start gap-3 p-3 rounded-xl border ${it.checked ? 'border-violet-500/45 bg-violet-500/5 dark:bg-violet-500/10' : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#15151b] opacity-60'} cursor-pointer transition">
+            <input type="checkbox" ${it.checked ? 'checked' : ''} onchange="togglePreviewTask('${it.id}', this.checked)" class="mt-0.5 w-4 h-4 accent-violet-600 cursor-pointer shrink-0" />
+            <div class="flex-1 min-w-0 space-y-1">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="font-bold text-zinc-900 dark:text-zinc-100">${escapeHtml(it.title)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${it.badgeCls}">${escapeHtml(it.action)}</span>
+              </div>
+              <div class="text-[11px] font-mono text-violet-600 dark:text-violet-400">${escapeHtml(it.diff)}</div>
+              <div class="text-[11.5px] text-zinc-600 dark:text-zinc-300 bg-white/80 dark:bg-[#0e0e13] border border-zinc-200 dark:border-zinc-800 rounded-lg p-2 whitespace-pre-line font-mono leading-relaxed">${escapeHtml(it.details)}</div>
+            </div>
+          </label>`).join("")}</div>`;
+      } else if (isTextLike) {
+        document.getElementById("previewTypeIcon").textContent = p.type === "fragment" ? "✂" : "💬";
+        mCount.textContent = "1";
+
+        ["npClean", "npDiff", "npEdit"].forEach(id => {
+          const act = (id === "npClean" && state.notePreviewMode === "clean")
+            || (id === "npDiff" && state.notePreviewMode === "diff")
+            || (id === "npEdit" && state.notePreviewMode === "edit");
+          document.getElementById(id).className = act
+            ? "px-2 py-0.5 rounded-md bg-white dark:bg-[#22222b] font-semibold shadow-sm transition"
+            : "px-2 py-0.5 rounded-md text-zinc-500 dark:text-zinc-400 transition";
+        });
+
+        footerActions.innerHTML = p.type === "fragment"
+          ? `<button onclick="appendToExistingNote()" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-500 text-xs font-semibold">+ В конец</button>
+             <button onclick="applyAsNewNote()" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1e1e25] border border-zinc-300 dark:border-zinc-700 text-xs font-medium">+ Новая</button>
+             <button onclick="applyPreview()" class="px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold">✓ Заменить фрагмент</button>`
+          : `<button onclick="onTargetDestChange('sheet_dec')" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1e1e25] border border-zinc-300 dark:border-zinc-700 text-xs font-medium">+ В таблицу…</button>
+             <button onclick="onTargetDestChange('tasks_new')" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-500 text-xs font-semibold">+ В задачи</button>
+             <button onclick="applyAsNewNote()" class="px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold">+ Создать заметку</button>`;
+
+        const linkShield = (p.preservedLinks && p.preservedLinks.length)
+          ? `<div class="mb-3 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/35 text-emerald-600 dark:text-emerald-400 text-[11px] flex items-center justify-between">
+              <span>🛡 Защита вложений Joplin: сохранено ссылок <code>${escapeHtml(p.preservedLinks.join(", "))}</code></span>
+              <span class="font-bold">OK</span>
+            </div>` : "";
+
+        if (state.notePreviewMode === "diff" && p.beforeText) {
+          canvas.innerHTML = linkShield + `<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div class="rounded-xl border border-red-500/30 bg-red-500/5 p-3 space-y-1.5">
+              <div class="text-[10.5px] font-bold uppercase text-red-500">Было</div>
+              <div class="font-mono text-[11.5px] leading-relaxed whitespace-pre-line text-zinc-600 dark:text-zinc-300">${escapeHtml(p.beforeText)}</div>
+            </div>
+            <div class="rounded-xl border border-emerald-500/35 bg-emerald-500/5 p-3 space-y-1.5">
+              <div class="text-[10.5px] font-bold uppercase text-emerald-500">Стало</div>
+              <div class="font-mono text-[11.5px] leading-relaxed whitespace-pre-line text-zinc-900 dark:text-zinc-100">${escapeHtml(p.afterText)}</div>
+            </div>
+          </div>`;
+        } else if (state.notePreviewMode === "edit") {
+          canvas.innerHTML = linkShield + `<textarea class="w-full h-full min-h-[320px] rounded-xl bg-zinc-50 dark:bg-[#14141a] border border-violet-500/50 p-3 font-mono text-xs leading-relaxed focus:outline-none" oninput="state.preview.afterText = this.value">${escapeHtml(p.afterText)}</textarea>`;
+        } else {
+          canvas.innerHTML = linkShield + `<div class="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#14141a] p-4 leading-relaxed whitespace-pre-line font-sans text-[13px]">${formatSimpleMd(p.afterText)}</div>`;
+        }
+      } else if (p.type === "table") {
+        document.getElementById("previewTypeIcon").textContent = "📊";
+        const changed = p.rows.filter(r => r.status === "added" || r.status === "modified").length;
+        mCount.textContent = changed;
+        footerActions.innerHTML = `
+          <button onclick="showToast('💾 Правило сохранено для листа Декабрь')" class="px-2.5 py-1.5 rounded-lg bg-violet-500/15 text-violet-600 dark:text-violet-300 text-xs font-semibold">💾 В правила</button>
+          <button onclick="applyPreview()" class="px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold">✓ Применить (${changed})</button>
+        `;
+        canvas.innerHTML = `<div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-500 font-semibold">■ Новая строка</span>
+              <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 font-semibold">■ Обновлено</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/35 font-semibold">⚠ Антидубль: OK</span>
+          </div>
+          <div class="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
+            <table class="w-full border-collapse text-xs">
+              <thead>
+                <tr class="bg-zinc-100 dark:bg-[#18181f] text-zinc-500 dark:text-zinc-400 font-mono text-[11px]">
+                  ${p.headers.map(h => `<th class="border-b border-r border-zinc-200 dark:border-zinc-800 px-2.5 py-2 text-left">${escapeHtml(h)}</th>`).join("")}
+                </tr>
+              </thead>
+              <tbody>
+                ${p.rows.map(r => {
+                  const rowCls = r.status === "added"
+                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                    : r.status === "modified"
+                      ? "bg-amber-500/10 text-amber-800 dark:text-amber-200"
+                      : r.status === "total"
+                        ? "bg-zinc-100 dark:bg-[#1a1a22] font-bold"
+                        : "text-zinc-500 dark:text-zinc-400";
+                  return `<tr class="${rowCls}">
+                    <td class="border-b border-r border-zinc-200 dark:border-zinc-800 px-2 py-2 font-mono text-center">${r.num}</td>
+                    ${r.cols.map((c, idx) => `<td class="border-b border-r border-zinc-200 dark:border-zinc-800 px-2.5 py-2 ${idx > 0 && idx < 4 ? 'font-mono text-right' : ''}">${escapeHtml(c)}</td>`).join("")}
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+      }
+    }
+
+    function togglePreviewTask(id, checked) {
+      const it = state.preview.items.find(x => x.id === id);
+      if (it) it.checked = checked;
+      renderPreview();
+    }
+
+    function toggleAllPreviewTasks(val) {
+      if (state.preview?.type !== "tasks") return;
+      state.preview.items.forEach(i => { i.checked = val; });
+      renderPreview();
+    }
+
+    function setNotePreviewMode(mode) { state.notePreviewMode = mode; renderPreview(); }
+
+    function openContextPicker(tab = "all") {
+      state.pickerTab = tab;
+      renderContextPicker();
+      document.getElementById("contextPickerModal").classList.remove("hidden");
+    }
+
+    function setPickerTab(tab) { state.pickerTab = tab; renderContextPicker(); }
+
+    function renderContextPicker() {
+      const tabMap = { all: "pkTabAll", table: "pkTabTable", note: "pkTabNote", task: "pkTabTask", file: "pkTabFile" };
+      Object.keys(tabMap).forEach(k => {
+        document.getElementById(tabMap[k]).className = k === state.pickerTab
+          ? "px-2.5 py-1 rounded-lg bg-violet-600 text-white font-semibold transition"
+          : "px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-[#22222b] text-zinc-600 dark:text-zinc-300 font-medium transition";
+      });
+      const box = document.getElementById("contextPickerList");
+      box.innerHTML = "";
+      allVaultItems.filter(it => state.pickerTab === "all" || it.type === state.pickerTab).forEach(item => {
+        const checked = state.contextIds.includes(item.id);
+        const row = document.createElement("label");
+        row.className = `flex items-center justify-between gap-2 p-2.5 rounded-xl border cursor-pointer transition ${checked ? 'border-violet-500/50 bg-violet-500/10' : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#1d1d25] hover:bg-violet-600/10'}`;
+        row.innerHTML = `<div class="flex items-center gap-2.5 min-w-0">
+          <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleContextItem('${item.id}', this.checked)" class="w-4 h-4 accent-violet-600 cursor-pointer shrink-0" />
+          <span class="text-sm">${item.icon}</span>
+          <div class="min-w-0">
+            <div class="font-semibold truncate">${escapeHtml(item.label)}</div>
+            <div class="text-[10.5px] text-zinc-400 truncate">${escapeHtml(item.meta)}</div>
+          </div>
+        </div>`;
+        box.appendChild(row);
+      });
+      document.getElementById("pickerSelectedSummary").textContent = `Выбрано в контекст: ${state.contextIds.length}`;
+    }
+
+    function closeContextPicker() { document.getElementById("contextPickerModal").classList.add("hidden"); }
+
+    function toggleContextItem(id, checked) {
+      if (checked && !state.contextIds.includes(id)) state.contextIds.push(id);
+      else if (!checked) state.contextIds = state.contextIds.filter(x => x !== id);
+      renderContextChips();
+      renderContextPicker();
+    }
+
+    function onChatInputKeydown(e) {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChatMessage(); }
+    }
+
+    function onChatPaste(e) {
+      const items = (e.clipboardData || {}).items || [];
+      for (const it of items) {
+        if (it.type && it.type.startsWith("image/")) {
+          e.preventDefault(); attachReceiptDemo(); showToast("📷 Скриншот сжат до 1600px и прикреплён"); return;
+        }
+      }
+    }
+
+    function sendChatMessage(overrideText = null, forceBuildPreview = false) {
+      const inp = document.getElementById("chatInput");
+      const text = overrideText !== null ? overrideText : inp.value.trim();
+      if (!text || state.generating) return;
+      if (overrideText === null) inp.value = "";
+      state.lastUserPrompt = text;
+      document.getElementById("errorRecoveryBar").classList.add("hidden");
+
+      if (state.offline && state.model !== "Local") {
+        state.messages.push({ role: "user", text });
+        state.offlineQueue.push({ text });
+        state.messages.push({ role: "ai", text: "⏳ **Нет сети.** Запрос и фото зашифрованы в офлайн-очередь (E2EE)." });
+        updateOfflineQueueBadge(); renderMessages(); showToast("⏳ Добавлено в офлайн-очередь");
+        return;
+      }
+
+      state.messages.push({ role: "user", text });
+      state.generating = true;
+      document.getElementById("btnStopGen").classList.remove("hidden");
+      document.getElementById("btnSendMsg").classList.add("hidden");
+
+      // Потоковый вывод (Streaming)
+      const isQuestionOnly = !forceBuildPreview && /\?|сколько|покажи|расскажи|сравни/i.test(text);
+      const engineLabel = state.model === "Local" ? `🏠 ${state.localModel}` : `Gemini ${state.model}`;
+      let fullReply = "";
+
+      if (/json|ошибка|сбой/i.test(text)) {
+        state.messages.push({ role: "ai", text: "", streaming: true });
+        renderMessages();
+        setTimeout(() => {
+          state.messages.pop();
+          stopGeneration(true);
+          document.getElementById("errorRecoveryBar").classList.remove("hidden");
+          renderMessages();
+        }, 450);
+        return;
+      }
+
+      if (isQuestionOnly) {
+        fullReply = `Отвечаю только в чате (${engineLabel}), правый предпросмотр не трогаю:\n• По сравнению с Ноябрём вырос только **Интернет (+450 ₽)**.\n• Если хочешь оформить это в правку — нажми **«✦ Собрать правки»**.`;
+      } else {
+        fullReply = `Готово (${engineLabel})! Обновил предпросмотр справа с учётом «${text}».`;
+      }
+
+      const aiMsg = { role: "ai", text: "", streaming: true };
+      state.messages.push(aiMsg);
+      renderMessages();
+
+      let pos = 0;
+      state.streamInterval = setInterval(() => {
+        pos += 6;
+        aiMsg.text = fullReply.slice(0, pos);
+        renderMessages();
+        if (pos >= fullReply.length) {
+          clearInterval(state.streamInterval);
+          state.streamInterval = null;
+          aiMsg.streaming = false;
+          state.generating = false;
+          document.getElementById("btnStopGen").classList.add("hidden");
+          document.getElementById("btnSendMsg").classList.remove("hidden");
+
+          if (!isQuestionOnly) {
+            state.appliedOnce = false;
+            state.rightPaneMode = "preview";
+            if (state.preview.type === "table") {
+              const last = state.preview.rows[state.preview.rows.length - 1];
+              if (last && last.status === "total") {
+                state.preview.rows.pop();
+                state.preview.rows.push({ num: state.preview.rows.length + 2, status: "added", cols: [text.slice(0, 22), "0 ₽", "500 ₽", "−500 ₽", "+ Из чата"] });
+                last.num = state.preview.rows.length + 2;
+                state.preview.rows.push(last);
+              }
+            } else if (state.preview.type === "tasks") {
+              state.preview.items.push({ id: "p_" + Date.now(), checked: true, action: "Новая задача", badgeCls: "bg-emerald-500/15 text-emerald-500", title: text.slice(0, 42), diff: "Завтра 10:00", details: text });
+            } else {
+              state.preview.afterText += `\n- **Дополнено:** ${text}`;
+            }
+            renderPreview();
+          }
+          renderMessages();
+        }
+      }, 30);
+    }
+
+    function triggerBuildPreview() {
+      sendChatMessage("Собери итоговый предпросмотр изменений", true);
+    }
+
+    function stopGeneration(silent = false) {
+      if (state.streamInterval) { clearInterval(state.streamInterval); state.streamInterval = null; }
+      if (!state.generating) return;
+      state.generating = false;
+      const last = state.messages[state.messages.length - 1];
+      if (last && last.streaming) { last.streaming = false; if (!silent) last.text += "\n\n⏹ Остановлено (CancellationToken)."; }
+      document.getElementById("btnStopGen").classList.add("hidden");
+      document.getElementById("btnSendMsg").classList.remove("hidden");
+      if (!silent) renderMessages();
+    }
+
+    function retryLastMessage() {
+      document.getElementById("errorRecoveryBar").classList.add("hidden");
+      sendChatMessage("Повторный строгий JSON-разбор", true);
+    }
+
+    function insertFallbackAsText() {
+      document.getElementById("errorRecoveryBar").classList.add("hidden");
+      showToast("📝 Ответ вставлен как обычный текст в заметку");
+    }
+
+    function showRawErrorResponse() {
+      state.messages.push({ role: "ai", text: "Сырой ответ модели:\n`Электроэнергия: 3120 ₽, Интернет: 2950 ₽`" });
+      renderMessages();
+    }
+
+    function simulateRevConflict() {
+      document.getElementById("revConflictBanner").classList.remove("hidden");
+    }
+
+    function resolveRevConflict() {
+      document.getElementById("revConflictBanner").classList.add("hidden");
+      showToast("✓ Предпросмотр пересобран поверх свежей версии rev #53");
+    }
+
+    function toggleOfflineSim() {
+      state.offline = !state.offline;
+      const btn = document.getElementById("btnNetToggle");
+      if (state.offline) {
+        btn.textContent = "✈ Офлайн";
+        btn.className = "px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/40 font-semibold transition";
+        showToast("✈ Офлайн: 🏠 Локальный (Текст+Фото) работает сразу, Gemini → очередь");
+      } else {
+        btn.textContent = "🌐 Онлайн";
+        btn.className = "px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 font-semibold transition";
+        if (state.offlineQueue.length) processOfflineQueue();
+      }
+      updatePrivacyAndLocalState();
+    }
+
+    function updateOfflineQueueBadge() {
+      const b = document.getElementById("offlineQueueBadge");
+      b.textContent = `⏳ Очередь: ${state.offlineQueue.length}`;
+      b.classList.toggle("hidden", state.offlineQueue.length === 0);
+    }
+
+    function processOfflineQueue() {
+      if (state.offline || !state.offlineQueue.length) return;
+      const last = state.offlineQueue.pop();
+      state.offlineQueue = [];
+      updateOfflineQueueBadge();
+      showToast("🌐 Офлайн-очередь разобрана!");
+      sendChatMessage(last.text, true);
+    }
+
+    function attachReceiptDemo() {
+      if (!state.contextIds.includes("f1")) { state.contextIds.push("f1"); renderContextChips(); }
+      showToast("📎 Квитанция сжата до 1600px для ИИ (оригинал в E2EE)");
+    }
+
+    function toggleVoiceInput() {
+      const btn = document.getElementById("btnVoiceInput");
+      if (!state.voiceRecording) {
+        state.voiceRecording = true;
+        btn.classList.add("bg-red-500/20", "text-red-500");
+        btn.textContent = "⏹ Стоп";
+        showToast(state.offline ? "🎙️ Офлайн-голос (Sherpa-ONNX GigaAM)..." : "🎙️ Слушаю...");
+      } else {
+        state.voiceRecording = false;
+        btn.classList.remove("bg-red-500/20", "text-red-500");
+        btn.textContent = "🎙️ Голос";
+        document.getElementById("chatInput").value = "Добавь строку Интернет 2500 ₽";
+        document.getElementById("chatInput").focus();
+      }
+    }
+
+    function applyPreview() {
+      state.appliedOnce = true;
+      renderPreview();
+      showToast("✓ Применено атомарно (чекбоксы сброшены, откат ↶)", true);
+    }
+    function appendToExistingNote() { state.appliedOnce = true; renderPreview(); showToast("📝 Дописано в конец заметки!", true); }
+    function applyAsNewNote() { state.appliedOnce = true; renderPreview(); showToast("📝 Создана новая заметка!", true); }
+    function undoLastApply() { state.appliedOnce = false; renderPreview(); showToast("↶ Пакет откачен за 1 шаг"); }
+
+    function openHistoryModal() { document.getElementById("historyModal").classList.remove("hidden"); }
+    function closeHistoryModal() { document.getElementById("historyModal").classList.add("hidden"); }
+    function openStyleModal() { document.getElementById("styleModal").classList.remove("hidden"); }
+    function closeStyleModal() { document.getElementById("styleModal").classList.add("hidden"); }
+
+    function setModel(m) {
+      state.model = m;
+      const map = { Flash: "btnModelFlash", Pro: "btnModelPro", Local: "btnModelLocal" };
+      Object.keys(map).forEach(k => {
+        const base = k === "Local" ? " flex items-center gap-1.5" : "";
+        document.getElementById(map[k]).className = (k === m
+          ? "px-2 py-0.5 rounded-md font-semibold bg-violet-600 text-white shadow-sm transition"
+          : "px-2 py-0.5 rounded-md font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition") + base;
+      });
+      updatePrivacyAndLocalState();
+    }
+
+    (function initSplitter() {
+      const splitter = document.getElementById("colSplitter");
+      const leftCol = document.getElementById("leftChatCol");
+      const wrap = document.getElementById("studioSplitWrap");
+      let dragging = false;
+      splitter.addEventListener("mousedown", () => { dragging = true; splitter.classList.add("active"); document.body.style.cursor = "col-resize"; });
+      window.addEventListener("mousemove", e => {
+        if (!dragging || state.platform !== "desktop") return;
+        const rect = wrap.getBoundingClientRect();
+        leftCol.style.width = Math.max(26, Math.min(68, ((e.clientX - rect.left) / rect.width) * 100)) + "%";
+      });
+      window.addEventListener("mouseup", () => { if (!dragging) return; dragging = false; splitter.classList.remove("active"); document.body.style.cursor = ""; });
+    })();
+
+    function setPlatform(p) {
+      state.platform = p;
+      const isMob = p === "mobile";
+      const shell = document.getElementById("studioShell");
+      shell.style.maxWidth = isMob ? "394px" : "1240px";
+      shell.style.height = isMob ? "795px" : "780px";
+      shell.style.borderRadius = isMob ? "28px" : "16px";
+      document.getElementById("leftChatCol").style.width = isMob ? "100%" : "44%";
+      document.getElementById("colSplitter").classList.toggle("hidden", isMob);
+      const mBar = document.getElementById("mobileTabBar");
+      mBar.classList.toggle("hidden", !isMob);
+      mBar.classList.toggle("grid", isMob);
+      document.getElementById("btnPlatDesktop").className = !isMob ? "px-2.5 py-1 rounded-md font-medium bg-zinc-800 text-white transition" : "px-2.5 py-1 rounded-md font-medium text-zinc-400 hover:text-white transition";
+      document.getElementById("btnPlatMobile").className = isMob ? "px-2.5 py-1 rounded-md font-medium bg-zinc-800 text-white transition" : "px-2.5 py-1 rounded-md font-medium text-zinc-400 hover:text-white transition";
+      applyMobileVisibility();
+    }
+
+    function setMobileTab(tab) {
+      state.mobileTab = tab;
+      document.getElementById("mTabChat").className = tab === "chat" ? "py-1.5 rounded-lg bg-violet-600 text-white font-semibold transition" : "py-1.5 rounded-lg bg-white dark:bg-[#1d1d24] text-zinc-600 dark:text-zinc-300 font-semibold transition";
+      document.getElementById("mTabPreview").className = tab === "preview" ? "py-1.5 rounded-lg bg-violet-600 text-white font-semibold flex items-center justify-center gap-1.5 transition" : "py-1.5 rounded-lg bg-white dark:bg-[#1d1d24] text-zinc-600 dark:text-zinc-300 font-semibold flex items-center justify-center gap-1.5 transition";
+      applyMobileVisibility();
+    }
+
+    function applyMobileVisibility() {
+      const left = document.getElementById("leftChatCol");
+      const right = document.getElementById("rightPreviewCol");
+      if (state.platform === "desktop") { left.classList.remove("hidden"); right.classList.remove("hidden"); }
+      else { left.classList.toggle("hidden", state.mobileTab !== "chat"); right.classList.toggle("hidden", state.mobileTab !== "preview"); }
+    }
+
+    function setTheme(t) {
+      const isDark = t === "dark";
+      document.documentElement.classList.toggle("dark", isDark);
+      document.body.classList.toggle("bg-zinc-950", isDark);
+      document.body.classList.toggle("bg-zinc-200", !isDark);
+      document.getElementById("btnThemeDark").className = isDark ? "px-2 py-1 rounded-md font-medium bg-zinc-800 text-white transition" : "px-2 py-1 rounded-md font-medium text-zinc-400 hover:text-white transition";
+      document.getElementById("btnThemeLight").className = !isDark ? "px-2 py-1 rounded-md font-medium bg-zinc-800 text-white transition" : "px-2 py-1 rounded-md font-medium text-zinc-400 hover:text-white transition";
+    }
+
+    function showToast(msg, withUndo = false) {
+      const t = document.getElementById("toast");
+      document.getElementById("toastText").textContent = msg;
+      document.getElementById("toastUndoBtn").classList.toggle("hidden", !withUndo);
+      t.classList.remove("opacity-0"); t.classList.add("opacity-100");
+      clearTimeout(window._tt);
+      window._tt = setTimeout(() => { t.classList.remove("opacity-100"); t.classList.add("opacity-0"); }, withUndo ? 4000 : 2600);
+    }
+
+    loadScenario("tables");
+  </script>
+</body>
+</html>

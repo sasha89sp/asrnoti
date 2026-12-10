@@ -1,8 +1,8 @@
 project: VoiceNote
 version: 0.8.0
-current_step: 30
+current_step: 31
 step_status: completed
-last_updated: "2026-12-09"
+last_updated: "2026-12-10"
 
 completed_milestones:
   - id: step_1_foundation
@@ -229,6 +229,12 @@ completed_milestones:
       - "App: crates/app/src/history_sync.rs (ленивая подгрузка и сохранение истории в SQLite/SQLCipher), интеграция во все контроллеры (editor_controller, note_actions, note_ai_actions, audio_controller, dictation_controller, workers, todo_controller, todo_scheduler, ai_assistant_controller, ai_panel_worker, modal_controller, vault_controller, joplin_controller, widget_controller, table_*_controller) — все действия попадают в глобальную историю и в локальные 80-шаговые стеки"
       - "UI & Хоткеи: кнопки Undo/Redo в NoteEditorPane, EditorToolbar и TablesToolbar, 80-шаговый счётчик в ActionHistoryModal (/80), EN/RU хоткеи Ctrl+Z/Ctrl+Я, Ctrl+Y/Ctrl+Н, Ctrl+Shift+Z/Ctrl+Shift+Я с !modifiers.alt в редакторе, TablesWorkspace и DetachedTableWindow"
 
+  - id: step_31_two_column_ai_studio_checkboxes_offline_vision
+    title: "2-колоночная «✦ ИИ-Студия», единые чекбоксы выбора (Таблицы/Заметки/Задачи) и Офлайн-модели (Текст + Фото/Vision)"
+    deliverables:
+      - "Шаг 1 (Каркас, чекбоксы и UX): 2-колоночное окно «✦ ИИ-Студия» на Slint (ai_panel_drawer.slint, ai_studio_left.slint, ai_studio_composer.slint, ai_studio_right.slint, ai_studio_preview.slint, ai_studio_modals.slint) с подвижным разделителем PanelSplitter на Desktop, 2 вкладками на Mobile и без пустых разрывов; единый режим чекбоксов ☑ Выбрать для книг/листов Таблиц, Заметок и Задач (отдельно от круглого статуса задачи, с автосбросом после Применить); 5 авто-сценариев контекста, кросс-контекстный Пикер, разделение Вопрос/Правка, кросс-конвертация через 🎯 Цель, адаптивный предпросмотр (Таблица/Антидубль, Задачи, Заметка Итог/Было→Стало/Править), щит ссылок Joplin :/id, защита от конфликта rev и 1-шаговый Undo"
+      - "Шаг 2 (Офлайн-модели Текст + Фото, Стриминг, Голос, История и Надёжность): переключатель движка Flash | Pro | 🏠 Локальный со статус-индикатором, автопоиск (/api/tags, /v1/models), встроенный каталог Vision/Text-моделей (qwen2.5-vl:7b, gemma3:4b, minicpm-v:8b, qwen2.5:7b, qwen2.5:3b) с 1-клик загрузкой Ollama (/api/pull), защиты от отсутствия Vision и переполнения контекста, реальный SSE/NDJSON-стриминг с 60с таймаутом и AtomicBool-отменой (ai_studio_stream.rs), ресайз фото до 1600px JPEG через image 0.25 с сохранением lossless E2EE оригиналов и SHA-256 кэшем (ai_studio_media.rs), голосовая диктовка прямо в поле ИИ-Студии (ai_studio_voice.rs), E2EE офлайн-очередь, бейдж приватности маршрута, персистентные 10 диалогов/настройки в SQLite V4 (sqlite_ai_studio.rs), WebDAV-синхронизация ★ своих команд и Soft JSON Fallback"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -237,6 +243,6 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все этапы по Шаг 30 (включая персистентный 80-шаговый Undo/Redo для глобальной истории, заметок, задач и каждого листа таблиц с сохранением Назад/Вперёд в SQLite) реализованы и синхронизированы между Core, Infra, App и Slint UI."
-  - "Все 100+ исходных файлов .rs/.slint укладываются в лимит <= 499 строк (AGENTS.md), содержат 0 заглушек todo!/unimplemented! и проверены на согласованность сигнатур/привязок."
+  - "Все этапы по Шаг 31 (включая 2-колоночную «✦ ИИ-Студию», единые чекбоксы выбора на таблицах/листах/заметках/задачах и офлайн-модели Текст + Фото/Vision со стримингом) реализованы и синхронизированы между Core, Infra, App и Slint UI."
+  - "Все исходные файлы .rs/.slint проверены через wc -l и укладываются в строгий лимит <= 500 строк (AGENTS.md), содержат 0 заглушек todo!/unimplemented! и прошли статический аудит сигнатур Rust и привязок Slint."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK (ENV-001); финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

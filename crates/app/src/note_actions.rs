@@ -491,6 +491,10 @@ pub fn handle_note_quick_action(
             }
             refresh(st, weak);
         }
+        "toggle_done" => {
+            if let Ok(mut s) = st.lock() { crate::todo_scheduler::complete_task_by_id(&mut s, note_id); }
+            refresh(st, weak);
+        }
         _ => {}
     }
 }

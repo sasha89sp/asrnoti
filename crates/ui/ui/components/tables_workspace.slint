@@ -2,7 +2,7 @@ import { Theme } from "../theme.slint";
 import { I18nTables } from "../i18n_tables.slint";
 import { TablesState } from "../tables_state.slint";
 import { FluentButton, UiIcon } from "widgets.slint";
-import { StyledInput } from "form_controls.slint";
+import { MiniCheckBox, StyledInput } from "form_controls.slint";
 import { TablesToolbar } from "tables_toolbar.slint";
 import { TablesGridView } from "tables_grid.slint";
 import { TablesColorAndFormatPanel } from "tables_color_picker.slint";
@@ -218,28 +218,39 @@ export component TablesWorkspace inherits Rectangle {
                         spacing: 5px;
                         alignment: start;
 
-                        for sh in TablesState.sheets : VerticalLayout {
+                        for sh in TablesState.sheets : HorizontalLayout {
                             horizontal-stretch: 0;
+                            spacing: 3px;
                             alignment: center;
-                            Rectangle {
-                                height: 26px;
-                                border-radius: 6px;
-                                border-width: 1px;
-                                border-color: sh.is-active ? Theme.accent : Theme.border;
-                                background: sh.is-active ? Theme.accent-soft : Theme.bg-card;
-                                HorizontalLayout {
-                                    padding-left: 10px; padding-right: 10px; spacing: 5px;
-                                    Text {
-                                        text: sh.name;
-                                        font-size: 11.5px;
-                                        font-weight: sh.is-active ? 700 : 500;
-                                        color: sh.is-active ? Theme.accent : Theme.text;
-                                        vertical-alignment: center;
-                                    }
+                            if TablesState.selection-mode || TablesState.checked-tables-count > 0 : VerticalLayout {
+                                alignment: center;
+                                MiniCheckBox {
+                                    checked: sh.is-checked;
+                                    toggled => { TablesState.toggle-sheet-checked(sh.id); }
                                 }
-                                TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { TablesState.inline-editing = false; TablesState.ctx-menu-open = false; TablesState.select-sheet(sh.id); }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    height: 26px;
+                                    border-radius: 6px;
+                                    border-width: 1px;
+                                    border-color: sh.is-checked ? Theme.accent : (sh.is-active ? Theme.accent : Theme.border);
+                                    background: sh.is-active ? Theme.accent-soft : Theme.bg-card;
+                                    HorizontalLayout {
+                                        padding-left: 10px; padding-right: 10px; spacing: 5px;
+                                        Text {
+                                            text: sh.name;
+                                            font-size: 11.5px;
+                                            font-weight: sh.is-active ? 700 : 500;
+                                            color: sh.is-active ? Theme.accent : Theme.text;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { TablesState.inline-editing = false; TablesState.ctx-menu-open = false; TablesState.select-sheet(sh.id); }
+                                    }
                                 }
                             }
                         }

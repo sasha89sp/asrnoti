@@ -61,6 +61,7 @@ pub struct TableSyncPayload {
     pub workbooks: Vec<voicenote_core::Workbook>,
     pub sheets: Vec<voicenote_core::Sheet>,
     pub profiles: Vec<voicenote_core::AiParsingProfile>,
+    pub custom_commands: Vec<voicenote_core::AiCustomCommand>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -182,6 +183,7 @@ fn sync_inner(
         if file_name.starts_with("wb_")
             || file_name.starts_with("sheet_")
             || file_name.starts_with("aiprofile_")
+            || file_name.starts_with("aicmd_")
         {
             continue;
         }
@@ -381,6 +383,7 @@ fn sync_inner(
         &local_tables.workbooks,
         &local_tables.sheets,
         &local_tables.profiles,
+        &local_tables.custom_commands,
     )?;
 
     // 5. Compute deterministic post-sync integrity summary & persist to cloud db/vault.meta

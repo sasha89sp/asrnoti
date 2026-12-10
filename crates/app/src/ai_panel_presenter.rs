@@ -1,0 +1,317 @@
+use crate::ai_studio_context::{
+    assemble_multi_context_block, build_overview_items, build_picker_items, compute_target_options,
+};
+use crate::state::AppState;
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::collections::HashSet;
+use std::rc::Rc;
+use voicenote_core::{
+    default_offline_vision_catalog, estimate_context_tokens, format_token_count_short,
+    is_local_context_overflow, token_badge_tone, AiChatRole, AiContextItemKind, AiEngineKind,
+};
+use voicenote_infra::{AiPanelContextMode, AiTableScope};
+use voicenote_ui::{
+    AiActionChipUiItem, AiChatMsgUiItem, AiContextChipUiItem, AiCustomCmdUiItem,
+    AiLocalModelUiItem, AiPanelState, AiPreviewRowUiItem, AiProfileUiItem, AiQueuedReceiptUiItem,
+    AiSessionUiItem, DraftTaskUiItem, MainWindow,
+};
+
+/// Projects the full 2-column AI Studio state into `AiPanelState` global in Slint.
+pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
+    let g = ui.global::<AiPanelState>();
+    let ap = &state.ai_panel;
+    g.set_open(ap.open);
+    g.set_context_mode(
+        match ap.context_mode {
+            AiPanelContextMode::Notes => "notes",
+            AiPanelContextMode::Tasks => "tasks",
+            AiPanelContextMode::Tables => "tables",
+            AiPanelContextMode::Free => "free",
+        }
+        .into(),
+    );
+    g.set_context_title(
+        match ap.context_mode {
+            AiPanelContextMode::Notes => "Заметки",
+            AiPanelContextMode::Tasks => "Задачи",
+            AiPanelContextMode::Tables => "Таблицы",
+            AiPanelContextMode::Free => "Свободный чат",
+        }
+        .into(),
+    );
+    g.set_engine(ap.engine.as_key().into());
+    g.set_table_scope(
+        match ap.table_scope {
+            AiTableScope::Selection => "selection",
+            AiTableScope::HeaderPlus20 => "header20",
+            AiTableScope::FullSheet => "full",
+        }
+        .into(),
+    );
+    g.set_split_ratio(ap.split_ratio);
+    g.set_mobile_tab(ap.mobile_tab.clone().into());
+    g.set_right_pane_mode(ap.right_pane_mode.clone().into());
+    g.set_note_preview_mode(ap.note_preview_mode.clone().into());
+
+    let is_local = ap.engine == AiEngineKind::Local;
+    let engine_tone = if is_local {
+        if ap.local_server_ok { 0 } else if !ap.local_server_checked { 1 } else { 2 }
+    } else if !state.gemini_api_key.trim().is_empty() {
+        0
+    } else {
+        2
+    };
+    g.set_engine_status_tone(engine_tone);
+    g.set_active_local_model_label(ap.prefs.local_model_name.clone().into());
+    g.set_active_local_vision(ap.active_local_model_supports_vision());
+    g.set_privacy_is_local(is_local);
+    g.set_privacy_route_label(
+        if is_local {
+            format!("Локально: {}", ap.prefs.local_model_name)
+        } else if ap.engine == AiEngineKind::Pro {
+            "Облако: Gemini Pro".into()
+        } else {
+            "Облако: Gemini Flash".into()
+        }
+        .into(),
+    );
+
+    let (_, _, total_chars, img_count, pdf_count) = assemble_multi_context_block(state);
+    let tokens = estimate_context_tokens(total_chars, img_count, pdf_count);
+    let max_ctx = ap.local_max_ctx_tokens();
+    let tok_tone = match token_badge_tone(tokens, is_local, max_ctx) {
+        "red" => 2,
+        "amber" => 1,
+        _ => 0,
+    };
+    g.set_token_badge_text(format_token_count_short(tokens).into());
+    g.set_token_badge_tone(tok_tone);
+
+    let vision_warn = is_local && ap.has_visual_attachments() && !ap.active_local_model_supports_vision();
+    g.set_vision_warning_visible(vision_warn);
+    if vision_warn {
+        g.set_vision_warning_text(
+            format!("Модель «{}» текстовая и не видит фото/PDF. Выберите Vision-модель или Gemini Flash.", ap.prefs.local_model_name).into(),
+        );
+        let (fid, flbl) = ap.first_installed_vision_model().unwrap_or_default();
+        g.set_vision_fallback_model_id(fid.into());
+        g.set_vision_fallback_model_label(flbl.into());
+    }
+
+    let overflow = is_local_context_overflow(tokens, is_local, max_ctx);
+    g.set_local_overflow_visible(overflow);
+    if overflow {
+        g.set_local_overflow_text(
+            format!("Превышен контекст локальной модели (~{tokens} > {max_ctx} ток.). Сократите охват или переключитесь на Gemini Flash.").into(),
+        );
+    }
+
+    g.set_busy(ap.busy);
+    g.set_voice_recording(ap.voice_recording);
+    if !ap.busy {
+        g.set_streaming_text(SharedString::new());
+    }
+    g.set_status_text(ap.status_text.clone().into());
+    g.set_error_text(ap.error_text.clone().into());
+    g.set_json_fallback_visible(ap.json_fallback_visible);
+    g.set_rev_conflict_text(ap.rev_conflict_text.clone().into());
+    g.set_restored_links_count(ap.restored_links_count as i32);
+    g.set_active_profile_id(ap.active_profile_id.clone().into());
+    g.set_has_table_context(ap.context_items.iter().any(|c| {
+        matches!(c.kind, AiContextItemKind::Workbook | AiContextItemKind::Sheet | AiContextItemKind::SheetRange)
+    }));
+
+    let ctx_chips: Vec<AiContextChipUiItem> = ap
+        .context_items
+        .iter()
+        .map(|c| AiContextChipUiItem {
+            id: c.id.clone().into(),
+            kind: match c.kind {
+                AiContextItemKind::Workbook => "table",
+                AiContextItemKind::Sheet => "sheet",
+                AiContextItemKind::SheetRange => "range",
+                AiContextItemKind::Note => "note",
+                AiContextItemKind::NoteFragment => "fragment",
+                AiContextItemKind::Task => "task",
+                AiContextItemKind::Attachment => "attachment",
+            }
+            .into(),
+            label: c.label.clone().into(),
+        })
+        .collect();
+    g.set_context_chips(ModelRc::from(Rc::new(VecModel::from(ctx_chips))));
+
+    let msgs: Vec<AiChatMsgUiItem> = ap
+        .messages
+        .iter()
+        .map(|m| AiChatMsgUiItem {
+            id: m.id.clone().into(),
+            role: match m.role {
+                AiChatRole::User => "user",
+                AiChatRole::Assistant => "assistant",
+                AiChatRole::System => "system",
+            }
+            .into(),
+            text: m.text.clone().into(),
+            time_label: m.time_label.clone().into(),
+            has_preview_badge: m.has_preview_badge,
+        })
+        .collect();
+    g.set_chat_messages(ModelRc::from(Rc::new(VecModel::from(msgs))));
+    g.set_overview_items(ModelRc::from(Rc::new(VecModel::from(build_overview_items(state)))));
+
+    let chips: Vec<AiActionChipUiItem> = ap
+        .actions_for_mode()
+        .into_iter()
+        .map(|(id, label, is_custom)| AiActionChipUiItem { id: id.into(), label: label.into(), is_custom })
+        .collect();
+    g.set_action_chips(ModelRc::from(Rc::new(VecModel::from(chips))));
+
+    let profiles: Vec<AiProfileUiItem> = state
+        .store
+        .list_ai_profiles()
+        .into_iter()
+        .map(|p| AiProfileUiItem { is_active: p.id == ap.active_profile_id, id: p.id.into(), name: p.name.into() })
+        .collect();
+    g.set_profiles(ModelRc::from(Rc::new(VecModel::from(profiles))));
+
+    let att_names: Vec<SharedString> = ap.attachments.iter().map(|a| a.file_name.clone().into()).collect();
+    g.set_attached_files(ModelRc::from(Rc::new(VecModel::from(att_names))));
+
+    let q_items: Vec<AiQueuedReceiptUiItem> = ap
+        .offline_queue
+        .iter()
+        .map(|q| AiQueuedReceiptUiItem {
+            id: q.id.clone().into(),
+            file_name: q.file_name.clone().into(),
+            status_label: if q.status == "waiting_network" { "E2EE ждёт сети" } else { "Ошибка" }.into(),
+        })
+        .collect();
+    g.set_offline_queue(ModelRc::from(Rc::new(VecModel::from(q_items))));
+
+    let target_opts = compute_target_options(state);
+    let active_target_label = target_opts
+        .iter()
+        .find(|o| o.is_active)
+        .map(|o| o.label.clone())
+        .unwrap_or_else(|| "+ Новая заметка".into());
+    g.set_active_target_id(ap.active_target.as_key().into());
+    g.set_active_target_label(active_target_label);
+    g.set_target_options(ModelRc::from(Rc::new(VecModel::from(target_opts))));
+
+    project_preview_and_modals(state, &g);
+}
+
+fn project_preview_and_modals(state: &AppState, g: &AiPanelState<'_>) {
+    let ap = &state.ai_panel;
+    g.set_preview_note_before(ap.preview_note_before.clone().into());
+    if let Some(prev) = &ap.preview {
+        g.set_has_preview(true);
+        g.set_preview_reply(prev.reply.clone().into());
+        g.set_preview_note_md(prev.note_markdown.clone().unwrap_or_default().into());
+        g.set_preview_formula(prev.table_formula.clone().unwrap_or_default().into());
+        g.set_raw_response(prev.raw_response.clone().into());
+
+        let rows: Vec<AiPreviewRowUiItem> = prev
+            .table_rows
+            .iter()
+            .map(|r| AiPreviewRowUiItem {
+                cells_text: r.cells.join(" | ").into(),
+                row_status: r.row_status.clone().into(),
+                is_duplicate: r.is_duplicate_warning,
+                duplicate_reason: r.duplicate_reason.clone().into(),
+            })
+            .collect();
+        let tasks: Vec<DraftTaskUiItem> = prev
+            .draft_tasks
+            .iter()
+            .enumerate()
+            .map(|(i, t)| DraftTaskUiItem {
+                index: i as i32,
+                selected: t.selected,
+                title: t.title.clone().into(),
+                meta_label: t.due_label.clone().into(),
+                tags_label: t.tags.iter().map(|tg| format!("#{tg}")).collect::<Vec<_>>().join(" ").into(),
+            })
+            .collect();
+        let sel_tasks = prev.draft_tasks.iter().filter(|t| t.selected).count();
+        let badge_cnt = rows.len() + sel_tasks + usize::from(prev.note_markdown.is_some()) + usize::from(prev.table_formula.is_some());
+        g.set_preview_badge_count(badge_cnt as i32);
+        g.set_preview_tasks_selected_count(sel_tasks as i32);
+        g.set_preview_tasks(ModelRc::from(Rc::new(VecModel::from(tasks))));
+        g.set_preview_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
+    } else {
+        g.set_has_preview(false);
+        g.set_preview_badge_count(0);
+        g.set_preview_reply(SharedString::new());
+        g.set_preview_note_md(SharedString::new());
+        g.set_preview_formula(SharedString::new());
+        g.set_preview_tasks_selected_count(0);
+        g.set_preview_tasks(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
+        g.set_preview_rows(ModelRc::from(Rc::new(VecModel::from(Vec::new()))));
+    }
+
+    g.set_picker_tab(ap.picker_tab.clone().into());
+    if g.get_picker_open() {
+        g.set_picker_items(ModelRc::from(Rc::new(VecModel::from(build_picker_items(state)))));
+    }
+    let sess_ui: Vec<AiSessionUiItem> = ap
+        .sessions
+        .iter()
+        .map(|se| AiSessionUiItem {
+            id: se.id.clone().into(),
+            title: se.title.clone().into(),
+            meta: format!("{} · сообщ.: {}", se.engine_key, se.messages.len()).into(),
+            is_active: se.id == ap.session_id,
+        })
+        .collect();
+    g.set_sessions(ModelRc::from(Rc::new(VecModel::from(sess_ui))));
+
+    g.set_local_status_text(ap.local_status_text.clone().into());
+    g.set_local_models(ModelRc::from(Rc::new(VecModel::from(build_local_models_ui(state)))));
+    let cmds_ui: Vec<AiCustomCmdUiItem> = ap
+        .custom_commands
+        .iter()
+        .map(|c| AiCustomCmdUiItem { id: c.id.clone().into(), label: c.label.clone().into(), prompt: c.prompt.clone().into() })
+        .collect();
+    g.set_custom_commands(ModelRc::from(Rc::new(VecModel::from(cmds_ui))));
+}
+
+fn build_local_models_ui(state: &AppState) -> Vec<AiLocalModelUiItem> {
+    let ap = &state.ai_panel;
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for entry in default_offline_vision_catalog() {
+        let installed = ap.discovered_local_models.iter().any(|d| d.name.eq_ignore_ascii_case(&entry.id));
+        let is_dl = ap.pulling_model_id.as_deref() == Some(entry.id.as_str());
+        seen.insert(entry.id.to_ascii_lowercase());
+        out.push(AiLocalModelUiItem {
+            is_active: ap.prefs.local_model_name.eq_ignore_ascii_case(&entry.id),
+            badge: if entry.supports_vision { "Фото+Текст" } else { "Текст" }.into(),
+            id: entry.id.into(),
+            display_name: entry.display_name.into(),
+            size_label: entry.size_label.into(),
+            note: entry.note.into(),
+            supports_vision: entry.supports_vision,
+            installed,
+            is_downloading: is_dl,
+            progress_pct: if is_dl { i32::from(ap.pull_progress_pct) } else { 0 },
+        });
+    }
+    for disc in &ap.discovered_local_models {
+        if seen.contains(&disc.name.to_ascii_lowercase()) { continue; }
+        out.push(AiLocalModelUiItem {
+            is_active: ap.prefs.local_model_name.eq_ignore_ascii_case(&disc.name),
+            badge: if disc.supports_vision { "Фото+Текст" } else { "Текст" }.into(),
+            id: disc.name.clone().into(),
+            display_name: disc.name.clone().into(),
+            size_label: if disc.size_mb > 0 { format!("{:.1} ГБ", disc.size_mb as f64 / 1024.0) } else { String::new() }.into(),
+            note: "Установлена на локальном сервере".into(),
+            supports_vision: disc.supports_vision,
+            installed: true,
+            is_downloading: false,
+            progress_pct: 0,
+        });
+    }
+    out
+}

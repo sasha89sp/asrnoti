@@ -1,13 +1,15 @@
 use crate::ai_assistant::{parse_ai_assistant_response, strip_markdown_code_fences};
+use crate::ai_studio_stream::{stream_gemini_multimodal, stream_local_llm_multimodal};
 use crate::batch_tasks::DraftTaskItem;
-use crate::gemini_client::GeminiClient;
 use crate::stt::SttError;
 use chrono::Local;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use voicenote_core::{
-    col_to_letters, evaluate_sheet, parse_localized_number, AiParsingProfile, EvaluatedCell,
-    GeminiConfig, Sheet,
+    col_to_letters, evaluate_sheet, parse_localized_number, AiEngineKind, AiParsingProfile,
+    AiTargetKind, EvaluatedCell, GeminiConfig, Sheet,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,6 +17,7 @@ pub enum AiPanelContextMode {
     Notes,
     Tasks,
     Tables,
+    Free,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,7 +40,6 @@ pub struct AiAttachmentInput {
     pub bytes: Vec<u8>,
 }
 
-/// Persisted offline queue entry (`UserData/ai_receipt_queue.json`) for Android / offline receipt parsing.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueuedReceiptItem {
     pub id: String,
@@ -49,12 +51,14 @@ pub struct QueuedReceiptItem {
     pub profile_id: Option<String>,
     pub prompt: String,
     pub created_at: String,
-    pub status: String, // "waiting_network" | "error"
+    pub status: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AiTableProposedRow {
     pub cells: Vec<String>,
+    pub row_status: String, // "added" | "modified"
+    pub target_row: Option<u32>,
     pub is_duplicate_warning: bool,
     pub duplicate_reason: String,
 }
@@ -67,57 +71,64 @@ pub struct AiPanelResult {
     pub draft_tasks: Vec<DraftTaskItem>,
     pub table_rows: Vec<AiTableProposedRow>,
     pub table_formula: Option<String>,
+    pub json_parse_failed: bool,
+    pub is_ask_only_reply: bool,
+    pub extracted_summary: Option<String>,
 }
 
 #[derive(Debug, Clone)]
 pub struct AiPanelRequest {
     pub mode: AiPanelContextMode,
-    pub model_tier: AiModelTier,
+    pub engine: AiEngineKind,
+    pub target_kind: AiTargetKind,
     pub table_scope: AiTableScope,
+    pub ask_only: bool,
+    pub force_strict_json: bool,
     pub user_prompt: String,
     pub action_id: Option<String>,
-    pub note_context: Option<(String, String)>,
-    pub tasks_summary: String,
-    pub sheet_context: String,
+    pub style_prompt: String,
+    pub multi_context_block: String,
+    pub conversation_history: Vec<(String, String)>,
     pub few_shot_examples: String,
     pub active_profile: Option<AiParsingProfile>,
     pub default_notebook: String,
     pub attachments: Vec<AiAttachmentInput>,
+    pub local_endpoint_url: String,
+    pub local_model_name: String,
+    pub local_api_key: String,
 }
 
 pub fn quick_action_prompt(mode: AiPanelContextMode, action_id: &str) -> &'static str {
     match (mode, action_id) {
-        // Notes (8 actions)
-        (AiPanelContextMode::Notes, "fix_grammar") => "Исправь орфографию, пунктуацию и стиль заметки, сохранив исходный смысл и Markdown-разметку.",
-        (AiPanelContextMode::Notes, "summarize") => "Сожми заметку в 5–8 кратких структурных тезисов без потери фактов и цифр.",
-        (AiPanelContextMode::Notes, "make_plan") => "Преврати заметку в пошаговый структурированный план действий с заголовками ## и чекбоксами - [ ].",
-        (AiPanelContextMode::Notes, "extract_tasks") => "Извлеки все дела, обещания и дедлайны из заметки в список структурированных задач.",
-        (AiPanelContextMode::Notes, "formal_tone") => "Перепиши текст заметки в аккуратном деловом стиле, готовом для отправки коллеге или клиенту.",
-        (AiPanelContextMode::Notes, "translate") => "Переведи заметку на английский (если она на русском) или на русский (если она на английском), сохранив форматирование.",
-        (AiPanelContextMode::Notes, "expand") => "Раскрой и дополни тезисы заметки конкретными деталями и вопросами для проработки.",
-        (AiPanelContextMode::Notes, "explain") => "Объясни содержание заметки простым и понятным языком с короткими выводами.",
-        // Tasks (6 actions)
+        (AiPanelContextMode::Notes, "fix_grammar") => "Исправь орфографию, пунктуацию и стиль текста, сохранив исходный смысл, Markdown и все ссылки :/id.",
+        (AiPanelContextMode::Notes, "summarize") => "Сожми текст в 5–8 кратких структурных тезисов без потери фактов и цифр.",
+        (AiPanelContextMode::Notes, "make_plan") => "Преврати текст в пошаговый структурированный план действий с заголовками ## и чекбоксами - [ ].",
+        (AiPanelContextMode::Notes, "extract_tasks") => "Извлеки все дела, обещания и дедлайны в список структурированных задач.",
+        (AiPanelContextMode::Notes, "formal_tone") => "Перепиши текст в аккуратном деловом стиле, готовом для отправки коллеге или клиенту.",
+        (AiPanelContextMode::Notes, "translate") => "Переведи текст на английский (если на русском) или на русский (если на английском), сохранив форматирование.",
+        (AiPanelContextMode::Notes, "expand") => "Раскрой и дополни тезисы конкретными деталями и вопросами для проработки.",
+        (AiPanelContextMode::Notes, "explain") => "Объясни содержание простым и понятным языком с короткими выводами.",
         (AiPanelContextMode::Tasks, "bulk_parse_list") => "Разбери вставленный список, переписку или график на отдельные задачи с датами, временем и приоритетами.",
-        (AiPanelContextMode::Tasks, "split_subtasks") => "Разбей текущую задачу или цель на 4–8 конкретных выполнимых подзадач с оценкой сроков.",
-        (AiPanelContextMode::Tasks, "prioritize") => "Проанализируй активные задачи и предложи приоритеты (0..3) и порядок выполнения на сегодня.",
+        (AiPanelContextMode::Tasks, "split_subtasks") => "Разбей выбранные задачи на 4–8 конкретных выполнимых подзадач с оценкой сроков.",
+        (AiPanelContextMode::Tasks, "prioritize") => "Проанализируй задачи и предложи приоритеты (0..3) и порядок выполнения на сегодня.",
         (AiPanelContextMode::Tasks, "plan_week") => "Распредели задачи равномерно по дням ближайшей недели с реалистичными сроками.",
         (AiPanelContextMode::Tasks, "find_overload") => "Найди перегруженные дни, просроченные и конфликтующие задачи и предложи, что перенести.",
         (AiPanelContextMode::Tasks, "remind_draft") => "Сформируй короткие напоминания и контрольные точки по активным задачам.",
-        // Tables (8 actions)
-        (AiPanelContextMode::Tables, "parse_receipt") => "Разбери прикреплённые чеки / фото / PDF или вставленный текст в строки таблицы строго по колонкам и формату примеров.",
-        (AiPanelContextMode::Tables, "explain_formula") => "Напиши точную Excel-формулу (совместимую с VoiceNote: =СУММ, =СРЗНАЧ, =ЕСЛИ, =СУММЕСЛИ, =ОКРУГЛ) и кратко объясни её.",
-        (AiPanelContextMode::Tables, "analyze_expenses") => "Проанализируй таблицу: выдели главные статьи расходов, аномалии, рост трат и выводы в цифрах.",
+        (AiPanelContextMode::Tables, "parse_receipt") => "Разбери прикреплённые чеки / фото / PDF или текст в строки таблицы строго по колонкам и формату примеров.",
+        (AiPanelContextMode::Tables, "explain_formula") => "Напиши точную Excel-формулу (=СУММ, =СРЗНАЧ, =ЕСЛИ, =СУММЕСЛИ, =ОКРУГЛ) и кратко объясни её.",
+        (AiPanelContextMode::Tables, "analyze_expenses") => "Проанализируй выбранные таблицы: выдели главные статьи расходов, аномалии и выводы в цифрах.",
         (AiPanelContextMode::Tables, "forecast_month") => "Рассчитай прогноз итогов до конца месяца на основе текущих строк таблицы.",
         (AiPanelContextMode::Tables, "clean_normalize") => "Найди дубликаты, ошибки формата дат (ДД.ММ.ГГГГ) и чисел, предложи очищенные строки.",
         (AiPanelContextMode::Tables, "categorize_rows") => "Определи категории для строк без категории, следуя стилю уже заполненных строк.",
-        (AiPanelContextMode::Tables, "summarize_sheet") => "Сделай краткую управленческую сводку по листу: итоги, ключевые цифры и рекомендации.",
+        (AiPanelContextMode::Tables, "summarize_sheet") => "Сделай краткую управленческую сводку по таблице: итоги, ключевые цифры и рекомендации.",
         (AiPanelContextMode::Tables, "build_table_template") => "Создай аккуратную структуру таблицы: шапку колонок и 3–5 стартовых строк с формулами.",
-        _ => "Помоги с текущим контекстом пользователя.",
+        (AiPanelContextMode::Free, "make_plan") => "Составь пошаговый план действий по запросу пользователя.",
+        (AiPanelContextMode::Free, "extract_tasks") => "Вытащи список конкретных задач с датами и приоритетами.",
+        (AiPanelContextMode::Free, "parse_receipt") => "Разбери прикреплённый чек/документ в структурированные строки таблицы.",
+        _ => "Помоги с текущим запросом и выбранным контекстом пользователя.",
     }
 }
 
-/// Builds a compact markdown/TSV snapshot of the active sheet according to `AiTableScope`,
-/// plus a Few-Shot block of the header and last 3–6 filled rows.
 pub fn build_sheet_ai_context(
     sheets: &[Sheet],
     active_sheet_id: &str,
@@ -131,9 +142,17 @@ pub fn build_sheet_ai_context(
     let max_c = sheet.max_used_col().min(14);
     let max_r = sheet.max_used_row().min(200);
 
-    let mut ctx = format!("Лист: «{}»\n", sheet.name);
+    let mut ctx = format!("Лист: «{}» (rev #{})\n", sheet.name, sheet.rev);
     let rows_to_emit: Vec<u32> = match scope {
-        AiTableScope::Selection => (selection.0..=selection.2.min(selection.0 + 40)).collect(),
+        AiTableScope::Selection => {
+            let mut v = vec![0];
+            for r in selection.0..=selection.2.min(selection.0 + 40) {
+                if !v.contains(&r) {
+                    v.push(r);
+                }
+            }
+            v
+        }
         AiTableScope::HeaderPlus20 => {
             let mut v = vec![0];
             let start = max_r.saturating_sub(19).max(1);
@@ -146,15 +165,19 @@ pub fn build_sheet_ai_context(
         }
         AiTableScope::FullSheet => (0..=max_r.min(120)).collect(),
     };
+    let (c_min, c_max) = if scope == AiTableScope::Selection && selection.3 >= selection.1 {
+        (selection.1, selection.3.min(max_c.max(selection.3)))
+    } else {
+        (0, max_c)
+    };
     for r in rows_to_emit {
-        if let Some(line) = format_sheet_row_tsv(sheet, &eval, r, max_c) {
+        if let Some(line) = format_sheet_row_tsv(sheet, &eval, r, c_min, c_max) {
             ctx.push_str(&format!("R{}: {}\n", r + 1, line));
         }
     }
 
-    // Few-Shot: header row + last 3..6 filled data rows
     let mut few_shot = String::new();
-    if let Some(hdr) = format_sheet_row_tsv(sheet, &eval, 0, max_c) {
+    if let Some(hdr) = format_sheet_row_tsv(sheet, &eval, 0, 0, max_c) {
         few_shot.push_str(&format!("Шапка (строка 1): {hdr}\n"));
     }
     let filled_data_rows: Vec<u32> = (1..=max_r)
@@ -168,9 +191,9 @@ pub fn build_sheet_ai_context(
         .collect();
     let sample_start = filled_data_rows.len().saturating_sub(5);
     if !filled_data_rows[sample_start..].is_empty() {
-        few_shot.push_str("Последние заполненные строки (Few-Shot образец формата):\n");
+        few_shot.push_str("Последние заполненные строки (Few-Shot образец):\n");
         for &r in &filled_data_rows[sample_start..] {
-            if let Some(line) = format_sheet_row_tsv(sheet, &eval, r, max_c) {
+            if let Some(line) = format_sheet_row_tsv(sheet, &eval, r, 0, max_c) {
                 few_shot.push_str(&format!("- {line}\n"));
             }
         }
@@ -182,11 +205,12 @@ fn format_sheet_row_tsv(
     sheet: &Sheet,
     eval: &HashMap<(u32, u16), EvaluatedCell>,
     row: u32,
+    min_col: u16,
     max_col: u16,
 ) -> Option<String> {
     let mut parts = Vec::new();
     let mut non_empty = false;
-    for c in 0..=max_col {
+    for c in min_col..=max_col {
         let cell_raw = sheet.get_cell(row, c).map(|x| x.raw.as_str()).unwrap_or("");
         let disp = eval.get(&(row, c)).map(|e| e.display.as_str()).unwrap_or(cell_raw);
         if !disp.trim().is_empty() || !cell_raw.trim().is_empty() {
@@ -202,94 +226,115 @@ fn format_sheet_row_tsv(
     non_empty.then(|| parts.join(" | "))
 }
 
-pub fn run_universal_ai_panel_request(
+pub fn run_ai_studio_streaming_request<F>(
     api_key: &str,
     gemini_cfg: &GeminiConfig,
     req: &AiPanelRequest,
     existing_sheet_for_dup_check: Option<&Sheet>,
-) -> Result<AiPanelResult, SttError> {
-    let client = GeminiClient::new(api_key, gemini_cfg.clone())?;
-    let model_override = match req.model_tier {
-        AiModelTier::Flash => None,
-        AiModelTier::Pro => Some("gemini-2.5-pro"),
+    cancel: &Arc<AtomicBool>,
+    on_delta: F,
+) -> Result<AiPanelResult, SttError>
+where
+    F: FnMut(&str),
+{
+    let (system_prompt, user_prompt) = assemble_studio_prompts(req);
+    let raw = match req.engine {
+        AiEngineKind::Flash => stream_gemini_multimodal(
+            api_key, gemini_cfg, "", &format!("{system_prompt}\n\n{user_prompt}"),
+            &req.attachments, cancel, on_delta,
+        )?,
+        AiEngineKind::Pro => stream_gemini_multimodal(
+            api_key, gemini_cfg, "gemini-2.5-pro", &format!("{system_prompt}\n\n{user_prompt}"),
+            &req.attachments, cancel, on_delta,
+        )?,
+        AiEngineKind::Local => stream_local_llm_multimodal(
+            &req.local_endpoint_url, &req.local_api_key, &gemini_cfg.proxy_url, &req.local_model_name,
+            &system_prompt, &user_prompt, &req.attachments, cancel, on_delta,
+        )?,
     };
-    let full_prompt = assemble_universal_prompt(req);
-    let wire_attachments: Vec<(String, Vec<u8>)> = req
-        .attachments
-        .iter()
-        .map(|a| (a.mime_type.clone(), a.bytes.clone()))
-        .collect();
-    let raw = client.generate_multimodal_prompt(model_override, &full_prompt, &wire_attachments)?;
-    Ok(parse_universal_ai_response(
-        req.mode,
-        &raw,
-        &req.default_notebook,
-        existing_sheet_for_dup_check,
-    ))
+    if req.ask_only {
+        return Ok(AiPanelResult { reply: raw.trim().to_string(), raw_response: raw, is_ask_only_reply: true, ..Default::default() });
+    }
+    Ok(parse_universal_ai_response(req.mode, req.target_kind, &raw, &req.default_notebook, existing_sheet_for_dup_check))
 }
 
-fn assemble_universal_prompt(req: &AiPanelRequest) -> String {
+fn assemble_studio_prompts(req: &AiPanelRequest) -> (String, String) {
     let now_str = Local::now().format("%d.%m.%Y %H:%M").to_string();
-    let base_action = req
-        .action_id
-        .as_deref()
-        .map(|id| quick_action_prompt(req.mode, id))
-        .unwrap_or("");
+    let mut sys = format!("Ты встроенная ИИ-Студия приложения VoiceNote (дата: {now_str}).\n");
+    if !req.style_prompt.trim().is_empty() {
+        sys.push_str(&format!("Личный стиль пользователя: {}\n", req.style_prompt.trim()));
+    }
 
-    let mut p = format!(
-        "Ты встроенный универсальный ИИ-помощник приложения VoiceNote (дата: {now_str}).\n\
-         Верни СТРОГО валидный JSON-объект без markdown-ограждений и лишнего текста.\n"
-    );
-
-    match req.mode {
-        AiPanelContextMode::Notes => {
-            p.push_str(
-                "Схема ответа: {\"reply\":\"Краткий ответ пользователю\",\"note_markdown\":\"Итоговый Markdown-текст заметки или пустая строка\",\"tasks\":[{\"title\":\"\",\"body\":\"\",\"due\":\"ДД.ММ.ГГГГ ЧЧ:ММ\",\"priority\":0,\"recurrence\":\"\",\"tags\":[],\"notebook\":\"\"}]}\n",
-            );
-            if let Some((title, body)) = &req.note_context {
-                let clipped: String = body.chars().take(6000).collect();
-                p.push_str(&format!("\nТекущая заметка «{title}»:\n{clipped}\n"));
-            }
+    if req.ask_only {
+        sys.push_str(
+            "Режим вопроса/обсуждения: ответь кратко, ясно и по делу обычным читаемым текстом/Markdown без JSON-обёртки.\n",
+        );
+    } else {
+        sys.push_str(
+            "Верни СТРОГО валидный JSON-объект без markdown-ограждений ``` и без лишнего текста вокруг.\n",
+        );
+        if req.force_strict_json {
+            sys.push_str("КРИТИЧНО: предыдущий ответ не распознан как JSON. Верни ТОЛЬКО один JSON-объект { ... }!\n");
         }
-        AiPanelContextMode::Tasks => {
-            p.push_str(
-                "Схема ответа: {\"reply\":\"Краткий ответ\",\"tasks\":[{\"title\":\"\",\"body\":\"\",\"due\":\"ДД.ММ.ГГГГ ЧЧ:ММ\",\"priority\":0,\"recurrence\":\"\",\"tags\":[],\"notebook\":\"\"}]}\n\
-                 Если задач нет, верни \"tasks\": [].\n",
-            );
-            if !req.tasks_summary.trim().is_empty() {
-                p.push_str(&format!("\nТекущие задачи пользователя:\n{}\n", req.tasks_summary));
+        match req.target_kind {
+            AiTargetKind::ActiveSheet | AiTargetKind::NewSheet => {
+                sys.push_str(
+                    "Схема JSON: {\"reply\":\"Краткий комментарий\",\"summary\":\"Краткое содержимое фото/PDF (если были вложения)\",\"formula\":\"\",\"rows\":[[\"кол.A\",\"кол.B\",...]],\"edits\":[{\"row\":2,\"cells\":[\"...\"]}]}\n\
+                     Правила: даты ДД.ММ.ГГГГ; числа без валютных знаков (1250.50); новые строки клади в \"rows\", изменения существующих строк в \"edits\" (1-based row).\n",
+                );
             }
-        }
-        AiPanelContextMode::Tables => {
-            p.push_str(
-                "Схема ответа: {\"reply\":\"Краткий анализ/пояснение\",\"formula\":\"Excel-формула или пустая строка\",\"rows\":[[\"Значение кол. A\",\"Значение кол. B\",\"...\"]]}\n\
-                 Правила для таблиц:\n\
-                 - Формат дат строго ДД.ММ.ГГГГ; числа без валютных знаков (например 1250.50), если колонка числовая.\n\
-                 - Если нужно добавить строки из чека/PDF/текста, заполни массив \"rows\" строго по порядку колонок шапки.\n\
-                 - Если просили только анализ/прогноз, оставь \"rows\": [].\n",
-            );
-            if let Some(prof) = &req.active_profile {
-                p.push_str(&format!(
-                    "\nАктивный профиль разбора «{}»:\n{}\n",
-                    prof.name, prof.prompt_instructions
-                ));
+            AiTargetKind::Tasks => {
+                sys.push_str(
+                    "Схема JSON: {\"reply\":\"Краткий ответ\",\"summary\":\"\",\"tasks\":[{\"title\":\"\",\"body\":\"\",\"due\":\"ДД.ММ.ГГГГ ЧЧ:ММ\",\"priority\":0,\"recurrence\":\"\",\"tags\":[],\"notebook\":\"\"}]}\n",
+                );
             }
-            if !req.few_shot_examples.is_empty() {
-                p.push_str(&format!("\n{}\n", req.few_shot_examples));
+            AiTargetKind::ActiveNoteFragment => {
+                sys.push_str(
+                    "Схема JSON: {\"reply\":\"Что изменено\",\"note_markdown\":\"ТОЛЬКО отредактированный выделенный фрагмент (не всю заметку целиком!)\"}\n",
+                );
             }
-            if !req.sheet_context.is_empty() {
-                p.push_str(&format!("\nКонтекст активного листа:\n{}\n", req.sheet_context));
+            AiTargetKind::ActiveNoteReplace | AiTargetKind::ActiveNoteAppend | AiTargetKind::NewNote => {
+                sys.push_str(
+                    "Схема JSON: {\"reply\":\"Краткий ответ\",\"summary\":\"\",\"note_markdown\":\"Итоговый Markdown-текст\",\"tasks\":[]}\n\
+                     ВАЖНО: сохраняй все существующие ссылки вложений Joplin формата [имя](:/id) и ![фото](:/id) без изменений!\n",
+                );
             }
         }
     }
 
-    if !base_action.is_empty() {
-        p.push_str(&format!("\nВыбранное действие: {base_action}\n"));
+    let mut usr = String::new();
+    if let Some(prof) = &req.active_profile {
+        usr.push_str(&format!("Активное правило таблицы «{}»:\n{}\n\n", prof.name, prof.prompt_instructions));
+    }
+    if !req.few_shot_examples.is_empty() {
+        usr.push_str(&format!("{}\n", req.few_shot_examples));
+    }
+    if !req.multi_context_block.trim().is_empty() {
+        usr.push_str(&format!("Выбранный контекст:\n{}\n\n", req.multi_context_block.trim()));
+    }
+    if !req.conversation_history.is_empty() {
+        usr.push_str("История текущего диалога:\n");
+        let start = req.conversation_history.len().saturating_sub(6);
+        for (role, text) in &req.conversation_history[start..] {
+            let clipped: String = text.chars().take(500).collect();
+            usr.push_str(&format!("{role}: {clipped}\n"));
+        }
+        usr.push('\n');
+    }
+    if let Some(act) = req.action_id.as_deref() {
+        usr.push_str(&format!("Команда: {}\n", quick_action_prompt(req.mode, act)));
     }
     if !req.user_prompt.trim().is_empty() {
-        p.push_str(&format!("\nЗапрос пользователя:\n{}\n", req.user_prompt.trim()));
+        usr.push_str(&format!("Запрос пользователя:\n{}\n", req.user_prompt.trim()));
     }
-    p
+    (sys, usr)
+}
+
+#[derive(Debug, Deserialize)]
+struct RowEditDto {
+    row: u32,
+    #[serde(default)]
+    cells: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -297,15 +342,20 @@ struct UniversalAiDto {
     #[serde(default)]
     reply: String,
     #[serde(default)]
+    summary: String,
+    #[serde(default)]
     note_markdown: String,
     #[serde(default)]
     formula: String,
     #[serde(default)]
     rows: Vec<Vec<String>>,
+    #[serde(default)]
+    edits: Vec<RowEditDto>,
 }
 
 pub fn parse_universal_ai_response(
     mode: AiPanelContextMode,
+    target_kind: AiTargetKind,
     raw: &str,
     default_notebook: &str,
     existing_sheet: Option<&Sheet>,
@@ -321,7 +371,7 @@ pub fn parse_universal_ai_response(
         ..Default::default()
     };
 
-    if matches!(mode, AiPanelContextMode::Tasks | AiPanelContextMode::Notes) {
+    if target_kind == AiTargetKind::Tasks || matches!(mode, AiPanelContextMode::Tasks | AiPanelContextMode::Notes | AiPanelContextMode::Free) {
         let task_parsed = parse_ai_assistant_response(raw, default_notebook, Local::now());
         if !task_parsed.draft_tasks.is_empty() {
             result.draft_tasks = task_parsed.draft_tasks;
@@ -331,10 +381,15 @@ pub fn parse_universal_ai_response(
         }
     }
 
+    let mut parsed_ok = false;
     if let Some(slice) = json_obj {
         if let Ok(dto) = serde_json::from_str::<UniversalAiDto>(slice) {
+            parsed_ok = true;
             if !dto.reply.trim().is_empty() {
                 result.reply = dto.reply.trim().to_string();
+            }
+            if !dto.summary.trim().is_empty() {
+                result.extracted_summary = Some(dto.summary.trim().to_string());
             }
             if !dto.note_markdown.trim().is_empty() {
                 result.note_markdown = Some(dto.note_markdown.trim().to_string());
@@ -342,27 +397,40 @@ pub fn parse_universal_ai_response(
             if !dto.formula.trim().is_empty() {
                 result.table_formula = Some(dto.formula.trim().to_string());
             }
-            if !dto.rows.is_empty() {
-                result.table_rows = dto
-                    .rows
-                    .into_iter()
-                    .filter(|r| r.iter().any(|c| !c.trim().is_empty()))
-                    .map(|cells| {
-                        let dup = existing_sheet.and_then(|sh| detect_duplicate_row(sh, &cells));
-                        AiTableProposedRow {
-                            cells,
-                            is_duplicate_warning: dup.is_some(),
-                            duplicate_reason: dup.unwrap_or_default(),
-                        }
-                    })
-                    .collect();
+            for edit in dto.edits {
+                if edit.cells.iter().any(|c| !c.trim().is_empty()) {
+                    result.table_rows.push(AiTableProposedRow {
+                        cells: edit.cells,
+                        row_status: "modified".into(),
+                        target_row: Some(edit.row.saturating_sub(1)),
+                        is_duplicate_warning: false,
+                        duplicate_reason: String::new(),
+                    });
+                }
+            }
+            for cells in dto.rows {
+                if cells.iter().any(|c| !c.trim().is_empty()) {
+                    let dup = existing_sheet.and_then(|sh| detect_duplicate_row(sh, &cells));
+                    result.table_rows.push(AiTableProposedRow {
+                        cells,
+                        row_status: "added".into(),
+                        target_row: None,
+                        is_duplicate_warning: dup.is_some(),
+                        duplicate_reason: dup.unwrap_or_default(),
+                    });
+                }
             }
         }
     }
+
+    let has_structured = result.note_markdown.is_some()
+        || !result.draft_tasks.is_empty()
+        || !result.table_rows.is_empty()
+        || result.table_formula.is_some();
+    result.json_parse_failed = !parsed_ok && !has_structured;
     result
 }
 
-/// Checks if a proposed row has the same date token AND same numeric amount as an existing row in the sheet.
 pub fn detect_duplicate_row(sheet: &Sheet, proposed_cells: &[String]) -> Option<String> {
     let prop_date = proposed_cells.iter().find_map(|c| extract_date_token(c));
     let prop_amount = proposed_cells
@@ -375,8 +443,7 @@ pub fn detect_duplicate_row(sheet: &Sheet, proposed_cells: &[String]) -> Option<
         if row_idx == 0 {
             continue;
         }
-        let mut has_date = false;
-        let mut has_amt = false;
+        let (mut has_date, mut has_amt) = (false, false);
         for cell in cols.values() {
             if extract_date_token(&cell.raw).as_deref() == Some(p_date.as_str()) {
                 has_date = true;
@@ -388,12 +455,7 @@ pub fn detect_duplicate_row(sheet: &Sheet, proposed_cells: &[String]) -> Option<
             }
         }
         if has_date && has_amt {
-            return Some(format!(
-                "⚠ Похоже на дубликат: строка {} ({} · {:.2})",
-                row_idx + 1,
-                p_date,
-                p_amt
-            ));
+            return Some(format!("⚠ Похоже на дубликат: стр. {} ({} · {:.2})", row_idx + 1, p_date, p_amt));
         }
     }
     None

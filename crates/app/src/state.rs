@@ -176,7 +176,7 @@ impl AppState {
         let editor_memory: EditorViewMemory =
             load_json_or_default(&paths.data_root.join("editor_state.json")).unwrap_or_default();
         let tables = crate::table_state::TableAppState::bootstrap(store.as_mut(), &paths.data_root, platform.is_mobile());
-        let ai_panel = crate::ai_panel_state::UniversalAiPanelState::bootstrap(&paths.data_root);
+        let ai_panel = crate::ai_panel_state::UniversalAiPanelState::bootstrap(store.as_ref(), &paths.data_root);
         let mut dictation_history: Vec<ClipboardDictationEntry> =
             load_json_or_default(&paths.data_root.join(crate::dictation_controller::DICTATION_HISTORY_FILE))
                 .unwrap_or_default();

@@ -129,6 +129,10 @@ pub fn spawn_webdav_sync(
                     for prof in res.table_sync.updated_profiles {
                         let _ = s.store.upsert_ai_profile(prof);
                     }
+                    for cmd in res.table_sync.updated_custom_commands {
+                        let _ = s.store.upsert_ai_custom_command(&cmd);
+                    }
+                    s.ai_panel.custom_commands = s.store.list_ai_custom_commands();
                     if let Some(remote_cfg) = res.updated_config {
                         s.config.apply_portable_sync(&remote_cfg);
                         let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);

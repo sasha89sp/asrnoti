@@ -3,6 +3,7 @@ export struct WorkbookUiItem {
     title: string,
     sheet-count: int,
     is-active: bool,
+    is-checked: bool,
     is-trashed: bool,
 }
 
@@ -10,6 +11,7 @@ export struct SheetTabUiItem {
     id: string,
     name: string,
     is-active: bool,
+    is-checked: bool,
     is-trashed: bool,
     cell-count: int,
 }
@@ -167,7 +169,13 @@ export global TablesState {
     // Direct voice dictation into active table cell
     in-out property <bool> voice-dictating: false;
     in-out property <string> voice-target-ref: "";
+    // Unified multi-select checkbox mode for workbooks & sheets (AI Studio)
+    in-out property <bool> selection-mode: false;
+    in-out property <int> checked-tables-count: 0;
 
+    callback toggle-selection-mode();
+    callback toggle-workbook-checked(string);
+    callback toggle-sheet-checked(string);
     callback create-workbook();
     callback select-workbook(string);
     callback rename-workbook(string);

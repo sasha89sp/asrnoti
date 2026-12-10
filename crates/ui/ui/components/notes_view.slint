@@ -30,6 +30,7 @@ export component NotesWorkspace inherits Rectangle {
     in property <[NoteCardItem]> notes; in property <[ConflictItem]> conflicts;
     in property <[DictationHistoryItem]> dictation-items; in property <string> dictation-hotkey-label: ""; in property <string> dictation-retention-label: "";
     in property <int> checked-count: 0;
+    in-out property <bool> selection-mode: false;
     in property <int> interrupted-sessions-count: 0;
     in property <bool> mobile-showing-editor: false;
     in property <bool> sidebar-is-hidden: false;
@@ -288,6 +289,12 @@ export component NotesWorkspace inherits Rectangle {
                             horizontal-stretch: 0;
                             spacing: 4px;
                             FluentButton {
+                                label: root.checked-count > 0 ? "Выбрать (\{root.checked-count})" : "Выбрать";
+                                compact: true;
+                                active: root.selection-mode || root.checked-count > 0;
+                                clicked => { root.selection-mode = !root.selection-mode; }
+                            }
+                            FluentButton {
                                 label: root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha);
                                 compact: true; flat: true;
                                 clicked => { root.cycle-sort(); }
@@ -317,6 +324,12 @@ export component NotesWorkspace inherits Rectangle {
                             spacing: 4px;
                             alignment: space-between;
                             FluentButton {
+                                label: root.checked-count > 0 ? "Выб. (\{root.checked-count})" : "Выбрать";
+                                compact: true;
+                                active: root.selection-mode || root.checked-count > 0;
+                                clicked => { root.selection-mode = !root.selection-mode; }
+                            }
+                            FluentButton {
                                 label: root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha);
                                 compact: true; flat: true;
                                 clicked => { root.cycle-sort(); }
@@ -343,7 +356,8 @@ export component NotesWorkspace inherits Rectangle {
                                 HorizontalLayout {
                                     horizontal-stretch: 0;
                                     spacing: 4px;
-                                    FluentButton { label: I18n.btn-summary; has-icon: true; icon: @image-url("../icons/sparkles.svg"); accent: true; compact: true; clicked => { root.batch-summarize(); } }
+                                    FluentButton { label: "ИИ"; has-icon: true; icon: @image-url("../icons/sparkles.svg"); accent: true; compact: true; clicked => { root.open-ai-assistant(); } }
+                                    FluentButton { label: I18n.btn-summary; compact: true; clicked => { root.batch-summarize(); } }
                                     FluentButton { label: I18n.btn-to-trash; danger: true; compact: true; clicked => { root.batch-trash(); } }
                                 }
                             }
@@ -370,6 +384,7 @@ export component NotesWorkspace inherits Rectangle {
                                 note: note;
                                 compact-card: root.list-pane-width < 340px;
                                 compact-list: root.compact-list-mode;
+                                show-checkbox: root.selection-mode || root.checked-count > 0;
                                 select-note(id) => { root.select-note(id); }
                                 toggle-checked(id) => { root.toggle-note-checked(id); }
                                 quick-action(id, act) => { root.note-quick-action(id, act); }

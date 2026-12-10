@@ -147,6 +147,7 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
             title: wb.title.clone().into(),
             sheet_count: sc,
             is_active,
+            is_checked: tbl.checked_workbook_ids.contains(&wb.id),
             is_trashed: wb.deleted_at.is_some(),
         };
         if wb.deleted_at.is_some() { trashed_wbs.push(item); } else { active_wbs.push(item); }
@@ -165,6 +166,7 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
                 id: s.id.clone().into(),
                 name: s.name.clone().into(),
                 is_active: false,
+                is_checked: false,
                 is_trashed: true,
                 cell_count: s.populated_cell_count() as i32,
             });
@@ -173,6 +175,7 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
                 id: s.id.clone().into(),
                 name: s.name.clone().into(),
                 is_active: s.id == tbl.active_sheet_id,
+                is_checked: tbl.checked_sheet_ids.contains(&s.id),
                 is_trashed: false,
                 cell_count: s.populated_cell_count() as i32,
             });
@@ -214,6 +217,8 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
             .unwrap_or_default()
             .into(),
     );
+    ts.set_selection_mode(tbl.selection_mode);
+    ts.set_checked_tables_count(tbl.checked_tables_count() as i32);
 
     let recent_swatches: Vec<ColorSwatchItem> = tbl
         .view_memory

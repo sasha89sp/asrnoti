@@ -1,8 +1,12 @@
 pub mod action_history_controller;
 pub mod ai_assistant_controller;
 pub mod ai_panel_controller;
+pub mod ai_panel_presenter;
 pub mod ai_panel_state;
 pub mod ai_panel_worker;
+pub mod ai_studio_apply;
+pub mod ai_studio_context;
+pub mod ai_studio_voice;
 pub mod android_jni;
 pub mod appearance_controller;
 pub mod audio_controller;

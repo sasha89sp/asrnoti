@@ -2,7 +2,7 @@ import { Theme } from "../theme.slint";
 import { I18nTables } from "../i18n_tables.slint";
 import { TablesState } from "../tables_state.slint";
 import { FluentButton, UiIcon } from "widgets.slint";
-import { StyledInput } from "form_controls.slint";
+import { MiniCheckBox, StyledInput } from "form_controls.slint";
 
 component ToolbarDivider inherits VerticalLayout {
     horizontal-stretch: 0;
@@ -39,14 +39,25 @@ export component TablesToolbar inherits Rectangle {
                 spacing: 4px;
                 alignment: start;
 
-                for wb in TablesState.workbooks : VerticalLayout {
+                for wb in TablesState.workbooks : HorizontalLayout {
                     horizontal-stretch: 0;
+                    spacing: 2px;
                     alignment: center;
-                    FluentButton {
-                        label: wb.title;
-                        compact: true;
-                        active: wb.is-active;
-                        clicked => { TablesState.select-workbook(wb.id); }
+                    if TablesState.selection-mode || TablesState.checked-tables-count > 0 : VerticalLayout {
+                        alignment: center;
+                        MiniCheckBox {
+                            checked: wb.is-checked;
+                            toggled => { TablesState.toggle-workbook-checked(wb.id); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        FluentButton {
+                            label: wb.title;
+                            compact: true;
+                            active: wb.is-active;
+                            clicked => { TablesState.select-workbook(wb.id); }
+                        }
                     }
                 }
                 VerticalLayout {
@@ -143,12 +154,21 @@ export component TablesToolbar inherits Rectangle {
                     clicked => { TablesState.show-trash-drawer = !TablesState.show-trash-drawer; }
                 } }
                 VerticalLayout { alignment: center; FluentButton {
-                    label: I18nTables.ai-button;
+                    label: TablesState.checked-tables-count > 0 ? "Выбрать (\{TablesState.checked-tables-count})" : "Выбрать";
+                    has-icon: true;
+                    icon: @image-url("../icons/tasks.svg");
+                    compact: true;
+                    active: TablesState.selection-mode || TablesState.checked-tables-count > 0;
+                    tooltip: "Выбрать несколько книг или листов для ИИ-Студии";
+                    clicked => { TablesState.toggle-selection-mode(); }
+                } }
+                VerticalLayout { alignment: center; FluentButton {
+                    label: TablesState.checked-tables-count > 0 ? (I18nTables.ai-button + " (\{TablesState.checked-tables-count})") : I18nTables.ai-button;
                     has-icon: true;
                     icon: @image-url("../icons/sparkles.svg");
                     compact: true;
                     accent: true;
-                    tooltip: "ИИ-анализ и генерация таблиц";
+                    tooltip: "ИИ-Студия: анализ, чеки и редактирование таблиц (Ctrl+J)";
                     clicked => { TablesState.open-ai-for-tables(); }
                 } }
             }

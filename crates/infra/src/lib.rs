@@ -1,5 +1,7 @@
 pub mod ai_assistant;
 pub mod ai_panel;
+pub mod ai_studio_media;
+pub mod ai_studio_stream;
 pub mod archive_unpack;
 pub mod atomic_fs;
 pub mod audio_capture;
@@ -19,6 +21,7 @@ pub mod local_llm_server;
 pub mod local_stt;
 pub mod local_stt_install;
 pub mod os_stt;
+pub mod sqlite_ai_studio;
 pub mod sqlite_global_search;
 pub mod sqlite_history;
 pub mod sqlite_notes;
@@ -61,8 +64,16 @@ pub use ai_assistant::{
 };
 pub use ai_panel::{
     build_sheet_ai_context, detect_duplicate_row, parse_universal_ai_response, quick_action_prompt,
-    run_universal_ai_panel_request, AiAttachmentInput, AiModelTier, AiPanelContextMode,
+    run_ai_studio_streaming_request, AiAttachmentInput, AiModelTier, AiPanelContextMode,
     AiPanelRequest, AiPanelResult, AiTableProposedRow, AiTableScope, QueuedReceiptItem,
+};
+pub use ai_studio_media::{
+    attachment_sha256_hex, compress_image_for_ai, decrypt_queued_payload_e2ee,
+    encrypt_queued_payload_e2ee,
+};
+pub use ai_studio_stream::{
+    discover_local_models, pull_ollama_model, stream_gemini_multimodal,
+    stream_local_llm_multimodal, DiscoveredLocalModel,
 };
 pub use batch_tasks::{parse_flexible_due_string, parse_offline_task_list, DraftTaskItem};
 pub use crypto::{derive_master_key, generate_recovery_key, CryptoError, CryptoVault};

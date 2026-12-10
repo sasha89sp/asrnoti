@@ -1,0 +1,265 @@
+import { Theme } from "../theme.slint";
+import { AiPanelState } from "../ai_panel_state.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
+import { MiniCheckBox, SegmentedBar, SegmentedBtn } from "form_controls.slint";
+
+/// Adaptive Preview body for AI Studio right column: Formula, Table Diff Grid (+Antidup),
+/// Selectable Task Cards, Note/Fragment (Итог | Было→Стало | Править), Free Text & Raw JSON.
+export component AiStudioPreviewBody inherits VerticalLayout {
+    spacing: 8px;
+
+    if !AiPanelState.has-preview : Rectangle {
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.bg-panel;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 7px;
+            Text { text: "Предпросмотр правок пуст"; font-size: 12.5px; font-weight: 700; color: Theme.text; }
+            Text {
+                text: "Отправьте команду редактирования, выберите быстрое действие или нажмите «Собрать правки» — здесь появятся строки таблицы, чек-лист задач или дифф заметки.";
+                font-size: 11.5px;
+                color: Theme.text-muted;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: start;
+                FluentButton {
+                    label: "Собрать правки";
+                    has-icon: true;
+                    icon: @image-url("../icons/sparkles.svg");
+                    compact: true;
+                    accent: true;
+                    clicked => { AiPanelState.build-structured-edits(); }
+                }
+            }
+        }
+    }
+
+    if AiPanelState.preview-formula != "" : Rectangle {
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: Theme.accent;
+        background: Theme.bg-input;
+        HorizontalLayout {
+            padding: 8px;
+            spacing: 6px;
+            Text { text: "fx"; font-size: 12px; font-weight: 800; color: Theme.accent; vertical-alignment: center; }
+            Text { horizontal-stretch: 1; text: AiPanelState.preview-formula; font-size: 12px; font-weight: 600; color: Theme.text; wrap: word-wrap; }
+        }
+    }
+
+    if AiPanelState.preview-rows.length > 0 : VerticalLayout {
+        spacing: 5px;
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: "Изменения таблицы (" + AiPanelState.preview-rows.length + " строк)";
+                font-size: 11.5px;
+                font-weight: 700;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+            }
+            FluentButton {
+                label: "В правила";
+                has-icon: true;
+                icon: @image-url("../icons/plus.svg");
+                compact: true;
+                clicked => { AiPanelState.save-profile-open = true; }
+            }
+        }
+
+        for prow in AiPanelState.preview-rows : Rectangle {
+            border-radius: 5px;
+            border-width: 1px;
+            border-color: prow.is-duplicate ? Theme.warning
+                : (prow.row-status == "modified" ? Theme.warning : Theme.success);
+            background: prow.is-duplicate ? Theme.warning-bg
+                : (prow.row-status == "modified" ? Theme.warning-bg : Theme.success-bg);
+
+            HorizontalLayout {
+                padding: 7px;
+                spacing: 7px;
+                Rectangle {
+                    width: 3px;
+                    border-radius: 2px;
+                    background: prow.is-duplicate ? Theme.warning
+                        : (prow.row-status == "modified" ? Theme.warning : Theme.success);
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+                    HorizontalLayout {
+                        spacing: 5px;
+                        StatusBadge {
+                            text: prow.row-status == "modified" ? "Изменить" : "+ Новая";
+                            tone: prow.row-status == "modified" ? 3 : 2;
+                        }
+                        if prow.is-duplicate : StatusBadge {
+                            text: "Антидубль";
+                            has-icon: true;
+                            icon: @image-url("../icons/warning.svg");
+                            tone: 3;
+                        }
+                    }
+                    Text { text: prow.cells-text; font-size: 11.5px; color: Theme.text; wrap: word-wrap; }
+                    if prow.is-duplicate && prow.duplicate-reason != "" : Text {
+                        text: prow.duplicate-reason;
+                        font-size: 10.5px;
+                        font-weight: 600;
+                        color: Theme.warning;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+
+    if AiPanelState.preview-tasks.length > 0 : VerticalLayout {
+        spacing: 5px;
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: "Задачи к созданию: " + AiPanelState.preview-tasks-selected-count + " из " + AiPanelState.preview-tasks.length;
+                font-size: 11.5px;
+                font-weight: 700;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                FluentButton { label: "Все"; compact: true; clicked => { AiPanelState.select-all-preview-tasks(true); } }
+                FluentButton { label: "Снять"; compact: true; flat: true; clicked => { AiPanelState.select-all-preview-tasks(false); } }
+            }
+        }
+
+        for task in AiPanelState.preview-tasks : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: task.selected ? Theme.accent : Theme.border;
+            background: task.selected ? Theme.accent-soft : Theme.bg-panel;
+            HorizontalLayout {
+                padding: 7px;
+                spacing: 7px;
+                MiniCheckBox {
+                    checked: task.selected;
+                    toggled => { AiPanelState.toggle-preview-task(task.index); }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { text: task.title; font-size: 12px; font-weight: 600; color: Theme.text; wrap: word-wrap; }
+                    if task.meta-label != "" || task.tags-label != "" : Text {
+                        text: task.meta-label + (task.tags-label != "" ? (" · " + task.tags-label) : "");
+                        font-size: 10.5px;
+                        color: Theme.text-muted;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+
+    if AiPanelState.preview-note-md != "" : VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: space-between;
+            Text { text: "Текст заметки / фрагмента"; font-size: 11.5px; font-weight: 700; color: Theme.text-muted; vertical-alignment: center; }
+            SegmentedBar {
+                SegmentedBtn { label: "Итог"; active: AiPanelState.note-preview-mode == "result"; accent-active: true; clicked => { AiPanelState.note-preview-mode = "result"; } }
+                SegmentedBtn { label: "Было→Стало"; active: AiPanelState.note-preview-mode == "diff"; accent-active: true; clicked => { AiPanelState.note-preview-mode = "diff"; } }
+                SegmentedBtn { label: "Править"; active: AiPanelState.note-preview-mode == "edit"; accent-active: true; clicked => { AiPanelState.note-preview-mode = "edit"; } }
+            }
+        }
+
+        if AiPanelState.note-preview-mode == "result" : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.bg-panel;
+            VerticalLayout {
+                padding: 9px;
+                Text { text: AiPanelState.preview-note-md; font-size: 12px; color: Theme.text; wrap: word-wrap; }
+            }
+        }
+
+        if AiPanelState.note-preview-mode == "diff" : VerticalLayout {
+            spacing: 6px;
+            Rectangle {
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.danger;
+                background: Theme.danger-bg;
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 3px;
+                    Text { text: "БЫЛО"; font-size: 10px; font-weight: 800; color: Theme.danger; }
+                    Text {
+                        text: AiPanelState.preview-note-before != "" ? AiPanelState.preview-note-before : "(пусто / новая заметка)";
+                        font-size: 11.5px;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            Rectangle {
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.success;
+                background: Theme.success-bg;
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 3px;
+                    Text { text: "СТАЛО"; font-size: 10px; font-weight: 800; color: Theme.success; }
+                    Text { text: AiPanelState.preview-note-md; font-size: 11.5px; color: Theme.text; wrap: word-wrap; }
+                }
+            }
+        }
+
+        if AiPanelState.note-preview-mode == "edit" : Rectangle {
+            min-height: 160px;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.accent;
+            background: Theme.bg-input;
+            VerticalLayout {
+                padding: 8px;
+                TextInput {
+                    text <=> AiPanelState.preview-note-md;
+                    font-size: 12px;
+                    color: Theme.text;
+                    single-line: false;
+                    wrap: word-wrap;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: #ffffff;
+                    edited => { AiPanelState.preview-note-edited(self.text); }
+                }
+            }
+        }
+    }
+
+    if AiPanelState.preview-reply != "" && AiPanelState.preview-rows.length == 0 && AiPanelState.preview-tasks.length == 0 && AiPanelState.preview-note-md == "" : Rectangle {
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.bg-panel;
+        VerticalLayout {
+            padding: 9px;
+            Text { text: AiPanelState.preview-reply; font-size: 12px; color: Theme.text; wrap: word-wrap; }
+        }
+    }
+
+    if AiPanelState.show-raw-response && AiPanelState.raw-response != "" : Rectangle {
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.bg-input;
+        VerticalLayout {
+            padding: 7px;
+            spacing: 3px;
+            Text { text: "Сырой ответ модели"; font-size: 10px; font-weight: 700; color: Theme.text-dim; }
+            Text { text: AiPanelState.raw-response; font-size: 10.5px; color: Theme.text-muted; wrap: word-wrap; }
+        }
+    }
+}

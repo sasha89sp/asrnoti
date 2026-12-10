@@ -1,6 +1,9 @@
+import { DraftTaskUiItem } from "types.slint";
+
 export struct AiActionChipUiItem {
     id: string,
     label: string,
+    is-custom: bool,
 }
 
 export struct AiProfileUiItem {
@@ -10,7 +13,8 @@ export struct AiProfileUiItem {
 }
 
 export struct AiPreviewRowUiItem {
-    summary: string,
+    cells-text: string,
+    row-status: string, // "added" | "modified"
     is-duplicate: bool,
     duplicate-reason: string,
 }
@@ -21,63 +25,215 @@ export struct AiQueuedReceiptUiItem {
     status-label: string,
 }
 
+export struct AiContextChipUiItem {
+    id: string,
+    kind: string, // "table" | "sheet" | "range" | "note" | "fragment" | "task" | "attachment"
+    label: string,
+}
+
+export struct AiChatMsgUiItem {
+    id: string,
+    role: string, // "user" | "assistant" | "system"
+    text: string,
+    time-label: string,
+    has-preview-badge: bool,
+}
+
+export struct AiOverviewUiItem {
+    kind: string,
+    title: string,
+    detail: string,
+}
+
+export struct AiTargetOptionUiItem {
+    id: string,
+    label: string,
+    is-active: bool,
+}
+
+export struct AiPickerUiItem {
+    id: string,
+    kind: string, // "tables" | "notes" | "tasks"
+    title: string,
+    subtitle: string,
+    is-checked: bool,
+}
+
+export struct AiSessionUiItem {
+    id: string,
+    title: string,
+    meta: string,
+    is-active: bool,
+}
+
+export struct AiLocalModelUiItem {
+    id: string,
+    display-name: string,
+    badge: string,
+    size-label: string,
+    note: string,
+    supports-vision: bool,
+    installed: bool,
+    is-active: bool,
+    is-downloading: bool,
+    progress-pct: int,
+}
+
+export struct AiCustomCmdUiItem {
+    id: string,
+    label: string,
+    prompt: string,
+}
+
 export global AiPanelState {
     in-out property <bool> open: false;
-    in-out property <string> context-mode: "notes"; // "notes" | "tasks" | "tables"
+    in-out property <string> context-mode: "notes"; // "notes" | "tasks" | "tables" | "free"
     in-out property <string> context-title: "Заметки";
-    in-out property <string> model-tier: "flash"; // "flash" | "pro"
+    in-out property <string> engine: "flash"; // "flash" | "pro" | "local"
     in-out property <string> table-scope: "header20"; // "selection" | "header20" | "full"
 
+    // Layout & mobile navigation
+    in-out property <float> split-ratio: 0.48;
+    in-out property <string> mobile-tab: "chat"; // "chat" | "preview"
+    in-out property <string> right-pane-mode: "overview"; // "overview" | "preview"
+    in-out property <string> note-preview-mode: "result"; // "result" | "diff" | "edit"
+
+    // Engine status, Vision & Overflow guards
+    in-out property <int> engine-status-tone: 0; // 0=ok green, 1=warn amber, 2=offline/err red
+    in-out property <string> active-local-model-label: "qwen2.5-vl:7b";
+    in-out property <bool> active-local-vision: true;
+    in-out property <string> privacy-route-label: "Облако: Gemini Flash";
+    in-out property <bool> privacy-is-local: false;
+    in-out property <string> token-badge-text: "0 / 1M";
+    in-out property <int> token-badge-tone: 0; // 0=green, 1=amber, 2=red
+    in-out property <bool> vision-warning-visible: false;
+    in-out property <string> vision-warning-text: "";
+    in-out property <string> vision-fallback-model-id: "";
+    in-out property <string> vision-fallback-model-label: "";
+    in-out property <bool> local-overflow-visible: false;
+    in-out property <string> local-overflow-text: "";
+
+    // Request, streaming, soft JSON fallback & voice
     in-out property <bool> busy: false;
+    in-out property <bool> voice-recording: false;
+    in-out property <string> streaming-text: "";
     in-out property <string> status-text: "";
     in-out property <string> error-text: "";
+    in-out property <bool> json-fallback-visible: false;
     in-out property <string> raw-response: "";
     in-out property <bool> show-raw-response: false;
 
+    // Context chips, chat messages & overview
+    in-out property <[AiContextChipUiItem]> context-chips;
+    in-out property <[AiChatMsgUiItem]> chat-messages;
+    in-out property <[AiOverviewUiItem]> overview-items;
+    in-out property <bool> has-table-context: false;
+
+    // Inputs & profiles
     in-out property <string> prompt-input: "";
     in-out property <string> refine-input: "";
     in-out property <string> profile-name-input: "";
     in-out property <bool> save-profile-open: false;
-
     in-out property <[AiActionChipUiItem]> action-chips;
     in-out property <[AiProfileUiItem]> profiles;
     in-out property <string> active-profile-id: "";
-
     in-out property <[string]> attached-files;
     in-out property <[AiQueuedReceiptUiItem]> offline-queue;
 
+    // Right column preview, target & guards
     in-out property <bool> has-preview: false;
+    in-out property <int> preview-badge-count: 0;
+    in-out property <string> active-target-id: "active_note_replace";
+    in-out property <string> active-target-label: "Заменить заметку";
+    in-out property <[AiTargetOptionUiItem]> target-options;
+    in-out property <bool> target-menu-open: false;
+    in-out property <string> rev-conflict-text: "";
+    in-out property <int> restored-links-count: 0;
     in-out property <string> preview-reply: "";
+    in-out property <string> preview-note-before: "";
     in-out property <string> preview-note-md: "";
     in-out property <string> preview-formula: "";
-    in-out property <int> preview-tasks-count: 0;
+    in-out property <int> preview-tasks-selected-count: 0;
+    in-out property <[DraftTaskUiItem]> preview-tasks;
     in-out property <[AiPreviewRowUiItem]> preview-rows;
 
+    // Modals: Picker, History, Style/Models, Quick Local Model Dropdown
+    in-out property <bool> local-model-menu-open: false;
+    in-out property <bool> picker-open: false;
+    in-out property <string> picker-tab: "all"; // "all" | "tables" | "notes" | "tasks"
+    in-out property <string> picker-query: "";
+    in-out property <[AiPickerUiItem]> picker-items;
+
+    in-out property <bool> history-open: false;
+    in-out property <[AiSessionUiItem]> sessions;
+
+    in-out property <bool> style-open: false;
+    in-out property <string> style-prompt-input: "";
+    in-out property <string> local-endpoint-input: "http://127.0.0.1:11434";
+    in-out property <string> local-status-text: "";
+    in-out property <[AiLocalModelUiItem]> local-models;
+    in-out property <[AiCustomCmdUiItem]> custom-commands;
+    in-out property <string> new-cmd-label: "";
+    in-out property <string> new-cmd-prompt: "";
+
+    // Lifecycle & mode callbacks
     callback open-for-current-context();
     callback close-panel();
-    callback set-context-mode(string);
-    callback set-model-tier(string);
+    callback start-new-chat();
+    callback set-engine(string);
     callback set-table-scope(string);
+    callback set-split-ratio(float);
 
+    // Context & Picker callbacks
+    callback remove-context-chip(string);
+    callback open-picker();
+    callback set-picker-tab(string);
+    callback set-picker-query(string);
+    callback toggle-picker-item(string);
+
+    // Chat, Prompt, Voice, Actions & Recovery callbacks
     callback run-quick-action(string);
     callback run-prompt(string);
+    callback build-structured-edits();
     callback refine-preview(string);
     callback stop-request();
     callback retry-last-request();
-    callback voice-dictate-prompt();
+    callback retry-strict-json();
+    callback insert-fallback-as-text();
+    callback copy-chat-message(string);
+    callback toggle-voice-input();
 
+    // Local models, Vision & Overflow callbacks
+    callback select-local-model(string);
+    callback refresh-local-models();
+    callback pull-local-model(string);
+    callback save-style-and-models(string, string);
+    callback add-custom-command(string, string);
+    callback delete-custom-command(string);
+
+    // Profiles, Attachments & E2EE Queue callbacks
     callback select-profile(string);
     callback save-current-profile(string);
     callback delete-active-profile();
-
     callback pick-attachments();
     callback paste-clipboard-attachment();
     callback clear-attachments();
+    callback enqueue-offline-request();
     callback retry-offline-queue();
     callback remove-offline-queue-item(string);
 
+    // Right column Preview, Target, Tasks & Apply callbacks
+    callback select-target(string);
+    callback rebuild-after-conflict();
+    callback toggle-preview-task(int);
+    callback select-all-preview-tasks(bool);
+    callback preview-note-edited(string);
     callback apply-preview();
     callback copy-preview-reply();
     callback clear-preview();
-    callback open-legacy-tasks-chat();
+
+    // History callbacks
+    callback open-history();
+    callback load-session(string);
+    callback delete-session(string);
 }

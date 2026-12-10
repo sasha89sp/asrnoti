@@ -9,6 +9,7 @@ export component NoteCardRow inherits VerticalLayout {
     in property <NoteCardItem> note;
     in property <bool> compact-card: false;
     in property <bool> compact-list: false;
+    in property <bool> show-checkbox: false;
 
     callback select-note(string);
     callback toggle-checked(string);
@@ -85,14 +86,22 @@ export component NoteCardRow inherits VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 6px;
                     alignment: start;
-                    MiniCheckBox { checked: note.is_checked; toggled => { root.toggle-checked(note.id); } }
+                    if root.show-checkbox || note.is_checked : MiniCheckBox { checked: note.is_checked; toggled => { root.toggle-checked(note.id); } }
                     if note.is_starred : VerticalLayout { alignment: center; UiIcon { source: @image-url("../icons/star_filled.svg"); size: 11px; tint: Theme.warning; } }
                     if note.is_todo : VerticalLayout {
                         alignment: center;
                         Rectangle {
-                            width: 9px; height: 9px; border-radius: 5px; border-width: 1.5px;
-                            border-color: note.is_done ? Theme.success : Theme.accent;
-                            background: note.is_done ? Theme.success : Colors.transparent;
+                            width: 15px; height: 15px; border-radius: 8px;
+                            background: Colors.transparent;
+                            Rectangle {
+                                x: 2px; y: 2px; width: 11px; height: 11px; border-radius: 6px; border-width: 1.5px;
+                                border-color: note.is_done ? Theme.success : Theme.accent;
+                                background: note.is_done ? Theme.success : Colors.transparent;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.quick-action(note.id, "toggle_done"); }
+                            }
                         }
                     }
                     Text {
@@ -147,7 +156,7 @@ export component NoteCardRow inherits VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 6px;
                         alignment: start;
-                        MiniCheckBox { checked: note.is_checked; toggled => { root.toggle-checked(note.id); } }
+                        if root.show-checkbox || note.is_checked : MiniCheckBox { checked: note.is_checked; toggled => { root.toggle-checked(note.id); } }
                         Text {
                             horizontal-stretch: 1;
                             text: root.compact-card ? note.time_label : (note.day_label + " · " + note.time_label);
@@ -207,9 +216,17 @@ export component NoteCardRow inherits VerticalLayout {
                     if note.is_todo : VerticalLayout {
                         alignment: center;
                         Rectangle {
-                            width: 9px; height: 9px; border-radius: 5px; border-width: 1.5px;
-                            border-color: note.is_done ? Theme.success : Theme.accent;
-                            background: note.is_done ? Theme.success : Colors.transparent;
+                            width: 15px; height: 15px; border-radius: 8px;
+                            background: Colors.transparent;
+                            Rectangle {
+                                x: 2px; y: 2px; width: 11px; height: 11px; border-radius: 6px; border-width: 1.5px;
+                                border-color: note.is_done ? Theme.success : Theme.accent;
+                                background: note.is_done ? Theme.success : Colors.transparent;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.quick-action(note.id, "toggle_done"); }
+                            }
                         }
                     }
                     Text {
