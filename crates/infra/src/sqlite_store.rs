@@ -434,19 +434,19 @@ impl NoteStore for SqliteNoteStore {
     }
 
     fn load_action_history(&self) -> ActionHistory { self.conn.lock().map(|c| crate::sqlite_history::load_action_history_sql(&c)).unwrap_or_default() }
-    fn save_action_history(&mut self, history: &ActionHistory) -> Result<(), StorageError> { crate::sqlite_history::save_action_history_sql(&self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?, history) }
+    fn save_action_history(&mut self, history: &ActionHistory) -> Result<(), StorageError> { let c = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?; crate::sqlite_history::save_action_history_sql(&c, history) }
     fn load_note_undo(&self, note_id: &str) -> NoteUndoEntry { self.conn.lock().map(|c| crate::sqlite_history::load_note_undo_sql(&c, note_id)).unwrap_or_default() }
-    fn save_note_undo(&mut self, note_id: &str, entry: &NoteUndoEntry) -> Result<(), StorageError> { crate::sqlite_history::save_note_undo_sql(&self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?, note_id, entry) }
+    fn save_note_undo(&mut self, note_id: &str, entry: &NoteUndoEntry) -> Result<(), StorageError> { let c = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?; crate::sqlite_history::save_note_undo_sql(&c, note_id, entry) }
     fn load_sheet_undo(&self, sheet_id: &str) -> SheetUndoStack { self.conn.lock().map(|c| crate::sqlite_history::load_sheet_undo_sql(&c, sheet_id)).unwrap_or_default() }
-    fn save_sheet_undo(&mut self, sheet_id: &str, stack: &SheetUndoStack) -> Result<(), StorageError> { crate::sqlite_history::save_sheet_undo_sql(&self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?, sheet_id, stack) }
+    fn save_sheet_undo(&mut self, sheet_id: &str, stack: &SheetUndoStack) -> Result<(), StorageError> { let c = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?; crate::sqlite_history::save_sheet_undo_sql(&c, sheet_id, stack) }
     fn list_ai_sessions(&self) -> Vec<voicenote_core::AiStudioSession> { self.conn.lock().map(|c| crate::sqlite_ai_studio::list_ai_sessions_sql(&c)).unwrap_or_default() }
-    fn upsert_ai_session(&mut self, session: &voicenote_core::AiStudioSession) -> Result<(), StorageError> { crate::sqlite_ai_studio::upsert_ai_session_sql(&self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?, session) }
-    fn delete_ai_session(&mut self, session_id: &str) -> Result<(), StorageError> { crate::sqlite_ai_studio::delete_ai_session_sql(&self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?, session_id) }
+    fn upsert_ai_session(&mut self, session: &voicenote_core::AiStudioSession) -> Result<(), StorageError> { let c = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?; crate::sqlite_ai_studio::upsert_ai_session_sql(&c, session) }
+    fn delete_ai_session(&mut self, session_id: &str) -> Result<(), StorageError> { let c = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?; crate::sqlite_ai_studio::delete_ai_session_sql(&c, session_id) }
     fn list_ai_custom_commands(&self) -> Vec<voicenote_core::AiCustomCommand> { self.conn.lock().map(|c| crate::sqlite_ai_studio::list_ai_custom_commands_sql(&c)).unwrap_or_default() }
-    fn upsert_ai_custom_command(&mut self, cmd: &voicenote_core::AiCustomCommand) -> Result<(), StorageError> { crate::sqlite_ai_studio::upsert_ai_custom_command_sql(&self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?, cmd) }
-    fn delete_ai_custom_command(&mut self, cmd_id: &str) -> Result<(), StorageError> { crate::sqlite_ai_studio::delete_ai_custom_command_sql(&self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?, cmd_id) }
+    fn upsert_ai_custom_command(&mut self, cmd: &voicenote_core::AiCustomCommand) -> Result<(), StorageError> { let c = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?; crate::sqlite_ai_studio::upsert_ai_custom_command_sql(&c, cmd) }
+    fn delete_ai_custom_command(&mut self, cmd_id: &str) -> Result<(), StorageError> { let c = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?; crate::sqlite_ai_studio::delete_ai_custom_command_sql(&c, cmd_id) }
     fn load_ai_studio_prefs(&self) -> voicenote_core::AiStudioPrefs { self.conn.lock().map(|c| crate::sqlite_ai_studio::load_ai_studio_prefs_sql(&c)).unwrap_or_default() }
-    fn save_ai_studio_prefs(&mut self, prefs: &voicenote_core::AiStudioPrefs) -> Result<(), StorageError> { crate::sqlite_ai_studio::save_ai_studio_prefs_sql(&self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?, prefs) }
+    fn save_ai_studio_prefs(&mut self, prefs: &voicenote_core::AiStudioPrefs) -> Result<(), StorageError> { let c = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?; crate::sqlite_ai_studio::save_ai_studio_prefs_sql(&c, prefs) }
 
     fn snapshot_to(&self, destination: &Path) -> Result<(), StorageError> {
         if let Some(parent) = destination.parent() {
