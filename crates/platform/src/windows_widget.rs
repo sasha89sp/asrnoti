@@ -7,7 +7,7 @@ mod win_imp {
     use crate::windows_sys_ops::to_wide;
     use std::ffi::c_void;
     use std::sync::{Mutex, OnceLock};
-    use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
+    use windows_sys::Win32::Foundation::{FreeLibrary, HWND, POINT, RECT};
     use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         FindWindowW, GetCursorPos, GetWindowLongPtrW, GetWindowRect, SetLayeredWindowAttributes,
@@ -71,17 +71,17 @@ mod win_imp {
             if hmod.is_null() {
                 return;
             }
-            let Some(proc_ptr) = GetProcAddress(hmod, b"DwmSetWindowAttribute\0".as_ptr()) else {
-                return;
-            };
-            let func: DwmSetAttrFn = std::mem::transmute(proc_ptr);
-            let corner_pref: u32 = 2; // DWMWCP_ROUND
-            let _ = func(
-                hwnd,
-                33, // DWMWA_WINDOW_CORNER_PREFERENCE
-                &corner_pref as *const u32 as *const c_void,
-                std::mem::size_of::<u32>() as u32,
-            );
+            if let Some(proc_ptr) = GetProcAddress(hmod, b"DwmSetWindowAttribute\0".as_ptr()) {
+                let func: DwmSetAttrFn = std::mem::transmute(proc_ptr);
+                let corner_pref: u32 = 2; // DWMWCP_ROUND
+                let _ = func(
+                    hwnd,
+                    33, // DWMWA_WINDOW_CORNER_PREFERENCE
+                    &corner_pref as *const u32 as *const c_void,
+                    std::mem::size_of::<u32>() as u32,
+                );
+            }
+            let _ = FreeLibrary(hmod);
         }
     }
 

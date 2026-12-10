@@ -64,6 +64,7 @@ pub struct UniversalAiPanelState {
     pub picker_query: String,
     pub history_open: bool,
     pub style_open: bool,
+    pub notes_selection_mode: bool,
 }
 
 impl UniversalAiPanelState {
@@ -120,6 +121,7 @@ impl UniversalAiPanelState {
             picker_query: String::new(),
             history_open: false,
             style_open: false,
+            notes_selection_mode: false,
         }
     }
 

@@ -190,7 +190,11 @@ fn capture_notes_context(s: &mut AppState) {
     if let Some(n) = s.selected_note().filter(|n| !n.is_trashed) {
         if let Some((lo, hi)) = s.editor_memory.resolve_selection_in_text(&n.id, &n.body_smart) {
             let (lo_u, hi_u) = (lo.max(0) as usize, hi.max(0) as usize);
-            if hi_u > lo_u && hi_u <= n.body_smart.len() {
+            if hi_u > lo_u
+                && hi_u <= n.body_smart.len()
+                && n.body_smart.is_char_boundary(lo_u)
+                && n.body_smart.is_char_boundary(hi_u)
+            {
                 let frag = &n.body_smart[lo_u..hi_u];
                 s.ai_panel.preview_note_before = frag.to_string();
                 s.ai_panel.context_items.push(AiContextItem {

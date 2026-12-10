@@ -21,6 +21,7 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
     let g = ui.global::<AiPanelState>();
     let ap = &state.ai_panel;
     g.set_open(ap.open);
+    g.set_notes_selection_mode(ap.notes_selection_mode);
     g.set_context_mode(
         match ap.context_mode {
             AiPanelContextMode::Notes => "notes",

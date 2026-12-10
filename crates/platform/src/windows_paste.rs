@@ -213,6 +213,118 @@ fn focus_hwnd(hwnd_raw: isize) {
     }
 }
 
+/// Rich clipboard payload for spreadsheet paste: detects whether the clipboard originated
+/// from a spreadsheet application (LibreOffice Calc, Excel, Google Sheets) and extracts `CF_HTML`.
+#[derive(Debug, Clone, Default)]
+pub struct ClipboardTablePayload {
+    pub text: Option<String>,
+    pub html: Option<String>,
+    pub is_spreadsheet_source: bool,
+}
+
+/// Reads plain text, optional `HTML Format`, and spreadsheet-source metadata from the OS clipboard.
+pub fn read_table_clipboard_payload() -> ClipboardTablePayload {
+    #[cfg(target_os = "windows")]
+    {
+        read_table_clipboard_windows()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        ClipboardTablePayload {
+            text: read_text_from_clipboard(),
+            html: None,
+            is_spreadsheet_source: false,
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn read_table_clipboard_windows() -> ClipboardTablePayload {
+    use std::ptr::null_mut;
+    use windows_sys::Win32::System::DataExchange::{
+        CloseClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardFormatNameW,
+        OpenClipboard,
+    };
+    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+
+    const CF_UNICODETEXT_FMT: u32 = 13;
+    let mut payload = ClipboardTablePayload::default();
+
+    unsafe {
+        if OpenClipboard(null_mut()) == 0 {
+            return payload;
+        }
+
+        // 1. Read CF_UNICODETEXT
+        let text_handle = GetClipboardData(CF_UNICODETEXT_FMT);
+        if !text_handle.is_null() {
+            let byte_size = GlobalSize(text_handle);
+            let ptr = GlobalLock(text_handle) as *const u16;
+            if !ptr.is_null() && byte_size >= 2 {
+                let raw = std::slice::from_raw_parts(ptr, byte_size / 2);
+                let nul_pos = raw.iter().position(|&c| c == 0).unwrap_or(raw.len());
+                payload.text = Some(String::from_utf16_lossy(&raw[..nul_pos]));
+            }
+            if !ptr.is_null() {
+                GlobalUnlock(text_handle);
+            }
+        }
+
+        // 2. Enumerate registered clipboard formats to detect LibreOffice Calc / Excel / Sheets & HTML Format
+        let mut html_fmt: u32 = 0;
+        let mut fmt = EnumClipboardFormats(0);
+        let mut name_buf = [0u16; 128];
+        while fmt != 0 {
+            let len = GetClipboardFormatNameW(fmt, name_buf.as_mut_ptr(), name_buf.len() as i32);
+            if len > 0 {
+                let name = String::from_utf16_lossy(&name_buf[..len as usize]);
+                let low = name.to_ascii_lowercase();
+                if low == "html format" {
+                    html_fmt = fmt;
+                } else if low == "biff8"
+                    || low == "biff12"
+                    || low == "csv"
+                    || low == "sylk"
+                    || low == "dif"
+                    || low.contains("xml spreadsheet")
+                    || low.contains("star object descriptor")
+                    || low.contains("star embed source")
+                    || low.contains("openoffice")
+                    || low.contains("libreoffice")
+                {
+                    payload.is_spreadsheet_source = true;
+                }
+            }
+            fmt = EnumClipboardFormats(fmt);
+        }
+
+        // 3. Read CF_HTML (UTF-8) if available
+        if html_fmt != 0 {
+            let html_handle = GetClipboardData(html_fmt);
+            if !html_handle.is_null() {
+                let byte_size = GlobalSize(html_handle);
+                let ptr = GlobalLock(html_handle) as *const u8;
+                if !ptr.is_null() && byte_size > 0 {
+                    let raw = std::slice::from_raw_parts(ptr, byte_size);
+                    let nul_pos = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
+                    let html = String::from_utf8_lossy(&raw[..nul_pos]).into_owned();
+                    let low = html.to_ascii_lowercase();
+                    if low.contains("<table") && low.contains("<tr") && (low.contains("<td") || low.contains("<th")) {
+                        payload.is_spreadsheet_source = true;
+                    }
+                    payload.html = Some(html);
+                }
+                if !ptr.is_null() {
+                    GlobalUnlock(html_handle);
+                }
+            }
+        }
+
+        CloseClipboard();
+    }
+    payload
+}
+
 /// Reads UTF-8 text from the native system clipboard (Windows `CF_UNICODETEXT`).
 pub fn read_text_from_clipboard() -> Option<String> {
     #[cfg(target_os = "windows")]

@@ -1,0 +1,138 @@
+import { Theme } from "../theme.slint";
+import { TablesState } from "../tables_state.slint";
+
+/// Vertical draggable scrollbar for the virtualized TablesGridView viewport.
+export component TablesVScrollbar inherits Rectangle {
+    property <int> max-scroll: max(1, TablesState.total-rows - 1);
+    property <length> track-h: max(1px, root.height - 4px);
+    property <length> thumb-h: max(28px, min(root.track-h, root.track-h * min(1.0, 24.0 / max(24.0, TablesState.total-rows * 1.0))));
+    property <length> travel-h: max(1px, root.track-h - root.thumb-h);
+    property <float> scroll-ratio: max(0.0, min(1.0, (TablesState.scroll-row * 1.0) / (root.max-scroll * 1.0)));
+
+    width: 12px;
+    background: Theme.bg-panel;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 1px;
+        height: root.height;
+        background: Theme.border;
+    }
+
+    Rectangle {
+        x: 2px;
+        y: 2px + root.travel-h * root.scroll-ratio;
+        width: 8px;
+        height: root.thumb-h;
+        border-radius: 4px;
+        background: v-ta.pressed ? Theme.accent : (v-ta.has-hover ? Theme.text-muted : Theme.border-strong);
+    }
+
+    v-ta := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        mouse-cursor: pointer;
+
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                TablesState.scroll-grid(
+                    max(0, min(root.max-scroll, round(((self.mouse-y - 2px - root.thumb-h / 2) / root.travel-h) * root.max-scroll))) - TablesState.scroll-row,
+                    0
+                );
+            }
+        }
+        moved => {
+            if self.pressed {
+                TablesState.scroll-grid(
+                    max(0, min(root.max-scroll, round(((self.mouse-y - 2px - root.thumb-h / 2) / root.travel-h) * root.max-scroll))) - TablesState.scroll-row,
+                    0
+                );
+            }
+        }
+        scroll-event(ev) => {
+            if ev.delta-y < 0px { TablesState.scroll-grid(3, 0); return accept; }
+            if ev.delta-y > 0px { TablesState.scroll-grid(-3, 0); return accept; }
+            return reject;
+        }
+    }
+}
+
+/// Horizontal draggable scrollbar + bottom-right corner cap for TablesGridView.
+/// Spinning the mouse wheel over this bar also scrolls the grid left/right.
+export component TablesHScrollbar inherits Rectangle {
+    property <int> max-scroll: max(1, TablesState.total-cols - 1);
+    property <length> track-w: max(1px, root.width - 16px);
+    property <length> thumb-w: max(36px, min(root.track-w, root.track-w * min(1.0, 6.0 / max(6.0, TablesState.total-cols * 1.0))));
+    property <length> travel-w: max(1px, root.track-w - root.thumb-w);
+    property <float> scroll-ratio: max(0.0, min(1.0, (TablesState.scroll-col * 1.0) / (root.max-scroll * 1.0)));
+
+    height: 12px;
+    vertical-stretch: 0;
+    min-width: 0px;
+    background: Theme.bg-panel;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: 1px;
+        background: Theme.border;
+    }
+
+    Rectangle {
+        x: 2px + root.travel-w * root.scroll-ratio;
+        y: 2px;
+        width: root.thumb-w;
+        height: 8px;
+        border-radius: 4px;
+        background: h-ta.pressed ? Theme.accent : (h-ta.has-hover ? Theme.text-muted : Theme.border-strong);
+    }
+
+    Rectangle {
+        x: root.width - 12px;
+        y: 1px;
+        width: 12px;
+        height: max(0px, root.height - 1px);
+        background: Theme.bg-panel;
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: 1px;
+            height: parent.height;
+            background: Theme.border;
+        }
+    }
+
+    h-ta := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: max(0px, root.width - 12px);
+        height: root.height;
+        mouse-cursor: pointer;
+
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                TablesState.scroll-grid(
+                    0,
+                    max(0, min(root.max-scroll, round(((self.mouse-x - 2px - root.thumb-w / 2) / root.travel-w) * root.max-scroll))) - TablesState.scroll-col
+                );
+            }
+        }
+        moved => {
+            if self.pressed {
+                TablesState.scroll-grid(
+                    0,
+                    max(0, min(root.max-scroll, round(((self.mouse-x - 2px - root.thumb-w / 2) / root.travel-w) * root.max-scroll))) - TablesState.scroll-col
+                );
+            }
+        }
+        scroll-event(ev) => {
+            if ev.delta-y < 0px || ev.delta-x < 0px { TablesState.scroll-grid(0, 1); return accept; }
+            if ev.delta-y > 0px || ev.delta-x > 0px { TablesState.scroll-grid(0, -1); return accept; }
+            return reject;
+        }
+    }
+}

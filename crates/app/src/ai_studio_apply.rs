@@ -37,6 +37,7 @@ pub fn apply_ai_studio_preview(s: &mut AppState) {
     if applied {
         // Auto-reset selection checkboxes across notes/tasks & tables after successful Apply
         s.checked_ids.clear();
+        s.ai_panel.notes_selection_mode = false;
         s.tables.clear_selection_checks();
         s.ai_panel.preview = None;
         s.ai_panel.rev_conflict_text.clear();

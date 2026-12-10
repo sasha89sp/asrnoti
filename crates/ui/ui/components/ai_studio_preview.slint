@@ -55,7 +55,7 @@ export component AiStudioPreviewBody inherits VerticalLayout {
         HorizontalLayout {
             alignment: space-between;
             Text {
-                text: "Изменения таблицы (" + AiPanelState.preview-rows.length + " строк)";
+                text: "Изменения таблицы (\{AiPanelState.preview-rows.length} строк)";
                 font-size: 11.5px;
                 font-weight: 700;
                 color: Theme.text-muted;
@@ -121,7 +121,7 @@ export component AiStudioPreviewBody inherits VerticalLayout {
         HorizontalLayout {
             alignment: space-between;
             Text {
-                text: "Задачи к созданию: " + AiPanelState.preview-tasks-selected-count + " из " + AiPanelState.preview-tasks.length;
+                text: "Задачи к созданию: \{AiPanelState.preview-tasks-selected-count} из \{AiPanelState.preview-tasks.length}";
                 font-size: 11.5px;
                 font-weight: 700;
                 color: Theme.text-muted;

@@ -79,13 +79,14 @@ export component AiStudioComposer inherits Rectangle {
                             y: 0px;
                             width: parent.width;
                             height: parent.height;
-                            content-height: max(parent.height, prompt-inp.preferred-height + 8px);
+                            viewport-width: self.width;
+                            viewport-height: max(self.height, prompt-inp.preferred-height + 8px);
 
                             prompt-inp := TextInput {
                                 x: 2px;
                                 y: 2px;
-                                width: parent.width - 4px;
-                                height: max(prompt-flick.height - 4px, self.min-height);
+                                width: prompt-flick.width - 4px;
+                                height: max(prompt-flick.height - 4px, self.preferred-height);
                                 text <=> AiPanelState.prompt-input;
                                 font-size: 12px;
                                 color: Theme.text;

@@ -462,6 +462,19 @@ fn bind_models_and_preview_callbacks(g: &AiPanelState<'_>, state: &Arc<Mutex<App
         }
         refresh(&st, &w);
     });
+
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_toggle_notes_selection_mode(move || {
+        if let Ok(mut s) = st.lock() {
+            if s.ai_panel.notes_selection_mode || !s.checked_ids.is_empty() {
+                s.ai_panel.notes_selection_mode = false;
+                s.checked_ids.clear();
+            } else {
+                s.ai_panel.notes_selection_mode = true;
+            }
+        }
+        refresh(&st, &w);
+    });
 }
 
 fn guess_mime(name: &str) -> &'static str {

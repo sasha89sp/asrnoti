@@ -196,7 +196,7 @@ export component AiPanelDrawer inherits Rectangle {
                         }
                         SegmentedBtn {
                             label: AiPanelState.preview-badge-count > 0
-                                ? ("Предпросмотр (" + AiPanelState.preview-badge-count + ")")
+                                ? "Предпросмотр (\{AiPanelState.preview-badge-count})"
                                 : "Предпросмотр";
                             active: AiPanelState.mobile-tab == "preview";
                             accent-active: true;
@@ -220,7 +220,7 @@ export component AiPanelDrawer inherits Rectangle {
                     spacing: 0px;
 
                     AiStudioLeft {
-                        width: max(340px, min(parent.width - 360px, (parent.width - 7px) * AiPanelState.split-ratio));
+                        width: max(340px, min(body-stage.width - 360px, (body-stage.width - 7px) * AiPanelState.split-ratio));
                     }
 
                     PanelSplitter {

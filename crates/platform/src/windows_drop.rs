@@ -21,8 +21,9 @@ mod win_impl {
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
     use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CallWindowProcW, EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
-        SetWindowLongPtrW, GWLP_WNDPROC, WM_DROPFILES, WNDPROC,
+        CallWindowProcW, DefWindowProcW, EnumWindows, GetWindowLongPtrW, GetWindowTextW,
+        GetWindowThreadProcessId, IsWindowVisible, SetWindowLongPtrW, GWLP_WNDPROC, GWL_EXSTYLE,
+        WM_DROPFILES, WNDPROC, WS_EX_TOOLWINDOW,
     };
 
     static SUBCLASSED_HWND: AtomicIsize = AtomicIsize::new(0);
@@ -43,7 +44,7 @@ mod win_impl {
                 GWLP_WNDPROC,
                 drop_subclass_proc as *const () as isize,
             );
-            if prev != 0 {
+            if prev != 0 && prev != drop_subclass_proc as *const () as isize {
                 ORIG_WNDPROC.store(prev, Ordering::SeqCst);
                 SUBCLASSED_HWND.store(hwnd_val, Ordering::SeqCst);
             }
@@ -62,11 +63,21 @@ mod win_impl {
             if wpid != ctx.pid || IsWindowVisible(hwnd) == 0 {
                 return 1;
             }
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            if (ex & (WS_EX_TOOLWINDOW as isize)) != 0 {
+                return 1;
+            }
             let mut buf = [0u16; 128];
             let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
             if len > 0 {
                 let title = String::from_utf16_lossy(&buf[..len as usize]);
-                if title.contains("VoiceNote") {
+                if title == "VoiceNote"
+                    || (title.contains("VoiceNote")
+                        && !title.contains("Задачи")
+                        && !title.contains("Tasks")
+                        && !title.contains("Таблица")
+                        && !title.contains("Table"))
+                {
                     ctx.found = hwnd;
                     return 0;
                 }
@@ -99,11 +110,11 @@ mod win_impl {
             return 0;
         }
         let orig = ORIG_WNDPROC.load(Ordering::SeqCst);
-        if orig != 0 {
+        if orig != 0 && orig != drop_subclass_proc as *const () as isize {
             let prev: WNDPROC = std::mem::transmute(orig);
             return CallWindowProcW(prev, hwnd, msg, wparam, lparam);
         }
-        0
+        DefWindowProcW(hwnd, msg, wparam, lparam)
     }
 
     unsafe fn handle_drop(hdrop: HDROP) {

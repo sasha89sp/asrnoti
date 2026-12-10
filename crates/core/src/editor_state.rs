@@ -148,7 +148,12 @@ pub fn estimate_byte_offset_from_cursor_px(
                     if let Some((wrap_at, _)) = last_space.filter(|(pos, _)| *pos > seg_start) {
                         visual_lines.push((seg_start, wrap_at));
                         seg_start = wrap_at;
-                        col = raw_line[seg_start - line_start..=rel_idx].chars().count();
+                        let seg_rel = seg_start.saturating_sub(line_start);
+                        let char_end = (rel_idx + ch.len_utf8()).min(raw_line.len());
+                        col = raw_line
+                            .get(seg_rel..char_end)
+                            .map(|s| s.chars().count())
+                            .unwrap_or(1);
                         last_space = None;
                     } else if abs_idx > seg_start {
                         visual_lines.push((seg_start, abs_idx));
@@ -174,7 +179,9 @@ pub fn estimate_byte_offset_from_cursor_px(
     if target_visual_line >= visual_lines.len() {
         return body.len();
     }
-    let slice = &body[v_start..v_end];
+    let Some(slice) = body.get(v_start..v_end) else {
+        return v_start.min(body.len());
+    };
     let mut col_idx = 0usize;
     for (rel_byte, _) in slice.char_indices() {
         if col_idx >= target_col {
@@ -240,5 +247,17 @@ mod tests {
         let second_line = body.find("Вторая").unwrap();
         assert!(pos >= second_line && pos <= body.find('\n').unwrap_or(body.len()) + 20);
         assert!(body.is_char_boundary(pos));
+    }
+
+    #[test]
+    fn handles_cyrillic_word_wrap_without_utf8_boundary_panic() {
+        let body = "Длинная строка на русском языке с кириллическими символами т к в для проверки переноса слов при оценке позиции курсора в узком окне редактора";
+        for y in [0.0, 20.0, 40.0, 60.0, 120.0] {
+            for x in [0.0, 40.0, 120.0, 300.0] {
+                let pos = estimate_byte_offset_from_cursor_px(body, x, y, 180.0, 12.5);
+                assert!(pos <= body.len());
+                assert!(body.is_char_boundary(pos));
+            }
+        }
     }
 }

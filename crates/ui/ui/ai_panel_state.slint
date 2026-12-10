@@ -236,4 +236,8 @@ export global AiPanelState {
     callback open-history();
     callback load-session(string);
     callback delete-session(string);
+
+    // Unified Notes/Tasks multi-select checkbox mode (synced with Rust & auto-reset on Apply)
+    in-out property <bool> notes-selection-mode: false;
+    callback toggle-notes-selection-mode();
 }

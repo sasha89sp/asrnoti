@@ -29,7 +29,7 @@ export component AiStudioRight inherits Rectangle {
                 }
                 SegmentedBtn {
                     label: AiPanelState.preview-badge-count > 0
-                        ? ("Предпросмотр (" + AiPanelState.preview-badge-count + ")")
+                        ? "Предпросмотр (\{AiPanelState.preview-badge-count})"
                         : "Предпросмотр";
                     active: AiPanelState.right-pane-mode == "preview";
                     accent-active: true;
@@ -130,7 +130,7 @@ export component AiStudioRight inherits Rectangle {
             vertical-stretch: 0;
             alignment: start;
             StatusBadge {
-                text: "Сохранены ссылки Joplin (:/id): " + AiPanelState.restored-links-count;
+                text: "Сохранены ссылки Joplin (:/id): \{AiPanelState.restored-links-count}";
                 has-icon: true;
                 icon: @image-url("../icons/lock.svg");
                 tone: 2;
@@ -152,16 +152,18 @@ export component AiStudioRight inherits Rectangle {
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
-                content-height: right-col.preferred-height + 16px;
+                viewport-width: self.width;
+                viewport-height: right-col.preferred-height + 16px;
 
                 right-col := VerticalLayout {
+                    width: parent.width;
                     padding: 10px;
                     spacing: 8px;
 
                     if AiPanelState.right-pane-mode == "overview" : VerticalLayout {
                         spacing: 7px;
                         Text {
-                            text: "Контекст текущей сессии (" + AiPanelState.overview-items.length + ")";
+                            text: "Контекст текущей сессии (\{AiPanelState.overview-items.length})";
                             font-size: 11.5px;
                             font-weight: 700;
                             color: Theme.text-muted;

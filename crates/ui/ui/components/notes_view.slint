@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
+import { AiPanelState } from "../ai_panel_state.slint";
 import {
     ConflictItem, DictationHistoryItem, InternalLinkItem, NoteCardItem, NoteTagChipItem, PreviewBlockItem,
     ResourceItem, TocItem,
@@ -30,7 +31,6 @@ export component NotesWorkspace inherits Rectangle {
     in property <[NoteCardItem]> notes; in property <[ConflictItem]> conflicts;
     in property <[DictationHistoryItem]> dictation-items; in property <string> dictation-hotkey-label: ""; in property <string> dictation-retention-label: "";
     in property <int> checked-count: 0;
-    in-out property <bool> selection-mode: false;
     in property <int> interrupted-sessions-count: 0;
     in property <bool> mobile-showing-editor: false;
     in property <bool> sidebar-is-hidden: false;
@@ -208,6 +208,7 @@ export component NotesWorkspace inherits Rectangle {
             walk-mode <=> root.walk-mode; sidebar-is-hidden: root.sidebar-is-hidden; narrow-desktop: root.narrow-desktop;
             can-undo-action: root.can-undo-action; can-redo-action: root.can-redo-action; action-undo-count: root.action-undo-count;
             undo-action-tooltip: root.undo-action-tooltip; redo-action-tooltip: root.redo-action-tooltip; tasks-widget-open: root.tasks-widget-open;
+            checked-count: root.checked-count;
             show-sidebar => { root.show-sidebar(); } toggle-record => { root.toggle-record(); }
             set-quick-mode(m) => { root.set-quick-mode(m); } toggle-walk-mode(v) => { root.toggle-walk-mode(v); }
             create-note(todo) => { root.create-note(todo); } create-from-template => { root.create-from-template(); }
@@ -291,11 +292,11 @@ export component NotesWorkspace inherits Rectangle {
                             FluentButton {
                                 label: root.checked-count > 0 ? "Выбрать (\{root.checked-count})" : "Выбрать";
                                 compact: true;
-                                active: root.selection-mode || root.checked-count > 0;
-                                clicked => { root.selection-mode = !root.selection-mode; }
+                                active: AiPanelState.notes-selection-mode || root.checked-count > 0;
+                                clicked => { AiPanelState.toggle-notes-selection-mode(); }
                             }
                             FluentButton {
-                                label: root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha);
+                                label: root.sort-mode == "due" ? I18n.sort-due : (root.sort-mode == "priority" ? I18n.sort-priority : (root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha)));
                                 compact: true; flat: true;
                                 clicked => { root.cycle-sort(); }
                             }
@@ -326,11 +327,11 @@ export component NotesWorkspace inherits Rectangle {
                             FluentButton {
                                 label: root.checked-count > 0 ? "Выб. (\{root.checked-count})" : "Выбрать";
                                 compact: true;
-                                active: root.selection-mode || root.checked-count > 0;
-                                clicked => { root.selection-mode = !root.selection-mode; }
+                                active: AiPanelState.notes-selection-mode || root.checked-count > 0;
+                                clicked => { AiPanelState.toggle-notes-selection-mode(); }
                             }
                             FluentButton {
-                                label: root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha);
+                                label: root.sort-mode == "due" ? I18n.sort-due : (root.sort-mode == "priority" ? I18n.sort-priority : (root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha)));
                                 compact: true; flat: true;
                                 clicked => { root.cycle-sort(); }
                             }
@@ -384,7 +385,7 @@ export component NotesWorkspace inherits Rectangle {
                                 note: note;
                                 compact-card: root.list-pane-width < 340px;
                                 compact-list: root.compact-list-mode;
-                                show-checkbox: root.selection-mode || root.checked-count > 0;
+                                show-checkbox: AiPanelState.notes-selection-mode || root.checked-count > 0;
                                 select-note(id) => { root.select-note(id); }
                                 toggle-checked(id) => { root.toggle-note-checked(id); }
                                 quick-action(id, act) => { root.note-quick-action(id, act); }

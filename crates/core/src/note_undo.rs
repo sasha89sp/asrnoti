@@ -14,10 +14,14 @@ pub struct NoteLocalSnapshot {
     pub tags: Vec<String>,
     pub is_starred: bool,
     pub is_todo: bool,
-    pub todo_completed: i64,
+    #[serde(default)]
+    pub todo_completed: Option<i64>,
+    #[serde(default)]
     pub todo_due: Option<i64>,
+    #[serde(default)]
     pub todo_repeat: Option<String>,
-    pub todo_priority: i32,
+    #[serde(default)]
+    pub todo_priority: u8,
     pub markup_language: MarkupLanguage,
 }
 
@@ -52,7 +56,7 @@ impl NoteLocalSnapshot {
         note.todo_repeat = self.todo_repeat.clone();
         note.todo_priority = self.todo_priority;
         note.markup_language = self.markup_language;
-        note.mark_dirty();
+        note.touch();
     }
 }
 

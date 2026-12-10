@@ -60,8 +60,10 @@ export component AiContextPickerModal inherits Rectangle {
 
                 Flickable {
                     x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    content-height: pick-col.preferred-height + 12px;
+                    viewport-width: self.width;
+                    viewport-height: pick-col.preferred-height + 12px;
                     pick-col := VerticalLayout {
+                        width: parent.width;
                         padding: 6px;
                         spacing: 4px;
                         for item in AiPanelState.picker-items : Rectangle {
@@ -138,8 +140,10 @@ export component AiHistoryModal inherits Rectangle {
 
                 Flickable {
                     x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    content-height: hist-col.preferred-height + 12px;
+                    viewport-width: self.width;
+                    viewport-height: hist-col.preferred-height + 12px;
                     hist-col := VerticalLayout {
+                        width: parent.width;
                         padding: 6px;
                         spacing: 5px;
                         if AiPanelState.sessions.length == 0 : Text {
@@ -205,8 +209,10 @@ export component AiStyleModelsModal inherits Rectangle {
 
             Flickable {
                 vertical-stretch: 1;
-                content-height: sm-col.preferred-height + 16px;
+                viewport-width: self.width;
+                viewport-height: sm-col.preferred-height + 16px;
                 sm-col := VerticalLayout {
+                    width: parent.width;
                     spacing: 10px;
 
                     // Personal Style Prompt
@@ -295,7 +301,7 @@ export component AiStyleModelsModal inherits Rectangle {
                                         clicked => { AiPanelState.pull-local-model(lm.id); }
                                     }
                                     if lm.is-downloading : StatusBadge {
-                                        text: "Загрузка " + lm.progress-pct + "%";
+                                        text: "Загрузка \{lm.progress-pct}%";
                                         tone: 1;
                                     }
                                 }

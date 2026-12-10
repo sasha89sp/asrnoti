@@ -16,6 +16,8 @@ pub enum ScopeFilter {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SortOrder {
+    DueAsc,
+    PriorityDesc,
     UpdatedDesc,
     CreatedDesc,
     TitleAsc,
@@ -154,21 +156,41 @@ pub fn filter_and_sort_notes<'a>(
 
     result.sort_by(|a, b| {
         if scope == ScopeFilter::Todo && !global_search {
-            let cmp = a
-                .todo_completed
-                .is_some()
-                .cmp(&b.todo_completed.is_some())
-                .then_with(|| b.todo_priority.cmp(&a.todo_priority))
-                .then_with(|| {
-                    a.todo_due
-                        .unwrap_or(i64::MAX)
-                        .cmp(&b.todo_due.unwrap_or(i64::MAX))
-                });
-            if cmp != std::cmp::Ordering::Equal {
-                return cmp;
+            let done_cmp = a.todo_completed.is_some().cmp(&b.todo_completed.is_some());
+            if done_cmp != std::cmp::Ordering::Equal {
+                return done_cmp;
             }
+            return match sort_order {
+                SortOrder::DueAsc => a
+                    .todo_due
+                    .unwrap_or(i64::MAX)
+                    .cmp(&b.todo_due.unwrap_or(i64::MAX))
+                    .then_with(|| b.todo_priority.cmp(&a.todo_priority))
+                    .then_with(|| b.user_updated_time.cmp(&a.user_updated_time)),
+                SortOrder::PriorityDesc => b
+                    .todo_priority
+                    .cmp(&a.todo_priority)
+                    .then_with(|| {
+                        a.todo_due
+                            .unwrap_or(i64::MAX)
+                            .cmp(&b.todo_due.unwrap_or(i64::MAX))
+                    })
+                    .then_with(|| b.user_updated_time.cmp(&a.user_updated_time)),
+                SortOrder::UpdatedDesc => b.user_updated_time.cmp(&a.user_updated_time),
+                SortOrder::CreatedDesc => b.user_created_time.cmp(&a.user_created_time),
+                SortOrder::TitleAsc => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
+            };
         }
         b.is_starred.cmp(&a.is_starred).then_with(|| match sort_order {
+            SortOrder::DueAsc => a
+                .todo_due
+                .unwrap_or(i64::MAX)
+                .cmp(&b.todo_due.unwrap_or(i64::MAX))
+                .then_with(|| b.user_updated_time.cmp(&a.user_updated_time)),
+            SortOrder::PriorityDesc => b
+                .todo_priority
+                .cmp(&a.todo_priority)
+                .then_with(|| b.user_updated_time.cmp(&a.user_updated_time)),
             SortOrder::UpdatedDesc => b.user_updated_time.cmp(&a.user_updated_time),
             SortOrder::CreatedDesc => b.user_created_time.cmp(&a.user_created_time),
             SortOrder::TitleAsc => a.title.to_lowercase().cmp(&b.title.to_lowercase()),

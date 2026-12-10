@@ -21,6 +21,7 @@ export component QuickCaptureBar inherits Rectangle {
     in property <string> undo-action-tooltip: "";
     in property <string> redo-action-tooltip: "";
     in property <bool> tasks-widget-open: false;
+    in property <int> checked-count: 0;
 
     callback show-sidebar();
     callback toggle-record();
@@ -141,12 +142,12 @@ export component QuickCaptureBar inherits Rectangle {
                     clicked => { GlobalSearchState.open-modal(); }
                 } }
                 VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
-                    label: Theme.is-mobile ? "" : I18nTables.ai-button;
+                    label: Theme.is-mobile ? "" : (root.checked-count > 0 ? (I18nTables.ai-button + " (\{root.checked-count})") : I18nTables.ai-button);
                     has-icon: true;
                     icon: @image-url("../icons/sparkles.svg");
                     compact: true;
-                    active: AiPanelState.open;
-                    tooltip: "ИИ-панель (Ctrl+J)";
+                    active: AiPanelState.open || root.checked-count > 0;
+                    tooltip: "ИИ-Студия (Ctrl+J)";
                     clicked => { AiPanelState.open-for-current-context(); }
                 } }
                 VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: I18n.btn-new; has-icon: true; icon: @image-url("../icons/plus.svg"); accent: true; compact: true; clicked => { root.create-note(false); } } }

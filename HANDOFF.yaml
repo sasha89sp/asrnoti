@@ -1,6 +1,6 @@
 project: VoiceNote
 version: 0.8.0
-current_step: 31
+current_step: 32
 step_status: completed
 last_updated: "2026-12-10"
 
@@ -235,6 +235,16 @@ completed_milestones:
       - "Шаг 1 (Каркас, чекбоксы и UX): 2-колоночное окно «✦ ИИ-Студия» на Slint (ai_panel_drawer.slint, ai_studio_left.slint, ai_studio_composer.slint, ai_studio_right.slint, ai_studio_preview.slint, ai_studio_modals.slint) с подвижным разделителем PanelSplitter на Desktop, 2 вкладками на Mobile и без пустых разрывов; единый режим чекбоксов ☑ Выбрать для книг/листов Таблиц, Заметок и Задач (отдельно от круглого статуса задачи, с автосбросом после Применить); 5 авто-сценариев контекста, кросс-контекстный Пикер, разделение Вопрос/Правка, кросс-конвертация через 🎯 Цель, адаптивный предпросмотр (Таблица/Антидубль, Задачи, Заметка Итог/Было→Стало/Править), щит ссылок Joplin :/id, защита от конфликта rev и 1-шаговый Undo"
       - "Шаг 2 (Офлайн-модели Текст + Фото, Стриминг, Голос, История и Надёжность): переключатель движка Flash | Pro | 🏠 Локальный со статус-индикатором, автопоиск (/api/tags, /v1/models), встроенный каталог Vision/Text-моделей (qwen2.5-vl:7b, gemma3:4b, minicpm-v:8b, qwen2.5:7b, qwen2.5:3b) с 1-клик загрузкой Ollama (/api/pull), защиты от отсутствия Vision и переполнения контекста, реальный SSE/NDJSON-стриминг с 60с таймаутом и AtomicBool-отменой (ai_studio_stream.rs), ресайз фото до 1600px JPEG через image 0.25 с сохранением lossless E2EE оригиналов и SHA-256 кэшем (ai_studio_media.rs), голосовая диктовка прямо в поле ИИ-Студии (ai_studio_voice.rs), E2EE офлайн-очередь, бейдж приватности маршрута, персистентные 10 диалогов/настройки в SQLite V4 (sqlite_ai_studio.rs), WebDAV-синхронизация ★ своих команд и Soft JSON Fallback"
 
+  - id: step_32_crash_fix_table_scroll_libreoffice_todo_sort
+    title: "Исправление вылетов Windows (UTF-8), скроллбары Таблиц, вставка из LibreOffice/Excel, сортировка задач по сроку и полировка ИИ-Студии"
+    deliverables:
+      - "Исправление вылетов Windows: устранён UTF-8 char-boundary panic в crates/core/src/editor_state.rs (добавлен регрессионный тест кириллического переноса строк) + UTF-8 guard в ai_studio_context.rs; в windows_drop.rs отфильтрованы WS_EX_TOOLWINDOW и вторичные окна (виджет/отдельная таблица) + защита от повторного сабклассинга; в windows_widget.rs добавлен FreeLibrary(hmod) для dwmapi.dll"
+      - "Прокрутка и адаптивность Таблиц: создан tables_scrollbars.slint (TablesVScrollbar + TablesHScrollbar с перетаскиванием ползунка, кликом по дорожке и колесом мыши), добавлена горизонтальная прокрутка колесом над шапкой столбцов (tables_grid_header.slint), обёрнуты в горизонтальный Flickable (min-width: 0px) строки tables_toolbar.slint, вкладки листов tables_workspace.slint и контекстная панель tables_grid_footer.slint; ограничение прокрутки on_scroll_grid привязано к реальному row_count/col_count листа"
+      - "Многоячеечная вставка из LibreOffice Calc / Excel / Google Sheets: read_table_clipboard_payload (windows_paste.rs) распознаёт табличные форматы буфера Windows (HTML Format <table>, Biff8/Biff12, Csv, SYLK, DIF, XML Spreadsheet, Star Object Descriptor / LibreOffice / OpenOffice); parse_clipboard_html_table (table_ops.rs) разбирает CF_HTML с сохранением <br> внутри ячеек, colspan и HTML-сущностей; обычный текст из Блокнота/браузера по-прежнему вставляется целиком в 1 ячейку"
+      - "Сортировка задач по сроку по умолчанию: добавлены SortOrder::DueAsc и SortOrder::PriorityDesc (events.rs), отдельное поле todo_sort_order = DueAsc в state.rs, независимый цикл сортировки для Задач (По сроку -> Приоритет -> Обновлению -> Созданию -> А-Я) в controller.rs / presenter_lists.rs / i18n.slint / notes_view.slint (активные всегда выше выполненных, ближайшие сроки сверху, без срока внизу)"
+      - "Полировка «✦ ИИ-Студии»: режим выбора Заметок/Задач синхронизирован через AiPanelState.notes-selection-mode с автосбросом после Применить и очисткой чекбоксов при выключении; верхняя кнопка ✦ ИИ в QuickCaptureBar показывает счётчик (N) выбранных элементов"
+      - "Фикс ошибок компиляции GitHub Actions (Windows и Android): исправлены типы todo_completed (Option<i64>), todo_priority (u8) и вызов note.touch() в crates/core/src/note_undo.rs; перенесён импорт FreeLibrary из Win32::System::LibraryLoader в Win32::Foundation в crates/platform/src/windows_widget.rs; в Slint UI (ai_panel_drawer.slint, ai_studio_left.slint, ai_studio_right.slint, ai_studio_preview.slint, ai_studio_modals.slint, ai_studio_composer.slint) заменены 8 конкатенаций string + int на интерполяцию \\{...}, свойства Flickable переведены на viewport-width/viewport-height для совместимости со Slint 1.9 и устранён parent.width внутри HorizontalLayout"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -243,6 +253,6 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все этапы по Шаг 31 (включая 2-колоночную «✦ ИИ-Студию», единые чекбоксы выбора на таблицах/листах/заметках/задачах и офлайн-модели Текст + Фото/Vision со стримингом) реализованы и синхронизированы между Core, Infra, App и Slint UI."
-  - "Все исходные файлы .rs/.slint проверены через wc -l и укладываются в строгий лимит <= 500 строк (AGENTS.md), содержат 0 заглушек todo!/unimplemented! и прошли статический аудит сигнатур Rust и привязок Slint."
+  - "Все этапы по Шаг 32 и последующие правки сборки CI (note_undo.rs, windows_widget.rs FreeLibrary, Slint 1.9 интерполяция и Flickable) реализованы и синхронизированы между Core, Infra, Platform, App и Slint UI."
+  - "Все исходные файлы .rs/.slint проверены через wc -l и укладываются в строгий лимит <= 500 строк (AGENTS.md), содержат 0 заглушек todo!/unimplemented! и прошли полный межкрейтовый статический аудит (импорты, трейт NoteStore, windows-sys фичи, Slint-синтаксис и привязки)."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK (ENV-001); финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

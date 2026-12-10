@@ -4,8 +4,11 @@ import { UiIcon } from "widgets.slint";
 import { TablesContextMenu } from "tables_context_menu.slint";
 import { TablesGridHeader } from "tables_grid_header.slint";
 import { TablesGridFooter } from "tables_grid_footer.slint";
+import { TablesHScrollbar, TablesVScrollbar } from "tables_scrollbars.slint";
 
 export component TablesGridView inherits Rectangle {
+    min-width: 0px;
+    min-height: 0px;
     property <bool> dragging-selection: false;
     property <int> hover-resize-row: -1;
     property <int> resizing-row: -1;
@@ -344,7 +347,7 @@ export component TablesGridView inherits Rectangle {
                 grid-ta := TouchArea {
                     x: TablesState.row-header-w-px * 1px;
                     y: 0px;
-                    width: max(0px, parent.width - TablesState.row-header-w-px * 1px);
+                    width: max(0px, parent.width - TablesState.row-header-w-px * 1px - 12px);
                     height: parent.height;
                     mouse-cursor: pointer;
 
@@ -476,8 +479,14 @@ export component TablesGridView inherits Rectangle {
                         }
                     }
                 }
+                TablesVScrollbar {
+                    x: parent.width - 12px;
+                    y: 0px;
+                    height: parent.height;
+                }
             }
 
+            TablesHScrollbar {}
             TablesGridFooter {}
         }
     }

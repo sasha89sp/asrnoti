@@ -10,6 +10,9 @@ import { TablesBulkRowsPanel } from "tables_bulk_rows_modal.slint";
 import { TablesAndroidBar } from "tables_android_bar.slint";
 
 export component TablesWorkspace inherits Rectangle {
+    min-width: 0px;
+    min-height: 0px;
+    clip: true;
     background: Theme.bg-app;
 
     FocusScope {
@@ -204,14 +207,23 @@ export component TablesWorkspace inherits Rectangle {
             Rectangle {
                 height: 38px;
                 vertical-stretch: 0;
+                min-width: 0px;
+                clip: true;
                 background: Theme.bg-panel;
                 border-radius: Theme.radius-md;
                 border-width: 1px;
                 border-color: Theme.border;
 
-                HorizontalLayout {
-                    padding-left: 8px; padding-right: 8px; spacing: 6px;
-                    alignment: space-between;
+                sheets-flick := Flickable {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    viewport-width: max(self.width, sheets-bar.preferred-width);
+                    viewport-height: self.height;
+                    sheets-bar := HorizontalLayout {
+                        x: 0px; y: 0px;
+                        width: sheets-flick.viewport-width;
+                        height: sheets-flick.height;
+                        padding-left: 8px; padding-right: 8px; spacing: 6px;
+                        alignment: space-between;
 
                     HorizontalLayout {
                         horizontal-stretch: 1;
@@ -311,6 +323,7 @@ export component TablesWorkspace inherits Rectangle {
                         VerticalLayout { alignment: center; FluentButton { label: I18nTables.new-month-sheet; compact: true; clicked => { TablesState.create-new-month-sheet(); } } }
                         VerticalLayout { alignment: center; FluentButton { label: I18nTables.duplicate-sheet; compact: true; clicked => { TablesState.duplicate-active-sheet(); } } }
                         VerticalLayout { alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/trash.svg"); compact: true; danger: true; tooltip: I18nTables.delete-sheet; clicked => { TablesState.trash-active-sheet(); } } }
+                    }
                     }
                 }
             }

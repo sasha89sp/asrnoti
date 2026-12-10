@@ -302,3 +302,146 @@ pub fn parse_clipboard_table_grid(text: &str, treat_newlines_as_rows: bool) -> V
     rows.push(cur_row);
     rows
 }
+
+/// Parses an HTML `<table>` clipboard fragment (`CF_HTML` from LibreOffice Calc, Excel, Google Sheets)
+/// into a 2D grid of cell strings while preserving internal `<br>` line breaks within each cell.
+pub fn parse_clipboard_html_table(html: &str) -> Option<Vec<Vec<String>>> {
+    let frag = if let Some(s) = html.find("<!--StartFragment-->") {
+        let after = &html[s + "<!--StartFragment-->".len()..];
+        match after.find("<!--EndFragment-->") {
+            Some(e) => &after[..e],
+            None => after,
+        }
+    } else {
+        html
+    };
+    let low = frag.to_ascii_lowercase();
+    let tbl_start = low.find("<table")?;
+    let tbl_end = low[tbl_start..].rfind("</table>").map(|e| tbl_start + e).unwrap_or(frag.len());
+    let tbl_raw = frag.get(tbl_start..tbl_end)?;
+    let tbl_low = low.get(tbl_start..tbl_end)?;
+
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut pos = 0usize;
+    while let Some(rel_tr) = tbl_low.get(pos..)?.find("<tr") {
+        let tr_tag_start = pos + rel_tr;
+        let Some(rel_gt) = tbl_low.get(tr_tag_start..)?.find('>') else { break };
+        let tr_body_start = tr_tag_start + rel_gt + 1;
+        let tr_body_end = tbl_low
+            .get(tr_body_start..)?
+            .find("</tr>")
+            .map(|e| tr_body_start + e)
+            .unwrap_or(tbl_raw.len());
+        let row_raw = tbl_raw.get(tr_body_start..tr_body_end).unwrap_or("");
+        let row_low = tbl_low.get(tr_body_start..tr_body_end).unwrap_or("");
+
+        let mut cells: Vec<String> = Vec::new();
+        let mut cpos = 0usize;
+        while cpos < row_low.len() {
+            let next_td = row_low.get(cpos..).and_then(|s| s.find("<td"));
+            let next_th = row_low.get(cpos..).and_then(|s| s.find("<th"));
+            let Some((rel_c, is_th)) = (match (next_td, next_th) {
+                (Some(a), Some(b)) => Some(if a <= b { (a, false) } else { (b, true) }),
+                (Some(a), None) => Some((a, false)),
+                (None, Some(b)) => Some((b, true)),
+                (None, None) => None,
+            }) else {
+                break;
+            };
+            let tag_start = cpos + rel_c;
+            let Some(rel_cgt) = row_low.get(tag_start..).and_then(|s| s.find('>')) else { break };
+            let open_tag_low = row_low.get(tag_start..tag_start + rel_cgt).unwrap_or("");
+            let colspan = extract_html_colspan(open_tag_low);
+            let cell_start = tag_start + rel_cgt + 1;
+            let close_pat = if is_th { "</th>" } else { "</td>" };
+            let cell_end = row_low
+                .get(cell_start..)
+                .and_then(|s| s.find(close_pat))
+                .map(|e| cell_start + e)
+                .unwrap_or(row_raw.len());
+            let inner = row_raw.get(cell_start..cell_end).unwrap_or("");
+            cells.push(clean_html_cell_text(inner));
+            for _ in 1..colspan {
+                cells.push(String::new());
+            }
+            cpos = (cell_end + close_pat.len()).min(row_low.len());
+        }
+        if !cells.is_empty() {
+            rows.push(cells);
+        }
+        pos = (tr_body_end + "</tr>".len()).min(tbl_low.len());
+    }
+    if rows.is_empty() { None } else { Some(rows) }
+}
+
+fn extract_html_colspan(open_tag_low: &str) -> usize {
+    let Some(idx) = open_tag_low.find("colspan") else { return 1 };
+    let rest = open_tag_low.get(idx + 7..).unwrap_or("").trim_start_matches([' ', '=', '"', '\'']);
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits.parse::<usize>().ok().unwrap_or(1).clamp(1, 32)
+}
+
+fn clean_html_cell_text(inner: &str) -> String {
+    let mut out = String::with_capacity(inner.len());
+    let mut chars = inner.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '<' {
+            let mut tag = String::new();
+            for tc in chars.by_ref() {
+                if tc == '>' {
+                    break;
+                }
+                if tag.len() < 24 {
+                    tag.push(tc.to_ascii_lowercase());
+                }
+            }
+            let t = tag.trim();
+            if t == "br" || t == "br/" || t == "br /" || t == "/p" || t == "/div" {
+                if !out.ends_with('\n') {
+                    out.push('\n');
+                }
+            }
+        } else if ch == '\r' || ch == '\n' {
+            // HTML source formatting newlines between tags are whitespace, not cell newlines
+        } else {
+            out.push(ch);
+        }
+    }
+    decode_html_entities(out.trim_matches('\n'))
+}
+
+fn decode_html_entities(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        let tail = &rest[amp + 1..];
+        if let Some(semi) = tail.find(';').filter(|&i| i > 0 && i <= 10) {
+            let ent = &tail[..semi];
+            let decoded = match ent {
+                "amp" => Some("&".to_string()),
+                "lt" => Some("<".to_string()),
+                "gt" => Some(">".to_string()),
+                "quot" => Some("\"".to_string()),
+                "apos" | "#39" => Some("'".to_string()),
+                "nbsp" => Some(" ".to_string()),
+                _ if ent.starts_with("#x") || ent.starts_with("#X") => {
+                    u32::from_str_radix(&ent[2..], 16).ok().and_then(char::from_u32).map(|c| c.to_string())
+                }
+                _ if ent.starts_with('#') => {
+                    ent[1..].parse::<u32>().ok().and_then(char::from_u32).map(|c| c.to_string())
+                }
+                _ => None,
+            };
+            if let Some(rep) = decoded {
+                out.push_str(&rep);
+                rest = &tail[semi + 1..];
+                continue;
+            }
+        }
+        out.push('&');
+        rest = tail;
+    }
+    out.push_str(rest);
+    out
+}

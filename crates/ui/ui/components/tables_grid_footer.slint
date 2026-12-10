@@ -12,42 +12,55 @@ export component TablesGridFooter inherits VerticalLayout {
     if TablesState.context-row >= 0 : Rectangle {
         height: 34px;
         vertical-stretch: 0;
+        min-width: 0px;
+        clip: true;
         background: Theme.bg-panel;
         border-width: 1px;
         border-color: Theme.accent;
-        HorizontalLayout {
-            padding-left: 8px; padding-right: 8px; spacing: 6px; alignment: start;
-            Text {
-                text: "Строка \{TablesState.context-row + 1}:";
-                font-size: 11px; font-weight: 700; color: Theme.accent; vertical-alignment: center;
+        ctx-flick := Flickable {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            viewport-width: max(self.width, ctx-row-bar.preferred-width);
+            viewport-height: self.height;
+            ctx-row-bar := HorizontalLayout {
+                x: 0px; y: 0px;
+                width: ctx-flick.viewport-width;
+                height: ctx-flick.height;
+                padding-left: 8px; padding-right: 8px; spacing: 6px; alignment: start;
+                Text {
+                    text: "Строка \{TablesState.context-row + 1}:";
+                    font-size: 11px; font-weight: 700; color: Theme.accent; vertical-alignment: center;
+                }
+                VerticalLayout { alignment: center; FluentButton {
+                    label: TablesState.voice-dictating ? "Стоп" : "Надиктовать";
+                    has-icon: true;
+                    icon: TablesState.voice-dictating ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
+                    compact: true;
+                    accent: !TablesState.voice-dictating;
+                    danger: TablesState.voice-dictating;
+                    clicked => { TablesState.toggle-voice-dictation(); }
+                } }
+                VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-above; compact: true; clicked => { TablesState.insert-row-above(); TablesState.context-row = -1; } } }
+                VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-below; compact: true; clicked => { TablesState.insert-row-below(); TablesState.context-row = -1; } } }
+                VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-del; compact: true; danger: true; clicked => { TablesState.delete-active-row(); TablesState.context-row = -1; } } }
+                VerticalLayout { alignment: center; FluentButton { label: I18nTables.attach-receipt; has-icon: true; icon: @image-url("../icons/attach.svg"); compact: true; clicked => { TablesState.attach-receipt-to-row(TablesState.context-row); TablesState.context-row = -1; } } }
+                VerticalLayout { alignment: center; FluentButton { label: I18nTables.create-task-from-row; has-icon: true; icon: @image-url("../icons/calendar.svg"); compact: true; accent: true; clicked => { TablesState.create-task-from-row(TablesState.context-row); TablesState.context-row = -1; } } }
+                VerticalLayout { alignment: center; FluentButton { label: "Скрыть"; compact: true; clicked => { TablesState.hide-row(TablesState.context-row); TablesState.context-row = -1; } } }
+                VerticalLayout { alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; tooltip: "Закрыть"; clicked => { TablesState.context-row = -1; } } }
             }
-            VerticalLayout { alignment: center; FluentButton {
-                label: TablesState.voice-dictating ? "Стоп" : "Надиктовать";
-                has-icon: true;
-                icon: TablesState.voice-dictating ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
-                compact: true;
-                accent: !TablesState.voice-dictating;
-                danger: TablesState.voice-dictating;
-                clicked => { TablesState.toggle-voice-dictation(); }
-            } }
-            VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-above; compact: true; clicked => { TablesState.insert-row-above(); TablesState.context-row = -1; } } }
-            VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-below; compact: true; clicked => { TablesState.insert-row-below(); TablesState.context-row = -1; } } }
-            VerticalLayout { alignment: center; FluentButton { label: I18nTables.row-del; compact: true; danger: true; clicked => { TablesState.delete-active-row(); TablesState.context-row = -1; } } }
-            VerticalLayout { alignment: center; FluentButton { label: I18nTables.attach-receipt; has-icon: true; icon: @image-url("../icons/attach.svg"); compact: true; clicked => { TablesState.attach-receipt-to-row(TablesState.context-row); TablesState.context-row = -1; } } }
-            VerticalLayout { alignment: center; FluentButton { label: I18nTables.create-task-from-row; has-icon: true; icon: @image-url("../icons/calendar.svg"); compact: true; accent: true; clicked => { TablesState.create-task-from-row(TablesState.context-row); TablesState.context-row = -1; } } }
-            VerticalLayout { alignment: center; FluentButton { label: "Скрыть"; compact: true; clicked => { TablesState.hide-row(TablesState.context-row); TablesState.context-row = -1; } } }
-            VerticalLayout { alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; tooltip: "Закрыть"; clicked => { TablesState.context-row = -1; } } }
         }
     }
 
     Rectangle {
         height: 28px;
         vertical-stretch: 0;
+        min-width: 0px;
+        clip: true;
         background: Theme.bg-panel;
         Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: Theme.border; }
         HorizontalLayout {
-            padding-left: 8px; padding-right: 8px; spacing: 6px; alignment: space-between;
+            padding-left: 8px; padding-right: 8px; spacing: 6px;
             HorizontalLayout {
+                horizontal-stretch: 0;
                 spacing: 3px; alignment: start;
                 VerticalLayout { alignment: center; FluentButton { label: "↑"; compact: true; flat: true; tooltip: "Прокрутить вверх"; clicked => { TablesState.scroll-grid(-10, 0); } } }
                 VerticalLayout { alignment: center; FluentButton { label: "↓"; compact: true; flat: true; tooltip: "Прокрутить вниз"; clicked => { TablesState.scroll-grid(10, 0); } } }
@@ -57,16 +70,20 @@ export component TablesGridFooter inherits VerticalLayout {
                 VerticalLayout { alignment: center; FluentButton { label: "A1"; compact: true; flat: true; tooltip: "В начало (Ctrl+Home)"; clicked => { TablesState.jump-home(); } } }
                 VerticalLayout { alignment: center; FluentButton { label: I18nTables.jump-end; compact: true; flat: true; tooltip: "К последней строке (Ctrl+↓)"; clicked => { TablesState.jump-end(); } } }
             }
+            Text {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                text: TablesState.selection-stats-text;
+                font-size: 11px;
+                font-weight: 500;
+                color: Theme.text-muted;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                overflow: elide;
+            }
             HorizontalLayout {
-                spacing: 8px; alignment: end;
-                Text {
-                    text: TablesState.selection-stats-text;
-                    font-size: 11px;
-                    font-weight: 500;
-                    color: Theme.text-muted;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
+                horizontal-stretch: 0;
+                spacing: 4px; alignment: end;
                 VerticalLayout { alignment: center; Rectangle { width: 1px; height: 14px; background: Theme.border; } }
                 HorizontalLayout {
                     spacing: 2px; alignment: center;

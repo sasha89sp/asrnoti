@@ -98,6 +98,11 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
     } else {
         state.search_query.as_str()
     };
+    let active_sort = if state.active_scope == ScopeFilter::Todo {
+        state.todo_sort_order
+    } else {
+        state.sort_order
+    };
     let filtered: Vec<&Note> = filter_and_sort_notes(
         &all_notes,
         &notebooks,
@@ -105,7 +110,7 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
         state.active_folder.as_deref(),
         state.active_tag.as_deref(),
         search_fallback,
-        state.sort_order,
+        active_sort,
     )
     .into_iter()
     .filter(|n| match &fts_hits {
@@ -235,7 +240,7 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
     ui.set_has_active_folder(state.active_folder.is_some());
     ui.set_active_scope_label(resolve_scope_label(state, &notebooks).into());
     ui.set_active_tag_label(state.active_tag.clone().unwrap_or_default().into());
-    ui.set_sort_mode(sort_to_key(state.sort_order).into());
+    ui.set_sort_mode(sort_to_key(active_sort).into());
 
     let cmd_q = state.cmd_palette_query.trim().to_lowercase();
     let mut cmd_items = vec![
@@ -312,6 +317,8 @@ fn scope_to_key(scope: ScopeFilter) -> &'static str {
 
 fn sort_to_key(sort: SortOrder) -> &'static str {
     match sort {
+        SortOrder::DueAsc => "due",
+        SortOrder::PriorityDesc => "priority",
         SortOrder::UpdatedDesc => "updated",
         SortOrder::CreatedDesc => "created",
         SortOrder::TitleAsc => "alpha",

@@ -57,7 +57,8 @@ export component AiStudioLeft inherits Rectangle {
 
                 if AiPanelState.context-chips.length > 0 : Flickable {
                     height: 26px;
-                    content-width: chips-row.preferred-width;
+                    viewport-width: chips-row.preferred-width;
+                    viewport-height: self.height;
                     chips-row := HorizontalLayout {
                         spacing: 5px;
                         alignment: start;
@@ -133,7 +134,8 @@ export component AiStudioLeft inherits Rectangle {
                 }
                 if AiPanelState.profiles.length > 0 : Flickable {
                     height: 26px;
-                    content-width: prof-row.preferred-width;
+                    viewport-width: prof-row.preferred-width;
+                    viewport-height: self.height;
                     prof-row := HorizontalLayout {
                         spacing: 4px;
                         alignment: start;
@@ -246,9 +248,11 @@ export component AiStudioLeft inherits Rectangle {
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
-                content-height: feed-col.preferred-height + 16px;
+                viewport-width: self.width;
+                viewport-height: feed-col.preferred-height + 16px;
 
                 feed-col := VerticalLayout {
+                    width: parent.width;
                     padding: 9px;
                     spacing: 8px;
 
@@ -391,7 +395,7 @@ export component AiStudioLeft inherits Rectangle {
                 spacing: 4px;
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: "Офлайн-очередь E2EE (" + AiPanelState.offline-queue.length + ")"; font-size: 11px; font-weight: 700; color: Theme.warning; vertical-alignment: center; }
+                    Text { text: "Офлайн-очередь E2EE (\{AiPanelState.offline-queue.length})"; font-size: 11px; font-weight: 700; color: Theme.warning; vertical-alignment: center; }
                     FluentButton { label: "Отправить все"; has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; accent: true; clicked => { AiPanelState.retry-offline-queue(); } }
                 }
                 for q in AiPanelState.offline-queue : HorizontalLayout {
@@ -406,7 +410,8 @@ export component AiStudioLeft inherits Rectangle {
         if AiPanelState.action-chips.length > 0 : Flickable {
             vertical-stretch: 0;
             height: 28px;
-            content-width: qa-row.preferred-width;
+            viewport-width: qa-row.preferred-width;
+            viewport-height: self.height;
             qa-row := HorizontalLayout {
                 spacing: 5px;
                 alignment: start;

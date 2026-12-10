@@ -130,11 +130,21 @@ fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let weak = ui.as_weak();
     ui.on_cycle_sort(move || {
         if let Ok(mut s) = st.lock() {
-            s.sort_order = match s.sort_order {
-                SortOrder::UpdatedDesc => SortOrder::CreatedDesc,
-                SortOrder::CreatedDesc => SortOrder::TitleAsc,
-                SortOrder::TitleAsc => SortOrder::UpdatedDesc,
-            };
+            if s.active_scope == ScopeFilter::Todo {
+                s.todo_sort_order = match s.todo_sort_order {
+                    SortOrder::DueAsc => SortOrder::PriorityDesc,
+                    SortOrder::PriorityDesc => SortOrder::UpdatedDesc,
+                    SortOrder::UpdatedDesc => SortOrder::CreatedDesc,
+                    SortOrder::CreatedDesc => SortOrder::TitleAsc,
+                    SortOrder::TitleAsc => SortOrder::DueAsc,
+                };
+            } else {
+                s.sort_order = match s.sort_order {
+                    SortOrder::UpdatedDesc => SortOrder::CreatedDesc,
+                    SortOrder::CreatedDesc => SortOrder::TitleAsc,
+                    SortOrder::TitleAsc | SortOrder::DueAsc | SortOrder::PriorityDesc => SortOrder::UpdatedDesc,
+                };
+            }
         }
         refresh(&st, &weak);
     });

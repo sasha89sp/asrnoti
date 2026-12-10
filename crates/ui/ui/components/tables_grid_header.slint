@@ -80,7 +80,7 @@ export component TablesGridHeader inherits Rectangle {
     col-hdr-ta := TouchArea {
         x: TablesState.row-header-w-px * 1px;
         y: 0px;
-        width: max(0px, parent.width - TablesState.row-header-w-px * 1px);
+        width: max(0px, parent.width - TablesState.row-header-w-px * 1px - 12px);
         height: parent.height;
         mouse-cursor: (root.resizing-col >= 0 || root.hover-resize-col >= 0) ? col-resize : pointer;
 
@@ -125,6 +125,12 @@ export component TablesGridHeader inherits Rectangle {
             if root.hover-resize-col >= 0 {
                 TablesState.autofit-col(root.hover-resize-col);
             }
+        }
+
+        scroll-event(ev) => {
+            if ev.delta-y < 0px || ev.delta-x < 0px { TablesState.scroll-grid(0, 1); return accept; }
+            if ev.delta-y > 0px || ev.delta-x > 0px { TablesState.scroll-grid(0, -1); return accept; }
+            return reject;
         }
     }
 }

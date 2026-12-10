@@ -11,10 +11,10 @@ use slint::{ComponentHandle, Weak};
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
     clamp_table_zoom, col_to_letters, evaluate_sheet, fill_range_from_anchor, format_cell_ref,
-    format_clipboard_tsv, parse_clipboard_table_grid, CellNumberFormat, MAX_TABLE_COLS,
-    MAX_TABLE_ROWS,
+    format_clipboard_tsv, parse_clipboard_html_table, parse_clipboard_table_grid, CellNumberFormat,
+    MAX_TABLE_COLS, MAX_TABLE_ROWS,
 };
-use voicenote_platform::{copy_text_to_clipboard, read_text_from_clipboard};
+use voicenote_platform::{copy_text_to_clipboard, read_table_clipboard_payload};
 use voicenote_ui::{MainWindow, TablesState};
 
 /// Maps zoomed grid-relative pixel coordinates (x after the row-header column, y from row 0)
@@ -255,49 +255,34 @@ pub fn bind_cell_and_nav_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_pointer_double_click_grid(move |x_px, y_px| {
         if let Ok(mut s) = st.lock() {
-            if let Some((r, c, _)) = hit_test_grid_px(&s, x_px, y_px) {
-                select_single_cell(&mut s, r, c, false, false);
-            }
+            if let Some((r, c, _)) = hit_test_grid_px(&s, x_px, y_px) { select_single_cell(&mut s, r, c, false, false); }
         }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     ts.on_pointer_right_click_grid(move |x_px, y_px| {
         if let Ok(mut s) = st.lock() {
             if let Some((r, c, _)) = hit_test_grid_px(&s, x_px, y_px) {
-                if !s.tables.is_cell_selected(r, c) {
-                    select_single_cell(&mut s, r, c, false, true);
-                }
+                if !s.tables.is_cell_selected(r, c) { select_single_cell(&mut s, r, c, false, true); }
             }
         }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     ts.on_double_click_cell(move |row, col| {
-        if let Ok(mut s) = st.lock() {
-            select_single_cell(&mut s, row.max(0) as u32, col.max(0) as u16, false, false);
-        }
+        if let Ok(mut s) = st.lock() { select_single_cell(&mut s, row.max(0) as u32, col.max(0) as u16, false, false); }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     ts.on_toggle_checkbox_cell(move |row, col| {
-        if let Ok(mut s) = st.lock() {
-            apply_cell_click(&mut s, row.max(0) as u32, col.max(0) as u16, false, false, true);
-        }
+        if let Ok(mut s) = st.lock() { apply_cell_click(&mut s, row.max(0) as u32, col.max(0) as u16, false, false, true); }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     ts.on_formula_bar_changed(move |val| {
         if let Ok(mut s) = st.lock() { s.tables.formula_draft = val.to_string(); }
-        if let (Ok(s), Some(ui)) = (st.lock(), w.upgrade()) {
-            project_tables_to_global(&s, &ui.global::<TablesState>());
-        }
+        if let (Ok(s), Some(ui)) = (st.lock(), w.upgrade()) { project_tables_to_global(&s, &ui.global::<TablesState>()); }
     });
-
     let (st, w) = (state.clone(), weak.clone());
     ts.on_commit_formula_bar(move |val| {
         if let Ok(mut s) = st.lock() {
@@ -306,7 +291,6 @@ pub fn bind_cell_and_nav_cbs(
         }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     ts.on_commit_inline_edit(move |val, dr, dc| {
         if let Ok(mut s) = st.lock() {
@@ -320,7 +304,6 @@ pub fn bind_cell_and_nav_cbs(
         }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     ts.on_confirm_formula_guard_edit(move || {
         if let Ok(mut s) = st.lock() {
@@ -331,13 +314,11 @@ pub fn bind_cell_and_nav_cbs(
         }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     ts.on_cancel_formula_guard(move || {
         if let Ok(mut s) = st.lock() { s.tables.pending_guard_value = None; }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     ts.on_insert_autosum(move || {
         if let Ok(mut s) = st.lock() {
@@ -347,7 +328,6 @@ pub fn bind_cell_and_nav_cbs(
         }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     ts.on_insert_android_token(move |tok| {
         if let Ok(mut s) = st.lock() {
@@ -361,30 +341,27 @@ pub fn bind_cell_and_nav_cbs(
                     commit_cell_value(&mut s, r, c, d, false);
                     select_single_cell(&mut s, (r + 1).min(MAX_TABLE_ROWS - 1), c, true, false);
                 }
-                _ => {
-                    s.tables.formula_draft.push_str(tok.as_str());
-                    s.tables.ensure_cursor_visible();
-                }
+                _ => { s.tables.formula_draft.push_str(tok.as_str()); s.tables.ensure_cursor_visible(); }
             }
         }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     ts.on_scroll_grid(move |dr, dc| {
         if let Ok(mut s) = st.lock() {
-            s.tables.scroll_row = (s.tables.scroll_row as i64 + dr as i64).clamp(0, (MAX_TABLE_ROWS - 1) as i64) as u32;
-            s.tables.scroll_col = (s.tables.scroll_col as i64 + dc as i64).clamp(0, (MAX_TABLE_COLS - 1) as i64) as u16;
+            let (max_r, max_c) = s.store.list_sheets(Some(&s.tables.active_workbook_id)).into_iter()
+                .find(|sh| sh.id == s.tables.active_sheet_id)
+                .map(|sh| (sh.row_count.saturating_sub(1), sh.col_count.saturating_sub(1)))
+                .unwrap_or((MAX_TABLE_ROWS - 1, MAX_TABLE_COLS - 1));
+            s.tables.scroll_row = (s.tables.scroll_row as i64 + dr as i64).clamp(0, max_r as i64) as u32;
+            s.tables.scroll_col = (s.tables.scroll_col as i64 + dc as i64).clamp(0, max_c as i64) as u16;
             save_view_pos(&mut s);
         }
         refresh(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_adjust_zoom(move |delta| {
-        if let Ok(mut s) = st.lock() {
-            s.tables.zoom_pct = clamp_table_zoom(i32::from(s.tables.zoom_pct) + delta);
-            save_view_pos(&mut s);
-        }
+        if let Ok(mut s) = st.lock() { s.tables.zoom_pct = clamp_table_zoom(i32::from(s.tables.zoom_pct) + delta); save_view_pos(&mut s); }
         refresh(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());
@@ -394,18 +371,14 @@ pub fn bind_cell_and_nav_cbs(
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_jump_home(move || {
-        if let Ok(mut s) = st.lock() {
-            (s.tables.scroll_row, s.tables.scroll_col) = (0, 0);
-            select_single_cell(&mut s, 0, 0, false, true);
-        }
+        if let Ok(mut s) = st.lock() { (s.tables.scroll_row, s.tables.scroll_col) = (0, 0); select_single_cell(&mut s, 0, 0, false, true); }
         refresh(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_jump_end(move || {
         if let Ok(mut s) = st.lock() {
             let max_r = s.store.list_sheets(Some(&s.tables.active_workbook_id))
-                .into_iter().find(|sh| sh.id == s.tables.active_sheet_id)
-                .map(|sh| sh.max_used_row()).unwrap_or(0);
+                .into_iter().find(|sh| sh.id == s.tables.active_sheet_id).map(|sh| sh.max_used_row()).unwrap_or(0);
             let col = s.tables.active_col;
             s.tables.scroll_row = max_r.saturating_sub(VIEWPORT_VISIBLE_ROWS as u32 / 2);
             select_single_cell(&mut s, max_r, col, false, true);
@@ -438,42 +411,46 @@ pub fn bind_cell_and_nav_cbs(
         if let Ok(mut s) = st.lock() { copy_selection_to_clipboard(&mut s); clear_selected_cells(&mut s); s.set_toast("Ячейки вырезаны в буфер обмена", None); }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     ts.on_paste_selection(move |values_only| {
         if let Ok(mut s) = st.lock() {
-            if let Some(clip) = read_text_from_clipboard() {
-                let is_internal = s.tables.last_copied_tsv.as_deref() == Some(clip.as_str());
-                let grid = parse_clipboard_table_grid(&clip, is_internal);
-                if !grid.is_empty() {
-                    let (r1, c1, r2, c2) = s.tables.selection_bounds();
-                    let selected_coords = s.tables.selected_cells_vec();
-                    let is_single = grid.len() == 1 && grid[0].len() == 1;
-                    mutate_active_sheet(&mut s, true, |sh| {
-                        let apply_val = |sh: &mut voicenote_core::Sheet, r: u32, c: u16, val: &str| {
-                            let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
-                            cell.raw = if values_only && val.starts_with('=') { val.trim_start_matches('=').to_string() } else { val.to_string() };
-                            cell.cached_value = None; cell.cached_num = None; cell.is_cached_excel_formula = false;
-                            sh.set_cell(r, c, cell);
-                        };
-                        if is_single {
-                            let val = &grid[0][0];
-                            for (r, c) in selected_coords { apply_val(sh, r, c, val); }
-                        } else {
-                            let (gh, gw) = (grid.len() as u32, grid.iter().map(Vec::len).max().unwrap_or(1) as u16);
-                            let (sel_h, sel_w) = (r2 - r1 + 1, c2 - c1 + 1);
-                            let tile_rows = if sel_h > gh && sel_h % gh == 0 { sel_h } else { gh };
-                            let tile_cols = if sel_w > gw && sel_w % gw == 0 { sel_w } else { gw };
-                            for dr in 0..tile_rows {
-                                let src_row = &grid[(dr % gh) as usize];
-                                for dc in 0..tile_cols {
-                                    if let Some(val) = src_row.get((dc % gw) as usize) { apply_val(sh, r1 + dr, c1 + dc, val); }
-                                }
+            let payload = read_table_clipboard_payload();
+            let is_internal = payload.text.is_some()
+                && s.tables.last_copied_tsv.as_deref() == payload.text.as_deref();
+            let grid = if !is_internal && payload.is_spreadsheet_source {
+                payload.html.as_deref().and_then(parse_clipboard_html_table).unwrap_or_else(|| {
+                    payload.text.as_deref().map(|t| parse_clipboard_table_grid(t, true)).unwrap_or_default()
+                })
+            } else {
+                payload.text.as_deref().map(|t| parse_clipboard_table_grid(t, is_internal)).unwrap_or_default()
+            };
+            if !grid.is_empty() {
+                let (r1, c1, r2, c2) = s.tables.selection_bounds();
+                let selected_coords = s.tables.selected_cells_vec();
+                let is_single = grid.len() == 1 && grid[0].len() == 1;
+                mutate_active_sheet(&mut s, true, |sh| {
+                    let apply_val = |sh: &mut voicenote_core::Sheet, r: u32, c: u16, val: &str| {
+                        let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
+                        cell.raw = if values_only && val.starts_with('=') { val.trim_start_matches('=').to_string() } else { val.to_string() };
+                        cell.cached_value = None; cell.cached_num = None; cell.is_cached_excel_formula = false;
+                        sh.set_cell(r, c, cell);
+                    };
+                    if is_single {
+                        let val = &grid[0][0];
+                        for (r, c) in selected_coords { apply_val(sh, r, c, val); }
+                    } else {
+                        let (gh, gw) = (grid.len() as u32, grid.iter().map(Vec::len).max().unwrap_or(1) as u16);
+                        let (sel_h, sel_w) = (r2 - r1 + 1, c2 - c1 + 1);
+                        let (tile_rows, tile_cols) = (if sel_h > gh && sel_h % gh == 0 { sel_h } else { gh }, if sel_w > gw && sel_w % gw == 0 { sel_w } else { gw });
+                        for dr in 0..tile_rows {
+                            let src_row = &grid[(dr % gh) as usize];
+                            for dc in 0..tile_cols {
+                                if let Some(val) = src_row.get((dc % gw) as usize) { apply_val(sh, r1 + dr, c1 + dc, val); }
                             }
                         }
-                    });
-                    { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
-                }
+                    }
+                });
+                { let app = &mut *s; app.tables.sync_formula_draft(app.store.as_ref()); }
             }
         }
         refresh(&st, &w);

@@ -18,6 +18,8 @@ component ToolbarDivider inherits VerticalLayout {
 
 export component TablesToolbar inherits Rectangle {
     vertical-stretch: 0;
+    min-width: 0px;
+    clip: true;
     background: Theme.bg-panel;
     border-radius: Theme.radius-md;
     border-width: 1px;
@@ -28,11 +30,18 @@ export component TablesToolbar inherits Rectangle {
         spacing: 6px;
 
         // Row 1: Workbook switcher + Excel / PDF / Detached Window / Trash / AI
-        HorizontalLayout {
+        row1-flick := Flickable {
             height: 28px;
             vertical-stretch: 0;
-            spacing: 6px;
-            alignment: space-between;
+            min-width: 0px;
+            viewport-width: max(self.width, row1-inner.preferred-width);
+            viewport-height: self.height;
+            row1-inner := HorizontalLayout {
+                x: 0px; y: 0px;
+                width: row1-flick.viewport-width;
+                height: 28px;
+                spacing: 6px;
+                alignment: space-between;
 
             HorizontalLayout {
                 horizontal-stretch: 1;
@@ -172,16 +181,24 @@ export component TablesToolbar inherits Rectangle {
                     clicked => { TablesState.open-ai-for-tables(); }
                 } }
             }
+            }
         }
 
         Rectangle { height: 1px; background: Theme.border; opacity: 0.65; }
 
         // Row 2: Formatting, Number formats, Colors, Borders, Row/Col ops, Freeze, Protection
-        HorizontalLayout {
+        row2-flick := Flickable {
             height: 28px;
             vertical-stretch: 0;
-            spacing: 3px;
-            alignment: start;
+            min-width: 0px;
+            viewport-width: max(self.width, row2-inner.preferred-width);
+            viewport-height: self.height;
+            row2-inner := HorizontalLayout {
+                x: 0px; y: 0px;
+                width: row2-flick.viewport-width;
+                height: 28px;
+                spacing: 3px;
+                alignment: start;
 
             FluentButton { has-icon: true; icon: @image-url("../icons/undo.svg"); compact: true; flat: !TablesState.can-undo; tooltip: "Отменить (Ctrl+Z)"; clicked => { TablesState.undo(); } }
             FluentButton { has-icon: true; icon: @image-url("../icons/redo.svg"); compact: true; flat: !TablesState.can-redo; tooltip: "Повторить (Ctrl+Y)"; clicked => { TablesState.redo(); } }
@@ -241,6 +258,7 @@ export component TablesToolbar inherits Rectangle {
             FluentButton { has-icon: true; icon: @image-url("../icons/freeze.svg"); compact: true; active: TablesState.freeze-header; tooltip: I18nTables.freeze-panes; clicked => { TablesState.toggle-freeze-header(); } }
             FluentButton { has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; active: TablesState.formula-protection; tooltip: I18nTables.formula-lock; clicked => { TablesState.toggle-formula-protection(); } }
             FluentButton { has-icon: true; icon: @image-url("../icons/search.svg"); compact: true; active: TablesState.find-replace-open; tooltip: I18nTables.find-replace; clicked => { TablesState.find-replace-open = !TablesState.find-replace-open; } }
+            }
         }
 
         Rectangle { height: 1px; background: Theme.border; opacity: 0.65; }
