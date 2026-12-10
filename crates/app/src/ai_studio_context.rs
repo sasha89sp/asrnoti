@@ -272,7 +272,7 @@ pub fn sync_context_mode_and_default_target(s: &mut AppState) {
 
 pub fn build_picker_items(s: &AppState) -> Vec<AiPickerUiItem> {
     let tab = s.ai_panel.picker_tab.as_str();
-    let q = s.ai_panel.picker_query.trim().to_ascii_lowercase();
+    let q = s.ai_panel.picker_query.trim().to_lowercase();
     let mut items = Vec::new();
 
     if tab == "all" || tab == "tables" {
@@ -280,7 +280,7 @@ pub fn build_picker_items(s: &AppState) -> Vec<AiPickerUiItem> {
         for sh in s.store.list_sheets(None).into_iter().filter(|x| x.deleted_at.is_none()) {
             let wb_title = wbs.iter().find(|w| w.id == sh.workbook_id).map(|w| w.title.as_str()).unwrap_or("Таблица");
             let title = format!("{wb_title} / {}", sh.name);
-            if !q.is_empty() && !title.to_ascii_lowercase().contains(&q) { continue; }
+            if !q.is_empty() && !title.to_lowercase().contains(&q) { continue; }
             let id = format!("sh:{}", sh.id);
             let is_checked = s.ai_panel.context_items.iter().any(|c| c.entity_id == sh.id);
             items.push(AiPickerUiItem {
@@ -297,7 +297,7 @@ pub fn build_picker_items(s: &AppState) -> Vec<AiPickerUiItem> {
         for n in s.store.list_notes().into_iter().filter(|n| !n.is_trashed) {
             if tab == "notes" && n.is_todo { continue; }
             if tab == "tasks" && !n.is_todo { continue; }
-            if !q.is_empty() && !n.title.to_ascii_lowercase().contains(&q) { continue; }
+            if !q.is_empty() && !n.title.to_lowercase().contains(&q) { continue; }
             let id = if n.is_todo { format!("task:{}", n.id) } else { format!("note:{}", n.id) };
             let is_checked = s.ai_panel.context_items.iter().any(|c| c.entity_id == n.id);
             items.push(AiPickerUiItem {

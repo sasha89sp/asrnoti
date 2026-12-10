@@ -292,7 +292,7 @@ pub fn is_local_context_overflow(tokens: usize, is_local: bool, local_max_ctx: u
 /// Distinguishes informational Q&A questions from edit/create commands so asking
 /// "сколько всего?" answers in chat without overwriting the right-pane preview.
 pub fn is_informational_question(prompt: &str) -> bool {
-    let low = prompt.trim().to_ascii_lowercase();
+    let low = prompt.trim().to_lowercase();
     if low.is_empty() {
         return false;
     }
