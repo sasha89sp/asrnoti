@@ -11,21 +11,30 @@ export component AiStudioComposer inherits Rectangle {
     VerticalLayout {
         spacing: 6px;
 
-        if AiPanelState.attached-files.length > 0 : HorizontalLayout {
+        if AiPanelState.attached-files.length > 0 : att-flick := Flickable {
             vertical-stretch: 0;
-            spacing: 5px;
-            alignment: start;
-            for fname in AiPanelState.attached-files : StatusBadge {
-                text: fname;
-                has-icon: true;
-                icon: @image-url("../icons/attach.svg");
-                tone: 1;
-            }
-            FluentButton {
-                label: "Очистить";
-                compact: true;
-                danger: true;
-                clicked => { AiPanelState.clear-attachments(); }
+            height: 26px;
+            viewport-width: max(self.width, att-row.preferred-width);
+            viewport-height: self.height;
+            att-row := HorizontalLayout {
+                x: 0px;
+                y: 0px;
+                width: att-flick.viewport-width;
+                height: att-flick.height;
+                spacing: 5px;
+                alignment: start;
+                for fname in AiPanelState.attached-files : StatusBadge {
+                    text: fname;
+                    has-icon: true;
+                    icon: @image-url("../icons/attach.svg");
+                    tone: 1;
+                }
+                FluentButton {
+                    label: "Очистить";
+                    compact: true;
+                    danger: true;
+                    clicked => { AiPanelState.clear-attachments(); }
+                }
             }
         }
 

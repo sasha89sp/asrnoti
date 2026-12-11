@@ -55,11 +55,15 @@ export component AiStudioLeft inherits Rectangle {
                     }
                 }
 
-                if AiPanelState.context-chips.length > 0 : Flickable {
+                if AiPanelState.context-chips.length > 0 : chips-flick := Flickable {
                     height: 26px;
-                    viewport-width: chips-row.preferred-width;
+                    viewport-width: max(self.width, chips-row.preferred-width);
                     viewport-height: self.height;
                     chips-row := HorizontalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: chips-flick.viewport-width;
+                        height: chips-flick.height;
                         spacing: 5px;
                         alignment: start;
                         for chip in AiPanelState.context-chips : Rectangle {
@@ -132,11 +136,15 @@ export component AiStudioLeft inherits Rectangle {
                         clicked => { AiPanelState.save-profile-open = !AiPanelState.save-profile-open; }
                     }
                 }
-                if AiPanelState.profiles.length > 0 : Flickable {
+                if AiPanelState.profiles.length > 0 : prof-flick := Flickable {
                     height: 26px;
-                    viewport-width: prof-row.preferred-width;
+                    viewport-width: max(self.width, prof-row.preferred-width);
                     viewport-height: self.height;
                     prof-row := HorizontalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: prof-flick.viewport-width;
+                        height: prof-flick.height;
                         spacing: 4px;
                         alignment: start;
                         for prof in AiPanelState.profiles : FluentButton {
@@ -243,16 +251,20 @@ export component AiStudioLeft inherits Rectangle {
             background: Theme.bg-app;
             clip: true;
 
-            Flickable {
+            feed-flick := Flickable {
                 x: 0px;
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
                 viewport-width: self.width;
-                viewport-height: feed-col.preferred-height + 16px;
+                viewport-height: max(self.height, feed-col.preferred-height + 16px);
 
                 feed-col := VerticalLayout {
-                    width: parent.width;
+                    x: 0px;
+                    y: 0px;
+                    width: feed-flick.viewport-width;
+                    height: feed-flick.viewport-height;
+                    alignment: start;
                     padding: 9px;
                     spacing: 8px;
 
@@ -407,12 +419,16 @@ export component AiStudioLeft inherits Rectangle {
         }
 
         // 8. Quick Actions + ★ Custom Commands
-        if AiPanelState.action-chips.length > 0 : Flickable {
+        if AiPanelState.action-chips.length > 0 : qa-flick := Flickable {
             vertical-stretch: 0;
             height: 28px;
-            viewport-width: qa-row.preferred-width;
+            viewport-width: max(self.width, qa-row.preferred-width);
             viewport-height: self.height;
             qa-row := HorizontalLayout {
+                x: 0px;
+                y: 0px;
+                width: qa-flick.viewport-width;
+                height: qa-flick.height;
                 spacing: 5px;
                 alignment: start;
                 for chip in AiPanelState.action-chips : FluentButton {

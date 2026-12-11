@@ -299,7 +299,8 @@ pub fn export_plain_markdown_dir(
             .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
             .take(48)
             .collect();
-        let file_name = format!("{}_{}.md", safe_name.trim_matches('_'), &note.id[..8]);
+        let short_id: String = note.id.chars().take(8).collect();
+        let file_name = format!("{}_{}.md", safe_name.trim_matches('_'), short_id);
         let path = resolve_confined_path(dest_dir, Path::new(&file_name))?;
         let content = format!("# {}\n\n{}\n", note.title, note.body_smart);
         write_atomic(&path, content.as_bytes())?;

@@ -58,12 +58,15 @@ export component AiContextPickerModal inherits Rectangle {
                 background: Theme.bg-app;
                 clip: true;
 
-                Flickable {
+                pick-flick := Flickable {
                     x: 0px; y: 0px; width: parent.width; height: parent.height;
                     viewport-width: self.width;
-                    viewport-height: pick-col.preferred-height + 12px;
+                    viewport-height: max(self.height, pick-col.preferred-height + 12px);
                     pick-col := VerticalLayout {
-                        width: parent.width;
+                        x: 0px; y: 0px;
+                        width: pick-flick.viewport-width;
+                        height: pick-flick.viewport-height;
+                        alignment: start;
                         padding: 6px;
                         spacing: 4px;
                         for item in AiPanelState.picker-items : Rectangle {
@@ -138,12 +141,15 @@ export component AiHistoryModal inherits Rectangle {
                 background: Theme.bg-app;
                 clip: true;
 
-                Flickable {
+                hist-flick := Flickable {
                     x: 0px; y: 0px; width: parent.width; height: parent.height;
                     viewport-width: self.width;
-                    viewport-height: hist-col.preferred-height + 12px;
+                    viewport-height: max(self.height, hist-col.preferred-height + 12px);
                     hist-col := VerticalLayout {
-                        width: parent.width;
+                        x: 0px; y: 0px;
+                        width: hist-flick.viewport-width;
+                        height: hist-flick.viewport-height;
+                        alignment: start;
                         padding: 6px;
                         spacing: 5px;
                         if AiPanelState.sessions.length == 0 : Text {
@@ -207,12 +213,15 @@ export component AiStyleModelsModal inherits Rectangle {
                 FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { AiPanelState.style-open = false; } }
             }
 
-            Flickable {
+            sm-flick := Flickable {
                 vertical-stretch: 1;
                 viewport-width: self.width;
-                viewport-height: sm-col.preferred-height + 16px;
+                viewport-height: max(self.height, sm-col.preferred-height + 16px);
                 sm-col := VerticalLayout {
-                    width: parent.width;
+                    x: 0px; y: 0px;
+                    width: sm-flick.viewport-width;
+                    height: sm-flick.viewport-height;
+                    alignment: start;
                     spacing: 10px;
 
                     // Personal Style Prompt

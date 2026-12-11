@@ -147,16 +147,20 @@ export component AiStudioRight inherits Rectangle {
             background: Theme.bg-card;
             clip: true;
 
-            Flickable {
+            right-flick := Flickable {
                 x: 0px;
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
                 viewport-width: self.width;
-                viewport-height: right-col.preferred-height + 16px;
+                viewport-height: max(self.height, right-col.preferred-height + 16px);
 
                 right-col := VerticalLayout {
-                    width: parent.width;
+                    x: 0px;
+                    y: 0px;
+                    width: right-flick.viewport-width;
+                    height: right-flick.viewport-height;
+                    alignment: start;
                     padding: 10px;
                     spacing: 8px;
 

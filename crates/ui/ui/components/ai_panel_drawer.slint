@@ -63,7 +63,7 @@ export component AiPanelDrawer inherits Rectangle {
                             color: Theme.text;
                             vertical-alignment: center;
                         }
-                        if !Theme.is-mobile : VerticalLayout {
+                        if !Theme.is-mobile && studio-win.width >= 820px : VerticalLayout {
                             horizontal-stretch: 0;
                             alignment: center;
                             StatusBadge { text: AiPanelState.context-title; tone: 1; }
@@ -106,11 +106,13 @@ export component AiPanelDrawer inherits Rectangle {
                         }
 
                         // Active Local Model quick switcher (visible in Local mode)
-                        if AiPanelState.engine == "local" && !Theme.is-mobile : VerticalLayout {
+                        if AiPanelState.engine == "local" && !Theme.is-mobile && studio-win.width >= 760px : VerticalLayout {
                             horizontal-stretch: 0;
                             alignment: center;
                             FluentButton {
-                                label: AiPanelState.active-local-model-label + (AiPanelState.active-local-vision ? " · Фото+Текст" : " · Текст");
+                                label: studio-win.width >= 940px
+                                    ? AiPanelState.active-local-model-label + (AiPanelState.active-local-vision ? " · Фото+Текст" : " · Текст")
+                                    : AiPanelState.active-local-model-label;
                                 has-icon: true;
                                 icon: @image-url("../icons/chevron_down.svg");
                                 compact: true;
@@ -220,7 +222,7 @@ export component AiPanelDrawer inherits Rectangle {
                     spacing: 0px;
 
                     AiStudioLeft {
-                        width: max(340px, min(body-stage.width - 360px, (body-stage.width - 7px) * AiPanelState.split-ratio));
+                        width: max(270px, min(body-stage.width - 270px, (body-stage.width - 7px) * AiPanelState.split-ratio));
                     }
 
                     PanelSplitter {
