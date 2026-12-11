@@ -430,7 +430,7 @@ export component AiStudioLeft inherits Rectangle {
                     compact: true;
                     tooltip: "Прокрутить команды влево";
                     clicked => {
-                        qa-flick.viewport-x = min(0px, qa-flick.viewport-x + 150px);
+                        qa-flick.content-x = min(0px, qa-flick.content-x + 150px);
                     }
                 }
 
@@ -461,7 +461,7 @@ export component AiStudioLeft inherits Rectangle {
                     compact: true;
                     tooltip: "Прокрутить команды вправо";
                     clicked => {
-                        qa-flick.viewport-x = max(-(qa-flick.content-width - qa-flick.width), qa-flick.viewport-x - 150px);
+                        qa-flick.content-x = max(-(qa-flick.content-width - qa-flick.width), qa-flick.content-x - 150px);
                     }
                 }
             }
@@ -472,7 +472,7 @@ export component AiStudioLeft inherits Rectangle {
                 background: Theme.border;
                 Rectangle {
                     property <length> thumb-w: max(28px, parent.width * (qa-flick.width / max(1px, qa-flick.content-width)));
-                    x: (-qa-flick.viewport-x / max(1px, qa-flick.content-width - qa-flick.width)) * max(0px, parent.width - self.thumb-w);
+                    x: (-qa-flick.content-x / max(1px, qa-flick.content-width - qa-flick.width)) * max(0px, parent.width - self.thumb-w);
                     y: 0px;
                     width: self.thumb-w;
                     height: 3px;
