@@ -27,24 +27,26 @@ pub fn open_ai_panel_for_active_scope(s: &mut AppState) {
     s.ai_panel.open = true;
 }
 
+pub fn open_ai_studio_from_ui(state: &Arc<Mutex<AppState>>, weak: &slint::Weak<MainWindow>) {
+    let need_discover = if let Ok(mut s) = state.lock() {
+        open_ai_panel_for_active_scope(&mut s);
+        if let Some(u) = weak.upgrade() {
+            let apg = u.global::<AiPanelState>();
+            apg.set_style_prompt_input(s.ai_panel.prefs.style_prompt.clone().into());
+            apg.set_local_endpoint_input(s.ai_panel.prefs.local_endpoint_url.clone().into());
+        }
+        s.ai_panel.engine == AiEngineKind::Local && !s.ai_panel.local_server_checked
+    } else { false };
+    refresh(state, weak);
+    if need_discover { spawn_discover_local_models(state, weak); }
+}
+
 pub fn bind_ai_panel_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let g = ui.global::<AiPanelState>();
     let weak = ui.as_weak();
 
     let (st, w) = (state.clone(), weak.clone());
-    g.on_open_for_current_context(move || {
-        let need_discover = if let Ok(mut s) = st.lock() {
-            open_ai_panel_for_active_scope(&mut s);
-            if let Some(u) = w.upgrade() {
-                let apg = u.global::<AiPanelState>();
-                apg.set_style_prompt_input(s.ai_panel.prefs.style_prompt.clone().into());
-                apg.set_local_endpoint_input(s.ai_panel.prefs.local_endpoint_url.clone().into());
-            }
-            s.ai_panel.engine == AiEngineKind::Local && !s.ai_panel.local_server_checked
-        } else { false };
-        refresh(&st, &w);
-        if need_discover { spawn_discover_local_models(&st, &w); }
-    });
+    g.on_open_for_current_context(move || open_ai_studio_from_ui(&st, &w));
 
     let (st, w) = (state.clone(), weak.clone());
     g.on_close_panel(move || {

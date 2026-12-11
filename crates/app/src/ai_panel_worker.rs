@@ -30,9 +30,9 @@ pub fn dispatch_ai_studio_request(
     force_structured: bool,
     force_strict_json: bool,
 ) {
-    let job = if let Ok(mut s) = state.lock() {
+    let job = state.lock().ok().and_then(|mut s| {
         if s.ai_panel.busy {
-            return;
+            return None;
         }
         if let Some(ui) = weak.upgrade() {
             let ui_key = ui.get_gemini_api_key().to_string();
@@ -44,7 +44,7 @@ pub fn dispatch_ai_studio_request(
         let clean_prompt = user_prompt.trim().to_string();
         let (resolved_action, resolved_prompt) = resolve_custom_or_builtin_action(&s, &clean_prompt, action_id);
         if resolved_prompt.is_empty() && resolved_action.is_none() && s.ai_panel.attachments.is_empty() {
-            return;
+            return None;
         }
 
         // Guard 1: Local Vision capability check when visual files are attached
@@ -54,7 +54,7 @@ pub fn dispatch_ai_studio_request(
                 "Модель «{}» не поддерживает фото/PDF. Выберите Vision-модель (qwen2.5-vl:7b / gemma3:4b) или переключитесь на Gemini Flash.",
                 s.ai_panel.prefs.local_model_name
             );
-            return;
+            return None;
         }
 
         let (multi_ctx, few_shot, total_chars, img_count, pdf_count) = assemble_multi_context_block(&s);
@@ -65,7 +65,7 @@ pub fn dispatch_ai_studio_request(
                 "Контекст (~{tokens} ток.) превышает лимит локальной модели ({} ток.). Сократите охват до «Шапка + 20» или переключитесь на Gemini Flash.",
                 s.ai_panel.local_max_ctx_tokens()
             );
-            return;
+            return None;
         }
 
         let ask_only = !force_structured
@@ -171,9 +171,7 @@ pub fn dispatch_ai_studio_request(
             cancel_flag,
             att_hashes,
         ))
-    } else {
-        None
-    };
+    });
     refresh(state, weak);
 
     let Some((api_key, gemini_cfg, req, active_sheet, cancel_flag, att_hashes)) = job else {

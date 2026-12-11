@@ -305,10 +305,8 @@ pub fn bind_table_io_and_links(
     ts.on_open_ai_for_tables(move || {
         if let Ok(mut s) = st.lock() {
             s.active_scope = ScopeFilter::Tables;
-            s.ai_panel.context_mode = voicenote_infra::AiPanelContextMode::Tables;
-            s.ai_panel.open = true;
         }
-        refresh(&st, &w);
+        crate::ai_panel_controller::open_ai_studio_from_ui(&st, &w);
     });
 }
 

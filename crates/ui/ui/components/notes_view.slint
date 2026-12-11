@@ -357,7 +357,7 @@ export component NotesWorkspace inherits Rectangle {
                                 HorizontalLayout {
                                     horizontal-stretch: 0;
                                     spacing: 4px;
-                                    FluentButton { label: "ИИ"; has-icon: true; icon: @image-url("../icons/sparkles.svg"); accent: true; compact: true; clicked => { root.open-ai-assistant(); } }
+                                    FluentButton { label: "ИИ"; has-icon: true; icon: @image-url("../icons/sparkles.svg"); accent: true; compact: true; clicked => { AiPanelState.open-for-current-context(); } }
                                     FluentButton { label: I18n.btn-summary; compact: true; clicked => { root.batch-summarize(); } }
                                     FluentButton { label: I18n.btn-to-trash; danger: true; compact: true; clicked => { root.batch-trash(); } }
                                 }
