@@ -87,14 +87,16 @@ pub use joplin_io::{
 pub use joplin_raw::{export_joplin_raw_dir, import_joplin_raw_dir};
 pub use local_llm_catalog::{
     default_local_llm_catalog, find_llama_server_binary, list_local_llm_models,
-    resolve_active_gguf_path, LocalLlmModelInfo,
+    resolve_active_gguf_and_mmproj, resolve_active_gguf_path, LocalLlmModelInfo,
 };
 pub use local_llm_client::{
     extract_tasks_local_llm, normalize_llm_endpoint_url, postprocess_transcript_local_llm,
-    run_local_llm_assistant_turn, summarize_notes_local_llm, test_local_llm_connection,
+    resolve_llm_target, run_local_llm_assistant_turn, summarize_notes_local_llm,
+    test_local_llm_connection,
 };
 pub use local_llm_install::{
-    delete_gguf_model, download_gguf_model, install_windows_llama_server,
+    delete_gguf_model, download_gguf_model, download_gguf_with_mmproj,
+    install_windows_llama_server,
 };
 pub use local_llm_server::{
     local_llm_server_running_info, shutdown_local_llm_server, tick_local_llm_idle_unload,

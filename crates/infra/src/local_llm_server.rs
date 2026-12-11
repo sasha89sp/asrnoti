@@ -14,6 +14,7 @@ struct LlamaServerState {
     child: Option<Child>,
     port: u16,
     loaded_model_path: String,
+    loaded_mmproj_path: String,
     loaded_model_name: String,
     last_used: Instant,
 }
@@ -24,6 +25,7 @@ impl Default for LlamaServerState {
             child: None,
             port: 0,
             loaded_model_path: String::new(),
+            loaded_mmproj_path: String::new(),
             loaded_model_name: String::new(),
             last_used: Instant::now(),
         }
@@ -43,7 +45,20 @@ pub fn ensure_llama_server_running(
     gguf_path: &Path,
     ctx_tokens: u16,
 ) -> Result<(String, String), SttError> {
+    ensure_llama_server_running_with_mmproj(models_dir, gguf_path, None, ctx_tokens)
+}
+
+/// Ensures `llama-server` is running with optional `--mmproj` Vision projector GGUF.
+pub fn ensure_llama_server_running_with_mmproj(
+    models_dir: &Path,
+    gguf_path: &Path,
+    mmproj_path: Option<&Path>,
+    ctx_tokens: u16,
+) -> Result<(String, String), SttError> {
     let model_path_str = gguf_path.to_string_lossy().into_owned();
+    let mmproj_path_str = mmproj_path
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let model_name = gguf_path
         .file_name()
         .and_then(|n| n.to_str())
@@ -54,7 +69,11 @@ pub fn ensure_llama_server_running(
         let mut guard = server_lock().lock().unwrap_or_else(|p| p.into_inner());
         if let Some(child) = guard.child.as_mut() {
             let alive = matches!(child.try_wait(), Ok(None));
-            if alive && guard.loaded_model_path == model_path_str && guard.port > 0 {
+            if alive
+                && guard.loaded_model_path == model_path_str
+                && guard.loaded_mmproj_path == mmproj_path_str
+                && guard.port > 0
+            {
                 guard.last_used = Instant::now();
                 let url = format!("http://127.0.0.1:{}/v1", guard.port);
                 let name = guard.loaded_model_name.clone();
@@ -89,9 +108,11 @@ pub fn ensure_llama_server_running(
     if let Some(bin_dir) = binary.parent() {
         cmd.current_dir(bin_dir);
     }
-    cmd.arg("-m")
-        .arg(gguf_path)
-        .arg("--host")
+    cmd.arg("-m").arg(gguf_path);
+    if let Some(mp) = mmproj_path {
+        cmd.arg("--mmproj").arg(mp);
+    }
+    cmd.arg("--host")
         .arg("127.0.0.1")
         .arg("--port")
         .arg(port.to_string())
@@ -165,6 +186,7 @@ pub fn ensure_llama_server_running(
     guard.child = Some(child);
     guard.port = port;
     guard.loaded_model_path = model_path_str;
+    guard.loaded_mmproj_path = mmproj_path_str;
     guard.loaded_model_name = model_name.clone();
     guard.last_used = Instant::now();
 
@@ -184,6 +206,7 @@ pub fn tick_local_llm_idle_unload(idle_unload_secs: u16) -> bool {
         guard.child = None;
         guard.port = 0;
         guard.loaded_model_path.clear();
+        guard.loaded_mmproj_path.clear();
         guard.loaded_model_name.clear();
         return false;
     }
@@ -206,6 +229,7 @@ pub fn local_llm_server_running_info() -> Option<(u16, String)> {
         guard.child = None;
         guard.port = 0;
         guard.loaded_model_path.clear();
+        guard.loaded_mmproj_path.clear();
         guard.loaded_model_name.clear();
         return None;
     }
@@ -225,6 +249,7 @@ fn stop_child_locked(state: &mut LlamaServerState) {
     }
     state.port = 0;
     state.loaded_model_path.clear();
+    state.loaded_mmproj_path.clear();
     state.loaded_model_name.clear();
 }
 

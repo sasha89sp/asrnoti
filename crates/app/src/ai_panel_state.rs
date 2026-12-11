@@ -5,10 +5,12 @@ use std::sync::Arc;
 use voicenote_core::{
     default_offline_vision_catalog, generate_joplin_id, is_vision_capable_model, AiContextItem,
     AiCustomCommand, AiEngineKind, AiStudioMessage, AiStudioPrefs, AiStudioSession, AiTargetKind,
+    LocalLlmConfig, LocalLlmProvider,
 };
 use voicenote_infra::{
-    load_json_or_default, save_json_atomic, AiAttachmentInput, AiPanelContextMode, AiPanelResult,
-    AiTableScope, DiscoveredLocalModel, NoteStore, QueuedReceiptItem,
+    list_local_llm_models, load_json_or_default, save_json_atomic, AiAttachmentInput,
+    AiPanelContextMode, AiPanelResult, AiTableScope, DiscoveredLocalModel, NoteStore,
+    QueuedReceiptItem,
 };
 
 pub const AI_RECEIPT_QUEUE_FILE: &str = "ai_receipt_queue.json";
@@ -54,11 +56,13 @@ pub struct UniversalAiPanelState {
 
     pub local_server_checked: bool,
     pub local_server_ok: bool,
+    pub local_status_tone: i32,
     pub local_status_text: String,
     pub discovered_local_models: Vec<DiscoveredLocalModel>,
     pub pulling_model_id: Option<String>,
     pub pull_progress_pct: u8,
 
+    pub active_context_key: String,
     pub picker_open: bool,
     pub picker_tab: String,
     pub picker_query: String,
@@ -112,10 +116,12 @@ impl UniversalAiPanelState {
             cancel_flag: Arc::new(AtomicBool::new(false)),
             local_server_checked: false,
             local_server_ok: false,
+            local_status_tone: 1,
             local_status_text: String::new(),
             discovered_local_models: Vec::new(),
             pulling_model_id: None,
             pull_progress_pct: 0,
+            active_context_key: String::new(),
             picker_open: false,
             picker_tab: "all".into(),
             picker_query: String::new(),
@@ -129,7 +135,15 @@ impl UniversalAiPanelState {
         let _ = save_json_atomic(&data_root.join(AI_RECEIPT_QUEUE_FILE), &self.offline_queue);
     }
 
-    pub fn active_local_model_supports_vision(&self) -> bool {
+    pub fn active_local_model_supports_vision(&self, cfg: &LocalLlmConfig, models_dir: &Path) -> bool {
+        if !cfg!(target_os = "android") && cfg.provider == LocalLlmProvider::EmbeddedLlamaServer {
+            let disk = list_local_llm_models(models_dir, &cfg.custom_gguf_path);
+            let active = disk
+                .iter()
+                .find(|m| m.installed && m.id == cfg.active_model_id)
+                .or_else(|| disk.iter().find(|m| m.installed));
+            return active.map(|m| m.supports_vision).unwrap_or(false);
+        }
         let name = self.prefs.local_model_name.trim();
         if let Some(found) = self
             .discovered_local_models
@@ -141,7 +155,13 @@ impl UniversalAiPanelState {
         is_vision_capable_model(name)
     }
 
-    pub fn first_installed_vision_model(&self) -> Option<(String, String)> {
+    pub fn first_installed_vision_model(&self, cfg: &LocalLlmConfig, models_dir: &Path) -> Option<(String, String)> {
+        if !cfg!(target_os = "android") && cfg.provider == LocalLlmProvider::EmbeddedLlamaServer {
+            return list_local_llm_models(models_dir, &cfg.custom_gguf_path)
+                .into_iter()
+                .find(|m| m.installed && m.supports_vision)
+                .map(|m| (m.id, m.display_name.split('(').next().unwrap_or(&m.display_name).trim().to_string()));
+        }
         self.discovered_local_models
             .iter()
             .find(|m| m.supports_vision)

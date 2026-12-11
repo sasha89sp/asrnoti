@@ -85,6 +85,89 @@ pub fn download_gguf_model<F>(
     download_url: &str,
     expected_size_mb: u32,
     proxy_url: &str,
+    on_progress: F,
+) -> Result<(PathBuf, u64), SttError>
+where
+    F: FnMut(DownloadProgress),
+{
+    download_gguf_with_mmproj(
+        models_dir,
+        model_id,
+        download_url,
+        "",
+        expected_size_mb,
+        proxy_url,
+        on_progress,
+    )
+}
+
+/// Downloads a `.gguf` model and optional Vision `--mmproj` `.gguf` file into `UserData/models/llm/<model_id>/`.
+pub fn download_gguf_with_mmproj<F>(
+    models_dir: &Path,
+    model_id: &str,
+    download_url: &str,
+    mmproj_url: &str,
+    expected_size_mb: u32,
+    proxy_url: &str,
+    mut on_progress: F,
+) -> Result<(PathBuf, u64), SttError>
+where
+    F: FnMut(DownloadProgress),
+{
+    let safe_id = sanitize_llm_model_id(model_id);
+    let llm_root = llm_models_root(models_dir);
+    fs::create_dir_all(&llm_root).map_err(|e| SttError::EngineFailure(e.to_string()))?;
+    let target_dir = resolve_confined_path(&llm_root, Path::new(&safe_id))
+        .map_err(|e| SttError::EngineFailure(e.to_string()))?;
+    fs::create_dir_all(&target_dir).map_err(|e| SttError::EngineFailure(e.to_string()))?;
+
+    let has_mmproj = !mmproj_url.trim().is_empty();
+    let (main_path, main_bytes) = download_single_gguf_into(
+        &target_dir,
+        &safe_id,
+        download_url,
+        expected_size_mb,
+        proxy_url,
+        |p| {
+            let scaled = if has_mmproj { ((u16::from(p.pct) * 82) / 100) as u8 } else { p.pct };
+            on_progress(DownloadProgress { pct: scaled.max(1), ..p });
+        },
+    )?;
+
+    let mut total_bytes = main_bytes;
+    if has_mmproj {
+        let (_, mp_bytes) = download_single_gguf_into(
+            &target_dir,
+            &format!("mmproj-{safe_id}"),
+            mmproj_url,
+            400,
+            proxy_url,
+            |p| {
+                let scaled = 82 + ((u16::from(p.pct) * 17) / 100) as u8;
+                on_progress(DownloadProgress {
+                    pct: scaled.clamp(82, 99),
+                    downloaded_bytes: main_bytes.saturating_add(p.downloaded_bytes),
+                    total_bytes: main_bytes.saturating_add(p.total_bytes),
+                });
+            },
+        )?;
+        total_bytes = total_bytes.saturating_add(mp_bytes);
+    }
+
+    on_progress(DownloadProgress {
+        pct: 100,
+        downloaded_bytes: total_bytes,
+        total_bytes,
+    });
+    Ok((main_path, total_bytes))
+}
+
+fn download_single_gguf_into<F>(
+    target_dir: &Path,
+    fallback_stem: &str,
+    download_url: &str,
+    expected_size_mb: u32,
+    proxy_url: &str,
     mut on_progress: F,
 ) -> Result<(PathBuf, u64), SttError>
 where
@@ -107,14 +190,7 @@ where
         )));
     }
 
-    let safe_id = sanitize_llm_model_id(model_id);
-    let llm_root = llm_models_root(models_dir);
-    fs::create_dir_all(&llm_root).map_err(|e| SttError::EngineFailure(e.to_string()))?;
-    let target_dir = resolve_confined_path(&llm_root, Path::new(&safe_id))
-        .map_err(|e| SttError::EngineFailure(e.to_string()))?;
-    fs::create_dir_all(&target_dir).map_err(|e| SttError::EngineFailure(e.to_string()))?;
-
-    let gguf_name = infer_gguf_filename(trimmed_url, &safe_id);
+    let gguf_name = infer_gguf_filename(trimmed_url, fallback_stem);
     let part_path = target_dir.join(format!("{gguf_name}.part"));
     let final_path = target_dir.join(&gguf_name);
 

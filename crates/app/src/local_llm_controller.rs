@@ -231,6 +231,11 @@ pub fn bind_local_llm_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 s.local_llm_ui.state = 0;
                 s.local_llm_ui.test_status.clear();
             }
+            if !cfg!(target_os = "android") && prov == LocalLlmProvider::EmbeddedLlamaServer {
+                crate::ai_local_bridge::sync_embedded_local_readiness(&mut s);
+            } else {
+                s.ai_panel.local_server_checked = false;
+            }
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
         }
         refresh(&st, &weak);
@@ -275,6 +280,11 @@ pub fn bind_local_llm_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_stop_local_llm_server(move || {
         shutdown_local_llm_server();
         if let Ok(mut s) = st.lock() {
+            if !cfg!(target_os = "android")
+                && s.config.local_llm.provider == LocalLlmProvider::EmbeddedLlamaServer
+            {
+                crate::ai_local_bridge::sync_embedded_local_readiness(&mut s);
+            }
             s.set_toast("Сервер llama-server выгружен из ОЗУ", None);
         }
         refresh(&st, &weak);
@@ -308,6 +318,7 @@ pub fn bind_local_llm_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                         id_str,
                         info.display_name,
                         info.download_url,
+                        info.mmproj_url,
                         info.size_mb,
                         s.config.gemini.proxy_url.clone(),
                         s.platform.paths().models_dir.clone(),
@@ -321,8 +332,8 @@ pub fn bind_local_llm_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             None
         };
         refresh(&st, &weak);
-        if let Some((mid, name, url, size_mb, proxy, models_dir, auto_sel)) = task {
-            spawn_gguf_download(mid, name, url, size_mb, proxy, models_dir, auto_sel, st.clone(), weak.clone());
+        if let Some((mid, name, url, mmproj_url, size_mb, proxy, models_dir, auto_sel)) = task {
+            spawn_gguf_download(mid, name, url, mmproj_url, size_mb, proxy, models_dir, auto_sel, st.clone(), weak.clone());
         }
     });
 
@@ -377,7 +388,7 @@ pub fn bind_local_llm_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         }
         refresh(&st, &weak);
         if let Some((mid, name, u, size_mb, proxy, models_dir, auto_sel)) = task {
-            spawn_gguf_download(mid, name, u, size_mb, proxy, models_dir, auto_sel, st.clone(), weak.clone());
+            spawn_gguf_download(mid, name, u, String::new(), size_mb, proxy, models_dir, auto_sel, st.clone(), weak.clone());
         }
     });
 
@@ -390,6 +401,12 @@ pub fn bind_local_llm_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             s.local_llm_ui.error.clear();
             s.local_llm_ui.state = 0;
             s.local_llm_ui.test_status.clear();
+            s.ai_panel.local_server_checked = false;
+            if !cfg!(target_os = "android")
+                && s.config.local_llm.provider == LocalLlmProvider::EmbeddedLlamaServer
+            {
+                crate::ai_local_bridge::sync_embedded_local_readiness(&mut s);
+            }
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
             s.set_toast(format!("Выбрана LLM-модель: {id}"), None);
         }
@@ -416,6 +433,13 @@ pub fn bind_local_llm_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                         .map(|m| m.id)
                         .unwrap_or_else(|| "qwen2.5-1.5b-instruct-q4".into());
                         let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+                    }
+                    if !cfg!(target_os = "android")
+                        && s.config.local_llm.provider == LocalLlmProvider::EmbeddedLlamaServer
+                    {
+                        crate::ai_local_bridge::sync_embedded_local_readiness(&mut s);
+                    } else {
+                        s.ai_panel.local_server_checked = false;
                     }
                     s.set_toast(format!("Модель {id_str} удалена"), None);
                 }

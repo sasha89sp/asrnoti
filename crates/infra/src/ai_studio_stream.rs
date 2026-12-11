@@ -13,7 +13,18 @@ use crate::ai_studio_media::compress_image_for_ai;
 use crate::stt::SttError;
 
 const STREAM_TIMEOUT_SECS: u64 = 60;
+const LOCAL_STREAM_TIMEOUT_SECS: u64 = 180;
 const FALLBACK_GEMINI_MODEL: &str = "gemini-2.5-flash";
+
+fn is_local_or_lan_url(url: &str) -> bool {
+    let low = url.trim().to_ascii_lowercase();
+    low.is_empty()
+        || low.contains("127.0.0.1")
+        || low.contains("localhost")
+        || low.contains("://192.168.")
+        || low.contains("://10.")
+        || low.contains("://172.")
+}
 
 fn build_client(proxy_url: &str, timeout_secs: u64) -> Result<Client, SttError> {
     let mut b = Client::builder()
@@ -21,6 +32,19 @@ fn build_client(proxy_url: &str, timeout_secs: u64) -> Result<Client, SttError> 
         .timeout(Duration::from_secs(timeout_secs));
     let p = proxy_url.trim();
     if !p.is_empty() {
+        b = b.proxy(reqwest::Proxy::all(p).map_err(|e| SttError::InvalidProxy(e.to_string()))?);
+    }
+    b.build().map_err(|e| SttError::EngineFailure(e.to_string()))
+}
+
+fn build_local_client(endpoint_url: &str, proxy_url: &str, timeout_secs: u64) -> Result<Client, SttError> {
+    let mut b = Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(timeout_secs));
+    let p = proxy_url.trim();
+    if is_local_or_lan_url(endpoint_url) || p.is_empty() {
+        b = b.no_proxy();
+    } else {
         b = b.proxy(reqwest::Proxy::all(p).map_err(|e| SttError::InvalidProxy(e.to_string()))?);
     }
     b.build().map_err(|e| SttError::EngineFailure(e.to_string()))
@@ -174,7 +198,7 @@ where
     if cancel.load(Ordering::Relaxed) {
         return Err(SttError::EngineFailure("Запрос остановлен пользователем".into()));
     }
-    let client = build_client(proxy_url, STREAM_TIMEOUT_SECS)?;
+    let client = build_local_client(endpoint_url, proxy_url, LOCAL_STREAM_TIMEOUT_SECS)?;
     let model = if model_name.trim().is_empty() {
         "qwen2.5-vl:7b"
     } else {
@@ -343,7 +367,7 @@ pub fn discover_local_models(
     api_key: &str,
     proxy_url: &str,
 ) -> Result<Vec<DiscoveredLocalModel>, SttError> {
-    let client = build_client(proxy_url, 8)?;
+    let client = build_local_client(endpoint_url, proxy_url, 8)?;
     let root = ollama_root(endpoint_url);
     let tags_url = format!("{root}/api/tags");
     let mut req = client.get(&tags_url);

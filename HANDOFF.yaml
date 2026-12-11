@@ -1,8 +1,8 @@
 project: VoiceNote
 version: 0.8.0
-current_step: 32
+current_step: 33
 step_status: completed
-last_updated: "2026-12-10"
+last_updated: "2026-12-11"
 
 completed_milestones:
   - id: step_1_foundation
@@ -246,6 +246,13 @@ completed_milestones:
       - "Фикс ошибок компиляции и тестов GitHub Actions (Windows и Android): исправлены типы todo_completed (Option<i64>), todo_priority (u8) и вызов note.touch() в crates/core/src/note_undo.rs; добавлен serde_json в [dev-dependencies] crates/core/Cargo.toml (для unit-тестов action_history/note_undo) и перенесён в Windows-зависимости crates/platform/Cargo.toml; в crates/core/src/ai_studio.rs и crates/app/src/ai_studio_context.rs заменён to_ascii_lowercase() на Юникод-совместимый to_lowercase() (починен тест ask_vs_edit_detection_works на кириллице и поиск в Пикере); в crates/infra/src/sqlite_store.rs MutexGuard привязан в переменную c; в windows_widget.rs перенесён импорт FreeLibrary в Win32::Foundation; в ai_panel_controller.rs и ai_panel_worker.rs устранён конфликт заимствования MutexGuard (E0502) при save_ai_studio_prefs и удалён лишний импорт slint::ComponentHandle в table_voice_controller.rs; в Slint UI заменены конкатенации string + int на интерполяцию \\{...} и все устаревшие viewport-* свойства Flickable переведены на content-width/content-height/content-y"
       - "Финальный аудит UX «✦ ИИ-Студии»: в ai_panel_worker.rs убран ранний return до refresh() при срабатывании защит Local Vision и Local Context Overflow (ошибка сразу отображается в интерфейсе); кнопка «✦ ИИ» в тулбаре Таблиц (table_io_controller.rs) переведена на общий open_ai_studio_from_ui (полный автоподхват отмеченных книг/листов, выделенных ячеек, полей настроек и автопоиска локальных моделей); кнопка «ИИ» на панели пакетного выбора заметок/задач (notes_view.slint) переведена с устаревшего окна на 2-колоночную ИИ-Студию (AiPanelState.open-for-current-context); исправлены размеры содержимого Flickable и адаптивная шапка в ai_studio_left/right/modals/composer/ai_panel_drawer.slint (плавный горизонтальный и вертикальный скролл без обрезания до 640px); убран потенциальный UTF-8/short-id panic &note.id[..8] в joplin_io.rs"
 
+  - id: step_33_unified_local_llm_and_ai_studio_fixes
+    title: "Единый офлайн-движок ИИ-Студии (Встроенный GGUF + Vision mmproj), автосброс диалога по контексту и полировка UI"
+    deliverables:
+      - "Vision GGUF + mmproj и прямой локальный стрим: исправлен маркер Vision для 1B моделей (ai_studio.rs), добавлены Qwen 2.5 VL 3B и Gemma 3 4B Vision с --mmproj в local_llm_catalog.rs / local_llm_install.rs / local_llm_server.rs / local_llm_client.rs; отключён прокси для localhost/LAN и увеличен таймаут до 180с в ai_studio_stream.rs; добавлена ленивая маршрутизация локальных запросов ИИ-Студии через EmbeddedLlamaServer или ExternalApi в ai_panel.rs"
+      - "Единый мост Локальной LLM (ai_local_bridge.rs, ai_panel_worker.rs, ai_panel_presenter.rs, ai_panel_controller.rs, local_llm_controller.rs, model_download_workers.rs): ИИ-Студия напрямую использует config.local_llm и llama-server.exe без дублирования настроек и фоновой траты ОЗУ; честные индикаторы engine_status_tone и privacy_tone"
+      - "Контекст и Slint UI (ai_studio_context.rs, ai_panel_state.slint, ai_panel_drawer.slint, ai_studio_left.slint, ai_studio_composer.slint, ai_studio_modals.slint): при открытии другого объекта старый чат сохраняется в SQLite и стартует новый диалог; добавлены ScrollView скроллбары в ленте и модалках, кнопки ‹ / › и полоса прокрутки для быстрых команд, контрастный баннер статуса и плейсхолдер поля стиля"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -254,6 +261,6 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все этапы по Шаг 32, правки сборки CI и финальные UX-исправления ИИ-Студии (ai_panel_worker.rs, ai_panel_controller.rs, table_io_controller.rs, notes_view.slint) реализованы и синхронизированы между Core, Infra, Platform, App и Slint UI."
-  - "Все исходные файлы .rs/.slint проверены и укладываются в строгий лимит <= 500 строк (AGENTS.md), содержат 0 заглушек todo!/unimplemented!, 0 непривязанных Slint-коллбэков и прошли полный межкрейтовый статический аудит."
+  - "Все этапы по Шаг 33 реализованы и синхронизированы между Core, Infra, Platform, App и Slint UI."
+  - "Все изменённые файлы .rs/.slint проверены по длине (<= 500 строк по AGENTS.md), содержат 0 заглушек todo!/unimplemented!, 0 непривязанных Slint-коллбэков и согласованные типы/импорты."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK (ENV-001); финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

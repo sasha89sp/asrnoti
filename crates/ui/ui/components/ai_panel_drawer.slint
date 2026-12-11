@@ -110,13 +110,14 @@ export component AiPanelDrawer inherits Rectangle {
                             horizontal-stretch: 0;
                             alignment: center;
                             FluentButton {
-                                label: studio-win.width >= 940px
+                                label: studio-win.width >= 980px
                                     ? AiPanelState.active-local-model-label + (AiPanelState.active-local-vision ? " · Фото+Текст" : " · Текст")
                                     : AiPanelState.active-local-model-label;
                                 has-icon: true;
                                 icon: @image-url("../icons/chevron_down.svg");
                                 compact: true;
                                 active: AiPanelState.local-model-menu-open;
+                                tooltip: "Быстрый выбор или загрузка локальной модели";
                                 clicked => { AiPanelState.local-model-menu-open = !AiPanelState.local-model-menu-open; }
                             }
                         }
@@ -288,8 +289,21 @@ export component AiPanelDrawer inherits Rectangle {
                         padding-right: 8px;
                         spacing: 6px;
                         alignment: space-between;
-                        Text { text: lm.display-name; font-size: 11.5px; font-weight: lm.is-active ? 700 : 500; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                        StatusBadge { text: lm.badge; tone: lm.supports-vision ? 1 : 0; }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: lm.display-name;
+                            font-size: 11.5px;
+                            font-weight: lm.is-active ? 700 : 500;
+                            color: lm.installed ? Theme.text : Theme.text-muted;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        HorizontalLayout {
+                            horizontal-stretch: 0;
+                            spacing: 4px;
+                            if !lm.installed : StatusBadge { text: lm.is-downloading ? "\{lm.progress-pct}%" : "Скачать"; tone: lm.is-downloading ? 1 : 0; }
+                            StatusBadge { text: lm.badge; tone: lm.supports-vision ? 1 : 2; }
+                        }
                     }
                     lta := TouchArea {
                         mouse-cursor: MouseCursor.pointer;

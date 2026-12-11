@@ -1,15 +1,17 @@
 use crate::ai_assistant::{parse_ai_assistant_response, strip_markdown_code_fences};
 use crate::ai_studio_stream::{stream_gemini_multimodal, stream_local_llm_multimodal};
 use crate::batch_tasks::DraftTaskItem;
+use crate::local_llm_client::resolve_llm_target;
 use crate::stt::SttError;
 use chrono::Local;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use voicenote_core::{
     col_to_letters, evaluate_sheet, parse_localized_number, AiEngineKind, AiParsingProfile,
-    AiTargetKind, EvaluatedCell, GeminiConfig, Sheet,
+    AiTargetKind, EvaluatedCell, GeminiConfig, LocalLlmConfig, LocalLlmProvider, Sheet,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +98,8 @@ pub struct AiPanelRequest {
     pub local_endpoint_url: String,
     pub local_model_name: String,
     pub local_api_key: String,
+    pub models_dir: PathBuf,
+    pub local_cfg: LocalLlmConfig,
 }
 
 pub fn quick_action_prompt(mode: AiPanelContextMode, action_id: &str) -> &'static str {
@@ -247,10 +251,22 @@ where
             api_key, gemini_cfg, "gemini-2.5-pro", &format!("{system_prompt}\n\n{user_prompt}"),
             &req.attachments, cancel, on_delta,
         )?,
-        AiEngineKind::Local => stream_local_llm_multimodal(
-            &req.local_endpoint_url, &req.local_api_key, &gemini_cfg.proxy_url, &req.local_model_name,
-            &system_prompt, &user_prompt, &req.attachments, cancel, on_delta,
-        )?,
+        AiEngineKind::Local => {
+            if !cfg!(target_os = "android") && req.local_cfg.provider == LocalLlmProvider::EmbeddedLlamaServer {
+                let (base_v1, model_name, _) = resolve_llm_target(&req.models_dir, &req.local_cfg)?;
+                stream_local_llm_multimodal(
+                    &base_v1, "", "", &model_name, &system_prompt, &user_prompt,
+                    &req.attachments, cancel, on_delta,
+                )?
+            } else {
+                let ep = if req.local_endpoint_url.trim().is_empty() { &req.local_cfg.endpoint_url } else { &req.local_endpoint_url };
+                let mdl = if req.local_model_name.trim().is_empty() { &req.local_cfg.external_model_name } else { &req.local_model_name };
+                stream_local_llm_multimodal(
+                    ep, &req.local_api_key, &gemini_cfg.proxy_url, mdl, &system_prompt, &user_prompt,
+                    &req.attachments, cancel, on_delta,
+                )?
+            }
+        }
     };
     if req.ask_only {
         return Ok(AiPanelResult { reply: raw.trim().to_string(), raw_response: raw, is_ask_only_reply: true, ..Default::default() });
@@ -331,26 +347,16 @@ fn assemble_studio_prompts(req: &AiPanelRequest) -> (String, String) {
 }
 
 #[derive(Debug, Deserialize)]
-struct RowEditDto {
-    row: u32,
-    #[serde(default)]
-    cells: Vec<String>,
-}
+struct RowEditDto { row: u32, #[serde(default)] cells: Vec<String> }
 
 #[derive(Debug, Deserialize)]
 struct UniversalAiDto {
-    #[serde(default)]
-    reply: String,
-    #[serde(default)]
-    summary: String,
-    #[serde(default)]
-    note_markdown: String,
-    #[serde(default)]
-    formula: String,
-    #[serde(default)]
-    rows: Vec<Vec<String>>,
-    #[serde(default)]
-    edits: Vec<RowEditDto>,
+    #[serde(default)] reply: String,
+    #[serde(default)] summary: String,
+    #[serde(default)] note_markdown: String,
+    #[serde(default)] formula: String,
+    #[serde(default)] rows: Vec<Vec<String>>,
+    #[serde(default)] edits: Vec<RowEditDto>,
 }
 
 pub fn parse_universal_ai_response(

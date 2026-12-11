@@ -104,6 +104,7 @@ export global AiPanelState {
     in-out property <bool> active-local-vision: true;
     in-out property <string> privacy-route-label: "Облако: Gemini Flash";
     in-out property <bool> privacy-is-local: false;
+    in-out property <int> privacy-tone: 0; // 0=neutral, 1=accent, 2=ok, 3=warn, 4=danger
     in-out property <string> token-badge-text: "0 / 1M";
     in-out property <int> token-badge-tone: 0; // 0=green, 1=amber, 2=red
     in-out property <bool> vision-warning-visible: false;
@@ -169,8 +170,15 @@ export global AiPanelState {
 
     in-out property <bool> style-open: false;
     in-out property <string> style-prompt-input: "";
+    in-out property <string> local-provider: "embedded"; // "embedded" | "external"
     in-out property <string> local-endpoint-input: "http://127.0.0.1:11434";
+    in-out property <int> local-status-tone: 1; // 0=ok, 1=info/busy, 2=err
     in-out property <string> local-status-text: "";
+    in-out property <bool> local-server-installed: false;
+    in-out property <bool> local-server-running: false;
+    in-out property <string> local-server-info: "";
+    in-out property <bool> local-server-downloading: false;
+    in-out property <int> local-server-progress: 0;
     in-out property <[AiLocalModelUiItem]> local-models;
     in-out property <[AiCustomCmdUiItem]> custom-commands;
     in-out property <string> new-cmd-label: "";
@@ -204,6 +212,9 @@ export global AiPanelState {
     callback toggle-voice-input();
 
     // Local models, Vision & Overflow callbacks
+    callback set-local-provider(string);
+    callback install-local-server();
+    callback stop-local-server();
     callback select-local-model(string);
     callback refresh-local-models();
     callback pull-local-model(string);

@@ -189,12 +189,15 @@ pub fn spawn_llama_server_install(
                         s.local_llm_ui.test_status.clear();
                     }
                     let msg = "llama-server.exe установлен в UserData/models/bin/".to_string();
+                    crate::ai_local_bridge::sync_embedded_local_readiness(&mut s);
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
                 }
                 Err(err) => {
                     let msg = format!("Ошибка установки llama-server: {err}");
                     s.local_llm_ui.error = err.to_string();
+                    s.ai_panel.local_status_tone = 2;
+                    s.ai_panel.local_status_text = msg.clone();
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
                 }
@@ -206,12 +209,13 @@ pub fn spawn_llama_server_install(
     });
 }
 
-/// Streams a `.gguf` LLM model into `UserData/models/llm/<id>/` with live progress updates.
+/// Streams a `.gguf` LLM model (and optional Vision `--mmproj`) into `UserData/models/llm/<id>/`.
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_gguf_download(
     model_id: String,
     display_name: String,
     url: String,
+    mmproj_url: String,
     expected_size_mb: u32,
     proxy_url: String,
     models_dir: PathBuf,
@@ -225,10 +229,11 @@ pub fn spawn_gguf_download(
             .checked_sub(std::time::Duration::from_secs(1))
             .unwrap_or_else(std::time::Instant::now);
 
-        let outcome = voicenote_infra::download_gguf_model(
+        let outcome = voicenote_infra::download_gguf_with_mmproj(
             &models_dir,
             &model_id,
             &url,
+            &mmproj_url,
             expected_size_mb,
             &proxy_url,
             |prog| {
@@ -283,6 +288,13 @@ pub fn spawn_gguf_download(
                         s.config.local_llm.active_model_id = model_id.clone();
                         let _ = voicenote_infra::save_json_atomic(&s.platform.paths().config_path, &s.config);
                     }
+                    if !cfg!(target_os = "android")
+                        && s.config.local_llm.provider == voicenote_core::LocalLlmProvider::EmbeddedLlamaServer
+                    {
+                        crate::ai_local_bridge::sync_embedded_local_readiness(&mut s);
+                    } else {
+                        s.ai_panel.local_server_checked = false;
+                    }
                     let msg = format!("LLM-модель скачана: {display_name} ({mb:.1} МБ)");
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
@@ -290,6 +302,8 @@ pub fn spawn_gguf_download(
                 Err(err) => {
                     let msg = format!("Ошибка скачивания {display_name}: {err}");
                     s.local_llm_ui.error = err.to_string();
+                    s.ai_panel.local_status_tone = 2;
+                    s.ai_panel.local_status_text = msg.clone();
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
                 }

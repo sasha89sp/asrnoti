@@ -1,6 +1,6 @@
 use crate::ai_assistant::{parse_ai_assistant_response, AiAssistantTurnResult, AiChatMessage};
-use crate::local_llm_catalog::resolve_active_gguf_path;
-use crate::local_llm_server::ensure_llama_server_running;
+use crate::local_llm_catalog::resolve_active_gguf_and_mmproj;
+use crate::local_llm_server::ensure_llama_server_running_with_mmproj;
 use crate::stt::{validate_proxy_url, SttError};
 use crate::task_extractor::{parse_extracted_tasks, ExtractedTask};
 use chrono::Local;
@@ -42,14 +42,19 @@ pub fn resolve_llm_target(
         return Ok((base_v1, model, false));
     }
 
-    let gguf = resolve_active_gguf_path(models_dir, cfg).ok_or_else(|| {
+    let (gguf, mmproj) = resolve_active_gguf_and_mmproj(models_dir, cfg).ok_or_else(|| {
         SttError::ModelNotInstalled(
             "Не выбрана или не скачана локальная GGUF-модель. Скачайте модель или выберите .gguf файл в настройках."
                 .into(),
         )
     })?;
-    let (base_v1, model_name) =
-        ensure_llama_server_running(models_dir, &gguf, cfg.max_context_tokens)?;
+    let ctx = cfg.max_context_tokens.max(8192);
+    let (base_v1, model_name) = ensure_llama_server_running_with_mmproj(
+        models_dir,
+        &gguf,
+        mmproj.as_deref(),
+        ctx,
+    )?;
     Ok((base_v1, model_name, true))
 }
 

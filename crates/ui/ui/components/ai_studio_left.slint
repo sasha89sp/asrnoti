@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { AiPanelState } from "../ai_panel_state.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
@@ -251,19 +252,15 @@ export component AiStudioLeft inherits Rectangle {
             background: Theme.bg-app;
             clip: true;
 
-            feed-flick := Flickable {
+            feed-sv := ScrollView {
                 x: 0px;
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
-                content-width: self.width;
-                content-height: max(self.height, feed-col.preferred-height + 16px);
+                content-width: self.visible-width;
 
                 feed-col := VerticalLayout {
-                    x: 0px;
-                    y: 0px;
-                    width: feed-flick.content-width;
-                    height: feed-flick.content-height;
+                    width: feed-sv.visible-width;
                     alignment: start;
                     padding: 9px;
                     spacing: 8px;
@@ -418,25 +415,69 @@ export component AiStudioLeft inherits Rectangle {
             }
         }
 
-        // 8. Quick Actions + ★ Custom Commands
-        if AiPanelState.action-chips.length > 0 : qa-flick := Flickable {
+        // 8. Quick Actions + ★ Custom Commands (with ‹ › scroll controls & slim track)
+        if AiPanelState.action-chips.length > 0 : qa-wrap := VerticalLayout {
             vertical-stretch: 0;
-            height: 28px;
-            content-width: max(self.width, qa-row.preferred-width);
-            content-height: self.height;
-            qa-row := HorizontalLayout {
-                x: 0px;
-                y: 0px;
-                width: qa-flick.content-width;
-                height: qa-flick.height;
-                spacing: 5px;
-                alignment: start;
-                for chip in AiPanelState.action-chips : FluentButton {
-                    label: chip.label;
-                    has-icon: chip.is-custom;
-                    icon: @image-url("../icons/star_filled.svg");
+            spacing: 3px;
+            property <bool> needs-scroll: qa-row.preferred-width > qa-wrap.width;
+
+            HorizontalLayout {
+                height: 28px;
+                spacing: 4px;
+
+                if qa-wrap.needs-scroll : FluentButton {
+                    label: "‹";
                     compact: true;
-                    clicked => { AiPanelState.run-quick-action(chip.id); }
+                    tooltip: "Прокрутить команды влево";
+                    clicked => {
+                        qa-flick.viewport-x = min(0px, qa-flick.viewport-x + 150px);
+                    }
+                }
+
+                qa-flick := Flickable {
+                    horizontal-stretch: 1;
+                    height: 28px;
+                    content-width: max(self.width, qa-row.preferred-width);
+                    content-height: self.height;
+                    qa-row := HorizontalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: qa-flick.content-width;
+                        height: qa-flick.height;
+                        spacing: 5px;
+                        alignment: start;
+                        for chip in AiPanelState.action-chips : FluentButton {
+                            label: chip.label;
+                            has-icon: chip.is-custom;
+                            icon: @image-url("../icons/star_filled.svg");
+                            compact: true;
+                            clicked => { AiPanelState.run-quick-action(chip.id); }
+                        }
+                    }
+                }
+
+                if qa-wrap.needs-scroll : FluentButton {
+                    label: "›";
+                    compact: true;
+                    tooltip: "Прокрутить команды вправо";
+                    clicked => {
+                        qa-flick.viewport-x = max(-(qa-flick.content-width - qa-flick.width), qa-flick.viewport-x - 150px);
+                    }
+                }
+            }
+
+            if qa-wrap.needs-scroll : Rectangle {
+                height: 3px;
+                border-radius: 1.5px;
+                background: Theme.border;
+                Rectangle {
+                    property <length> thumb-w: max(28px, parent.width * (qa-flick.width / max(1px, qa-flick.content-width)));
+                    x: (-qa-flick.viewport-x / max(1px, qa-flick.content-width - qa-flick.width)) * max(0px, parent.width - self.thumb-w);
+                    y: 0px;
+                    width: self.thumb-w;
+                    height: 3px;
+                    border-radius: 1.5px;
+                    background: Theme.text-dim;
                 }
             }
         }

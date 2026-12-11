@@ -31,6 +31,23 @@ pub fn capture_context_for_open(s: &mut AppState) {
         }
     }
 
+    let mut key_parts: Vec<&str> = s.ai_panel.context_items.iter().map(|c| c.id.as_str()).collect();
+    key_parts.sort_unstable();
+    let new_key = key_parts.join("|");
+    if !s.ai_panel.active_context_key.is_empty() && new_key != s.ai_panel.active_context_key {
+        if !s.ai_panel.messages.is_empty() {
+            crate::ai_panel_worker::persist_current_session(s);
+        }
+        s.ai_panel.messages.clear();
+        s.ai_panel.preview = None;
+        s.ai_panel.error_text.clear();
+        s.ai_panel.status_text.clear();
+        s.ai_panel.restored_links_count = 0;
+        s.ai_panel.right_pane_mode = "overview".into();
+        s.ai_panel.session_id = generate_joplin_id();
+    }
+    s.ai_panel.active_context_key = new_key;
+
     sync_context_mode_and_default_target(s);
 }
 

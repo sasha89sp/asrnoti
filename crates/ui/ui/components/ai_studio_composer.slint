@@ -156,7 +156,7 @@ export component AiStudioComposer inherits Rectangle {
                                 text: AiPanelState.privacy-route-label;
                                 has-icon: true;
                                 icon: AiPanelState.privacy-is-local ? @image-url("../icons/lock.svg") : @image-url("../icons/globe.svg");
-                                tone: AiPanelState.privacy-is-local ? 2 : 0;
+                                tone: AiPanelState.privacy-tone;
                             }
                         }
                         if AiPanelState.attached-files.length > 0 && !AiPanelState.busy : FluentButton {

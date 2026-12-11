@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { AiPanelState } from "../ai_panel_state.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
@@ -58,14 +59,11 @@ export component AiContextPickerModal inherits Rectangle {
                 background: Theme.bg-app;
                 clip: true;
 
-                pick-flick := Flickable {
+                pick-sv := ScrollView {
                     x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    content-width: self.width;
-                    content-height: max(self.height, pick-col.preferred-height + 12px);
+                    content-width: self.visible-width;
                     pick-col := VerticalLayout {
-                        x: 0px; y: 0px;
-                        width: pick-flick.content-width;
-                        height: pick-flick.content-height;
+                        width: pick-sv.visible-width;
                         alignment: start;
                         padding: 6px;
                         spacing: 4px;
@@ -141,14 +139,11 @@ export component AiHistoryModal inherits Rectangle {
                 background: Theme.bg-app;
                 clip: true;
 
-                hist-flick := Flickable {
+                hist-sv := ScrollView {
                     x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    content-width: self.width;
-                    content-height: max(self.height, hist-col.preferred-height + 12px);
+                    content-width: self.visible-width;
                     hist-col := VerticalLayout {
-                        x: 0px; y: 0px;
-                        width: hist-flick.content-width;
-                        height: hist-flick.content-height;
+                        width: hist-sv.visible-width;
                         alignment: start;
                         padding: 6px;
                         spacing: 5px;
@@ -213,15 +208,13 @@ export component AiStyleModelsModal inherits Rectangle {
                 FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { AiPanelState.style-open = false; } }
             }
 
-            sm-flick := Flickable {
+            sm-sv := ScrollView {
                 vertical-stretch: 1;
-                content-width: self.width;
-                content-height: max(self.height, sm-col.preferred-height + 16px);
+                content-width: self.visible-width;
                 sm-col := VerticalLayout {
-                    x: 0px; y: 0px;
-                    width: sm-flick.content-width;
-                    height: sm-flick.content-height;
+                    width: sm-sv.visible-width;
                     alignment: start;
+                    padding-right: 4px;
                     spacing: 10px;
 
                     // Personal Style Prompt
@@ -232,26 +225,105 @@ export component AiStyleModelsModal inherits Rectangle {
                             height: 60px;
                             border-radius: Theme.radius-sm;
                             border-width: 1px;
-                            border-color: Theme.border;
+                            border-color: style-inp.has-focus ? Theme.accent : Theme.border;
                             background: Theme.bg-input;
-                            VerticalLayout {
-                                padding: 6px;
-                                TextInput {
-                                    text <=> AiPanelState.style-prompt-input;
-                                    font-size: 11.5px;
-                                    color: Theme.text;
-                                    single-line: false;
-                                    wrap: word-wrap;
-                                }
+                            clip: true;
+
+                            if AiPanelState.style-prompt-input == "" : Text {
+                                x: 8px;
+                                y: 6px;
+                                width: parent.width - 16px;
+                                text: "Например: «Отвечай кратко, списками, на русском. Без лишних вступлений.»";
+                                font-size: 11.5px;
+                                color: Theme.text-dim;
+                                wrap: word-wrap;
+                            }
+
+                            style-inp := TextInput {
+                                x: 8px;
+                                y: 6px;
+                                width: parent.width - 16px;
+                                height: parent.height - 12px;
+                                text <=> AiPanelState.style-prompt-input;
+                                font-size: 11.5px;
+                                color: Theme.text;
+                                single-line: false;
+                                wrap: word-wrap;
+                                selection-background-color: Theme.accent;
+                                selection-foreground-color: #ffffff;
                             }
                         }
                     }
 
-                    // Offline Local Server + Vision/Text Catalog
+                    // Unified Local AI Provider + Embedded GGUF / External Server Catalog
                     VerticalLayout {
-                        spacing: 5px;
-                        Text { text: "Локальный сервер (Ollama / LM Studio / llama.cpp)"; font-size: 11.5px; font-weight: 700; color: Theme.text-muted; }
+                        spacing: 6px;
                         HorizontalLayout {
+                            alignment: space-between;
+                            spacing: 6px;
+                            Text { text: "Локальная ИИ-модель (офлайн без облака)"; font-size: 11.5px; font-weight: 700; color: Theme.text-muted; vertical-alignment: center; }
+                            if !Theme.is-mobile : SegmentedBar {
+                                SegmentedBtn {
+                                    label: "Встроенный GGUF (ПК)";
+                                    active: AiPanelState.local-provider == "embedded";
+                                    accent-active: true;
+                                    clicked => { AiPanelState.set-local-provider("embedded"); }
+                                }
+                                SegmentedBtn {
+                                    label: "Внешний (Ollama / LAN)";
+                                    active: AiPanelState.local-provider == "external";
+                                    accent-active: true;
+                                    clicked => { AiPanelState.set-local-provider("external"); }
+                                }
+                            }
+                        }
+
+                        if AiPanelState.local-provider == "embedded" : Rectangle {
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            background: Theme.bg-card;
+                            HorizontalLayout {
+                                padding: 7px;
+                                spacing: 6px;
+                                alignment: space-between;
+                                StatusBadge {
+                                    text: AiPanelState.local-server-running
+                                        ? "Запущен " + AiPanelState.local-server-info
+                                        : (AiPanelState.local-server-installed ? "llama-server.exe готов (запуск по запросу)" : "Движок llama-server.exe не установлен");
+                                    tone: AiPanelState.local-server-running ? 2 : (AiPanelState.local-server-installed ? 1 : 3);
+                                }
+                                HorizontalLayout {
+                                    spacing: 5px;
+                                    if !AiPanelState.local-server-installed && !AiPanelState.local-server-downloading : FluentButton {
+                                        label: "Скачать движок";
+                                        has-icon: true;
+                                        icon: @image-url("../icons/download.svg");
+                                        compact: true;
+                                        accent: true;
+                                        clicked => { AiPanelState.install-local-server(); }
+                                    }
+                                    if AiPanelState.local-server-downloading : StatusBadge {
+                                        text: "Движок \{AiPanelState.local-server-progress}%";
+                                        tone: 1;
+                                    }
+                                    if AiPanelState.local-server-running : FluentButton {
+                                        label: "Выгрузить из ОЗУ";
+                                        compact: true;
+                                        clicked => { AiPanelState.stop-local-server(); }
+                                    }
+                                    FluentButton {
+                                        label: "Проверить";
+                                        has-icon: true;
+                                        icon: @image-url("../icons/sync.svg");
+                                        compact: true;
+                                        clicked => { AiPanelState.refresh-local-models(); }
+                                    }
+                                }
+                            }
+                        }
+
+                        if AiPanelState.local-provider != "embedded" : HorizontalLayout {
                             spacing: 5px;
                             StyledInput {
                                 horizontal-stretch: 1;
@@ -267,11 +339,27 @@ export component AiStyleModelsModal inherits Rectangle {
                                 clicked => { AiPanelState.refresh-local-models(); }
                             }
                         }
-                        if AiPanelState.local-status-text != "" : Text {
-                            text: AiPanelState.local-status-text;
-                            font-size: 11px;
-                            color: Theme.accent;
-                            wrap: word-wrap;
+
+                        if AiPanelState.local-status-text != "" : Rectangle {
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: AiPanelState.local-status-tone == 2 ? Theme.danger
+                                : (AiPanelState.local-status-tone == 0 ? Theme.success : Theme.accent);
+                            background: AiPanelState.local-status-tone == 2 ? Theme.danger-bg
+                                : (AiPanelState.local-status-tone == 0 ? Theme.success-bg : Theme.accent-soft);
+                            HorizontalLayout {
+                                padding: 7px;
+                                spacing: 6px;
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: AiPanelState.local-status-text;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    color: AiPanelState.local-status-tone == 2 ? Theme.danger
+                                        : (AiPanelState.local-status-tone == 0 ? Theme.success : Theme.accent);
+                                    wrap: word-wrap;
+                                }
+                            }
                         }
 
                         for lm in AiPanelState.local-models : Rectangle {

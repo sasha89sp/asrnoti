@@ -1,8 +1,11 @@
 pub use crate::ai_panel_presenter::project_ai_panel_to_ui;
 
+use crate::ai_local_bridge::{
+    bind_ai_studio_local_and_style_callbacks, spawn_discover_local_models,
+    sync_embedded_local_readiness,
+};
 use crate::ai_panel_worker::{
     dequeue_first_offline_item, dispatch_ai_studio_request, enqueue_current_attachments_e2ee,
-    spawn_discover_local_models, spawn_pull_ollama_model,
 };
 use crate::ai_studio_apply::apply_ai_studio_preview;
 use crate::ai_studio_context::{
@@ -17,6 +20,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
     generate_joplin_id, AiCustomCommand, AiEngineKind, AiParsingProfile, AiTargetKind,
+    LocalLlmProvider,
 };
 use voicenote_infra::{AiAttachmentInput, AiTableScope};
 use voicenote_platform::{copy_text_to_clipboard, pick_open_file, read_text_from_clipboard};
@@ -30,12 +34,24 @@ pub fn open_ai_panel_for_active_scope(s: &mut AppState) {
 pub fn open_ai_studio_from_ui(state: &Arc<Mutex<AppState>>, weak: &slint::Weak<MainWindow>) {
     let need_discover = if let Ok(mut s) = state.lock() {
         open_ai_panel_for_active_scope(&mut s);
+        let ep = if !s.config.local_llm.endpoint_url.trim().is_empty() {
+            s.config.local_llm.endpoint_url.clone()
+        } else {
+            s.ai_panel.prefs.local_endpoint_url.clone()
+        };
         if let Some(u) = weak.upgrade() {
             let apg = u.global::<AiPanelState>();
             apg.set_style_prompt_input(s.ai_panel.prefs.style_prompt.clone().into());
-            apg.set_local_endpoint_input(s.ai_panel.prefs.local_endpoint_url.clone().into());
+            apg.set_local_endpoint_input(ep.into());
         }
-        s.ai_panel.engine == AiEngineKind::Local && !s.ai_panel.local_server_checked
+        if !cfg!(target_os = "android")
+            && s.config.local_llm.provider == LocalLlmProvider::EmbeddedLlamaServer
+        {
+            sync_embedded_local_readiness(&mut s);
+            false
+        } else {
+            s.ai_panel.engine == AiEngineKind::Local && !s.ai_panel.local_server_checked
+        }
     } else { false };
     refresh(state, weak);
     if need_discover { spawn_discover_local_models(state, weak); }
@@ -225,45 +241,7 @@ pub fn bind_ai_panel_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
 }
 
 fn bind_models_and_preview_callbacks(g: &AiPanelState<'_>, state: &Arc<Mutex<AppState>>, weak: &slint::Weak<MainWindow>) {
-    let (st, w) = (state.clone(), weak.clone());
-    g.on_select_local_model(move |mid| {
-        if let Ok(mut s) = st.lock() {
-            s.ai_panel.prefs.local_model_name = mid.to_string();
-            s.ai_panel.error_text.clear();
-            let prefs = s.ai_panel.prefs.clone();
-            let _ = s.store.save_ai_studio_prefs(&prefs);
-        }
-        refresh(&st, &w);
-    });
-
-    let (st, w) = (state.clone(), weak.clone());
-    g.on_refresh_local_models(move || {
-        if let (Ok(mut s), Some(u)) = (st.lock(), w.upgrade()) {
-            let ep = u.global::<AiPanelState>().get_local_endpoint_input().trim().to_string();
-            if !ep.is_empty() {
-                s.ai_panel.prefs.local_endpoint_url = ep;
-                let prefs = s.ai_panel.prefs.clone();
-                let _ = s.store.save_ai_studio_prefs(&prefs);
-            }
-        }
-        spawn_discover_local_models(&st, &w);
-    });
-
-    let (st, w) = (state.clone(), weak.clone());
-    g.on_pull_local_model(move |mid| { spawn_pull_ollama_model(&st, &w, mid.to_string()); });
-
-    let (st, w) = (state.clone(), weak.clone());
-    g.on_save_style_and_models(move |style, endpoint| {
-        if let Ok(mut s) = st.lock() {
-            s.ai_panel.prefs.style_prompt = style.trim().to_string();
-            let ep = endpoint.trim().to_string();
-            if !ep.is_empty() { s.ai_panel.prefs.local_endpoint_url = ep; }
-            let prefs = s.ai_panel.prefs.clone();
-            let _ = s.store.save_ai_studio_prefs(&prefs);
-            s.set_toast("Настройки ИИ-Студии сохранены", None);
-        }
-        refresh(&st, &w);
-    });
+    bind_ai_studio_local_and_style_callbacks(g, state, weak);
 
     let (st, w) = (state.clone(), weak.clone());
     g.on_add_custom_command(move |label, prompt| {

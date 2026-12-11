@@ -1,3 +1,4 @@
+use crate::ai_local_bridge::{resolve_active_local_summary, short_gguf_label};
 use crate::ai_studio_context::{
     assemble_multi_context_block, build_overview_items, build_picker_items, compute_target_options,
 };
@@ -8,8 +9,12 @@ use std::rc::Rc;
 use voicenote_core::{
     default_offline_vision_catalog, estimate_context_tokens, format_token_count_short,
     is_local_context_overflow, token_badge_tone, AiChatRole, AiContextItemKind, AiEngineKind,
+    LocalLlmProvider,
 };
-use voicenote_infra::{AiPanelContextMode, AiTableScope};
+use voicenote_infra::{
+    find_llama_server_binary, list_local_llm_models, local_llm_server_running_info,
+    AiPanelContextMode, AiTableScope,
+};
 use voicenote_ui::{
     AiActionChipUiItem, AiChatMsgUiItem, AiContextChipUiItem, AiCustomCmdUiItem,
     AiLocalModelUiItem, AiPanelState, AiPreviewRowUiItem, AiProfileUiItem, AiQueuedReceiptUiItem,
@@ -55,20 +60,30 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
     g.set_note_preview_mode(ap.note_preview_mode.clone().into());
 
     let is_local = ap.engine == AiEngineKind::Local;
+    let (local_id, local_label, local_vision, max_ctx, is_local_ready) =
+        resolve_active_local_summary(state);
     let engine_tone = if is_local {
-        if ap.local_server_ok { 0 } else if !ap.local_server_checked { 1 } else { 2 }
+        if is_local_ready { 0 } else if !ap.local_server_checked { 1 } else { 2 }
     } else if !state.gemini_api_key.trim().is_empty() {
         0
     } else {
         2
     };
+    let privacy_tone = if is_local {
+        if is_local_ready { 2 } else if !ap.local_server_checked { 3 } else { 4 }
+    } else if !state.gemini_api_key.trim().is_empty() {
+        0
+    } else {
+        4
+    };
     g.set_engine_status_tone(engine_tone);
-    g.set_active_local_model_label(ap.prefs.local_model_name.clone().into());
-    g.set_active_local_vision(ap.active_local_model_supports_vision());
+    g.set_active_local_model_label(local_label.clone().into());
+    g.set_active_local_vision(local_vision);
     g.set_privacy_is_local(is_local);
+    g.set_privacy_tone(privacy_tone);
     g.set_privacy_route_label(
         if is_local {
-            format!("Локально: {}", ap.prefs.local_model_name)
+            format!("Локально: {local_label}")
         } else if ap.engine == AiEngineKind::Pro {
             "Облако: Gemini Pro".into()
         } else {
@@ -79,7 +94,6 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
 
     let (_, _, total_chars, img_count, pdf_count) = assemble_multi_context_block(state);
     let tokens = estimate_context_tokens(total_chars, img_count, pdf_count);
-    let max_ctx = ap.local_max_ctx_tokens();
     let tok_tone = match token_badge_tone(tokens, is_local, max_ctx) {
         "red" => 2,
         "amber" => 1,
@@ -88,13 +102,15 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
     g.set_token_badge_text(format_token_count_short(tokens).into());
     g.set_token_badge_tone(tok_tone);
 
-    let vision_warn = is_local && ap.has_visual_attachments() && !ap.active_local_model_supports_vision();
+    let vision_warn = is_local && ap.has_visual_attachments() && !local_vision;
     g.set_vision_warning_visible(vision_warn);
     if vision_warn {
         g.set_vision_warning_text(
-            format!("Модель «{}» текстовая и не видит фото/PDF. Выберите Vision-модель или Gemini Flash.", ap.prefs.local_model_name).into(),
+            format!("Модель «{local_label}» текстовая и не видит фото/PDF. Выберите Vision-модель или Gemini Flash.").into(),
         );
-        let (fid, flbl) = ap.first_installed_vision_model().unwrap_or_default();
+        let (fid, flbl) = ap
+            .first_installed_vision_model(&state.config.local_llm, &state.platform.paths().models_dir)
+            .unwrap_or_default();
         g.set_vision_fallback_model_id(fid.into());
         g.set_vision_fallback_model_label(flbl.into());
     }
@@ -106,6 +122,7 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
             format!("Превышен контекст локальной модели (~{tokens} > {max_ctx} ток.). Сократите охват или переключитесь на Gemini Flash.").into(),
         );
     }
+    let _ = local_id;
 
     g.set_busy(ap.busy);
     g.set_voice_recording(ap.voice_recording);
@@ -268,7 +285,24 @@ fn project_preview_and_modals(state: &AppState, g: &AiPanelState<'_>) {
         .collect();
     g.set_sessions(ModelRc::from(Rc::new(VecModel::from(sess_ui))));
 
+    let is_embedded = !cfg!(target_os = "android")
+        && state.config.local_llm.provider == LocalLlmProvider::EmbeddedLlamaServer;
+    g.set_local_provider(if is_embedded { "embedded" } else { "external" }.into());
+    g.set_local_status_tone(ap.local_status_tone);
     g.set_local_status_text(ap.local_status_text.clone().into());
+    let models_dir = &state.platform.paths().models_dir;
+    let running = local_llm_server_running_info();
+    g.set_local_server_installed(find_llama_server_binary(models_dir).is_some());
+    g.set_local_server_running(running.is_some());
+    g.set_local_server_info(
+        running
+            .map(|(port, name)| format!(":{port} · {name}"))
+            .unwrap_or_default()
+            .into(),
+    );
+    g.set_local_server_downloading(state.local_llm_ui.runtime_downloading);
+    g.set_local_server_progress(i32::from(state.local_llm_ui.runtime_progress));
+
     g.set_local_models(ModelRc::from(Rc::new(VecModel::from(build_local_models_ui(state)))));
     let cmds_ui: Vec<AiCustomCmdUiItem> = ap
         .custom_commands
@@ -280,6 +314,60 @@ fn project_preview_and_modals(state: &AppState, g: &AiPanelState<'_>) {
 
 fn build_local_models_ui(state: &AppState) -> Vec<AiLocalModelUiItem> {
     let ap = &state.ai_panel;
+    let cfg = &state.config.local_llm;
+    if !cfg!(target_os = "android") && cfg.provider == LocalLlmProvider::EmbeddedLlamaServer {
+        let disk = list_local_llm_models(&state.platform.paths().models_dir, &cfg.custom_gguf_path);
+        let selected_installed = disk.iter().any(|m| m.installed && m.id == cfg.active_model_id);
+        let fallback_id = if selected_installed {
+            None
+        } else {
+            disk.iter().find(|m| m.installed).map(|m| m.id.clone())
+        };
+        return disk
+            .into_iter()
+            .map(|m| {
+                let is_active = m.installed
+                    && if selected_installed {
+                        m.id == cfg.active_model_id
+                    } else {
+                        fallback_id.as_deref() == Some(m.id.as_str())
+                    };
+                let dl = state.local_llm_ui.download_progress.get(&m.id);
+                let size_label = if m.installed && m.installed_bytes > 0 {
+                    let mb = m.installed_bytes as f64 / (1024.0 * 1024.0);
+                    if mb >= 1024.0 { format!("{:.1} ГБ", mb / 1024.0) } else { format!("{:.0} МБ", mb) }
+                } else if m.size_mb >= 1000 {
+                    format!("~{:.1} ГБ", f64::from(m.size_mb) / 1024.0)
+                } else {
+                    format!("~{} МБ", m.size_mb)
+                };
+                let note = if m.installed {
+                    if !m.mmproj_url.is_empty() {
+                        "GGUF + mmproj готовы (поддержка фото/PDF и текста)".into()
+                    } else {
+                        "GGUF установлена в UserData/models/llm/".into()
+                    }
+                } else if m.supports_vision {
+                    format!("{} · Фото/чеки/PDF + текст (HuggingFace)", m.recommended_badge)
+                } else {
+                    format!("{} · Быстрая текстовая GGUF (HuggingFace)", m.recommended_badge)
+                };
+                AiLocalModelUiItem {
+                    is_active,
+                    badge: if m.supports_vision { "Фото+Текст" } else { "Текст" }.into(),
+                    id: m.id.into(),
+                    display_name: short_gguf_label(&m.display_name).into(),
+                    size_label: size_label.into(),
+                    note: note.into(),
+                    supports_vision: m.supports_vision,
+                    installed: m.installed,
+                    is_downloading: dl.is_some(),
+                    progress_pct: dl.map(|(p, _)| i32::from(*p)).unwrap_or(0),
+                }
+            })
+            .collect();
+    }
+
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     for entry in default_offline_vision_catalog() {
@@ -307,7 +395,7 @@ fn build_local_models_ui(state: &AppState) -> Vec<AiLocalModelUiItem> {
             id: disc.name.clone().into(),
             display_name: disc.name.clone().into(),
             size_label: if disc.size_mb > 0 { format!("{:.1} ГБ", disc.size_mb as f64 / 1024.0) } else { String::new() }.into(),
-            note: "Установлена на локальном сервере".into(),
+            note: "Установлена на внешнем сервере".into(),
             supports_vision: disc.supports_vision,
             installed: true,
             is_downloading: false,

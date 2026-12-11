@@ -1,3 +1,4 @@
+use crate::ai_local_bridge::resolve_active_local_summary;
 use crate::ai_studio_context::assemble_multi_context_block;
 use crate::controller::refresh;
 use crate::presenter::project_to_ui;
@@ -13,9 +14,8 @@ use voicenote_core::{
     AiStudioSession, AiTargetKind,
 };
 use voicenote_infra::{
-    attachment_sha256_hex, decrypt_queued_payload_e2ee, discover_local_models,
-    encrypt_queued_payload_e2ee, pull_ollama_model, run_ai_studio_streaming_request,
-    AiAttachmentInput, AiPanelRequest, QueuedReceiptItem,
+    attachment_sha256_hex, decrypt_queued_payload_e2ee, encrypt_queued_payload_e2ee,
+    run_ai_studio_streaming_request, AiAttachmentInput, AiPanelRequest, QueuedReceiptItem,
 };
 use voicenote_ui::{AiPanelState, MainWindow};
 
@@ -49,10 +49,11 @@ pub fn dispatch_ai_studio_request(
 
         // Guard 1: Local Vision capability check when visual files are attached
         let is_local = s.ai_panel.engine == AiEngineKind::Local;
-        if is_local && s.ai_panel.has_visual_attachments() && !s.ai_panel.active_local_model_supports_vision() {
+        let (local_model_id, local_short_label, local_supports_vision, local_max_ctx, _) =
+            resolve_active_local_summary(&s);
+        if is_local && s.ai_panel.has_visual_attachments() && !local_supports_vision {
             s.ai_panel.error_text = format!(
-                "Модель «{}» не поддерживает фото/PDF. Выберите Vision-модель (qwen2.5-vl:7b / gemma3:4b) или переключитесь на Gemini Flash.",
-                s.ai_panel.prefs.local_model_name
+                "Модель «{local_short_label}» не поддерживает фото/PDF. Выберите Vision-модель (Qwen 2.5 VL / Gemma 3 Vision) или переключитесь на Gemini Flash."
             );
             return None;
         }
@@ -60,10 +61,9 @@ pub fn dispatch_ai_studio_request(
         let (multi_ctx, few_shot, total_chars, img_count, pdf_count) = assemble_multi_context_block(&s);
         let tokens = estimate_context_tokens(total_chars + resolved_prompt.chars().count(), img_count, pdf_count);
         // Guard 2: Strict Local Context Overflow guard
-        if is_local_context_overflow(tokens, is_local, s.ai_panel.local_max_ctx_tokens()) {
+        if is_local_context_overflow(tokens, is_local, local_max_ctx) {
             s.ai_panel.error_text = format!(
-                "Контекст (~{tokens} ток.) превышает лимит локальной модели ({} ток.). Сократите охват до «Шапка + 20» или переключитесь на Gemini Flash.",
-                s.ai_panel.local_max_ctx_tokens()
+                "Контекст (~{tokens} ток.) превышает лимит локальной модели ({local_max_ctx} ток.). Сократите охват до «Шапка + 20» или переключитесь на Gemini Flash."
             );
             return None;
         }
@@ -81,7 +81,7 @@ pub fn dispatch_ai_studio_request(
         s.ai_panel.error_text.clear();
         s.ai_panel.json_fallback_visible = false;
         s.ai_panel.status_text = if is_local {
-            format!("Локальная модель ({}) печатает…", s.ai_panel.prefs.local_model_name)
+            format!("Локальная модель ({local_short_label}) печатает…")
         } else {
             format!("Gemini ({}) печатает…", s.ai_panel.engine.as_key())
         };
@@ -142,6 +142,11 @@ pub fn dispatch_ai_studio_request(
             .map(|a| attachment_sha256_hex(&a.bytes))
             .collect();
 
+        let local_ep = if !s.config.local_llm.endpoint_url.trim().is_empty() {
+            s.config.local_llm.endpoint_url.clone()
+        } else {
+            s.ai_panel.prefs.local_endpoint_url.clone()
+        };
         let req = AiPanelRequest {
             mode: s.ai_panel.context_mode,
             engine: s.ai_panel.engine,
@@ -158,9 +163,11 @@ pub fn dispatch_ai_studio_request(
             active_profile,
             default_notebook: "Задачи".into(),
             attachments: s.ai_panel.attachments.clone(),
-            local_endpoint_url: s.ai_panel.prefs.local_endpoint_url.clone(),
-            local_model_name: s.ai_panel.prefs.local_model_name.clone(),
+            local_endpoint_url: local_ep,
+            local_model_name: local_model_id,
             local_api_key: s.local_llm_api_key.clone(),
+            models_dir: s.platform.paths().models_dir.clone(),
+            local_cfg: s.config.local_llm.clone(),
         };
 
         Some((
@@ -369,114 +376,4 @@ pub fn dequeue_first_offline_item(s: &mut AppState) -> Option<String> {
     let root = s.platform.paths().data_root.clone();
     s.ai_panel.persist_offline_queue(&root);
     Some(item.prompt)
-}
-
-/// Auto-discovers installed local models via `/api/tags` & `/v1/models` on a background thread.
-pub fn spawn_discover_local_models(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>) {
-    let params = state.lock().ok().map(|mut s| {
-        s.ai_panel.local_status_text = "Проверка локального сервера…".into();
-        (s.ai_panel.prefs.local_endpoint_url.clone(), s.local_llm_api_key.clone(), s.config.gemini.proxy_url.clone())
-    });
-    let Some((endpoint, api_key, proxy)) = params else { return };
-    refresh(state, weak);
-
-    let (st_bg, w_bg) = (state.clone(), weak.clone());
-    std::thread::spawn(move || {
-        let res = discover_local_models(&endpoint, &api_key, &proxy);
-        let _ = slint::invoke_from_event_loop(move || {
-            let Ok(mut s) = st_bg.lock() else { return };
-            s.ai_panel.local_server_checked = true;
-            match res {
-                Ok(models) => {
-                    s.ai_panel.local_server_ok = true;
-                    let vision_cnt = models.iter().filter(|m| m.supports_vision).count();
-                    s.ai_panel.local_status_text = format!(
-                        "Сервер доступен · найдено моделей: {} (Vision: {vision_cnt})",
-                        models.len()
-                    );
-                    if !models.is_empty()
-                        && !models.iter().any(|m| m.name.eq_ignore_ascii_case(&s.ai_panel.prefs.local_model_name))
-                    {
-                        let preferred = models.iter().find(|m| m.supports_vision).unwrap_or(&models[0]);
-                        s.ai_panel.prefs.local_model_name = preferred.name.clone();
-                        let prefs = s.ai_panel.prefs.clone();
-                        let _ = s.store.save_ai_studio_prefs(&prefs);
-                    }
-                    s.ai_panel.discovered_local_models = models;
-                }
-                Err(err) => {
-                    s.ai_panel.local_server_ok = false;
-                    s.ai_panel.local_status_text = format!("Локальный сервер недоступен: {err}");
-                }
-            }
-            if let Some(ui) = w_bg.upgrade() {
-                project_to_ui(&s, &ui);
-            }
-        });
-    });
-}
-
-/// Downloads an Ollama Vision/Text model in one click via `POST /api/pull` with live percentage progress.
-pub fn spawn_pull_ollama_model(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>, model_id: String) {
-    let setup = state.lock().ok().and_then(|mut s| {
-        if s.ai_panel.pulling_model_id.is_some() {
-            return None;
-        }
-        s.ai_panel.pulling_model_id = Some(model_id.clone());
-        s.ai_panel.pull_progress_pct = 0;
-        s.ai_panel.local_status_text = format!("Загрузка модели {model_id} через Ollama…");
-        Some((s.ai_panel.prefs.local_endpoint_url.clone(), Arc::new(AtomicBool::new(false))))
-    });
-    let Some((endpoint, cancel)) = setup else { return };
-    refresh(state, weak);
-
-    let (st_bg, w_bg, mid_bg) = (state.clone(), weak.clone(), model_id);
-    std::thread::spawn(move || {
-        let mut last_tick = Instant::now();
-        let (st_p, w_p) = (st_bg.clone(), w_bg.clone());
-        let res = pull_ollama_model(&endpoint, &mid_bg, &cancel, |pct, status| {
-            if last_tick.elapsed().as_millis() >= 250 || pct == 100 {
-                last_tick = Instant::now();
-                let (st_u, w_u) = (st_p.clone(), w_p.clone());
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Ok(mut s) = st_u.lock() {
-                        s.ai_panel.pull_progress_pct = pct;
-                        s.ai_panel.local_status_text = format!("Загрузка: {status} ({pct}%)");
-                        if let Some(ui) = w_u.upgrade() {
-                            project_to_ui(&s, &ui);
-                        }
-                    }
-                });
-            }
-        });
-
-        let _ = slint::invoke_from_event_loop(move || {
-            let ok = if let Ok(mut s) = st_bg.lock() {
-                s.ai_panel.pulling_model_id = None;
-                s.ai_panel.pull_progress_pct = 0;
-                match res {
-                    Ok(()) => {
-                        s.ai_panel.prefs.local_model_name = mid_bg.clone();
-                        let prefs = s.ai_panel.prefs.clone();
-                        let _ = s.store.save_ai_studio_prefs(&prefs);
-                        s.ai_panel.local_status_text = format!("Модель {mid_bg} успешно загружена и выбрана!");
-                        true
-                    }
-                    Err(err) => {
-                        s.ai_panel.local_status_text = format!("Ошибка загрузки {mid_bg}: {err}");
-                        false
-                    }
-                }
-            } else {
-                false
-            };
-            if ok {
-                spawn_discover_local_models(&st_bg, &w_bg);
-            } else if let Ok(s) = st_bg.lock() {
-                if let Some(ui) = w_bg.upgrade() {
-                    project_to_ui(&s, &ui);
-                }
-            }
-        });
-    });
 }
