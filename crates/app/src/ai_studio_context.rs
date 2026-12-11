@@ -253,6 +253,7 @@ pub fn start_new_free_chat(s: &mut AppState) {
     s.ai_panel.status_text.clear();
     s.ai_panel.rev_conflict_text.clear();
     s.ai_panel.json_fallback_visible = false;
+    s.ai_panel.preview_note_before.clear();
     s.ai_panel.restored_links_count = 0;
     s.ai_panel.context_mode = AiPanelContextMode::Free;
     s.ai_panel.active_target = AiTargetKind::NewNote;
@@ -268,6 +269,9 @@ pub fn sync_context_mode_and_default_target(s: &mut AppState) {
     let has_note = s.ai_panel.context_items.iter().any(|c| c.kind == AiContextItemKind::Note);
     let has_task = s.ai_panel.context_items.iter().any(|c| c.kind == AiContextItemKind::Task);
 
+    if !has_frag && !has_note {
+        s.ai_panel.preview_note_before.clear();
+    }
     if s.ai_panel.context_items.is_empty() && s.ai_panel.attachments.is_empty() {
         s.ai_panel.context_mode = AiPanelContextMode::Free;
         s.ai_panel.active_target = AiTargetKind::NewNote;

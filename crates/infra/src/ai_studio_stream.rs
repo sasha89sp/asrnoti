@@ -10,26 +10,21 @@ use voicenote_core::{is_vision_capable_model, GeminiConfig};
 
 use crate::ai_panel::AiAttachmentInput;
 use crate::ai_studio_media::compress_image_for_ai;
+use crate::gemini_client::{extract_google_error_message, extract_suggested_model_from_404};
 use crate::stt::SttError;
 
 const STREAM_TIMEOUT_SECS: u64 = 60;
 const LOCAL_STREAM_TIMEOUT_SECS: u64 = 180;
-const FALLBACK_GEMINI_MODEL: &str = "gemini-2.5-flash";
+const FALLBACK_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
 
 fn is_local_or_lan_url(url: &str) -> bool {
     let low = url.trim().to_ascii_lowercase();
-    low.is_empty()
-        || low.contains("127.0.0.1")
-        || low.contains("localhost")
-        || low.contains("://192.168.")
-        || low.contains("://10.")
-        || low.contains("://172.")
+    low.is_empty() || low.contains("127.0.0.1") || low.contains("localhost")
+        || low.contains("://192.168.") || low.contains("://10.") || low.contains("://172.")
 }
 
 fn build_client(proxy_url: &str, timeout_secs: u64) -> Result<Client, SttError> {
-    let mut b = Client::builder()
-        .connect_timeout(Duration::from_secs(20))
-        .timeout(Duration::from_secs(timeout_secs));
+    let mut b = Client::builder().connect_timeout(Duration::from_secs(20)).timeout(Duration::from_secs(timeout_secs));
     let p = proxy_url.trim();
     if !p.is_empty() {
         b = b.proxy(reqwest::Proxy::all(p).map_err(|e| SttError::InvalidProxy(e.to_string()))?);
@@ -38,9 +33,7 @@ fn build_client(proxy_url: &str, timeout_secs: u64) -> Result<Client, SttError> 
 }
 
 fn build_local_client(endpoint_url: &str, proxy_url: &str, timeout_secs: u64) -> Result<Client, SttError> {
-    let mut b = Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(timeout_secs));
+    let mut b = Client::builder().connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(timeout_secs));
     let p = proxy_url.trim();
     if is_local_or_lan_url(endpoint_url) || p.is_empty() {
         b = b.no_proxy();
@@ -52,26 +45,35 @@ fn build_local_client(endpoint_url: &str, proxy_url: &str, timeout_secs: u64) ->
 
 fn gemini_base(cfg: &GeminiConfig) -> &str {
     let c = cfg.custom_base_url.trim().trim_end_matches('/');
-    if c.is_empty() {
-        "https://generativelanguage.googleapis.com"
-    } else {
-        c
-    }
+    if c.is_empty() { "https://generativelanguage.googleapis.com" } else { c }
 }
 
 fn ollama_root(endpoint_url: &str) -> String {
     let trimmed = endpoint_url.trim().trim_end_matches('/');
-    let base = if trimmed.is_empty() {
-        "http://127.0.0.1:11434"
-    } else {
-        trimmed
-    };
+    let base = if trimmed.is_empty() { "http://127.0.0.1:11434" } else { trimmed };
     base.trim_end_matches("/v1").trim_end_matches('/').to_string()
 }
 
 fn is_ollama_url(endpoint_url: &str) -> bool {
     let low = endpoint_url.trim().to_ascii_lowercase();
     low.is_empty() || low.contains(":11434") || low.contains("ollama")
+}
+
+fn resolve_gemini_stream_model(model_override: &str, summary_model: &str) -> String {
+    let ov = model_override.trim();
+    if !ov.is_empty() {
+        return ov.to_string();
+    }
+    let cfg = summary_model.trim();
+    let low = cfg.to_ascii_lowercase();
+    if cfg.is_empty()
+        || low.contains("transcribe")
+        || matches!(low.as_str(), "gemini-2.5-flash" | "gemini-2.5-pro" | "gemini-4-hydrogen")
+    {
+        FALLBACK_GEMINI_MODEL.to_string()
+    } else {
+        cfg.to_string()
+    }
 }
 
 /// Streams a Gemini multimodal response via `streamGenerateContent?alt=sse` with
@@ -97,23 +99,12 @@ where
         return Err(SttError::EngineFailure("Запрос остановлен пользователем".into()));
     }
     let client = build_client(&gemini_cfg.proxy_url, STREAM_TIMEOUT_SECS)?;
-    let primary_model = if !model_override.trim().is_empty() {
-        model_override.trim()
-    } else if !gemini_cfg.summary_model.trim().is_empty() {
-        gemini_cfg.summary_model.trim()
-    } else {
-        FALLBACK_GEMINI_MODEL
-    };
+    let primary_model = resolve_gemini_stream_model(model_override, &gemini_cfg.summary_model);
 
     let mut parts = vec![json!({ "text": prompt_text })];
     for att in attachments {
         let (data, mime) = compress_image_for_ai(&att.bytes, &att.mime_type, 1600);
-        parts.push(json!({
-            "inline_data": {
-                "mime_type": mime,
-                "data": STANDARD.encode(&data)
-            }
-        }));
+        parts.push(json!({ "inline_data": { "mime_type": mime, "data": STANDARD.encode(&data) } }));
     }
     let body = json!({
         "contents": [{ "role": "user", "parts": parts }],
@@ -121,52 +112,63 @@ where
     });
 
     let base = gemini_base(gemini_cfg);
-    let url = format!("{base}/v1beta/models/{primary_model}:streamGenerateContent?alt=sse");
-    let mut resp = client
-        .post(&url)
-        .header("x-goog-api-key", key)
-        .json(&body)
-        .send()
-        .map_err(|e| SttError::EngineFailure(format!("Нет связи с Gemini API: {e}")))?;
-    if resp.status().as_u16() == 404 && primary_model != FALLBACK_GEMINI_MODEL {
-        let fb_url = format!("{base}/v1beta/models/{FALLBACK_GEMINI_MODEL}:streamGenerateContent?alt=sse");
-        resp = client
-            .post(&fb_url)
-            .header("x-goog-api-key", key)
-            .json(&body)
-            .send()
-            .map_err(|e| SttError::EngineFailure(format!("Нет связи с Gemini API: {e}")))?;
-    }
-    if !resp.status().is_success() {
+    let post_model = |mdl: &str| {
+        let url = format!("{base}/v1beta/models/{mdl}:streamGenerateContent?alt=sse");
+        client.post(&url).header("x-goog-api-key", key).json(&body).send()
+            .map_err(|e| SttError::EngineFailure(format!("Нет связи с Gemini API: {e}")))
+    };
+
+    let mut tried = vec![primary_model.clone()];
+    let mut resp = post_model(&primary_model)?;
+    if resp.status().as_u16() == 404 {
+        let err_body = resp.text().unwrap_or_default();
+        let mut candidates = Vec::new();
+        if let Some(sug) = extract_suggested_model_from_404(&err_body) {
+            candidates.push(sug);
+        }
+        candidates.push("gemini-3.5-flash".to_string());
+        candidates.push(FALLBACK_GEMINI_MODEL.to_string());
+        let mut last_code = 404u16;
+        let mut last_body = err_body;
+        let mut recovered = None;
+        for cand in candidates {
+            if tried.iter().any(|m| m.eq_ignore_ascii_case(&cand)) { continue; }
+            tried.push(cand.clone());
+            let next = post_model(&cand)?;
+            if next.status().is_success() {
+                recovered = Some(next);
+                break;
+            }
+            last_code = next.status().as_u16();
+            last_body = next.text().unwrap_or_default();
+            if last_code != 404 { break; }
+        }
+        if let Some(ok_resp) = recovered {
+            resp = ok_resp;
+        } else {
+            return Err(SttError::EngineFailure(format!("HTTP {last_code}: {}", extract_google_error_message(&last_body))));
+        }
+    } else if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let text = resp.text().unwrap_or_default();
-        return Err(SttError::EngineFailure(format!("HTTP {code}: {}", text.chars().take(260).collect::<String>())));
+        return Err(SttError::EngineFailure(format!("HTTP {code}: {}", extract_google_error_message(&text))));
     }
 
     let mut full = String::new();
-    let reader = BufReader::new(resp);
-    for line_res in reader.lines() {
+    for line_res in BufReader::new(resp).lines() {
         if cancel.load(Ordering::Relaxed) {
             return Err(SttError::EngineFailure("Запрос остановлен пользователем".into()));
         }
         let Ok(line) = line_res else { break };
-        let trimmed = line.trim();
-        let Some(data) = trimmed.strip_prefix("data:") else { continue };
+        let Some(data) = line.trim().strip_prefix("data:") else { continue };
         let payload = data.trim();
-        if payload.is_empty() || payload == "[DONE]" {
-            continue;
-        }
+        if payload.is_empty() || payload == "[DONE]" { continue; }
         if let Ok(v) = serde_json::from_str::<Value>(payload) {
-            if let Some(parts_arr) = v
-                .pointer("/candidates/0/content/parts")
-                .and_then(|p| p.as_array())
-            {
+            if let Some(parts_arr) = v.pointer("/candidates/0/content/parts").and_then(|p| p.as_array()) {
                 for part in parts_arr {
-                    if let Some(delta) = part.get("text").and_then(|t| t.as_str()) {
-                        if !delta.is_empty() {
-                            full.push_str(delta);
-                            on_delta(delta);
-                        }
+                    if let Some(delta) = part.get("text").and_then(|t| t.as_str()).filter(|s| !s.is_empty()) {
+                        full.push_str(delta);
+                        on_delta(delta);
                     }
                 }
             }
@@ -179,7 +181,7 @@ where
 }
 
 /// Streams a local LLM / Vision response via Ollama `/api/chat` (NDJSON) or
-/// OpenAI-compatible `/v1/chat/completions` (SSE), supporting multimodal photos.
+/// OpenAI-compatible `/v1/chat/completions` (SSE), supporting multimodal photos and optional strict JSON decoding.
 #[allow(clippy::too_many_arguments)]
 pub fn stream_local_llm_multimodal<F>(
     endpoint_url: &str,
@@ -189,6 +191,7 @@ pub fn stream_local_llm_multimodal<F>(
     system_prompt: &str,
     user_prompt: &str,
     attachments: &[AiAttachmentInput],
+    force_json: bool,
     cancel: &Arc<AtomicBool>,
     mut on_delta: F,
 ) -> Result<String, SttError>
@@ -199,74 +202,48 @@ where
         return Err(SttError::EngineFailure("Запрос остановлен пользователем".into()));
     }
     let client = build_local_client(endpoint_url, proxy_url, LOCAL_STREAM_TIMEOUT_SECS)?;
-    let model = if model_name.trim().is_empty() {
-        "qwen2.5-vl:7b"
-    } else {
-        model_name.trim()
-    };
+    let model = if model_name.trim().is_empty() { "qwen2.5-vl:7b" } else { model_name.trim() };
 
     if is_ollama_url(endpoint_url) {
         let url = format!("{}/api/chat", ollama_root(endpoint_url));
-        let mut user_msg = json!({
-            "role": "user",
-            "content": user_prompt
-        });
+        let mut user_msg = json!({ "role": "user", "content": user_prompt });
         let imgs: Vec<String> = attachments
             .iter()
             .filter(|a| a.mime_type.to_ascii_lowercase().starts_with("image/"))
-            .map(|a| {
-                let (data, _) = compress_image_for_ai(&a.bytes, &a.mime_type, 1600);
-                STANDARD.encode(&data)
-            })
+            .map(|a| STANDARD.encode(&compress_image_for_ai(&a.bytes, &a.mime_type, 1600).0))
             .collect();
-        if !imgs.is_empty() {
-            user_msg["images"] = json!(imgs);
-        }
-        let body = json!({
+        if !imgs.is_empty() { user_msg["images"] = json!(imgs); }
+        let mut body = json!({
             "model": model,
             "stream": true,
-            "messages": [
-                { "role": "system", "content": system_prompt },
-                user_msg
-            ],
+            "messages": [ { "role": "system", "content": system_prompt }, user_msg ],
             "options": { "temperature": 0.2 }
         });
-        let mut req = client.post(&url).json(&body);
-        if !api_key.trim().is_empty() {
-            req = req.bearer_auth(api_key.trim());
+        if force_json {
+            body["format"] = json!("json");
         }
-        let resp = req
-            .send()
-            .map_err(|e| SttError::EngineFailure(format!("Нет связи с локальным сервером: {e}")))?;
+        let mut req = client.post(&url).json(&body);
+        if !api_key.trim().is_empty() { req = req.bearer_auth(api_key.trim()); }
+        let resp = req.send().map_err(|e| SttError::EngineFailure(format!("Нет связи с локальным сервером: {e}")))?;
         if !resp.status().is_success() {
             let code = resp.status().as_u16();
             let text = resp.text().unwrap_or_default();
-            return Err(SttError::EngineFailure(format!(
-                "Локальный сервер HTTP {code}: {}",
-                text.chars().take(240).collect::<String>()
-            )));
+            return Err(SttError::EngineFailure(format!("Локальный сервер HTTP {code}: {}", text.chars().take(240).collect::<String>())));
         }
         let mut full = String::new();
-        let reader = BufReader::new(resp);
-        for line_res in reader.lines() {
+        for line_res in BufReader::new(resp).lines() {
             if cancel.load(Ordering::Relaxed) {
                 return Err(SttError::EngineFailure("Запрос остановлен пользователем".into()));
             }
             let Ok(line) = line_res else { break };
             let trimmed = line.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
+            if trimmed.is_empty() { continue; }
             if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
-                if let Some(delta) = v.pointer("/message/content").and_then(|c| c.as_str()) {
-                    if !delta.is_empty() {
-                        full.push_str(delta);
-                        on_delta(delta);
-                    }
+                if let Some(delta) = v.pointer("/message/content").and_then(|c| c.as_str()).filter(|s| !s.is_empty()) {
+                    full.push_str(delta);
+                    on_delta(delta);
                 }
-                if v.get("done").and_then(|d| d.as_bool()) == Some(true) {
-                    break;
-                }
+                if v.get("done").and_then(|d| d.as_bool()) == Some(true) { break; }
             }
         }
         if full.trim().is_empty() {
@@ -289,10 +266,7 @@ where
         .filter(|a| a.mime_type.to_ascii_lowercase().starts_with("image/"))
         .map(|a| {
             let (data, mime) = compress_image_for_ai(&a.bytes, &a.mime_type, 1600);
-            json!({
-                "type": "image_url",
-                "image_url": { "url": format!("data:{mime};base64,{}", STANDARD.encode(&data)) }
-            })
+            json!({ "type": "image_url", "image_url": { "url": format!("data:{mime};base64,{}", STANDARD.encode(&data)) } })
         })
         .collect();
     let user_content = if img_parts.is_empty() {
@@ -302,7 +276,7 @@ where
         parts.extend(img_parts);
         json!(parts)
     };
-    let body = json!({
+    let mut body = json!({
         "model": model,
         "stream": true,
         "temperature": 0.2,
@@ -311,40 +285,39 @@ where
             { "role": "user", "content": user_content }
         ]
     });
-    let mut req = client.post(&url).json(&body);
-    if !api_key.trim().is_empty() {
-        req = req.bearer_auth(api_key.trim());
+    if force_json {
+        body["response_format"] = json!({ "type": "json_object" });
     }
-    let resp = req
-        .send()
-        .map_err(|e| SttError::EngineFailure(format!("Нет связи с локальным API: {e}")))?;
+    let send_openai = |payload: &Value| {
+        let mut r = client.post(&url).json(payload);
+        if !api_key.trim().is_empty() { r = r.bearer_auth(api_key.trim()); }
+        r.send().map_err(|e| SttError::EngineFailure(format!("Нет связи с локальным API: {e}")))
+    };
+    let mut resp = send_openai(&body)?;
+    if matches!(resp.status().as_u16(), 400 | 422) && force_json {
+        if let Some(obj) = body.as_object_mut() {
+            obj.remove("response_format");
+        }
+        resp = send_openai(&body)?;
+    }
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let text = resp.text().unwrap_or_default();
-        return Err(SttError::EngineFailure(format!(
-            "Локальный API HTTP {code}: {}",
-            text.chars().take(240).collect::<String>()
-        )));
+        return Err(SttError::EngineFailure(format!("Локальный API HTTP {code}: {}", text.chars().take(240).collect::<String>())));
     }
     let mut full = String::new();
-    let reader = BufReader::new(resp);
-    for line_res in reader.lines() {
+    for line_res in BufReader::new(resp).lines() {
         if cancel.load(Ordering::Relaxed) {
             return Err(SttError::EngineFailure("Запрос остановлен пользователем".into()));
         }
         let Ok(line) = line_res else { break };
-        let trimmed = line.trim();
-        let Some(data) = trimmed.strip_prefix("data:") else { continue };
+        let Some(data) = line.trim().strip_prefix("data:") else { continue };
         let payload = data.trim();
-        if payload.is_empty() || payload == "[DONE]" {
-            continue;
-        }
+        if payload.is_empty() || payload == "[DONE]" { continue; }
         if let Ok(v) = serde_json::from_str::<Value>(payload) {
-            if let Some(delta) = v.pointer("/choices/0/delta/content").and_then(|c| c.as_str()) {
-                if !delta.is_empty() {
-                    full.push_str(delta);
-                    on_delta(delta);
-                }
+            if let Some(delta) = v.pointer("/choices/0/delta/content").and_then(|c| c.as_str()).filter(|s| !s.is_empty()) {
+                full.push_str(delta);
+                on_delta(delta);
             }
         }
     }

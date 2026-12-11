@@ -9,7 +9,7 @@ use std::rc::Rc;
 use voicenote_core::{
     default_offline_vision_catalog, estimate_context_tokens, format_token_count_short,
     is_local_context_overflow, token_badge_tone, AiChatRole, AiContextItemKind, AiEngineKind,
-    LocalLlmProvider,
+    AiTargetKind, LocalLlmProvider,
 };
 use voicenote_infra::{
     find_llama_server_binary, list_local_llm_models, local_llm_server_running_info,
@@ -222,7 +222,15 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
 
 fn project_preview_and_modals(state: &AppState, g: &AiPanelState<'_>) {
     let ap = &state.ai_panel;
-    g.set_preview_note_before(ap.preview_note_before.clone().into());
+    let before_txt = if matches!(
+        ap.active_target,
+        AiTargetKind::ActiveNoteReplace | AiTargetKind::ActiveNoteFragment | AiTargetKind::ActiveNoteAppend
+    ) {
+        ap.preview_note_before.as_str()
+    } else {
+        ""
+    };
+    g.set_preview_note_before(before_txt.into());
     if let Some(prev) = &ap.preview {
         g.set_has_preview(true);
         g.set_preview_reply(prev.reply.clone().into());

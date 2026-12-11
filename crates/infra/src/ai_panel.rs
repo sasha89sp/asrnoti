@@ -1,4 +1,7 @@
-use crate::ai_assistant::{parse_ai_assistant_response, strip_markdown_code_fences};
+use crate::ai_assistant::{
+    extract_fallback_tasks_from_text, is_schema_placeholder, parse_ai_assistant_response,
+    strip_markdown_code_fences,
+};
 use crate::ai_studio_stream::{stream_gemini_multimodal, stream_local_llm_multimodal};
 use crate::batch_tasks::DraftTaskItem;
 use crate::local_llm_client::resolve_llm_target;
@@ -248,22 +251,23 @@ where
             &req.attachments, cancel, on_delta,
         )?,
         AiEngineKind::Pro => stream_gemini_multimodal(
-            api_key, gemini_cfg, "gemini-2.5-pro", &format!("{system_prompt}\n\n{user_prompt}"),
+            api_key, gemini_cfg, "gemini-3.5-pro", &format!("{system_prompt}\n\n{user_prompt}"),
             &req.attachments, cancel, on_delta,
         )?,
         AiEngineKind::Local => {
+            let force_json = !req.ask_only;
             if !cfg!(target_os = "android") && req.local_cfg.provider == LocalLlmProvider::EmbeddedLlamaServer {
                 let (base_v1, model_name, _) = resolve_llm_target(&req.models_dir, &req.local_cfg)?;
                 stream_local_llm_multimodal(
                     &base_v1, "", "", &model_name, &system_prompt, &user_prompt,
-                    &req.attachments, cancel, on_delta,
+                    &req.attachments, force_json, cancel, on_delta,
                 )?
             } else {
                 let ep = if req.local_endpoint_url.trim().is_empty() { &req.local_cfg.endpoint_url } else { &req.local_endpoint_url };
                 let mdl = if req.local_model_name.trim().is_empty() { &req.local_cfg.external_model_name } else { &req.local_model_name };
                 stream_local_llm_multimodal(
                     ep, &req.local_api_key, &gemini_cfg.proxy_url, mdl, &system_prompt, &user_prompt,
-                    &req.attachments, cancel, on_delta,
+                    &req.attachments, force_json, cancel, on_delta,
                 )?
             }
         }
@@ -295,24 +299,28 @@ fn assemble_studio_prompts(req: &AiPanelRequest) -> (String, String) {
         match req.target_kind {
             AiTargetKind::ActiveSheet | AiTargetKind::NewSheet => {
                 sys.push_str(
-                    "Схема JSON: {\"reply\":\"Краткий комментарий\",\"summary\":\"Краткое содержимое фото/PDF (если были вложения)\",\"formula\":\"\",\"rows\":[[\"кол.A\",\"кол.B\",...]],\"edits\":[{\"row\":2,\"cells\":[\"...\"]}]}\n\
-                     Правила: даты ДД.ММ.ГГГГ; числа без валютных знаков (1250.50); новые строки клади в \"rows\", изменения существующих строк в \"edits\" (1-based row).\n",
+                    "Схема JSON: {\"reply\":\"<текст комментария>\",\"summary\":\"<суть фото/PDF или пусто>\",\"formula\":\"\",\"rows\":[[\"<значение1>\",\"<значение2>\"]],\"edits\":[{\"row\":2,\"cells\":[\"<значение1>\"]}]}\n\
+                     Правила: даты ДД.ММ.ГГГГ; числа без валютных знаков (1250.50); новые строки клади в \"rows\", изменения существующих в \"edits\" (1-based row). Не копируй угловые скобки-подсказки.\n",
                 );
             }
             AiTargetKind::Tasks => {
                 sys.push_str(
-                    "Схема JSON: {\"reply\":\"Краткий ответ\",\"summary\":\"\",\"tasks\":[{\"title\":\"\",\"body\":\"\",\"due\":\"ДД.ММ.ГГГГ ЧЧ:ММ\",\"priority\":0,\"recurrence\":\"\",\"tags\":[],\"notebook\":\"\"}]}\n",
+                    "Схема JSON: {\"reply\":\"<краткий отчёт>\",\"summary\":\"\",\"tasks\":[{\"title\":\"<название задачи>\",\"body\":\"<подробности или пусто>\",\"due\":\"ДД.ММ.ГГГГ ЧЧ:ММ\",\"priority\":0,\"recurrence\":\"\",\"tags\":[],\"notebook\":\"\"}]}\n\
+                     Правила: 1) Заполни \"tasks\" ВСЕМИ задачами из контекста или истории диалога (не оставляй \"tasks\":[] и не пиши список только в \"reply\"). \
+                     2) Даты указывай в \"due\" как \"ДД.ММ.ГГГГ ЧЧ:ММ\" (если время не указано — 09:00; без срока — \"\"). \
+                     3) priority: 0..3; recurrence: \"\"|\"daily\"|\"weekly\"|\"monthly\"|\"yearly\".\n",
                 );
             }
             AiTargetKind::ActiveNoteFragment => {
                 sys.push_str(
-                    "Схема JSON: {\"reply\":\"Что изменено\",\"note_markdown\":\"ТОЛЬКО отредактированный выделенный фрагмент (не всю заметку целиком!)\"}\n",
+                    "Схема JSON: {\"reply\":\"<что изменено>\",\"note_markdown\":\"<отредактированный фрагмент в Markdown>\"}\n\
+                     В \"note_markdown\" верни только переписанный выделенный фрагмент (не всю заметку).\n",
                 );
             }
             AiTargetKind::ActiveNoteReplace | AiTargetKind::ActiveNoteAppend | AiTargetKind::NewNote => {
                 sys.push_str(
-                    "Схема JSON: {\"reply\":\"Краткий ответ\",\"summary\":\"\",\"note_markdown\":\"Итоговый Markdown-текст\",\"tasks\":[]}\n\
-                     ВАЖНО: сохраняй все существующие ссылки вложений Joplin формата [имя](:/id) и ![фото](:/id) без изменений!\n",
+                    "Схема JSON: {\"reply\":\"<краткий ответ>\",\"summary\":\"\",\"note_markdown\":\"<готовый Markdown-текст заметки>\"}\n\
+                     Правила: в \"note_markdown\" пиши реальный текст заметки (никогда не копируй подсказки шаблона). Сохраняй все ссылки Joplin [имя](:/id) и ![фото](:/id) без изменений.\n",
                 );
             }
         }
@@ -332,7 +340,7 @@ fn assemble_studio_prompts(req: &AiPanelRequest) -> (String, String) {
         usr.push_str("История текущего диалога:\n");
         let start = req.conversation_history.len().saturating_sub(6);
         for (role, text) in &req.conversation_history[start..] {
-            let clipped: String = text.chars().take(500).collect();
+            let clipped: String = text.chars().take(3500).collect();
             usr.push_str(&format!("{role}: {clipped}\n"));
         }
         usr.push('\n');
@@ -377,55 +385,61 @@ pub fn parse_universal_ai_response(
         ..Default::default()
     };
 
+    let now = Local::now();
     if target_kind == AiTargetKind::Tasks || matches!(mode, AiPanelContextMode::Tasks | AiPanelContextMode::Notes | AiPanelContextMode::Free) {
-        let task_parsed = parse_ai_assistant_response(raw, default_notebook, Local::now());
-        if !task_parsed.draft_tasks.is_empty() {
-            result.draft_tasks = task_parsed.draft_tasks;
-        }
-        if !task_parsed.reply.is_empty() {
-            result.reply = task_parsed.reply;
-        }
+        let task_parsed = parse_ai_assistant_response(raw, default_notebook, now);
+        if !task_parsed.draft_tasks.is_empty() { result.draft_tasks = task_parsed.draft_tasks; }
+        if !task_parsed.reply.is_empty() { result.reply = task_parsed.reply; }
     }
 
-    let mut parsed_ok = false;
     if let Some(slice) = json_obj {
         if let Ok(dto) = serde_json::from_str::<UniversalAiDto>(slice) {
-            parsed_ok = true;
-            if !dto.reply.trim().is_empty() {
+            if !dto.reply.trim().is_empty() && !is_schema_placeholder(&dto.reply) {
                 result.reply = dto.reply.trim().to_string();
             }
-            if !dto.summary.trim().is_empty() {
+            if !dto.summary.trim().is_empty() && !is_schema_placeholder(&dto.summary) {
                 result.extracted_summary = Some(dto.summary.trim().to_string());
             }
-            if !dto.note_markdown.trim().is_empty() {
+            if !dto.note_markdown.trim().is_empty() && !is_schema_placeholder(&dto.note_markdown) {
                 result.note_markdown = Some(dto.note_markdown.trim().to_string());
             }
-            if !dto.formula.trim().is_empty() {
+            if !dto.formula.trim().is_empty() && !is_schema_placeholder(&dto.formula) {
                 result.table_formula = Some(dto.formula.trim().to_string());
             }
             for edit in dto.edits {
-                if edit.cells.iter().any(|c| !c.trim().is_empty()) {
+                if edit.cells.iter().any(|c| !c.trim().is_empty() && !is_schema_placeholder(c)) {
                     result.table_rows.push(AiTableProposedRow {
-                        cells: edit.cells,
-                        row_status: "modified".into(),
+                        cells: edit.cells, row_status: "modified".into(),
                         target_row: Some(edit.row.saturating_sub(1)),
-                        is_duplicate_warning: false,
-                        duplicate_reason: String::new(),
+                        is_duplicate_warning: false, duplicate_reason: String::new(),
                     });
                 }
             }
             for cells in dto.rows {
-                if cells.iter().any(|c| !c.trim().is_empty()) {
+                if cells.iter().any(|c| !c.trim().is_empty() && !is_schema_placeholder(c)) {
                     let dup = existing_sheet.and_then(|sh| detect_duplicate_row(sh, &cells));
                     result.table_rows.push(AiTableProposedRow {
-                        cells,
-                        row_status: "added".into(),
-                        target_row: None,
-                        is_duplicate_warning: dup.is_some(),
-                        duplicate_reason: dup.unwrap_or_default(),
+                        cells, row_status: "added".into(), target_row: None,
+                        is_duplicate_warning: dup.is_some(), duplicate_reason: dup.unwrap_or_default(),
                     });
                 }
             }
+        }
+    }
+
+    if target_kind == AiTargetKind::Tasks {
+        if result.draft_tasks.is_empty() {
+            if let Some(md) = result.note_markdown.as_deref() {
+                result.draft_tasks = extract_fallback_tasks_from_text(md, default_notebook, now);
+            }
+        }
+        if result.draft_tasks.is_empty() {
+            result.draft_tasks = extract_fallback_tasks_from_text(&result.reply, default_notebook, now);
+        }
+        if !result.draft_tasks.is_empty() {
+            result.note_markdown = None;
+        } else if result.note_markdown.is_none() {
+            result.reply = "Модель не вернула список задач в JSON. Нажмите «Повторить (строгий JSON)» или выберите модель побольше (7B+ / Gemini Flash).".into();
         }
     }
 
@@ -433,7 +447,7 @@ pub fn parse_universal_ai_response(
         || !result.draft_tasks.is_empty()
         || !result.table_rows.is_empty()
         || result.table_formula.is_some();
-    result.json_parse_failed = !parsed_ok && !has_structured;
+    result.json_parse_failed = !has_structured;
     result
 }
 

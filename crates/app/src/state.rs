@@ -117,7 +117,7 @@ impl AppState {
         if matches!(config.gemini.stt_model.trim(), "" | "gemini-4-hydrogen" | "gemini-2.5-flash") {
             config.gemini.stt_model = "gemini-3.5-flash-lite".into();
         }
-        if matches!(config.gemini.summary_model.trim(), "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen" | "gemini-2.5-flash") {
+        if matches!(config.gemini.summary_model.trim(), "" | "gemini-3.5-transcribe" | "gemini-4-hydrogen" | "gemini-2.5-flash" | "gemini-2.5-pro") {
             config.gemini.summary_model = "gemini-3.5-flash-lite".into();
         }
 

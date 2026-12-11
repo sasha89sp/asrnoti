@@ -259,7 +259,7 @@ pub fn parse_ai_assistant_response(
         let mut draft_tasks = Vec::new();
         for t in parsed.tasks {
             let title = t.title.trim().to_string();
-            if title.is_empty() || is_technical_or_boilerplate_line(&title) {
+            if title.is_empty() || is_technical_or_boilerplate_line(&title) || is_schema_placeholder(&title) {
                 continue;
             }
             let due_at_ms = parse_flexible_due_string(&t.due, now);
@@ -370,6 +370,63 @@ pub fn is_technical_or_boilerplate_line(line: &str) -> bool {
     )
 }
 
+/// Detects literal JSON schema hints copied verbatim by small local models.
+pub fn is_schema_placeholder(text: &str) -> bool {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let inner = trimmed.trim_matches(|c| matches!(c, '<' | '>' | '"' | '«' | '»')).trim().to_lowercase();
+    matches!(
+        inner.as_str(),
+        "..." | "итоговый markdown-текст" | "готовый markdown-текст заметки"
+            | "только отредактированный выделенный фрагмент"
+            | "только отредактированный выделенный фрагмент (не всю заметку целиком!)"
+            | "отредактированный фрагмент в markdown"
+            | "отредактированный фрагмент в markdown (только фрагмент)"
+            | "краткий ответ" | "краткий комментарий" | "краткий отчёт"
+            | "что изменено" | "название задачи" | "подробности или пусто"
+            | "краткое содержимое фото/pdf (если были вложения)"
+            | "суть фото/pdf или пусто" | "текст комментария"
+            | "формула или пусто" | "значение1" | "значение2"
+            | "кол.a" | "кол.b" | "дд.мм.гггг 09:00" | "дд.мм.гггг чч:мм"
+    )
+}
+
+/// Extracts tasks from numbered, bulleted, checkbox, or dated lines when a small model
+/// places tasks inside `reply` or `note_markdown` while leaving `"tasks": []`.
+pub fn extract_fallback_tasks_from_text(
+    raw_text: &str,
+    default_notebook: &str,
+    now: DateTime<Local>,
+) -> Vec<DraftTaskItem> {
+    let candidate_lines: Vec<&str> = raw_text
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            if line.is_empty() || line.ends_with(':') || line.ends_with('?') {
+                return false;
+            }
+            if is_technical_or_boilerplate_line(line) || is_schema_placeholder(line) {
+                return false;
+            }
+            let has_bullet = line.starts_with("- ") || line.starts_with("* ") || line.starts_with("• ");
+            let first_tok_numbered = line
+                .split_once(|c: char| c == '.' || c == ')')
+                .is_some_and(|(num, rest)| !num.is_empty() && num.len() <= 3 && num.chars().all(|c| c.is_ascii_digit()) && rest.starts_with(' '));
+            has_bullet || first_tok_numbered || parse_flexible_due_string(line, now).is_some()
+        })
+        .collect();
+    if candidate_lines.is_empty() {
+        return Vec::new();
+    }
+    let joined = candidate_lines.join("\n");
+    parse_offline_task_list(&joined, default_notebook, now)
+        .into_iter()
+        .filter(|t| !is_technical_or_boilerplate_line(&t.title) && !is_schema_placeholder(&t.title))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,5 +449,19 @@ mod tests {
         let now = Local.with_ymd_and_hms(2026, 3, 1, 10, 0, 0).unwrap();
         let res = parse_ai_assistant_response("```json\n[]\n```", "Задачи", now);
         assert!(res.draft_tasks.is_empty());
+    }
+
+    #[test]
+    fn detects_schema_placeholders_and_extracts_list_from_reply() {
+        assert!(is_schema_placeholder("Итоговый Markdown-текст"));
+        assert!(is_schema_placeholder("<готовый Markdown-текст заметки>"));
+        assert!(!is_schema_placeholder("## План работы"));
+
+        let now = Local.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap();
+        let reply = "Задачи:\n1. \"11.12.2026\" — Закрыть карту\n2. 15.12.2026 — Оплатить связь";
+        let tasks = extract_fallback_tasks_from_text(reply, "Задачи", now);
+        assert_eq!(tasks.len(), 2);
+        assert_eq!(tasks[0].due_label, "11.12.2026 09:00");
+        assert!(tasks[0].title.contains("Закрыть карту"));
     }
 }

@@ -442,20 +442,20 @@ fn build_transcription_prompt(
     format!("{style}{ts_rule}{dict_rule} Верни только итоговый текст без комментариев.")
 }
 
-fn extract_google_error_message(body: &str) -> String {
+pub(crate) fn extract_google_error_message(body: &str) -> String {
     if let Ok(val) = serde_json::from_str::<Value>(body) {
         if let Some(msg) = val
             .get("error")
             .and_then(|e| e.get("message"))
             .and_then(|m| m.as_str())
         {
-            return truncate_error(msg, 200);
+            return truncate_error(msg, 320);
         }
     }
-    truncate_error(body, 200)
+    truncate_error(body, 320)
 }
 
-fn extract_suggested_model_from_404(err_msg: &str) -> Option<String> {
+pub(crate) fn extract_suggested_model_from_404(err_msg: &str) -> Option<String> {
     let marker = "use models/";
     let idx = err_msg.find(marker)?;
     let rest = &err_msg[idx + marker.len()..];

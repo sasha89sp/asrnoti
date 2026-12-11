@@ -301,42 +301,14 @@ pub fn is_informational_question(prompt: &str) -> bool {
         return false;
     }
     const EDIT_VERBS: &[&str] = &[
-        "добавь",
-        "добавить",
-        "внеси",
-        "внести",
-        "запиши",
-        "разнеси",
-        "измени",
-        "изменить",
-        "поменяй",
-        "замени",
-        "заменить",
-        "перепиши",
-        "исправь",
-        "создай",
-        "сделай",
-        "преобразуй",
-        "перенеси",
-        "оформи",
-        "сократи",
-        "расширь",
-        "структурируй",
-        "вытащи задачи",
-        "выдели задачи",
-        "собери правки",
-        "удали",
-        "обнови",
-        "подставь",
-        "заполни",
-        "add ",
-        "insert ",
-        "edit ",
-        "replace ",
-        "rewrite ",
-        "create ",
-        "update ",
-        "convert ",
+        "добавь", "добавить", "внеси", "внести", "запиши", "разнеси",
+        "измени", "изменить", "поменяй", "замени", "заменить", "перепиши",
+        "переделай", "преврати", "разбей", "разбери", "конвертируй",
+        "вытащи", "выдели", "извлеки", "исправь", "создай", "сделай",
+        "преобразуй", "перенеси", "оформи", "сократи", "расширь",
+        "структурируй", "собери правки", "удали", "обнови", "подставь",
+        "заполни", "add ", "insert ", "edit ", "replace ", "rewrite ",
+        "create ", "update ", "convert ",
     ];
     if EDIT_VERBS.iter().any(|v| low.contains(v)) {
         return false;
@@ -371,6 +343,23 @@ pub fn is_informational_question(prompt: &str) -> bool {
         "analyze ",
     ];
     ASK_PREFIXES.iter().any(|p| low.starts_with(p) || low.contains(&format!(" {p}")))
+}
+
+/// Detects commands that ask AI Studio to produce checklist tasks so Note/Free targets switch to `Tasks`.
+pub fn wants_tasks_target(prompt: &str, action_id: Option<&str>) -> bool {
+    if matches!(action_id, Some("extract_tasks" | "bulk_parse_list" | "split_subtasks" | "prioritize" | "plan_week")) {
+        return true;
+    }
+    let low = prompt.trim().to_lowercase();
+    const TASK_PHRASES: &[&str] = &[
+        "в задач", "как задач", "отдельных задач", "отдельная задача",
+        "создай задач", "создать задач", "создать столько задач", "сделай задач",
+        "переделай в задач", "преврати в задач", "разбери в задач", "разбей на задач",
+        "вытащи задач", "выдели задач", "извлеки задач", "добавь задач",
+        "список задач", "чеклист задач", "чек-лист задач",
+        "extract tasks", "create tasks", "into tasks",
+    ];
+    TASK_PHRASES.iter().any(|p| low.contains(p))
 }
 
 /// Extracts all Joplin resource/audio markdown links (`![alt](:/id)` / `[label](:/id)`)
@@ -474,5 +463,9 @@ mod tests {
         assert!(is_informational_question("Сравни ноябрь и декабрь"));
         assert!(!is_informational_question("Добавь чек на 1250 руб в продукты"));
         assert!(!is_informational_question("Сравни и добавь итог в таблицу"));
+        assert!(!is_informational_question("Тот список переделай в задачи"));
+        assert!(wants_tasks_target("Тот список переделай в задачи таким образом", None));
+        assert!(wants_tasks_target("", Some("extract_tasks")));
+        assert!(!wants_tasks_target("Сколько всего задач в списке?", None));
     }
 }

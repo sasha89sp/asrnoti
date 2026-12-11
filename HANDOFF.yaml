@@ -1,6 +1,6 @@
 project: VoiceNote
 version: 0.8.0
-current_step: 33
+current_step: 34
 step_status: completed
 last_updated: "2026-12-11"
 
@@ -253,6 +253,13 @@ completed_milestones:
       - "Единый мост Локальной LLM (ai_local_bridge.rs, ai_panel_worker.rs, ai_panel_presenter.rs, ai_panel_controller.rs, local_llm_controller.rs, model_download_workers.rs): ИИ-Студия напрямую использует config.local_llm и llama-server.exe без дублирования настроек и фоновой траты ОЗУ; честные индикаторы engine_status_tone и privacy_tone"
       - "Контекст и Slint UI (ai_studio_context.rs, ai_panel_state.slint, ai_panel_drawer.slint, ai_studio_left.slint, ai_studio_composer.slint, ai_studio_modals.slint): при открытии другого объекта старый чат сохраняется в SQLite и стартует новый диалог; добавлены ScrollView скроллбары в ленте и модалках, кнопки ‹ / › и полоса прокрутки для быстрых команд, контрастный баннер статуса и плейсхолдер поля стиля"
 
+  - id: step_34_ai_studio_tasks_json_gemini35_fix
+    title: "ИИ-Студия: создание задач из чата, строгий JSON локальных LLM, очистка БЫЛО-диффа и фикс Gemini HTTP 404"
+    deliverables:
+      - "Gemini 3.5 и 404 фоллбэк (ai_studio_stream.rs, gemini_client.rs, ai_panel.rs, state.rs): заменён FALLBACK_GEMINI_MODEL с gemini-2.5-flash на gemini-3.5-flash-lite, Pro переведён на gemini-3.5-pro, автоизвлечение рекомендованной модели из HTTP 404 ответа Google + цепочка gemini-3.5-flash -> gemini-3.5-flash-lite и авто-миграция устаревших gemini-2.5-flash/pro"
+      - "Автопереключение в Задачи и чистый дифф (ai_studio.rs, ai_panel_worker.rs, ai_studio_context.rs, ai_panel_presenter.rs): расширены EDIT_VERBS, добавлен wants_tasks_target с переключением NewNote/Note на AiTargetKind::Tasks при запросах создания/конвертации задач, сброс preview_note_before в start_new_free_chat/sync_context_mode и скрытие БЫЛО для NewNote/Tasks"
+      - "Строгий JSON, полная история и фильтрация заглушек (ai_studio_stream.rs, ai_panel.rs, ai_assistant.rs): передача format:json / response_format:json_object при !ask_only с откатом 400/422, увеличение окна сообщений истории с 500 до 3500 символов, фильтрация шаблонных заглушек (is_schema_placeholder) и резервный разбор чек-листа из текста ответа (extract_fallback_tasks_from_text) при пустом массиве tasks"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -261,6 +268,6 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все этапы по Шаг 33 реализованы и синхронизированы между Core, Infra, Platform, App и Slint UI."
+  - "Все этапы по Шаг 34 реализованы и синхронизированы между Core, Infra, Platform, App и Slint UI."
   - "Все изменённые файлы .rs/.slint проверены по длине (<= 500 строк по AGENTS.md), содержат 0 заглушек todo!/unimplemented!, 0 непривязанных Slint-коллбэков и согласованные типы/импорты."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK (ENV-001); финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

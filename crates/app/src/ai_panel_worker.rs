@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use voicenote_core::{
     estimate_context_tokens, generate_joplin_id, is_informational_question,
-    is_local_context_overflow, preserve_joplin_links, AiChatRole, AiEngineKind, AiStudioMessage,
-    AiStudioSession, AiTargetKind,
+    is_local_context_overflow, preserve_joplin_links, wants_tasks_target, AiChatRole,
+    AiEngineKind, AiStudioMessage, AiStudioSession, AiTargetKind,
 };
 use voicenote_infra::{
     attachment_sha256_hex, decrypt_queued_payload_e2ee, encrypt_queued_payload_e2ee,
@@ -73,6 +73,18 @@ pub fn dispatch_ai_studio_request(
             && resolved_action.is_none()
             && s.ai_panel.attachments.is_empty()
             && is_informational_question(&resolved_prompt);
+
+        if !ask_only && wants_tasks_target(&resolved_prompt, resolved_action.as_deref()) {
+            if matches!(
+                s.ai_panel.active_target,
+                AiTargetKind::NewNote
+                    | AiTargetKind::ActiveNoteReplace
+                    | AiTargetKind::ActiveNoteAppend
+                    | AiTargetKind::ActiveNoteFragment
+            ) {
+                s.ai_panel.active_target = AiTargetKind::Tasks;
+            }
+        }
 
         let cancel_flag = Arc::new(AtomicBool::new(false));
         s.ai_panel.cancel_flag = cancel_flag.clone();
