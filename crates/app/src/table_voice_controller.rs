@@ -3,7 +3,6 @@ use crate::controller::refresh;
 use crate::presenter::project_to_ui;
 use crate::state::AppState;
 use chrono::Utc;
-use slint::ComponentHandle;
 use std::time::Instant;
 use voicenote_core::{format_cell_ref, Language, RecordingEvaluation};
 use voicenote_infra::{route_transcription_with_local_llm, StreamingRecorder, SttRequest};

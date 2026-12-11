@@ -399,7 +399,8 @@ pub fn spawn_discover_local_models(state: &Arc<Mutex<AppState>>, weak: &Weak<Mai
                     {
                         let preferred = models.iter().find(|m| m.supports_vision).unwrap_or(&models[0]);
                         s.ai_panel.prefs.local_model_name = preferred.name.clone();
-                        let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+                        let prefs = s.ai_panel.prefs.clone();
+                        let _ = s.store.save_ai_studio_prefs(&prefs);
                     }
                     s.ai_panel.discovered_local_models = models;
                 }
@@ -456,7 +457,8 @@ pub fn spawn_pull_ollama_model(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWin
                 match res {
                     Ok(()) => {
                         s.ai_panel.prefs.local_model_name = mid_bg.clone();
-                        let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+                        let prefs = s.ai_panel.prefs.clone();
+                        let _ = s.store.save_ai_studio_prefs(&prefs);
                         s.ai_panel.local_status_text = format!("Модель {mid_bg} успешно загружена и выбрана!");
                         true
                     }

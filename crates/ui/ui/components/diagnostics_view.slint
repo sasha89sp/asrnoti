@@ -25,14 +25,14 @@ component SelectableLogBox inherits Rectangle {
         y: 0px;
         width: parent.width;
         height: parent.height;
-        viewport-width: self.width;
-        viewport-height: max(self.height, inp.preferred-height + 14px);
+        content-width: self.width;
+        content-height: max(self.height, inp.preferred-height + 14px);
 
         TouchArea {
             x: 0px;
             y: 0px;
-            width: flick.viewport-width;
-            height: flick.viewport-height;
+            width: flick.content-width;
+            height: flick.content-height;
             mouse-cursor: MouseCursor.text;
             clicked => { inp.focus(); }
         }
@@ -53,11 +53,11 @@ component SelectableLogBox inherits Rectangle {
         }
     }
 
-    if flick.viewport-height > flick.height : Rectangle {
+    if flick.content-height > flick.height : Rectangle {
         x: parent.width - 6px;
-        y: 3px + (-flick.viewport-y / max(1px, flick.viewport-height - flick.height)) * max(0px, (parent.height - 6px) - max(20px, (parent.height - 6px) * (flick.height / flick.viewport-height)));
+        y: 3px + (-flick.content-y / max(1px, flick.content-height - flick.height)) * max(0px, (parent.height - 6px) - max(20px, (parent.height - 6px) * (flick.height / flick.content-height)));
         width: 4px;
-        height: max(20px, (parent.height - 6px) * (flick.height / flick.viewport-height));
+        height: max(20px, (parent.height - 6px) * (flick.height / flick.content-height));
         border-radius: 2px;
         background: Theme.border-strong;
     }

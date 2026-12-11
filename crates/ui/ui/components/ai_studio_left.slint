@@ -57,12 +57,12 @@ export component AiStudioLeft inherits Rectangle {
 
                 if AiPanelState.context-chips.length > 0 : chips-flick := Flickable {
                     height: 26px;
-                    viewport-width: max(self.width, chips-row.preferred-width);
-                    viewport-height: self.height;
+                    content-width: max(self.width, chips-row.preferred-width);
+                    content-height: self.height;
                     chips-row := HorizontalLayout {
                         x: 0px;
                         y: 0px;
-                        width: chips-flick.viewport-width;
+                        width: chips-flick.content-width;
                         height: chips-flick.height;
                         spacing: 5px;
                         alignment: start;
@@ -138,12 +138,12 @@ export component AiStudioLeft inherits Rectangle {
                 }
                 if AiPanelState.profiles.length > 0 : prof-flick := Flickable {
                     height: 26px;
-                    viewport-width: max(self.width, prof-row.preferred-width);
-                    viewport-height: self.height;
+                    content-width: max(self.width, prof-row.preferred-width);
+                    content-height: self.height;
                     prof-row := HorizontalLayout {
                         x: 0px;
                         y: 0px;
-                        width: prof-flick.viewport-width;
+                        width: prof-flick.content-width;
                         height: prof-flick.height;
                         spacing: 4px;
                         alignment: start;
@@ -256,14 +256,14 @@ export component AiStudioLeft inherits Rectangle {
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
-                viewport-width: self.width;
-                viewport-height: max(self.height, feed-col.preferred-height + 16px);
+                content-width: self.width;
+                content-height: max(self.height, feed-col.preferred-height + 16px);
 
                 feed-col := VerticalLayout {
                     x: 0px;
                     y: 0px;
-                    width: feed-flick.viewport-width;
-                    height: feed-flick.viewport-height;
+                    width: feed-flick.content-width;
+                    height: feed-flick.content-height;
                     alignment: start;
                     padding: 9px;
                     spacing: 8px;
@@ -422,12 +422,12 @@ export component AiStudioLeft inherits Rectangle {
         if AiPanelState.action-chips.length > 0 : qa-flick := Flickable {
             vertical-stretch: 0;
             height: 28px;
-            viewport-width: max(self.width, qa-row.preferred-width);
-            viewport-height: self.height;
+            content-width: max(self.width, qa-row.preferred-width);
+            content-height: self.height;
             qa-row := HorizontalLayout {
                 x: 0px;
                 y: 0px;
-                width: qa-flick.viewport-width;
+                width: qa-flick.content-width;
                 height: qa-flick.height;
                 spacing: 5px;
                 alignment: start;

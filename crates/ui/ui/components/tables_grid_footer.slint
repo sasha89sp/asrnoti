@@ -19,11 +19,11 @@ export component TablesGridFooter inherits VerticalLayout {
         border-color: Theme.accent;
         ctx-flick := Flickable {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
-            viewport-width: max(self.width, ctx-row-bar.preferred-width);
-            viewport-height: self.height;
+            content-width: max(self.width, ctx-row-bar.preferred-width);
+            content-height: self.height;
             ctx-row-bar := HorizontalLayout {
                 x: 0px; y: 0px;
-                width: ctx-flick.viewport-width;
+                width: ctx-flick.content-width;
                 height: ctx-flick.height;
                 padding-left: 8px; padding-right: 8px; spacing: 6px; alignment: start;
                 Text {

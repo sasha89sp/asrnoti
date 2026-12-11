@@ -1,0 +1,356 @@
+   Compiling rusqlite v0.32.1
+   Compiling voicenote-infra v0.8.0 (/home/runner/work/asrnoti/asrnoti/crates/infra)
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/tables_toolbar.slint:37:13
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  37 |             viewport-width: max(self.width, row1-inner.preferred-width);
+warning: voicenote-ui@0.8.0:     |             ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/tables_toolbar.slint:38:13
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  38 |             viewport-height: self.height;
+warning: voicenote-ui@0.8.0:     |             ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/tables_toolbar.slint:194:13
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 194 |             viewport-width: max(self.width, row2-inner.preferred-width);
+warning: voicenote-ui@0.8.0:     |             ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/tables_toolbar.slint:195:13
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 195 |             viewport-height: self.height;
+warning: voicenote-ui@0.8.0:     |             ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/tables_toolbar.slint:41:35
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  41 |                 width: row1-flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                                   ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/tables_toolbar.slint:198:35
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 198 |                 width: row2-flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                                   ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/tables_grid_footer.slint:22:13
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  22 |             viewport-width: max(self.width, ctx-row-bar.preferred-width);
+warning: voicenote-ui@0.8.0:     |             ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/tables_grid_footer.slint:23:13
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  23 |             viewport-height: self.height;
+warning: voicenote-ui@0.8.0:     |             ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/tables_grid_footer.slint:26:34
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  26 |                 width: ctx-flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                                  ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/tables_workspace.slint:219:21
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 219 |                     viewport-width: max(self.width, sheets-bar.preferred-width);
+warning: voicenote-ui@0.8.0:     |                     ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/tables_workspace.slint:220:21
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 220 |                     viewport-height: self.height;
+warning: voicenote-ui@0.8.0:     |                     ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/tables_workspace.slint:223:45
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 223 |                         width: sheets-flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                                             ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/diagnostics_view.slint:28:9
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  28 |         viewport-width: self.width;
+warning: voicenote-ui@0.8.0:     |         ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/diagnostics_view.slint:29:9
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  29 |         viewport-height: max(self.height, inp.preferred-height + 14px);
+warning: voicenote-ui@0.8.0:     |         ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/diagnostics_view.slint:35:27
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  35 |             height: flick.viewport-height;
+warning: voicenote-ui@0.8.0:     |                           ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/diagnostics_view.slint:34:26
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  34 |             width: flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                          ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/diagnostics_view.slint:56:14
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  56 |     if flick.viewport-height > flick.height : Rectangle {
+warning: voicenote-ui@0.8.0:     |              ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/diagnostics_view.slint:60:73
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  60 |         height: max(20px, (parent.height - 6px) * (flick.height / flick.viewport-height));
+warning: voicenote-ui@0.8.0:     |                                                                         ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-y' has been deprecated: Please use 'content-y' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/diagnostics_view.slint:58:26
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  58 | ...   y: 3px + (-flick.viewport-y / max(1px, flick.viewport-height - flick.height)) * max(0px, (parent.height - 6px) - max(20px, (p...
+warning: voicenote-ui@0.8.0:     |                        ^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/diagnostics_view.slint:58:54
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  58 | ...   y: 3px + (-flick.viewport-y / max(1px, flick.viewport-height - flick.height)) * max(0px, (parent.height - 6px) - max(20px, (p...
+warning: voicenote-ui@0.8.0:     |                                                    ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/diagnostics_view.slint:58:178
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  58 | ...max(20px, (parent.height - 6px) * (flick.height / flick.viewport-height)));
+warning: voicenote-ui@0.8.0:     |                                                            ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_composer.slint:17:13
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  17 |             viewport-width: max(self.width, att-row.preferred-width);
+warning: voicenote-ui@0.8.0:     |             ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_composer.slint:18:13
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  18 |             viewport-height: self.height;
+warning: voicenote-ui@0.8.0:     |             ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_composer.slint:91:29
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  91 | ...                   viewport-width: self.width;
+warning: voicenote-ui@0.8.0:     |                       ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_composer.slint:92:29
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  92 | ...                   viewport-height: max(self.height, prompt-inp.preferred-height + 8px);
+warning: voicenote-ui@0.8.0:     |                       ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_composer.slint:22:34
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  22 |                 width: att-flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                                  ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_left.slint:60:21
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  60 |                     viewport-width: max(self.width, chips-row.preferred-width);
+warning: voicenote-ui@0.8.0:     |                     ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_left.slint:61:21
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  61 |                     viewport-height: self.height;
+warning: voicenote-ui@0.8.0:     |                     ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_left.slint:141:21
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 141 |                     viewport-width: max(self.width, prof-row.preferred-width);
+warning: voicenote-ui@0.8.0:     |                     ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_left.slint:142:21
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 142 |                     viewport-height: self.height;
+warning: voicenote-ui@0.8.0:     |                     ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_left.slint:259:17
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 259 |                 viewport-width: self.width;
+warning: voicenote-ui@0.8.0:     |                 ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_left.slint:260:17
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 260 |                 viewport-height: max(self.height, feed-col.preferred-height + 16px);
+warning: voicenote-ui@0.8.0:     |                 ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_left.slint:425:13
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 425 |             viewport-width: max(self.width, qa-row.preferred-width);
+warning: voicenote-ui@0.8.0:     |             ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_left.slint:426:13
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 426 |             viewport-height: self.height;
+warning: voicenote-ui@0.8.0:     |             ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_left.slint:65:44
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  65 |                         width: chips-flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                                            ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_left.slint:146:43
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 146 |                         width: prof-flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                                           ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_left.slint:266:40
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 266 |                     height: feed-flick.viewport-height;
+warning: voicenote-ui@0.8.0:     |                                        ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_left.slint:265:39
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 265 |                     width: feed-flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                                       ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_left.slint:430:33
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 430 |                 width: qa-flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                                 ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_right.slint:155:17
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 155 |                 viewport-width: self.width;
+warning: voicenote-ui@0.8.0:     |                 ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_right.slint:156:17
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 156 |                 viewport-height: max(self.height, right-col.preferred-height + 16px);
+warning: voicenote-ui@0.8.0:     |                 ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_right.slint:162:41
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 162 |                     height: right-flick.viewport-height;
+warning: voicenote-ui@0.8.0:     |                                         ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_right.slint:161:40
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 161 |                     width: right-flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                                        ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_modals.slint:63:21
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  63 |                     viewport-width: self.width;
+warning: voicenote-ui@0.8.0:     |                     ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_modals.slint:64:21
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  64 |                     viewport-height: max(self.height, pick-col.preferred-height + 12px);
+warning: voicenote-ui@0.8.0:     |                     ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_modals.slint:146:21
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 146 |                     viewport-width: self.width;
+warning: voicenote-ui@0.8.0:     |                     ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_modals.slint:147:21
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 147 |                     viewport-height: max(self.height, hist-col.preferred-height + 12px);
+warning: voicenote-ui@0.8.0:     |                     ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_modals.slint:218:17
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 218 |                 viewport-width: self.width;
+warning: voicenote-ui@0.8.0:     |                 ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_modals.slint:219:17
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 219 |                 viewport-height: max(self.height, sm-col.preferred-height + 16px);
+warning: voicenote-ui@0.8.0:     |                 ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_modals.slint:68:44
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  68 |                         height: pick-flick.viewport-height;
+warning: voicenote-ui@0.8.0:     |                                            ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_modals.slint:67:43
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0:  67 |                         width: pick-flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                                           ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_modals.slint:151:44
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 151 |                         height: hist-flick.viewport-height;
+warning: voicenote-ui@0.8.0:     |                                            ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_modals.slint:150:43
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 150 |                         width: hist-flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                                           ^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-height' has been deprecated: Please use 'content-height' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_modals.slint:223:38
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 223 |                     height: sm-flick.viewport-height;
+warning: voicenote-ui@0.8.0:     |                                      ^^^^^^^^^^^^^^^
+warning: voicenote-ui@0.8.0: The property 'viewport-width' has been deprecated: Please use 'content-width' instead
+warning: voicenote-ui@0.8.0:    --> /home/runner/work/asrnoti/asrnoti/crates/ui/ui/components/ai_studio_modals.slint:222:37
+warning: voicenote-ui@0.8.0:     |
+warning: voicenote-ui@0.8.0: 222 |                     width: sm-flick.viewport-width;
+warning: voicenote-ui@0.8.0:     |                                     ^^^^^^^^^^^^^^
+warning: unused import: `slint::ComponentHandle`
+ --> crates/app/src/table_voice_controller.rs:6:5
+  |
+6 | use slint::ComponentHandle;
+  |     ^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error[E0502]: cannot borrow `s` as immutable because it is also borrowed as mutable
+  --> crates/app/src/ai_panel_controller.rs:82:51
+   |
+82 |             let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+   |                     -       --------------------  ^ immutable borrow occurs here
+   |                     |       |
+   |                     |       mutable borrow later used by call
+   |                     mutable borrow occurs here
+
+error[E0502]: cannot borrow `s` as immutable because it is also borrowed as mutable
+   --> crates/app/src/ai_panel_controller.rs:108:51
+    |
+108 |             let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+    |                     -       --------------------  ^ immutable borrow occurs here
+    |                     |       |
+    |                     |       mutable borrow later used by call
+    |                     mutable borrow occurs here
+
+error[E0502]: cannot borrow `s` as immutable because it is also borrowed as mutable
+   --> crates/app/src/ai_panel_controller.rs:231:51
+    |
+231 |             let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+    |                     -       --------------------  ^ immutable borrow occurs here
+    |                     |       |
+    |                     |       mutable borrow later used by call
+    |                     mutable borrow occurs here
+
+error[E0502]: cannot borrow `s` as immutable because it is also borrowed as mutable
+   --> crates/app/src/ai_panel_controller.rs:242:55
+    |
+242 |                 let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+    |                         -       --------------------  ^ immutable borrow occurs here
+    |                         |       |
+    |                         |       mutable borrow later used by call
+    |                         mutable borrow occurs here
+
+error[E0502]: cannot borrow `s` as immutable because it is also borrowed as mutable
+   --> crates/app/src/ai_panel_controller.rs:257:51
+    |
+257 |             let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+    |                     -       --------------------  ^ immutable borrow occurs here
+    |                     |       |
+    |                     |       mutable borrow later used by call
+    |                     mutable borrow occurs here
+
+error[E0502]: cannot borrow `s` as immutable because it is also borrowed as mutable
+   --> crates/app/src/ai_panel_worker.rs:402:63
+    |
+402 |                         let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+    |                                 -       --------------------  ^ immutable borrow occurs here
+    |                                 |       |
+    |                                 |       mutable borrow later used by call
+    |                                 mutable borrow occurs here
+
+error[E0502]: cannot borrow `s` as immutable because it is also borrowed as mutable
+   --> crates/app/src/ai_panel_worker.rs:459:63
+    |
+459 |                         let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+    |                                 -       --------------------  ^ immutable borrow occurs here
+    |                                 |       |
+    |                                 |       mutable borrow later used by call
+    |                                 mutable borrow occurs here
+
+For more information about this error, try `rustc --explain E0502`.
+warning: `voicenote-app` (lib) generated 1 warning
+error: could not compile `voicenote-app` (lib) due to 7 previous errors; 1 warning emitted
+note: If the build failed due to a missing target, you can run this command:
+note: 
+note:     rustup target install aarch64-linux-android
+Error: Process completed with exit code 101.

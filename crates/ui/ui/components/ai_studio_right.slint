@@ -152,14 +152,14 @@ export component AiStudioRight inherits Rectangle {
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
-                viewport-width: self.width;
-                viewport-height: max(self.height, right-col.preferred-height + 16px);
+                content-width: self.width;
+                content-height: max(self.height, right-col.preferred-height + 16px);
 
                 right-col := VerticalLayout {
                     x: 0px;
                     y: 0px;
-                    width: right-flick.viewport-width;
-                    height: right-flick.viewport-height;
+                    width: right-flick.content-width;
+                    height: right-flick.content-height;
                     alignment: start;
                     padding: 10px;
                     spacing: 8px;

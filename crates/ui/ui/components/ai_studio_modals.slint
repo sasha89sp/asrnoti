@@ -60,12 +60,12 @@ export component AiContextPickerModal inherits Rectangle {
 
                 pick-flick := Flickable {
                     x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    viewport-width: self.width;
-                    viewport-height: max(self.height, pick-col.preferred-height + 12px);
+                    content-width: self.width;
+                    content-height: max(self.height, pick-col.preferred-height + 12px);
                     pick-col := VerticalLayout {
                         x: 0px; y: 0px;
-                        width: pick-flick.viewport-width;
-                        height: pick-flick.viewport-height;
+                        width: pick-flick.content-width;
+                        height: pick-flick.content-height;
                         alignment: start;
                         padding: 6px;
                         spacing: 4px;
@@ -143,12 +143,12 @@ export component AiHistoryModal inherits Rectangle {
 
                 hist-flick := Flickable {
                     x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    viewport-width: self.width;
-                    viewport-height: max(self.height, hist-col.preferred-height + 12px);
+                    content-width: self.width;
+                    content-height: max(self.height, hist-col.preferred-height + 12px);
                     hist-col := VerticalLayout {
                         x: 0px; y: 0px;
-                        width: hist-flick.viewport-width;
-                        height: hist-flick.viewport-height;
+                        width: hist-flick.content-width;
+                        height: hist-flick.content-height;
                         alignment: start;
                         padding: 6px;
                         spacing: 5px;
@@ -215,12 +215,12 @@ export component AiStyleModelsModal inherits Rectangle {
 
             sm-flick := Flickable {
                 vertical-stretch: 1;
-                viewport-width: self.width;
-                viewport-height: max(self.height, sm-col.preferred-height + 16px);
+                content-width: self.width;
+                content-height: max(self.height, sm-col.preferred-height + 16px);
                 sm-col := VerticalLayout {
                     x: 0px; y: 0px;
-                    width: sm-flick.viewport-width;
-                    height: sm-flick.viewport-height;
+                    width: sm-flick.content-width;
+                    height: sm-flick.content-height;
                     alignment: start;
                     spacing: 10px;
 

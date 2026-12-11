@@ -79,7 +79,8 @@ pub fn bind_ai_panel_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         let need_discover = if let Ok(mut s) = st.lock() {
             s.ai_panel.engine = AiEngineKind::from_key(eng.as_str());
             s.ai_panel.prefs.engine_key = s.ai_panel.engine.as_key().into();
-            let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+            let prefs = s.ai_panel.prefs.clone();
+            let _ = s.store.save_ai_studio_prefs(&prefs);
             s.ai_panel.error_text.clear();
             s.ai_panel.engine == AiEngineKind::Local && !s.ai_panel.local_server_checked
         } else { false };
@@ -105,7 +106,8 @@ pub fn bind_ai_panel_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             let clamped = r.clamp(0.32, 0.68);
             s.ai_panel.split_ratio = clamped;
             s.ai_panel.prefs.split_ratio_pct = (clamped * 100.0).round() as u8;
-            let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+            let prefs = s.ai_panel.prefs.clone();
+            let _ = s.store.save_ai_studio_prefs(&prefs);
         }
     });
 
@@ -228,7 +230,8 @@ fn bind_models_and_preview_callbacks(g: &AiPanelState<'_>, state: &Arc<Mutex<App
         if let Ok(mut s) = st.lock() {
             s.ai_panel.prefs.local_model_name = mid.to_string();
             s.ai_panel.error_text.clear();
-            let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+            let prefs = s.ai_panel.prefs.clone();
+            let _ = s.store.save_ai_studio_prefs(&prefs);
         }
         refresh(&st, &w);
     });
@@ -239,7 +242,8 @@ fn bind_models_and_preview_callbacks(g: &AiPanelState<'_>, state: &Arc<Mutex<App
             let ep = u.global::<AiPanelState>().get_local_endpoint_input().trim().to_string();
             if !ep.is_empty() {
                 s.ai_panel.prefs.local_endpoint_url = ep;
-                let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+                let prefs = s.ai_panel.prefs.clone();
+                let _ = s.store.save_ai_studio_prefs(&prefs);
             }
         }
         spawn_discover_local_models(&st, &w);
@@ -254,7 +258,8 @@ fn bind_models_and_preview_callbacks(g: &AiPanelState<'_>, state: &Arc<Mutex<App
             s.ai_panel.prefs.style_prompt = style.trim().to_string();
             let ep = endpoint.trim().to_string();
             if !ep.is_empty() { s.ai_panel.prefs.local_endpoint_url = ep; }
-            let _ = s.store.save_ai_studio_prefs(&s.ai_panel.prefs);
+            let prefs = s.ai_panel.prefs.clone();
+            let _ = s.store.save_ai_studio_prefs(&prefs);
             s.set_toast("Настройки ИИ-Студии сохранены", None);
         }
         refresh(&st, &w);

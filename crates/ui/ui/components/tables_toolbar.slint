@@ -34,11 +34,11 @@ export component TablesToolbar inherits Rectangle {
             height: 28px;
             vertical-stretch: 0;
             min-width: 0px;
-            viewport-width: max(self.width, row1-inner.preferred-width);
-            viewport-height: self.height;
+            content-width: max(self.width, row1-inner.preferred-width);
+            content-height: self.height;
             row1-inner := HorizontalLayout {
                 x: 0px; y: 0px;
-                width: row1-flick.viewport-width;
+                width: row1-flick.content-width;
                 height: 28px;
                 spacing: 6px;
                 alignment: space-between;
@@ -191,11 +191,11 @@ export component TablesToolbar inherits Rectangle {
             height: 28px;
             vertical-stretch: 0;
             min-width: 0px;
-            viewport-width: max(self.width, row2-inner.preferred-width);
-            viewport-height: self.height;
+            content-width: max(self.width, row2-inner.preferred-width);
+            content-height: self.height;
             row2-inner := HorizontalLayout {
                 x: 0px; y: 0px;
-                width: row2-flick.viewport-width;
+                width: row2-flick.content-width;
                 height: 28px;
                 spacing: 3px;
                 alignment: start;

@@ -14,12 +14,12 @@ export component AiStudioComposer inherits Rectangle {
         if AiPanelState.attached-files.length > 0 : att-flick := Flickable {
             vertical-stretch: 0;
             height: 26px;
-            viewport-width: max(self.width, att-row.preferred-width);
-            viewport-height: self.height;
+            content-width: max(self.width, att-row.preferred-width);
+            content-height: self.height;
             att-row := HorizontalLayout {
                 x: 0px;
                 y: 0px;
-                width: att-flick.viewport-width;
+                width: att-flick.content-width;
                 height: att-flick.height;
                 spacing: 5px;
                 alignment: start;
@@ -88,8 +88,8 @@ export component AiStudioComposer inherits Rectangle {
                             y: 0px;
                             width: parent.width;
                             height: parent.height;
-                            viewport-width: self.width;
-                            viewport-height: max(self.height, prompt-inp.preferred-height + 8px);
+                            content-width: self.width;
+                            content-height: max(self.height, prompt-inp.preferred-height + 8px);
 
                             prompt-inp := TextInput {
                                 x: 2px;

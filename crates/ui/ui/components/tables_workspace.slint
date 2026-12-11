@@ -216,11 +216,11 @@ export component TablesWorkspace inherits Rectangle {
 
                 sheets-flick := Flickable {
                     x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    viewport-width: max(self.width, sheets-bar.preferred-width);
-                    viewport-height: self.height;
+                    content-width: max(self.width, sheets-bar.preferred-width);
+                    content-height: self.height;
                     sheets-bar := HorizontalLayout {
                         x: 0px; y: 0px;
-                        width: sheets-flick.viewport-width;
+                        width: sheets-flick.content-width;
                         height: sheets-flick.height;
                         padding-left: 8px; padding-right: 8px; spacing: 6px;
                         alignment: space-between;
