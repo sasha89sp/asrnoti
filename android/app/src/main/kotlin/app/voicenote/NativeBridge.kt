@@ -55,6 +55,7 @@ object NativeBridge {
             return try {
                 nativeInitHost()
                 hostInitialized = true
+                writeBootLog(context, "NativeBridge.initHost -> OK")
                 true
             } catch (err: Throwable) {
                 val detail = "nativeInitHost failed: ${err.javaClass.simpleName}: ${err.message}"
@@ -68,10 +69,14 @@ object NativeBridge {
     }
 
     fun writeBootLog(context: Context, message: String) {
+        Log.i("VoiceNote", message)
         try {
             val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
             val dir = context.getExternalFilesDir(null) ?: context.filesDir
             val logFile = File(dir, "voicenote_boot.log")
+            if (logFile.exists() && logFile.length() > 65_536L) {
+                logFile.writeText("")
+            }
             logFile.appendText("[$ts] $message\n")
         } catch (_: Exception) {
         }

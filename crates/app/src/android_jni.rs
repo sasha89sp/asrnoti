@@ -453,16 +453,14 @@ mod jni_exports {
         fn __android_log_write(prio: i32, tag: *const u8, text: *const u8) -> i32;
     }
 
-    pub fn log_android_error(msg: &str) {
+    pub fn log_android_prio(prio: i32, msg: &str) {
         if let (Ok(tag), Ok(text)) = (std::ffi::CString::new("VoiceNote"), std::ffi::CString::new(msg)) {
-            unsafe {
-                __android_log_write(6, tag.as_ptr() as *const u8, text.as_ptr() as *const u8);
-            }
+            unsafe { __android_log_write(prio, tag.as_ptr() as *const u8, text.as_ptr() as *const u8); }
         }
     }
 
     pub fn report_startup_error_to_java(msg: &str) {
-        log_android_error(msg);
+        log_android_prio(6, msg);
         let _ = with_bridge_class(|env, cls| {
             if let Ok(j_msg) = env.new_string(msg) {
                 let _ = env.call_static_method(
@@ -483,6 +481,11 @@ pub fn report_android_startup_error(msg: &str) {
 
 #[cfg(target_os = "android")]
 pub fn log_android_diagnostic(msg: &str) {
-    jni_exports::log_android_error(msg);
+    jni_exports::log_android_prio(6, msg);
+}
+
+#[cfg(target_os = "android")]
+pub fn log_android_info(msg: &str) {
+    jni_exports::log_android_prio(4, msg);
 }
 

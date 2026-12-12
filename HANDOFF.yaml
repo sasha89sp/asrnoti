@@ -1,6 +1,6 @@
 project: VoiceNote
 version: 0.8.0
-current_step: 36
+current_step: 37
 step_status: completed
 last_updated: "2026-12-12"
 
@@ -275,14 +275,22 @@ completed_milestones:
       - "UI и контроллер переключения GPU (app_prefs_state.slint, i18n_llm.slint, settings_local_llm.slint, ai_studio_modals.slint, prefs_controller.rs, ai_local_bridge.rs, model_download_workers.rs): переключатель Авто | CUDA | Vulkan | CPU в Настройках и модальном окне, автоостановка llama-server при смене бэкенда, индикатор несоответствия сборки и кнопка «Поставить под GPU»"
       - "Чистый Свободный чат, явные Задачи и защита от галлюцинаций (config.rs, settings_workspace_card.slint, ai_panel_controller.rs, ai_studio.rs, ai_panel.rs, ai_studio_context.rs, ai_panel_worker.rs, ai_panel_presenter.rs, ai_studio_composer.slint, ai_studio_right.slint): открытие «✦ ИИ-Студии» из сайдбара в режиме «Свободный чат» по умолчанию с настройкой (ai_studio_sidebar_captures_context), строгое создание задач только при явном запросе (wants_tasks_target + wants_note_target + фильтр парсера target_kind == Tasks), корректная маршрутизация вежливых команд («Можешь создать заметку...»), запрет галлюцинаций в режиме вопроса, активация «Применить» строго по наличию структурированных правок (has_preview) и блокировка повторных/пустых отправок"
 
+  - id: step_37_ci_fixes_and_android_launch_hardening
+    title: "Фикс ошибок компиляции CI и устранение молчаливого вылета Android APK при запуске"
+    deliverables:
+      - "Фикс ошибок сборки Windows/Android CI: переименован неиспользуемый аргумент _mode в crates/infra/src/ai_panel.rs, согласован тип expected_rev: Option<u64> в crates/app/src/ai_studio_context.rs и устранён конфликт заимствования E0502 в crates/app/src/local_llm_controller.rs"
+      - "Изоляция target-зависимостей Slint (Cargo.toml, crates/app/Cargo.toml): снят default-features на уровне workspace (оставлены compat-1-2, std), для Windows/desktop оставлены backend-default + renderer-femtovg + accessibility, для Android — только backend-android-activity-06 + renderer-femtovg + renderer-software без winit/accesskit"
+      - "Защита 1 МБ стека android_main и программный фоллбэк (crates/app/src/lib.rs, android_jni.rs, presenter_editor.rs): AppState::bootstrap + create_platform_adapter вынесены в поток со стеком 8 МБ, тяжёлые шаги разделены #[inline(never)], добавлен повторный запуск MainWindow через SLINT_BACKEND=android-activity-software и пропуск вызова restore_editor_view для пустого начального редактора"
+      - "Диагностика запуска Android (NativeBridge.kt, MainActivity.kt, android_jni.rs, android/app/build.gradle.kts): пошаговое логирование этапов старта в Log.i/__android_log_write (тег VoiceNote) и ротируемый voicenote_boot.log, перехват исключений super.onCreate с видимым AlertDialog вместо тихого падения и обновление versionCode = 9 / versionName = 0.8.0"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
   tasks:
     - "Запушить изменения и проверить зелёные сборки build-windows.yml и build-android.yml"
-    - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) и кнопку «Поставить под GPU» на Windows с RTX 4060"
+    - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на Windows (RTX 4060) и Android-устройстве"
 
 verification_notes:
-  - "Все этапы по Шаг 36 реализованы и синхронизированы между Core, Infra, Platform, App и Slint UI."
-  - "Все файлы .rs и .slint в crates/ проверены по длине (строго <= 500 строк по AGENTS.md), содержат 0 заглушек todo!/unimplemented!, 0 устаревших viewport-x/y, 0 несвязанных Slint-коллбэков и согласованные Rust/Slint типы."
+  - "Все этапы по Шаг 37 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin и Slint UI."
+  - "Все модифицированные файлы .rs, .slint и .kt проверены по длине (строго <= 500 строк по AGENTS.md), содержат 0 заглушек todo!/unimplemented! и согласованные типы."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

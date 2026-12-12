@@ -375,7 +375,7 @@ struct UniversalAiDto {
 }
 
 pub fn parse_universal_ai_response(
-    mode: AiPanelContextMode,
+    _mode: AiPanelContextMode,
     target_kind: AiTargetKind,
     raw: &str,
     default_notebook: &str,

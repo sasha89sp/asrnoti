@@ -19,10 +19,12 @@ voicenote-platform = { path = "../platform" }
 voicenote-ui = { path = "../ui" }
 chrono.workspace = true
 serde_json.workspace = true
-slint.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+slint = { version = "1.9", default-features = false, features = ["compat-1-2", "std", "backend-default", "renderer-femtovg", "accessibility"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-slint = { version = "1.9", features = ["backend-android-activity-06", "renderer-femtovg", "renderer-software"] }
+slint = { version = "1.9", default-features = false, features = ["compat-1-2", "std", "backend-android-activity-06", "renderer-femtovg", "renderer-software"] }
 jni.workspace = true
 
 [target.'cfg(target_os = "windows")'.build-dependencies]

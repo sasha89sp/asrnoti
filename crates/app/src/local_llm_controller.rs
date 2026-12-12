@@ -266,8 +266,9 @@ pub fn bind_local_llm_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 s.local_llm_ui.runtime_downloading = true;
                 s.local_llm_ui.runtime_progress = 2;
                 s.local_llm_ui.error.clear();
-                s.push_log(format!("Запущена загрузка llama-server.exe ({})", s.config.local_llm.gpu_backend.label_ru()));
-                s.set_toast(format!("Загрузка llama-server.exe ({})…", s.config.local_llm.gpu_backend.label_ru()), None);
+                let gpu_lbl = s.config.local_llm.gpu_backend.label_ru();
+                s.push_log(format!("Запущена загрузка llama-server.exe ({gpu_lbl})"));
+                s.set_toast(format!("Загрузка llama-server.exe ({gpu_lbl})…"), None);
                 Some((
                     s.platform.paths().models_dir.clone(),
                     s.config.gemini.proxy_url.clone(),

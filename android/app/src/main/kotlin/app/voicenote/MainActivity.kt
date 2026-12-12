@@ -41,13 +41,12 @@ class MainActivity : NativeActivity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installCrashLogger()
+        NativeBridge.writeBootLog(this, "MainActivity.onCreate start (SDK=${Build.VERSION.SDK_INT})")
         val nativeOk = NativeBridge.initHost(this)
         NativeBridge.attachActivity(this)
         if (!nativeOk) {
-            NativeBridge.writeBootLog(
-                this,
-                "MainActivity.onCreate: native library failed before super.onCreate: ${NativeBridge.lastLoadError}"
-            )
+            val msg = NativeBridge.lastLoadError ?: "Не удалось загрузить libvoicenote_app.so"
+            NativeBridge.writeBootLog(this, "MainActivity.onCreate: native load failed: $msg")
         }
         try {
             super.onCreate(savedInstanceState)
@@ -57,7 +56,17 @@ class MainActivity : NativeActivity(), SensorEventListener {
             val trace = sw.toString()
             Log.e("VoiceNote", "NativeActivity.onCreate crashed", err)
             NativeBridge.writeBootLog(this, "NativeActivity.onCreate CRASH:\n$trace")
-            throw err
+            NativeBridge.reportStartupError(
+                NativeBridge.lastLoadError ?: "${err.javaClass.simpleName}: ${err.message}"
+            )
+            return
+        }
+        NativeBridge.writeBootLog(this, "MainActivity.onCreate super.onCreate OK")
+        if (!nativeOk) {
+            NativeBridge.reportStartupError(
+                NativeBridge.lastLoadError ?: "Не удалось инициализировать NativeBridge"
+            )
+            return
         }
         TaskReminderScheduler.ensureChannels(this)
 

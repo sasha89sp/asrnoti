@@ -65,35 +65,138 @@ use voicenote_platform::{
 };
 use voicenote_ui::MainWindow;
 
-pub fn run_app(
-    override_data_dir: Option<PathBuf>,
-    start_minimized: bool,
-) -> Result<(), slint::PlatformError> {
-    let platform = create_platform_adapter(override_data_dir);
-    let is_desktop = !platform.is_mobile();
-    if is_desktop {
-        let _ = start_windows_tray();
+#[cfg(target_os = "android")]
+fn boot_info(msg: &str) {
+    android_jni::log_android_info(msg);
+}
+
+#[cfg(not(target_os = "android"))]
+fn boot_info(_msg: &str) {}
+
+#[inline(never)]
+fn bootstrap_shared_state(override_data_dir: Option<PathBuf>) -> Arc<Mutex<state::AppState>> {
+    let dir_fallback = override_data_dir.clone();
+    let spawned = std::thread::Builder::new()
+        .name("voicenote-boot".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let platform = create_platform_adapter(override_data_dir);
+            Arc::new(Mutex::new(state::AppState::bootstrap(platform)))
+        });
+    match spawned {
+        Ok(handle) => match handle.join() {
+            Ok(shared) => shared,
+            Err(payload) => std::panic::resume_unwind(payload),
+        },
+        Err(_) => {
+            let platform = create_platform_adapter(dir_fallback);
+            Arc::new(Mutex::new(state::AppState::bootstrap(platform)))
+        }
     }
+}
 
-    let app_state = Arc::new(Mutex::new(state::AppState::bootstrap(platform)));
+#[inline(never)]
+fn build_main_window() -> Result<MainWindow, slint::PlatformError> {
+    match MainWindow::new() {
+        Ok(win) => Ok(win),
+        Err(err) => {
+            #[cfg(target_os = "android")]
+            {
+                android_jni::log_android_diagnostic(&format!(
+                    "MainWindow::new failed on primary renderer: {err}; trying software fallback"
+                ));
+                std::env::set_var("SLINT_BACKEND", "android-activity-software");
+                MainWindow::new()
+            }
+            #[cfg(not(target_os = "android"))]
+            Err(err)
+        }
+    }
+}
 
-    let window = MainWindow::new()?;
+#[inline(never)]
+fn apply_initial_ui_state(
+    app_state: &Arc<Mutex<state::AppState>>,
+    window: &MainWindow,
+    is_desktop: bool,
+    start_minimized: bool,
+) {
     if let Ok(mut s) = app_state.lock() {
         s.window_hidden = is_desktop && start_minimized;
-        appearance_controller::apply_theme_and_accent_to_ui(&s, &window);
+        appearance_controller::apply_theme_and_accent_to_ui(&s, window);
         if is_desktop {
-            appearance_controller::restore_window_geometry(&window, &s.config);
+            appearance_controller::restore_window_geometry(window, &s.config);
         }
         window.set_gemini_api_key(s.gemini_api_key.clone().into());
         window.set_llm_api_key(s.local_llm_api_key.clone().into());
         window.set_webdav_password(s.webdav_password.clone().into());
-        presenter::project_to_ui(&s, &window);
+        presenter::project_to_ui(&s, window);
         window.set_is_locked(s.vault_manager.is_initialized() && !s.vault_manager.is_unlocked());
     }
+}
+
+#[inline(never)]
+fn install_desktop_close_handler(
+    window: &MainWindow,
+    app_state: &Arc<Mutex<state::AppState>>,
+    widget_handle: &widget_controller::TasksWidgetHandle,
+) {
+    let st_close = app_state.clone();
+    let weak_close = window.as_weak();
+    let wh_close = widget_handle.clone();
+    window.window().on_close_requested(move || {
+        if let Some(w) = weak_close.upgrade() {
+            w.invoke_capture_editor_view();
+        }
+        let minimize = if let (Ok(mut s), Some(w)) = (st_close.lock(), weak_close.upgrade()) {
+            s.persist_editor_memory();
+            let min_tray = s.config.windows.minimize_to_tray_on_close;
+            if min_tray {
+                s.window_hidden = true;
+            } else {
+                widget_controller::capture_widget_geometry(&mut s);
+            }
+            appearance_controller::capture_and_save_window_geometry(&w, &mut s);
+            min_tray
+        } else {
+            false
+        };
+        if minimize {
+            if let Some(w) = weak_close.upgrade() {
+                let _ = w.hide();
+            }
+            CloseRequestResponse::KeepWindowShown
+        } else {
+            *wh_close.borrow_mut() = None;
+            crate::table_window_controller::close_detached_table_window();
+            voicenote_infra::shutdown_local_llm_server();
+            let _ = slint::quit_event_loop();
+            CloseRequestResponse::HideWindow
+        }
+    });
+}
+
+pub fn run_app(
+    override_data_dir: Option<PathBuf>,
+    start_minimized: bool,
+) -> Result<(), slint::PlatformError> {
+    let is_desktop = !cfg!(any(target_os = "android", target_os = "ios"));
+    if is_desktop {
+        let _ = start_windows_tray();
+    }
+
+    boot_info("boot: creating AppState on 8MB worker thread");
+    let app_state = bootstrap_shared_state(override_data_dir);
+    boot_info("boot: AppState initialized; constructing MainWindow");
+
+    let window = build_main_window()?;
+    boot_info("boot: MainWindow constructed; projecting UI state");
+    apply_initial_ui_state(&app_state, &window, is_desktop, start_minimized);
 
     let capture = Rc::new(RefCell::new(AudioCaptureController::new()));
     let recorder: Rc<RefCell<Option<StreamingRecorder>>> = Rc::new(RefCell::new(None));
     let widget_handle: widget_controller::TasksWidgetHandle = Rc::new(RefCell::new(None));
+    boot_info("boot: binding callbacks");
     controller::bind_callbacks(
         &window,
         app_state.clone(),
@@ -103,39 +206,7 @@ pub fn run_app(
     );
 
     if is_desktop {
-        let st_close = app_state.clone();
-        let weak_close = window.as_weak();
-        let wh_close = widget_handle.clone();
-        window.window().on_close_requested(move || {
-            if let Some(w) = weak_close.upgrade() {
-                w.invoke_capture_editor_view();
-            }
-            let minimize = if let (Ok(mut s), Some(w)) = (st_close.lock(), weak_close.upgrade()) {
-                s.persist_editor_memory();
-                let min_tray = s.config.windows.minimize_to_tray_on_close;
-                if min_tray {
-                    s.window_hidden = true;
-                } else {
-                    widget_controller::capture_widget_geometry(&mut s);
-                }
-                appearance_controller::capture_and_save_window_geometry(&w, &mut s);
-                min_tray
-            } else {
-                false
-            };
-            if minimize {
-                if let Some(w) = weak_close.upgrade() {
-                    let _ = w.hide();
-                }
-                CloseRequestResponse::KeepWindowShown
-            } else {
-                *wh_close.borrow_mut() = None;
-                crate::table_window_controller::close_detached_table_window();
-                voicenote_infra::shutdown_local_llm_server();
-                let _ = slint::quit_event_loop();
-                CloseRequestResponse::HideWindow
-            }
-        });
+        install_desktop_close_handler(&window, &app_state, &widget_handle);
     }
 
     let _pump_timer = platform_controller::start_platform_event_pump(
@@ -165,6 +236,7 @@ pub fn run_app(
         voicenote_infra::shutdown_local_llm_server();
         res
     } else {
+        boot_info("boot: entering Slint Android window.run()");
         window.run()
     }
 }
@@ -172,6 +244,7 @@ pub fn run_app(
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub fn android_main(app: slint::android::AndroidApp) {
+    android_jni::log_android_info("boot: android_main entered");
     let data_dir = app
         .internal_data_path()
         .or_else(|| app.external_data_path())
@@ -191,6 +264,8 @@ pub fn android_main(app: slint::android::AndroidApp) {
                 return;
             }
             android_jni::log_android_diagnostic(&format!("Slint platform already initialized: {err_txt}"));
+        } else {
+            android_jni::log_android_info("boot: slint::android::init succeeded");
         }
         if let Err(err) = run_app(data_dir, false) {
             let msg = format!("VoiceNote Android run_app failed: {err}");

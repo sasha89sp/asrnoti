@@ -441,7 +441,7 @@ pub fn check_rev_conflicts(s: &AppState) -> Option<String> {
 #[allow(clippy::too_many_arguments)]
 fn mk_ctx(
     id: String, kind: AiContextItemKind, entity_id: String, secondary_id: String,
-    label: String, detail: String, estimated_chars: usize, expected_rev: Option<i64>,
+    label: String, detail: String, estimated_chars: usize, expected_rev: Option<u64>,
 ) -> AiContextItem {
     AiContextItem {
         id, kind, entity_id, secondary_id, label, detail, estimated_chars, expected_rev,
