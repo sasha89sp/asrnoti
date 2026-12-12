@@ -104,6 +104,10 @@ pub fn start_platform_event_pump(
             *c = c.wrapping_add(1);
             *c
         };
+        #[cfg(target_os = "android")]
+        if tick == 1 {
+            crate::android_boot::mark_android_boot_succeeded();
+        }
 
         let live_rms = capture.borrow().current_level();
         if let Ok(mut s) = state.lock() {
@@ -160,12 +164,7 @@ pub fn start_platform_event_pump(
                 window.set_mic_test_pct(0);
                 let en = s.config.language == voicenote_core::Language::En;
                 window.set_mic_test_status_text(
-                    if en {
-                        "Click «Test level»"
-                    } else {
-                        "Нажмите «Проверка уровня»"
-                    }
-                    .into(),
+                    if en { "Click «Test level»" } else { "Нажмите «Проверка уровня»" }.into(),
                 );
             }
 
@@ -188,11 +187,8 @@ pub fn start_platform_event_pump(
 
             if let Some(deadline) = s.toast_expires_at {
                 if Instant::now() >= deadline {
-                    s.toast_message.clear();
-                    s.pending_undo = None;
-                    s.toast_expires_at = None;
-                    window.set_toast_message("".into());
-                    window.set_toast_undoable(false);
+                    s.toast_message.clear(); s.pending_undo = None; s.toast_expires_at = None;
+                    window.set_toast_message("".into()); window.set_toast_undoable(false);
                 }
             }
         }

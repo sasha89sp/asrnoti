@@ -1,13 +1,8 @@
 package app.voicenote
 
-import android.app.AlertDialog
 import android.content.Context
 import android.util.Log
-import java.io.File
 import java.lang.ref.WeakReference
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * JNI bridge connecting Kotlin Android components (MainActivity, ForegroundService,
@@ -37,12 +32,13 @@ object NativeBridge {
             System.loadLibrary("voicenote_app")
             loaded = true
             lastLoadError = null
+            appContext?.let { BootWatchdog.recordStage(it, "System.loadLibrary(voicenote_app) OK") }
             true
         } catch (err: Throwable) {
             val detail = "${err.javaClass.simpleName}: ${err.message}"
             lastLoadError = detail
             Log.e("VoiceNote", "Failed to load libvoicenote_app.so: $detail", err)
-            appContext?.let { writeBootLog(it, "loadLibrary failed: $detail") }
+            appContext?.let { BootWatchdog.markFailed(it, "loadLibrary failed: $detail") }
             false
         }
     }
@@ -50,18 +46,20 @@ object NativeBridge {
     fun isHostInitialized(): Boolean = loaded && hostInitialized
 
     fun initHost(context: Context): Boolean {
-        appContext = context.applicationContext
+        val ctx = context.applicationContext ?: context
+        appContext = ctx
         if (ensureLoaded()) {
             return try {
-                nativeInitHost()
+                val useSoftware = BootWatchdog.isSoftwareModeEnabled(ctx)
+                nativeInitHost(useSoftware)
                 hostInitialized = true
-                writeBootLog(context, "NativeBridge.initHost -> OK")
+                BootWatchdog.recordStage(ctx, "NativeBridge.initHost OK (software=$useSoftware)")
                 true
             } catch (err: Throwable) {
                 val detail = "nativeInitHost failed: ${err.javaClass.simpleName}: ${err.message}"
                 lastLoadError = detail
                 Log.e("VoiceNote", detail, err)
-                writeBootLog(context, detail)
+                BootWatchdog.markFailed(ctx, detail)
                 false
             }
         }
@@ -69,33 +67,40 @@ object NativeBridge {
     }
 
     fun writeBootLog(context: Context, message: String) {
-        Log.i("VoiceNote", message)
-        try {
-            val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-            val dir = context.getExternalFilesDir(null) ?: context.filesDir
-            val logFile = File(dir, "voicenote_boot.log")
-            if (logFile.exists() && logFile.length() > 65_536L) {
-                logFile.writeText("")
-            }
-            logFile.appendText("[$ts] $message\n")
-        } catch (_: Exception) {
-        }
+        BootWatchdog.appendBootLog(context, message)
+    }
+
+    @JvmStatic
+    fun recordBootStage(stage: String) {
+        appContext?.let { BootWatchdog.recordStage(it, stage) }
+    }
+
+    @JvmStatic
+    fun markBootSucceeded() {
+        appContext?.let { BootWatchdog.markRunning(it) }
+        activityRef?.get()?.onNativeBootSucceeded()
     }
 
     @JvmStatic
     fun reportStartupError(message: String) {
         Log.e("VoiceNote", "Startup error: $message")
-        appContext?.let { writeBootLog(it, "STARTUP ERROR: $message") }
-        val act = activityRef?.get() ?: return
-        act.runOnUiThread {
-            if (act.isFinishing || act.isDestroyed) return@runOnUiThread
+        val ctx = activityRef?.get() ?: appContext
+        if (ctx != null) {
+            BootWatchdog.markFailed(ctx, message)
             try {
-                AlertDialog.Builder(act)
-                    .setTitle("VoiceNote — ошибка запуска")
-                    .setMessage("$message\n\nЛог: Android/data/app.voicenote/files/voicenote_boot.log")
-                    .setPositiveButton("OK", null)
-                    .show()
-            } catch (_: Exception) {
+                StartupDiagnosticsActivity.launch(ctx, message)
+            } catch (err: Throwable) {
+                Log.e("VoiceNote", "Failed to open StartupDiagnosticsActivity", err)
+            }
+        }
+        activityRef?.get()?.let { act ->
+            act.runOnUiThread {
+                if (!act.isFinishing && !act.isDestroyed) {
+                    act.finish()
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                }, 450L)
             }
         }
     }
@@ -291,7 +296,7 @@ object NativeBridge {
     }
 
     @JvmStatic
-    private external fun nativeInitHost()
+    private external fun nativeInitHost(useSoftware: Boolean)
 
     @JvmStatic
     private external fun nativeFeedAudioPcm(samples: ShortArray)

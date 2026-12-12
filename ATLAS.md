@@ -143,6 +143,7 @@
 - `crates/app/Cargo.toml` — манифест крейта `voicenote-app` (`bin` + `cdylib` с `jni` для Android).
 - `crates/app/build.rs` — встраивание `voicenote.ico` и `PerMonitorV2` DPI-манифеста `crates/app/assets/voicenote.manifest` в Windows `.exe` через `winresource`.
 - `crates/app/assets/voicenote.manifest` — валидный SxS-манифест Windows (`asm.v1`/`asm.v3`, `PerMonitorV2`).
+- `crates/app/src/android_boot.rs` — преднастройка окружения до `android_main` (`RUST_MIN_STACK=8388608`, опциональный `SLINT_BACKEND=android-activity-software`) и JNI-чекпоинты этапов запуска в `BootWatchdog`.
 - `crates/app/src/android_jni.rs` — экспортируемые `#[no_mangle]` JNI-функции (`Java_app_voicenote_NativeBridge_*`) в `libvoicenote_app.so`.
 - `crates/app/src/appearance_controller.rs` — применение темы и акцента ОС, сохранение геометрии окна, ширины/режима панелей (`save-panel-layout`, `set-sidebar-mode`), метода автозапуска и расписания бэкапов.
 - `crates/app/src/boot_guard.rs` — проверка совместимости `version.meta`, создание автобэкапа `.vnbak` перед обновлением и защита от даунгрейда версии/схемы.
@@ -183,14 +184,17 @@
 
 ## `android/` — Gradle + тонкий Kotlin-слой для `.apk`
 - `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties` — корневая конфигурация Gradle.
-- `android/app/build.gradle.kts` — сборка `.apk` (`arm64-v8a`, `v0.7.0`) с подключением `jniLibs`.
-- `android/app/src/main/AndroidManifest.xml` — манифест с `MainActivity`, `voicenote://toggle`, `voicenote://record`, Share-in, `Foreground Service`, `Quick Settings Tile`, `AppWidget`, `TaskReminderReceiver` и `BootCompletedReceiver`.
-- `android/app/src/main/kotlin/app/voicenote/NativeBridge.kt` — JNI-мост из Kotlin-сервисов в Rust `libvoicenote_app.so`, журнал старта `voicenote_boot.log` и диалог критических ошибок `reportStartupError`.
+- `android/app/build.gradle.kts` — сборка `.apk` (`arm64-v8a`, `v0.8.0`, `versionCode=9`) с подключением `jniLibs`.
+- `android/app/src/main/AndroidManifest.xml` — манифест с чистым трамплином `LauncherActivity` (`MAIN/LAUNCHER` + `@xml/shortcuts`), изолированной диагностикой `StartupDiagnosticsActivity` (`android:process=":diag"`), `MainActivity`, `voicenote://toggle`, `voicenote://record`, Share-in, `Foreground Service`, `Quick Settings Tile`, `AppWidget`, `TaskReminderReceiver` и `BootCompletedReceiver`.
+- `android/app/src/main/kotlin/app/voicenote/BootWatchdog.kt` — межпроцессный сторож этапов старта в `filesDir/boot_guard_state.properties` и синхронно сбрасываемый (`fd.sync()`) журнал `voicenote_boot.log` + сборщик полного диагностического отчёта (версия, ABI, размеры `.so`, логи старта и `crash.log`).
+- `android/app/src/main/kotlin/app/voicenote/LauncherActivity.kt` — чистый Kotlin-трамплин без загрузки `.so`: при незавершённом или аварийном прошлом старте либо по ярлыку «Диагностика» открывает `StartupDiagnosticsActivity` вместо `MainActivity`.
+- `android/app/src/main/kotlin/app/voicenote/StartupDiagnosticsActivity.kt` — изолированный экран диагностики в процессе `:diag` с копированием отчёта в буфер, «Поделиться», перезапуском в Software-режиме (`android-activity-software`) и очисткой логов.
+- `android/app/src/main/kotlin/app/voicenote/NativeBridge.kt` — JNI-мост из Kotlin-сервисов в Rust `libvoicenote_app.so`, передача флага Software-рендерера, фиксация чекпоинтов `recordBootStage`/`markBootSucceeded` и перевод `reportStartupError` в процесс `:diag`.
 - `android/app/src/main/kotlin/app/voicenote/AndroidKeystoreVault.kt` — аппаратное AES-256-GCM хранилище секретов поверх `AndroidKeyStore`.
 - `android/app/src/main/kotlin/app/voicenote/AndroidBiometricHelper.kt` — нативная биометрическая разблокировка (`BiometricPrompt`, API 28+, совместима напрямую с `NativeActivity`).
 - `android/app/src/main/kotlin/app/voicenote/AndroidOsStt.kt` — офлайн-распознавание аудиофайлов через встроенный `SpeechRecognizer` (Android 13+ API 33 `EXTRA_AUDIO_SOURCE` PCM-pipe).
 - `android/app/src/main/kotlin/app/voicenote/PermissionOnboardingHelper.kt` — проверка и запрос разрешений (`RECORD_AUDIO`, `POST_NOTIFICATIONS`, `BLUETOOTH_CONNECT`, исключение батареи) и виброотклик (Haptics).
-- `android/app/src/main/kotlin/app/voicenote/MainActivity.kt` — тонкий наследник `NativeActivity` (перехват необработанных исключений в `voicenote_boot.log`, отложенный запрос разрешений, deep links, Share-in/Share-out, SAF-пикеры, `PROXIMITY_SCREEN_OFF_WAKE_LOCK`, тёмная тема и акцент Material You, Haptics).
+- `android/app/src/main/kotlin/app/voicenote/MainActivity.kt` — тонкий наследник `NativeActivity` (перехват Java-исключений в `:diag`, запуск запроса разрешений строго после первого живого тика UI, deep links, Share-in/Share-out, SAF-пикеры, `PROXIMITY_SCREEN_OFF_WAKE_LOCK`, тёмная тема и акцент Material You, Haptics).
 - `android/app/src/main/kotlin/app/voicenote/RecordingForegroundService.kt` — фоновая служба записи с `WakeLock`, Bluetooth-микрофоном, Haptics и уведомлением «Стоп/Отмена».
 - `android/app/src/main/kotlin/app/voicenote/QuickRecordTileService.kt` — плитка шторки Quick Settings с отображением активной записи из Rust.
 - `android/app/src/main/kotlin/app/voicenote/VoiceNoteWidgetProvider.kt` — интерактивный виджет задач главного экрана Android (`🎙️ / + / ☀🌙 / ↻`, периоды `Сегодня / 7д / 30д / Все`, режим `Вид: дата / список`, завершение в 1 тап и автообновление).
@@ -200,7 +204,7 @@
 - `android/app/src/main/kotlin/app/voicenote/TaskReminderScheduler.kt` — планировщик будильников `AlarmManager` для напоминаний To-Do.
 - `android/app/src/main/kotlin/app/voicenote/TaskReminderReceiver.kt` — приёмник будильников и показ уведомлений задач с переходом в заметку.
 - `android/app/src/main/kotlin/app/voicenote/BootCompletedReceiver.kt` — восстановление напоминаний задач после перезагрузки устройства.
-- `android/app/src/main/res/` (`mipmap-anydpi-v26/`, `drawable/widget_*`, `layout/widget_*`, `layout/activity_quick_task_widget.xml`, `xml/voicenote_widget_info.xml`, `values/`) — векторные иконки, разметка виджета и ресурсы Android.
+- `android/app/src/main/res/` (`mipmap-anydpi-v26/`, `drawable/widget_*`, `layout/widget_*`, `layout/activity_quick_task_widget.xml`, `xml/shortcuts.xml`, `xml/voicenote_widget_info.xml`, `values/`) — векторные иконки, ярлык «Диагностика», разметка виджета и ресурсы Android.
 
 ## Среда предпросмотра AI Studio (не входит в бинарники Rust/Android)
 - `package.json`, `index.html`, `vite.config.ts`, `src/App.tsx`, `public/assets/aistudio/voicenote_rust_slint_ui_simulator_cfd1eaed.html`, `metadata.json` — веб-обвязка среды Google AI Studio Build с встраиванием оригинального интерактивного HTML-симулятора (исключена из сборок Cargo и Gradle).

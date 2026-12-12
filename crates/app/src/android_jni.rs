@@ -22,7 +22,7 @@ mod jni_exports {
     static ANDROID_VM: OnceLock<JavaVM> = OnceLock::new();
     static NATIVE_BRIDGE_CLASS: OnceLock<GlobalRef> = OnceLock::new();
 
-    fn with_bridge_class<R>(f: impl FnOnce(&mut JNIEnv<'_>, JClass<'_>) -> R) -> Option<R> {
+    pub(crate) fn with_bridge_class<R>(f: impl FnOnce(&mut JNIEnv<'_>, JClass<'_>) -> R) -> Option<R> {
         let vm = ANDROID_VM.get()?;
         let cls_ref = NATIVE_BRIDGE_CLASS.get()?;
         let mut env = vm.attach_current_thread().ok()?;
@@ -323,6 +323,7 @@ mod jni_exports {
     pub extern "system" fn Java_app_voicenote_NativeBridge_nativeInitHost(
         env: JNIEnv,
         class: JClass,
+        use_software: jboolean,
     ) {
         if let Ok(vm) = env.get_java_vm() {
             let _ = ANDROID_VM.set(vm);
@@ -330,6 +331,7 @@ mod jni_exports {
         if let Ok(global) = env.new_global_ref(class) {
             let _ = NATIVE_BRIDGE_CLASS.set(global);
         }
+        crate::android_boot::init_android_boot_env(use_software != 0);
         register_external_secret_hooks(ExternalSecretHooks {
             put: jni_put_secret,
             get: jni_get_secret,
@@ -453,39 +455,13 @@ mod jni_exports {
         fn __android_log_write(prio: i32, tag: *const u8, text: *const u8) -> i32;
     }
 
-    pub fn log_android_prio(prio: i32, msg: &str) {
+    pub(crate) fn log_android_prio(prio: i32, msg: &str) {
         if let (Ok(tag), Ok(text)) = (std::ffi::CString::new("VoiceNote"), std::ffi::CString::new(msg)) {
             unsafe { __android_log_write(prio, tag.as_ptr() as *const u8, text.as_ptr() as *const u8); }
         }
     }
-
-    pub fn report_startup_error_to_java(msg: &str) {
-        log_android_prio(6, msg);
-        let _ = with_bridge_class(|env, cls| {
-            if let Ok(j_msg) = env.new_string(msg) {
-                let _ = env.call_static_method(
-                    cls,
-                    "reportStartupError",
-                    "(Ljava/lang/String;)V",
-                    &[JValue::Object(&j_msg)],
-                );
-            }
-        });
-    }
 }
 
 #[cfg(target_os = "android")]
-pub fn report_android_startup_error(msg: &str) {
-    jni_exports::report_startup_error_to_java(msg);
-}
-
-#[cfg(target_os = "android")]
-pub fn log_android_diagnostic(msg: &str) {
-    jni_exports::log_android_prio(6, msg);
-}
-
-#[cfg(target_os = "android")]
-pub fn log_android_info(msg: &str) {
-    jni_exports::log_android_prio(4, msg);
-}
+pub(crate) use jni_exports::{log_android_prio, with_bridge_class};
 

@@ -1,6 +1,6 @@
 project: VoiceNote
 version: 0.8.0
-current_step: 37
+current_step: 38
 step_status: completed
 last_updated: "2026-12-12"
 
@@ -283,6 +283,14 @@ completed_milestones:
       - "Защита 1 МБ стека android_main и программный фоллбэк (crates/app/src/lib.rs, android_jni.rs, presenter_editor.rs): AppState::bootstrap + create_platform_adapter вынесены в поток со стеком 8 МБ, тяжёлые шаги разделены #[inline(never)], добавлен повторный запуск MainWindow через SLINT_BACKEND=android-activity-software и пропуск вызова restore_editor_view для пустого начального редактора"
       - "Диагностика запуска Android (NativeBridge.kt, MainActivity.kt, android_jni.rs, android/app/build.gradle.kts): пошаговое логирование этапов старта в Log.i/__android_log_write (тег VoiceNote) и ротируемый voicenote_boot.log, перехват исключений super.onCreate с видимым AlertDialog вместо тихого падения и обновление versionCode = 9 / versionName = 0.8.0"
 
+  - id: step_38_android_watchdog_and_isolated_diagnostics
+    title: "Изолированная диагностика запуска Android (:diag), трамплин LauncherActivity и 8 МБ стек для MainWindow::new()"
+    deliverables:
+      - "Сторож запуска BootWatchdog.kt: синхронная (fd.sync()) фиксация этапов в boot_guard_state.properties и voicenote_boot.log внутри filesDir и externalFilesDir, детектор оборвавшегося старта (BOOTING/FAILED) и полный сборщик отчёта (устройство, ABI, размеры .so, boot/crash логи)"
+      - "Чистый Kotlin-трамплин LauncherActivity.kt + shortcuts.xml: является точкой MAIN/LAUNCHER без загрузки libvoicenote_app.so; при сбое прошлого запуска или по долгому нажатию на иконку («Диагностика») открывает изолированный экран StartupDiagnosticsActivity"
+      - "Экран StartupDiagnosticsActivity.kt (android:process=\":diag\"): работает даже после SIGSEGV/EGL/JNI крашей, позволяет в 1 тап «Скопировать лог», «Поделиться», «Запуск (Software)», «Повторить запуск» и «Очистить логи»"
+      - "Устранение причин падения самого Android APK (crates/app/src/android_boot.rs, android_jni.rs, lib.rs, platform_controller.rs, MainActivity.kt, NativeBridge.kt): предзадание RUST_MIN_STACK=8388608 и опционального SLINT_BACKEND=android-activity-software в nativeInitHost ДО запуска потока android_main (защита MainWindow::new() от переполнения 1-2 МБ стека), перенос запроса разрешений с 900мс гонки в onNativeBootSucceeded() после первого тика UI и пошаговые чекпоинты от android_main до window.run()"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -291,6 +299,6 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на Windows (RTX 4060) и Android-устройстве"
 
 verification_notes:
-  - "Все этапы по Шаг 37 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin и Slint UI."
-  - "Все модифицированные файлы .rs, .slint и .kt проверены по длине (строго <= 500 строк по AGENTS.md), содержат 0 заглушек todo!/unimplemented! и согласованные типы."
-  - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."
+  - "Все этапы по Шаг 38 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin и Slint UI."
+  - "Все модифицированные файлы .rs, .slint, .xml и .kt проверены по длине (строго <= 500 строк по AGENTS.md), содержат 0 заглушек todo!/unimplemented! и согласованные JNI-сигнатуры."
+  - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после компита."

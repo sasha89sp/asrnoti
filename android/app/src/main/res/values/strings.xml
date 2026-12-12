@@ -30,4 +30,7 @@
     <string name="notification_task_due_body">Наступило время выполнения задачи</string>
     <string name="action_task_done">Выполнить</string>
     <string name="action_task_snooze">Отложить 15м</string>
+    <string name="shortcut_diag_short">Диагностика</string>
+    <string name="shortcut_diag_long">Диагностика запуска VoiceNote</string>
+    <string name="diag_activity_title">VoiceNote — Диагностика запуска</string>
 </resources>

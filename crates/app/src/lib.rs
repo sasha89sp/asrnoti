@@ -9,6 +9,7 @@ pub mod ai_preview_history;
 pub mod ai_studio_apply;
 pub mod ai_studio_context;
 pub mod ai_studio_voice;
+pub mod android_boot;
 pub mod android_jni;
 pub mod appearance_controller;
 pub mod audio_controller;
@@ -66,12 +67,12 @@ use voicenote_platform::{
 use voicenote_ui::MainWindow;
 
 #[cfg(target_os = "android")]
-fn boot_info(msg: &str) {
-    android_jni::log_android_info(msg);
+fn boot_stage(msg: &str) {
+    android_boot::record_android_boot_stage(msg);
 }
 
 #[cfg(not(target_os = "android"))]
-fn boot_info(_msg: &str) {}
+fn boot_stage(_msg: &str) {}
 
 #[inline(never)]
 fn bootstrap_shared_state(override_data_dir: Option<PathBuf>) -> Arc<Mutex<state::AppState>> {
@@ -102,8 +103,8 @@ fn build_main_window() -> Result<MainWindow, slint::PlatformError> {
         Err(err) => {
             #[cfg(target_os = "android")]
             {
-                android_jni::log_android_diagnostic(&format!(
-                    "MainWindow::new failed on primary renderer: {err}; trying software fallback"
+                android_boot::record_android_boot_stage(&format!(
+                    "MainWindow::new failed on primary renderer: {err}; retrying software fallback"
                 ));
                 std::env::set_var("SLINT_BACKEND", "android-activity-software");
                 MainWindow::new()
@@ -185,18 +186,18 @@ pub fn run_app(
         let _ = start_windows_tray();
     }
 
-    boot_info("boot: creating AppState on 8MB worker thread");
+    boot_stage("boot: bootstrap_shared_state start (8MB thread)");
     let app_state = bootstrap_shared_state(override_data_dir);
-    boot_info("boot: AppState initialized; constructing MainWindow");
+    boot_stage("boot: AppState initialized; MainWindow::new start");
 
     let window = build_main_window()?;
-    boot_info("boot: MainWindow constructed; projecting UI state");
+    boot_stage("boot: MainWindow constructed; apply_initial_ui_state start");
     apply_initial_ui_state(&app_state, &window, is_desktop, start_minimized);
+    boot_stage("boot: initial UI state applied; binding callbacks");
 
     let capture = Rc::new(RefCell::new(AudioCaptureController::new()));
     let recorder: Rc<RefCell<Option<StreamingRecorder>>> = Rc::new(RefCell::new(None));
     let widget_handle: widget_controller::TasksWidgetHandle = Rc::new(RefCell::new(None));
-    boot_info("boot: binding callbacks");
     controller::bind_callbacks(
         &window,
         app_state.clone(),
@@ -204,6 +205,7 @@ pub fn run_app(
         recorder.clone(),
         widget_handle.clone(),
     );
+    boot_stage("boot: callbacks bound; starting platform event pump");
 
     if is_desktop {
         install_desktop_close_handler(&window, &app_state, &widget_handle);
@@ -236,7 +238,7 @@ pub fn run_app(
         voicenote_infra::shutdown_local_llm_server();
         res
     } else {
-        boot_info("boot: entering Slint Android window.run()");
+        boot_stage("boot: entering Slint Android window.run()");
         window.run()
     }
 }
@@ -244,7 +246,7 @@ pub fn run_app(
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub fn android_main(app: slint::android::AndroidApp) {
-    android_jni::log_android_info("boot: android_main entered");
+    android_boot::record_android_boot_stage("boot: android_main entered");
     let data_dir = app
         .internal_data_path()
         .or_else(|| app.external_data_path())
@@ -255,22 +257,25 @@ pub fn android_main(app: slint::android::AndroidApp) {
         .unwrap_or_else(|| PathBuf::from("/data/user/0/app.voicenote/files/voicenote/crash.log"));
 
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        android_boot::record_android_boot_stage("boot: slint::android::init start");
         if let Err(err) = slint::android::init(app) {
             let err_txt = format!("{err}");
             if !err_txt.contains("AlreadySet") && !err_txt.to_lowercase().contains("already") {
                 let msg = format!("Slint Android init failed: {err_txt}");
                 let _ = voicenote_platform::append_crash_entry(&crash_log, &msg);
-                android_jni::report_android_startup_error(&msg);
+                android_boot::report_android_startup_error(&msg);
+                std::thread::sleep(std::time::Duration::from_millis(300));
                 return;
             }
-            android_jni::log_android_diagnostic(&format!("Slint platform already initialized: {err_txt}"));
+            android_boot::log_android_diagnostic(&format!("Slint platform already initialized: {err_txt}"));
         } else {
-            android_jni::log_android_info("boot: slint::android::init succeeded");
+            android_boot::record_android_boot_stage("boot: slint::android::init OK");
         }
         if let Err(err) = run_app(data_dir, false) {
             let msg = format!("VoiceNote Android run_app failed: {err}");
             let _ = voicenote_platform::append_crash_entry(&crash_log, &msg);
-            android_jni::report_android_startup_error(&msg);
+            android_boot::report_android_startup_error(&msg);
+            std::thread::sleep(std::time::Duration::from_millis(300));
         }
     }));
 
@@ -287,7 +292,8 @@ pub fn android_main(app: slint::android::AndroidApp) {
             &PathBuf::from("/data/user/0/app.voicenote/files/voicenote/crash.log"),
             &full,
         );
-        android_jni::report_android_startup_error(&full);
+        android_boot::report_android_startup_error(&full);
+        std::thread::sleep(std::time::Duration::from_millis(300));
     }
 }
 
