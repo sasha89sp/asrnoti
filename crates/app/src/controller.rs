@@ -28,7 +28,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use voicenote_core::{EditorViewMode, NoteVariant, ScopeFilter, SortOrder};
-use voicenote_infra::{AudioCaptureController, StreamingRecorder};
+use voicenote_infra::{save_json_atomic, AudioCaptureController, StreamingRecorder};
 use voicenote_ui::MainWindow;
 
 pub fn refresh(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>) {

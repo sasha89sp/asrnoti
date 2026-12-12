@@ -206,6 +206,7 @@ impl AppState {
         event_log.reverse();
 
         let startup_sync_pending = config.webdav.auto_sync_triggers;
+        let (notes_sort_order, todo_sort_order) = (config.notes_sort_order, config.todo_sort_order);
         let mut s = Self {
             platform,
             config,
@@ -225,8 +226,8 @@ impl AppState {
             active_folder: None,
             active_tag: None,
             search_query: String::new(),
-            sort_order: config.notes_sort_order,
-            todo_sort_order: config.todo_sort_order,
+            sort_order: notes_sort_order,
+            todo_sort_order,
             selected_note_id,
             checked_ids: BTreeSet::new(),
             pending_note_move_id: None,
