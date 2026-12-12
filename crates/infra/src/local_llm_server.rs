@@ -236,6 +236,22 @@ pub fn local_llm_server_running_info() -> Option<(u16, String)> {
     Some((guard.port, guard.loaded_model_name.clone()))
 }
 
+/// Returns the OS process ID of the embedded `llama-server` child if currently alive.
+pub fn local_llm_server_pid() -> Option<u32> {
+    let mut guard = server_lock().lock().unwrap_or_else(|p| p.into_inner());
+    let child = guard.child.as_mut()?;
+    if matches!(child.try_wait(), Ok(None)) {
+        Some(child.id())
+    } else {
+        guard.child = None;
+        guard.port = 0;
+        guard.loaded_model_path.clear();
+        guard.loaded_mmproj_path.clear();
+        guard.loaded_model_name.clear();
+        None
+    }
+}
+
 /// Cleanly stops any active embedded `llama-server` process.
 pub fn shutdown_local_llm_server() {
     let mut guard = server_lock().lock().unwrap_or_else(|p| p.into_inner());

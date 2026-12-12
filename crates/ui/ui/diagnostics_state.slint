@@ -1,0 +1,25 @@
+export struct SlowOpUiItem {
+    ts: string,
+    op: string,
+    elapsed-label: string,
+    is-critical: bool,
+}
+
+export global DiagnosticsState {
+    in-out property <string> cpu-now-text: "0.0%";
+    in-out property <string> cpu-peak-text: "Пик: 0.0%";
+    in-out property <string> ram-now-text: "0.0 МБ";
+    in-out property <string> ram-peak-text: "Пик: 0.0 МБ";
+    in-out property <string> ram-delta-text: "+0.0 МБ";
+    in-out property <string> handles-text: "0";
+    in-out property <string> handles-peak-text: "Пик: 0";
+    // 2 = ok (<500), 3 = warning (500..2000), 4 = danger (>2000)
+    in-out property <int> handles-tone: 2;
+    in-out property <string> llama-status-text: "Остановлен";
+    in-out property <bool> llama-running: false;
+    in-out property <[SlowOpUiItem]> slow-ops;
+    in-out property <int> slow-ops-count: 0;
+
+    callback copy-bottleneck-report();
+    callback reset-bottleneck-stats();
+}

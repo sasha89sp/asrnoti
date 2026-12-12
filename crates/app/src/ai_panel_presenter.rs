@@ -231,6 +231,10 @@ fn project_preview_and_modals(state: &AppState, g: &AiPanelState<'_>) {
         ""
     };
     g.set_preview_note_before(before_txt.into());
+    let (hist_idx, hist_total) = crate::ai_preview_history::compute_preview_history_pos(state);
+    g.set_preview_history_index(hist_idx);
+    g.set_preview_history_total(hist_total);
+    g.set_active_preview_msg_id(ap.active_preview_msg_id.clone().into());
     if let Some(prev) = &ap.preview {
         g.set_has_preview(true);
         g.set_preview_reply(prev.reply.clone().into());

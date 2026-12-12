@@ -61,8 +61,8 @@ pub struct AppState {
     pub stt_retry_in_flight: HashSet<String>,
     pub stt_last_retry_at: HashMap<String, Instant>,
     pub reminded_task_ids: HashMap<String, i64>,
-    pub window_hidden: bool, pub append_recording: bool,
-    pub dictation_history: Vec<ClipboardDictationEntry>,
+    pub last_revision_at: HashMap<String, i64>,
+    pub window_hidden: bool, pub append_recording: bool, pub dictation_history: Vec<ClipboardDictationEntry>,
     pub recording_started_at: Option<Instant>,
     pub last_undo_snapshot_at: Option<Instant>,
     pub saved_clipboard_before_md: Option<String>,
@@ -92,14 +92,13 @@ pub struct AppState {
     pub started_at: Instant,
     pub hotkey_status: HotkeyStatus,
     pub android_permissions: AndroidPermissionState,
-    pub diagnostics: ProcessDiagnostics,
+    pub diagnostics: ProcessDiagnostics, pub bottleneck: crate::bottleneck_monitor::BottleneckMonitor,
     pub crash_log_tail: String,
     pub event_log: Vec<String>,
     pub error_count: usize,
     pub downgrade_warning: String,
     pub pending_undo: Option<PendingUndo>,
-    pub toast_message: String,
-    pub toast_expires_at: Option<Instant>,
+    pub toast_message: String, pub toast_expires_at: Option<Instant>,
 }
 
 impl AppState {
@@ -166,6 +165,7 @@ impl AppState {
         if let Ok(purged) = store.purge_old_trash(config.trash_retention_days) {
             if purged > 0 { event_log.push(format!("[db] Автоочистка корзины: удалено {purged} шт.")); }
         }
+        let _ = store.prune_revisions_older_than(config.revision_retention_days);
         let orphan_blobs = cleanup_orphan_blobs(&paths.blobs_dir, store.as_ref());
         if orphan_blobs > 0 { event_log.push(format!("[storage] Удалено сиротских блобов: {orphan_blobs}")); }
 
@@ -225,8 +225,8 @@ impl AppState {
             active_folder: None,
             active_tag: None,
             search_query: String::new(),
-            sort_order: SortOrder::UpdatedDesc,
-            todo_sort_order: SortOrder::DueAsc,
+            sort_order: config.notes_sort_order,
+            todo_sort_order: config.todo_sort_order,
             selected_note_id,
             checked_ids: BTreeSet::new(),
             pending_note_move_id: None,
@@ -241,7 +241,7 @@ impl AppState {
             model_download_error: String::new(),
             stt_retry_in_flight: HashSet::new(),
             stt_last_retry_at: HashMap::new(),
-            reminded_task_ids: HashMap::new(),
+            reminded_task_ids: HashMap::new(), last_revision_at: HashMap::new(),
             window_hidden: false, append_recording: false, dictation_history,
             recording_started_at: None,
             last_undo_snapshot_at: None,
@@ -276,14 +276,11 @@ impl AppState {
                 notifications_granted: true,
                 battery_unrestricted: true,
             },
+            bottleneck: crate::bottleneck_monitor::BottleneckMonitor::new(diagnostics.ram_mb),
             diagnostics,
-            crash_log_tail,
-            event_log,
-            error_count,
+            crash_log_tail, event_log, error_count,
             downgrade_warning: boot_guard.downgrade_warning,
-            pending_undo: None,
-            toast_message: String::new(),
-            toast_expires_at: None,
+            pending_undo: None, toast_message: String::new(), toast_expires_at: None,
         };
         crate::widget_controller::replay_pending_widget_actions(&mut s);
         crate::widget_controller::export_tasks_widget_snapshot(&s);
@@ -376,6 +373,7 @@ impl AppState {
             &self.hotkey_status,
             self.error_count,
         );
+        self.bottleneck.sample_metrics(self.diagnostics.cpu_pct, self.diagnostics.ram_mb);
         self.crash_log_tail = read_crash_log_tail(&self.platform.paths().crash_log_path, 60);
     }
 

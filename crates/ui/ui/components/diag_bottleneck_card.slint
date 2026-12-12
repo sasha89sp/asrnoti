@@ -1,0 +1,190 @@
+import { Theme } from "../theme.slint";
+import { DiagnosticsState } from "../diagnostics_state.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
+
+export component DiagBottleneckCard inherits Rectangle {
+    background: Theme.bg-card;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: "Анализатор узких мест (CPU / RAM / Дескрипторы / >100 мс)";
+                font-size: 13px;
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 6px;
+                FluentButton {
+                    label: "Сбросить пики";
+                    compact: true;
+                    clicked => { DiagnosticsState.reset-bottleneck-stats(); }
+                }
+                FluentButton {
+                    label: "Копировать отчёт";
+                    has-icon: true;
+                    icon: @image-url("../icons/copy.svg");
+                    compact: true;
+                    accent: true;
+                    clicked => { DiagnosticsState.copy-bottleneck-report(); }
+                }
+            }
+        }
+
+        // Row 1: CPU & RAM with session peaks and delta
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.bg-input;
+                VerticalLayout {
+                    padding: 9px;
+                    spacing: 2px;
+                    Text { text: "CPU (сейчас / пик)"; font-size: 10.5px; color: Theme.text-dim; }
+                    Text { text: DiagnosticsState.cpu-now-text; font-size: 14px; font-weight: 700; color: Theme.accent; overflow: elide; }
+                    Text { text: DiagnosticsState.cpu-peak-text; font-size: 10.5px; color: Theme.text-muted; overflow: elide; }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.bg-input;
+                VerticalLayout {
+                    padding: 9px;
+                    spacing: 2px;
+                    Text { text: "RAM (сейчас / пик / Δ)"; font-size: 10.5px; color: Theme.text-dim; }
+                    Text { text: DiagnosticsState.ram-now-text; font-size: 14px; font-weight: 700; color: Theme.accent; overflow: elide; }
+                    Text { text: DiagnosticsState.ram-peak-text + " · " + DiagnosticsState.ram-delta-text; font-size: 10.5px; color: Theme.text-muted; overflow: elide; }
+                }
+            }
+        }
+
+        // Row 2: OS Handles & embedded llama-server status
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.bg-input;
+                VerticalLayout {
+                    padding: 9px;
+                    spacing: 3px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { horizontal-stretch: 1; text: "Дескрипторы ОС (Handles)"; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
+                        StatusBadge {
+                            text: DiagnosticsState.handles-tone == 2 ? "Норма" : (DiagnosticsState.handles-tone == 3 ? "Повышено" : "Утечка?");
+                            tone: DiagnosticsState.handles-tone;
+                        }
+                    }
+                    Text {
+                        text: DiagnosticsState.handles-text + "  (" + DiagnosticsState.handles-peak-text + ")";
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: DiagnosticsState.handles-tone == 4 ? Theme.danger : (DiagnosticsState.handles-tone == 3 ? Theme.warning : Theme.success);
+                        overflow: elide;
+                    }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: Theme.bg-input;
+                VerticalLayout {
+                    padding: 9px;
+                    spacing: 3px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { horizontal-stretch: 1; text: "Локальный llama-server"; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
+                        StatusBadge {
+                            text: DiagnosticsState.llama-running ? "Активен" : "Остановлен";
+                            tone: DiagnosticsState.llama-running ? 2 : 0;
+                        }
+                    }
+                    Text {
+                        text: DiagnosticsState.llama-status-text;
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: DiagnosticsState.llama-running ? Theme.text : Theme.text-muted;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+
+        // Slow operations (>100 ms) list
+        Rectangle {
+            height: 132px;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.bg-input;
+            clip: true;
+
+            VerticalLayout {
+                padding: 8px;
+                spacing: 4px;
+
+                Text {
+                    text: DiagnosticsState.slow-ops-count == 0
+                        ? "Журнал медленных операций (>100 мс): пусто"
+                        : "Медленные операции (>100 мс): \{DiagnosticsState.slow-ops-count}";
+                    font-size: 11px;
+                    font-weight: 600;
+                    color: Theme.text-muted;
+                }
+
+                if DiagnosticsState.slow-ops-count == 0 : Text {
+                    text: "Задержек свыше 100 мс не зафиксировано — интерфейс и фоновые задачи работают плавно.";
+                    font-size: 11px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+
+                if DiagnosticsState.slow-ops-count > 0 : slow-flick := Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: slow-list.preferred-height;
+                    slow-list := VerticalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: slow-flick.width;
+                        spacing: 3px;
+                        for op in DiagnosticsState.slow-ops : HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: op.ts; font-size: 10.5px; color: Theme.text-dim; width: 58px; vertical-alignment: center; }
+                            Text { horizontal-stretch: 1; text: op.op; font-size: 11px; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                            Text {
+                                text: op.elapsed-label;
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: op.is-critical ? Theme.danger : Theme.warning;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

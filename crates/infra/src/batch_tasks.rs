@@ -38,8 +38,9 @@ pub fn parse_offline_task_list(
     default_notebook: &str,
     now: DateTime<Local>,
 ) -> Vec<DraftTaskItem> {
+    let cleaned_raw = crate::ai_response_clean::clean_markdown_line_noise(raw_text);
     let mut out = Vec::new();
-    for raw_line in raw_text.lines() {
+    for raw_line in cleaned_raw.lines() {
         let mut line = raw_line.trim();
         if line.is_empty() || line.starts_with("---") || line.starts_with("===") {
             continue;
@@ -57,7 +58,7 @@ pub fn parse_offline_task_list(
 
         let (due_ms, mut text_clean) = extract_date_and_time_from_line(line, now);
         text_clean = text_clean
-            .trim_start_matches(['-', '—', '–', ':', '|', '\t', ';', ',', ' '])
+            .trim_start_matches(['-', '—', '–', ':', '|', '\t', ';', ',', ' ', '"', '«', '»'])
             .trim()
             .to_string();
 
@@ -86,7 +87,7 @@ pub fn parse_offline_task_list(
             selected: true,
         });
     }
-    out
+    crate::ai_response_clean::deduplicate_draft_tasks(out)
 }
 
 fn strip_leading_numbering(line: &str) -> &str {

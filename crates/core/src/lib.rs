@@ -25,9 +25,10 @@ pub use action_history::{ActionHistory, ActionRecord, MAX_ACTION_HISTORY};
 pub use ai_studio::{
     default_offline_vision_catalog, estimate_context_tokens, extract_joplin_links,
     format_token_count_short, is_informational_question, is_local_context_overflow,
-    is_vision_capable_model, preserve_joplin_links, token_badge_tone, wants_tasks_target,
-    AiChatRole, AiContextItem, AiContextItemKind, AiCustomCommand, AiEngineKind, AiStudioMessage,
-    AiStudioPrefs, AiStudioSession, AiTargetKind, LocalVisionModelEntry,
+    is_vision_capable_model, preserve_joplin_links, token_badge_tone, wants_table_target,
+    wants_tasks_target, AiChatRole, AiContextItem, AiContextItemKind, AiCustomCommand,
+    AiEngineKind, AiStudioMessage, AiStudioPrefs, AiStudioSession, AiTargetKind,
+    LocalVisionModelEntry,
 };
 pub use audio_policy::{
     detect_silence_rms, evaluate_recording_duration, strip_codeword_suffix, RecordingEvaluation,
@@ -50,8 +51,8 @@ pub use editor_state::{
     PersistedEditorSelection,
 };
 pub use events::{
-    filter_and_sort_notes, group_notes_by_day, AppCommand, AppEvent, DayGroup, EditorViewMode,
-    NoteVariant, ScopeFilter, SettingsTab, SortOrder,
+    filter_and_sort_notes, filter_and_sort_notes_with_options, group_notes_by_day, AppCommand,
+    AppEvent, DayGroup, EditorViewMode, NoteVariant, ScopeFilter, SettingsTab, SortOrder,
 };
 pub use integrity::{
     compute_integrity_summary, compute_integrity_summary_full, normalize_line_endings,

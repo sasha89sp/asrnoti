@@ -217,7 +217,7 @@ where
             "model": model,
             "stream": true,
             "messages": [ { "role": "system", "content": system_prompt }, user_msg ],
-            "options": { "temperature": 0.2 }
+            "options": { "temperature": 0.2, "repeat_penalty": 1.15, "num_predict": 2048 }
         });
         if force_json {
             body["format"] = json!("json");
@@ -280,6 +280,8 @@ where
         "model": model,
         "stream": true,
         "temperature": 0.2,
+        "max_tokens": 2048,
+        "repeat_penalty": 1.15,
         "messages": [
             { "role": "system", "content": system_prompt },
             { "role": "user", "content": user_content }
@@ -287,6 +289,7 @@ where
     });
     if force_json {
         body["response_format"] = json!({ "type": "json_object" });
+        body["chat_template_kwargs"] = json!({ "enable_thinking": false });
     }
     let send_openai = |payload: &Value| {
         let mut r = client.post(&url).json(payload);
@@ -294,9 +297,11 @@ where
         r.send().map_err(|e| SttError::EngineFailure(format!("Нет связи с локальным API: {e}")))
     };
     let mut resp = send_openai(&body)?;
-    if matches!(resp.status().as_u16(), 400 | 422) && force_json {
+    if matches!(resp.status().as_u16(), 400 | 422) {
         if let Some(obj) = body.as_object_mut() {
             obj.remove("response_format");
+            obj.remove("chat_template_kwargs");
+            obj.remove("repeat_penalty");
         }
         resp = send_openai(&body)?;
     }

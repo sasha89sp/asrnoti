@@ -2,6 +2,10 @@ use crate::ai_assistant::{
     extract_fallback_tasks_from_text, is_schema_placeholder, parse_ai_assistant_response,
     strip_markdown_code_fences,
 };
+use crate::ai_response_clean::{
+    deduplicate_draft_tasks, extract_partial_json_tasks, parse_markdown_table_rows,
+    strip_think_blocks,
+};
 use crate::ai_studio_stream::{stream_gemini_multimodal, stream_local_llm_multimodal};
 use crate::batch_tasks::DraftTaskItem;
 use crate::local_llm_client::resolve_llm_target;
@@ -273,7 +277,8 @@ where
         }
     };
     if req.ask_only {
-        return Ok(AiPanelResult { reply: raw.trim().to_string(), raw_response: raw, is_ask_only_reply: true, ..Default::default() });
+        let clean = strip_think_blocks(&raw);
+        return Ok(AiPanelResult { reply: clean, raw_response: raw, is_ask_only_reply: true, ..Default::default() });
     }
     Ok(parse_universal_ai_response(req.mode, req.target_kind, &raw, &req.default_notebook, existing_sheet_for_dup_check))
 }
@@ -374,7 +379,8 @@ pub fn parse_universal_ai_response(
     default_notebook: &str,
     existing_sheet: Option<&Sheet>,
 ) -> AiPanelResult {
-    let cleaned = strip_markdown_code_fences(raw);
+    let no_think = strip_think_blocks(raw);
+    let cleaned = strip_markdown_code_fences(&no_think);
     let json_obj = cleaned
         .find('{')
         .and_then(|s| cleaned.rfind('}').filter(|&e| e > s).map(|e| &cleaned[s..=e]));
@@ -387,25 +393,17 @@ pub fn parse_universal_ai_response(
 
     let now = Local::now();
     if target_kind == AiTargetKind::Tasks || matches!(mode, AiPanelContextMode::Tasks | AiPanelContextMode::Notes | AiPanelContextMode::Free) {
-        let task_parsed = parse_ai_assistant_response(raw, default_notebook, now);
+        let task_parsed = parse_ai_assistant_response(&no_think, default_notebook, now);
         if !task_parsed.draft_tasks.is_empty() { result.draft_tasks = task_parsed.draft_tasks; }
         if !task_parsed.reply.is_empty() { result.reply = task_parsed.reply; }
     }
 
     if let Some(slice) = json_obj {
         if let Ok(dto) = serde_json::from_str::<UniversalAiDto>(slice) {
-            if !dto.reply.trim().is_empty() && !is_schema_placeholder(&dto.reply) {
-                result.reply = dto.reply.trim().to_string();
-            }
-            if !dto.summary.trim().is_empty() && !is_schema_placeholder(&dto.summary) {
-                result.extracted_summary = Some(dto.summary.trim().to_string());
-            }
-            if !dto.note_markdown.trim().is_empty() && !is_schema_placeholder(&dto.note_markdown) {
-                result.note_markdown = Some(dto.note_markdown.trim().to_string());
-            }
-            if !dto.formula.trim().is_empty() && !is_schema_placeholder(&dto.formula) {
-                result.table_formula = Some(dto.formula.trim().to_string());
-            }
+            if !dto.reply.trim().is_empty() && !is_schema_placeholder(&dto.reply) { result.reply = dto.reply.trim().to_string(); }
+            if !dto.summary.trim().is_empty() && !is_schema_placeholder(&dto.summary) { result.extracted_summary = Some(dto.summary.trim().to_string()); }
+            if !dto.note_markdown.trim().is_empty() && !is_schema_placeholder(&dto.note_markdown) { result.note_markdown = Some(dto.note_markdown.trim().to_string()); }
+            if !dto.formula.trim().is_empty() && !is_schema_placeholder(&dto.formula) { result.table_formula = Some(dto.formula.trim().to_string()); }
             for edit in dto.edits {
                 if edit.cells.iter().any(|c| !c.trim().is_empty() && !is_schema_placeholder(c)) {
                     result.table_rows.push(AiTableProposedRow {
@@ -427,19 +425,34 @@ pub fn parse_universal_ai_response(
         }
     }
 
+    if matches!(target_kind, AiTargetKind::ActiveSheet | AiTargetKind::NewSheet) && result.table_rows.is_empty() {
+        let md_src = result.note_markdown.as_deref().unwrap_or(&cleaned);
+        let mut parsed_rows = parse_markdown_table_rows(md_src);
+        if parsed_rows.is_empty() { parsed_rows = parse_markdown_table_rows(&result.reply); }
+        for cells in parsed_rows {
+            let dup = existing_sheet.and_then(|sh| detect_duplicate_row(sh, &cells));
+            result.table_rows.push(AiTableProposedRow {
+                cells, row_status: "added".into(), target_row: None,
+                is_duplicate_warning: dup.is_some(), duplicate_reason: dup.unwrap_or_default(),
+            });
+        }
+        if !result.table_rows.is_empty() { result.note_markdown = None; }
+    }
+
     if target_kind == AiTargetKind::Tasks {
+        if result.draft_tasks.is_empty() { result.draft_tasks = extract_partial_json_tasks(&cleaned, default_notebook, now); }
         if result.draft_tasks.is_empty() {
             if let Some(md) = result.note_markdown.as_deref() {
                 result.draft_tasks = extract_fallback_tasks_from_text(md, default_notebook, now);
             }
         }
-        if result.draft_tasks.is_empty() {
-            result.draft_tasks = extract_fallback_tasks_from_text(&result.reply, default_notebook, now);
-        }
+        if result.draft_tasks.is_empty() { result.draft_tasks = extract_fallback_tasks_from_text(&result.reply, default_notebook, now); }
+        result.draft_tasks = deduplicate_draft_tasks(result.draft_tasks);
         if !result.draft_tasks.is_empty() {
             result.note_markdown = None;
+            if result.reply.trim().starts_with('{') { result.reply = format!("Подготовлено задач: {}.", result.draft_tasks.len()); }
         } else if result.note_markdown.is_none() {
-            result.reply = "Модель не вернула список задач в JSON. Нажмите «Повторить (строгий JSON)» или выберите модель побольше (7B+ / Gemini Flash).".into();
+            result.reply = "Модель не вернула список задач в JSON. Попробуйте «Разобрать список (без ИИ)» или выберите Qwen 3.5 / Gemini Flash.".into();
         }
     }
 
@@ -452,26 +465,15 @@ pub fn parse_universal_ai_response(
 }
 
 pub fn detect_duplicate_row(sheet: &Sheet, proposed_cells: &[String]) -> Option<String> {
-    let prop_date = proposed_cells.iter().find_map(|c| extract_date_token(c));
-    let prop_amount = proposed_cells
-        .iter()
-        .filter_map(|c| parse_localized_number(c))
-        .find(|&n| n.abs() > 0.001);
-    let (p_date, p_amt) = (prop_date?, prop_amount?);
-
+    let p_date = proposed_cells.iter().find_map(|c| extract_date_token(c))?;
+    let p_amt = proposed_cells.iter().filter_map(|c| parse_localized_number(c)).find(|&n| n.abs() > 0.001)?;
     for (&row_idx, cols) in &sheet.cells {
-        if row_idx == 0 {
-            continue;
-        }
+        if row_idx == 0 { continue; }
         let (mut has_date, mut has_amt) = (false, false);
         for cell in cols.values() {
-            if extract_date_token(&cell.raw).as_deref() == Some(p_date.as_str()) {
-                has_date = true;
-            }
+            if extract_date_token(&cell.raw).as_deref() == Some(p_date.as_str()) { has_date = true; }
             if let Some(n) = parse_localized_number(&cell.raw) {
-                if (n - p_amt).abs() < 0.01 {
-                    has_amt = true;
-                }
+                if (n - p_amt).abs() < 0.01 { has_amt = true; }
             }
         }
         if has_date && has_amt {
@@ -484,12 +486,9 @@ pub fn detect_duplicate_row(sheet: &Sheet, proposed_cells: &[String]) -> Option<
 fn extract_date_token(raw: &str) -> Option<String> {
     for tok in raw.split_whitespace() {
         let clean = tok.trim_matches(|c: char| !c.is_ascii_digit() && c != '.' && c != '-');
-        let parts: Vec<&str> = clean.split('.').collect();
-        if parts.len() == 3
-            && parts[0].len() <= 2
-            && parts[1].len() <= 2
-            && parts[2].len() == 4
-            && parts.iter().all(|p| p.chars().all(|c| c.is_ascii_digit()))
+        let p: Vec<&str> = clean.split('.').collect();
+        if p.len() == 3 && p[0].len() <= 2 && p[1].len() <= 2 && p[2].len() == 4
+            && p.iter().all(|s| s.chars().all(|c| c.is_ascii_digit()))
         {
             return Some(clean.to_string());
         }

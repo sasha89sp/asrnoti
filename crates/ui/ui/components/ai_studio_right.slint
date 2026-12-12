@@ -20,20 +20,45 @@ export component AiStudioRight inherits Rectangle {
             alignment: space-between;
             spacing: 6px;
 
-            SegmentedBar {
-                SegmentedBtn {
-                    label: "Обзор";
-                    active: AiPanelState.right-pane-mode == "overview";
-                    accent-active: true;
-                    clicked => { AiPanelState.right-pane-mode = "overview"; }
+            HorizontalLayout {
+                spacing: 5px;
+                SegmentedBar {
+                    SegmentedBtn {
+                        label: "Обзор";
+                        active: AiPanelState.right-pane-mode == "overview";
+                        accent-active: true;
+                        clicked => { AiPanelState.right-pane-mode = "overview"; }
+                    }
+                    SegmentedBtn {
+                        label: AiPanelState.preview-badge-count > 0
+                            ? "Предпросмотр (\{AiPanelState.preview-badge-count})"
+                            : "Предпросмотр";
+                        active: AiPanelState.right-pane-mode == "preview";
+                        accent-active: true;
+                        clicked => { AiPanelState.right-pane-mode = "preview"; }
+                    }
                 }
-                SegmentedBtn {
-                    label: AiPanelState.preview-badge-count > 0
-                        ? "Предпросмотр (\{AiPanelState.preview-badge-count})"
-                        : "Предпросмотр";
-                    active: AiPanelState.right-pane-mode == "preview";
-                    accent-active: true;
-                    clicked => { AiPanelState.right-pane-mode = "preview"; }
+                if AiPanelState.right-pane-mode == "preview" && AiPanelState.preview-history-total > 1 : HorizontalLayout {
+                    spacing: 2px;
+                    FluentButton {
+                        label: "‹";
+                        compact: true;
+                        tooltip: "Предыдущий предпросмотр в этом чате";
+                        clicked => { AiPanelState.step-preview-history(-1); }
+                    }
+                    Text {
+                        text: "\{AiPanelState.preview-history-index}/\{AiPanelState.preview-history-total}";
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
+                    }
+                    FluentButton {
+                        label: "›";
+                        compact: true;
+                        tooltip: "Следующий предпросмотр в этом чате";
+                        clicked => { AiPanelState.step-preview-history(1); }
+                    }
                 }
             }
 

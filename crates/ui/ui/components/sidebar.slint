@@ -153,6 +153,13 @@ export component SidebarPanel inherits Rectangle {
                 active: !root.in-settings && root.active-scope == "tables";
                 clicked => { root.select-scope("tables"); }
             }
+            NavRow {
+                icon: @image-url("../icons/sparkles.svg");
+                label: I18n.scope-ai-studio;
+                icons-only: root.icons-only;
+                active: !root.in-settings && root.active-scope == "ai_studio";
+                clicked => { root.select-scope("ai_studio"); }
+            }
         }
 
         Rectangle { height: 1px; background: Theme.border; }

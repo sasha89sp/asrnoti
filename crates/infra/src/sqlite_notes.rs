@@ -139,7 +139,7 @@ pub fn purge_old_trash_sql(conn: &Connection, retention_days: u16) -> Result<usi
 pub fn list_revisions_sql(conn: &Connection, note_id: &str) -> Vec<NoteRevision> {
     let Ok(mut stmt) = conn.prepare(
         "SELECT id, note_id, title, body, created_at, origin
-         FROM note_revisions WHERE note_id = ?1 ORDER BY created_at DESC LIMIT 30",
+         FROM note_revisions WHERE note_id = ?1 ORDER BY created_at DESC LIMIT 200",
     ) else {
         return Vec::new();
     };
@@ -155,6 +155,12 @@ pub fn list_revisions_sql(conn: &Connection, note_id: &str) -> Vec<NoteRevision>
     })
     .map(|rows| rows.filter_map(Result::ok).collect())
     .unwrap_or_default()
+}
+
+pub fn prune_revisions_older_than_sql(conn: &Connection, retention_days: u16) -> Result<usize, StorageError> {
+    let cutoff = Utc::now().timestamp_millis() - i64::from(retention_days.max(1)) * 86_400_000;
+    let deleted = conn.execute("DELETE FROM note_revisions WHERE created_at < ?1", params![cutoff])?;
+    Ok(deleted)
 }
 
 pub fn fts5_search_sql(conn: &Connection, query: &str) -> Result<Vec<FtsHit>, StorageError> {

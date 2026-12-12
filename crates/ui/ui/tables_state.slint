@@ -165,6 +165,11 @@ export global TablesState {
     in-out property <bool> ctx-menu-open: false;
     in-out property <float> ctx-menu-x: 0;
     in-out property <float> ctx-menu-y: 0;
+    in-out property <bool> wb-ctx-menu-open: false;
+    in-out property <string> wb-ctx-id: "";
+    in-out property <string> wb-ctx-title: "";
+    in-out property <float> wb-ctx-x: 0;
+    in-out property <float> wb-ctx-y: 0;
 
     // Direct voice dictation into active table cell
     in-out property <bool> voice-dictating: false;
@@ -179,6 +184,10 @@ export global TablesState {
     callback create-workbook();
     callback select-workbook(string);
     callback rename-workbook(string);
+    callback duplicate-workbook(string);
+    callback move-workbook(string, int);
+    callback export-workbook-by-id(string);
+    callback open-workbook-detached(string);
     callback trash-workbook(string);
     callback restore-workbook(string);
 

@@ -1,0 +1,11 @@
+/// Dedicated global for workspace filtering preferences and note version retention,
+/// keeping MainWindow & SettingsWorkspace clean and modular.
+export global AppPrefsState {
+    in-out property <bool> show-tasks-in-all-notes: false;
+    in-out property <bool> show-tasks-in-notebooks: false;
+    in-out property <int> revision-retention-days: 90;
+
+    callback set-show-tasks-in-all-notes(bool);
+    callback set-show-tasks-in-notebooks(bool);
+    callback set-revision-retention-days(int);
+}

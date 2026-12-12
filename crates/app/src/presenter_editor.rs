@@ -109,12 +109,20 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
                 .timestamp_millis_opt(r.created_at)
                 .single()
                 .unwrap_or_else(Local::now);
+            let origin_label = match r.origin.as_str() {
+                "autosave" => if en { "Autosave" } else { "Автосохранение" },
+                "before_ai" => if en { "Before AI" } else { "До ИИ-правки" },
+                "before_rollback" => if en { "Before restore" } else { "До отката" },
+                "retranscribe" => if en { "Retranscribe" } else { "Перераспознавание" },
+                other => other,
+            };
             RevisionItem {
                 id: r.id.into(),
                 title: r.title.into(),
-                time_label: dt.format("%d.%m %H:%M").to_string().into(),
-                origin: r.origin.into(),
+                time_label: dt.format("%d.%m.%Y %H:%M").to_string().into(),
+                origin: origin_label.into(),
                 preview: r.body.lines().next().unwrap_or("").to_string().into(),
+                full_body: r.body.into(),
             }
         })
         .collect();

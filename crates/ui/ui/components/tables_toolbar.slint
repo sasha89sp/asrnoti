@@ -48,7 +48,7 @@ export component TablesToolbar inherits Rectangle {
                 spacing: 4px;
                 alignment: start;
 
-                for wb in TablesState.workbooks : HorizontalLayout {
+                for wb in TablesState.workbooks : wb-item := HorizontalLayout {
                     horizontal-stretch: 0;
                     spacing: 2px;
                     alignment: center;
@@ -61,11 +61,41 @@ export component TablesToolbar inherits Rectangle {
                     }
                     VerticalLayout {
                         alignment: center;
-                        FluentButton {
-                            label: wb.title;
-                            compact: true;
-                            active: wb.is-active;
-                            clicked => { TablesState.select-workbook(wb.id); }
+                        Rectangle {
+                            height: 26px;
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: wb.is-active ? Theme.accent : (wb-ta.has-hover ? Theme.border-strong : Theme.border);
+                            background: wb.is-active ? Theme.accent-soft : (wb-ta.has-hover ? Theme.bg-hover : Theme.bg-card);
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 4px;
+                                Text {
+                                    text: wb.title;
+                                    font-size: 12px;
+                                    font-weight: wb.is-active ? 700 : 500;
+                                    color: wb.is-active ? Theme.accent : Theme.text;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            wb-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    TablesState.wb-ctx-menu-open = false;
+                                    TablesState.select-workbook(wb.id);
+                                }
+                                pointer-event(ev) => {
+                                    if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
+                                        TablesState.ctx-menu-open = false;
+                                        TablesState.wb-ctx-id = wb.id;
+                                        TablesState.wb-ctx-title = wb.title;
+                                        TablesState.wb-ctx-x = max(8.0, (wb-item.x + row1-flick.content-x + 10px) / 1px);
+                                        TablesState.wb-ctx-y = 40.0;
+                                        TablesState.wb-ctx-menu-open = true;
+                                    }
+                                }
+                            }
                         }
                     }
                 }

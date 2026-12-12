@@ -5,8 +5,8 @@ use slint::{ModelRc, VecModel};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use voicenote_core::{
-    filter_and_sort_notes, Language, MarkupLanguage, Note, Notebook, ScopeFilter, SortOrder,
-    SttStatus, SyncState,
+    filter_and_sort_notes_with_options, Language, MarkupLanguage, Note, Notebook, ScopeFilter,
+    SortOrder, SttStatus, SyncState,
 };
 use voicenote_ui::{
     CmdPaletteItem, ConflictItem, FolderItem, MainWindow, NoteCardItem, TagItem, TagRowItem,
@@ -29,7 +29,10 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
                 .collect();
             let count = active_notes
                 .iter()
-                .filter(|n| n.folder_id == f.id || child_ids.iter().any(|cid| *cid == n.folder_id))
+                .filter(|n| {
+                    (n.folder_id == f.id || child_ids.iter().any(|cid| *cid == n.folder_id))
+                        && (!n.is_todo || state.config.show_tasks_in_notebooks || f.is_default_tasks)
+                })
                 .count() as i32;
             FolderItem {
                 id: f.id.clone().into(),
@@ -103,7 +106,7 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
     } else {
         state.sort_order
     };
-    let filtered: Vec<&Note> = filter_and_sort_notes(
+    let filtered: Vec<&Note> = filter_and_sort_notes_with_options(
         &all_notes,
         &notebooks,
         state.active_scope,
@@ -111,6 +114,8 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
         state.active_tag.as_deref(),
         search_fallback,
         active_sort,
+        state.config.show_tasks_in_all_notes,
+        state.config.show_tasks_in_notebooks,
     )
     .into_iter()
     .filter(|n| match &fts_hits {
@@ -297,6 +302,7 @@ fn resolve_scope_label(state: &AppState, notebooks: &[Notebook]) -> String {
         ScopeFilter::Starred => if en { "Starred" } else { "Избранное" }.into(),
         ScopeFilter::Todo => if en { "Tasks" } else { "Задачи" }.into(),
         ScopeFilter::Tables => if en { "Tables" } else { "Таблицы" }.into(),
+        ScopeFilter::AiStudio => if en { "AI Studio" } else { "ИИ-Студия" }.into(),
         ScopeFilter::DictationHistory => if en { "Dictation History" } else { "История диктовок" }.into(),
         ScopeFilter::Conflicts => if en { "Conflicts" } else { "Конфликты" }.into(),
         ScopeFilter::Trash => if en { "Trash" } else { "Корзина" }.into(),
@@ -309,6 +315,7 @@ fn scope_to_key(scope: ScopeFilter) -> &'static str {
         ScopeFilter::Starred => "starred",
         ScopeFilter::Todo => "todo",
         ScopeFilter::Tables => "tables",
+        ScopeFilter::AiStudio => "ai_studio",
         ScopeFilter::DictationHistory => "dictation-history",
         ScopeFilter::Conflicts => "conflicts",
         ScopeFilter::Trash => "trash",

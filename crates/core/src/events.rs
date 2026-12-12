@@ -9,6 +9,7 @@ pub enum ScopeFilter {
     Starred,
     Todo,
     Tables,
+    AiStudio,
     DictationHistory,
     Conflicts,
     Trash,
@@ -94,8 +95,38 @@ pub fn filter_and_sort_notes<'a>(
     search_query: &str,
     sort_order: SortOrder,
 ) -> Vec<&'a Note> {
+    filter_and_sort_notes_with_options(
+        notes,
+        folders,
+        scope,
+        active_folder,
+        active_tag,
+        search_query,
+        sort_order,
+        true,
+        true,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn filter_and_sort_notes_with_options<'a>(
+    notes: &'a [Note],
+    folders: &[Notebook],
+    scope: ScopeFilter,
+    active_folder: Option<&str>,
+    active_tag: Option<&str>,
+    search_query: &str,
+    sort_order: SortOrder,
+    show_tasks_in_all_notes: bool,
+    show_tasks_in_notebooks: bool,
+) -> Vec<&'a Note> {
     let query = search_query.trim().to_lowercase();
     let global_search = !query.is_empty() && scope != ScopeFilter::Trash;
+
+    let active_folder_is_tasks = active_folder
+        .and_then(|fid| folders.iter().find(|f| f.id == fid))
+        .map(|f| f.is_default_tasks)
+        .unwrap_or(false);
 
     let child_folder_ids: Vec<&str> = active_folder
         .map(|fid| {
@@ -116,10 +147,23 @@ pub fn filter_and_sort_notes<'a>(
             match scope {
                 ScopeFilter::Trash => note.is_trashed,
                 ScopeFilter::Conflicts => !note.is_trashed && note.is_conflict,
-                ScopeFilter::DictationHistory | ScopeFilter::Tables => false,
+                ScopeFilter::DictationHistory | ScopeFilter::Tables | ScopeFilter::AiStudio => false,
                 ScopeFilter::Starred => !note.is_trashed && note.is_starred,
                 ScopeFilter::Todo => !note.is_trashed && note.is_todo,
-                ScopeFilter::All => !note.is_trashed,
+                ScopeFilter::All => {
+                    if note.is_trashed {
+                        return false;
+                    }
+                    if note.is_todo {
+                        if active_folder.is_some() {
+                            return show_tasks_in_notebooks || active_folder_is_tasks;
+                        }
+                        if active_tag.is_none() && !show_tasks_in_all_notes {
+                            return false;
+                        }
+                    }
+                    true
+                }
             }
         })
         .filter(|note| {

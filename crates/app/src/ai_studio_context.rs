@@ -246,19 +246,13 @@ fn capture_notes_context(s: &mut AppState) {
 }
 
 pub fn start_new_free_chat(s: &mut AppState) {
-    s.ai_panel.context_items.clear();
-    s.ai_panel.messages.clear();
-    s.ai_panel.preview = None;
-    s.ai_panel.error_text.clear();
-    s.ai_panel.status_text.clear();
-    s.ai_panel.rev_conflict_text.clear();
-    s.ai_panel.json_fallback_visible = false;
-    s.ai_panel.preview_note_before.clear();
-    s.ai_panel.restored_links_count = 0;
-    s.ai_panel.context_mode = AiPanelContextMode::Free;
-    s.ai_panel.active_target = AiTargetKind::NewNote;
-    s.ai_panel.right_pane_mode = "overview".into();
-    s.ai_panel.session_id = generate_joplin_id();
+    let ap = &mut s.ai_panel;
+    ap.context_items.clear(); ap.messages.clear(); ap.attachments.clear(); ap.attachment_summary_cache.clear();
+    ap.preview = None; ap.active_preview_msg_id.clear(); ap.error_text.clear(); ap.status_text.clear();
+    ap.rev_conflict_text.clear(); ap.json_fallback_visible = false; ap.preview_note_before.clear();
+    ap.restored_links_count = 0; ap.context_mode = AiPanelContextMode::Free;
+    ap.active_target = AiTargetKind::NewNote; ap.right_pane_mode = "overview".into();
+    ap.session_id = generate_joplin_id();
 }
 
 pub fn sync_context_mode_and_default_target(s: &mut AppState) {

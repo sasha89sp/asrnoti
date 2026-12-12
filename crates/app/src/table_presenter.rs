@@ -152,6 +152,14 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
         };
         if wb.deleted_at.is_some() { trashed_wbs.push(item); } else { active_wbs.push(item); }
     }
+    if !tbl.view_memory.workbook_order.is_empty() {
+        let ord = &tbl.view_memory.workbook_order;
+        active_wbs.sort_by_key(|item| {
+            ord.iter()
+                .position(|id| id == item.id.as_str())
+                .unwrap_or(usize::MAX)
+        });
+    }
 
     let wb_sheets: Vec<_> = all_sheets
         .iter()

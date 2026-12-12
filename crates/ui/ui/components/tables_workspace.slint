@@ -8,6 +8,7 @@ import { TablesGridView } from "tables_grid.slint";
 import { TablesColorAndFormatPanel } from "tables_color_picker.slint";
 import { TablesBulkRowsPanel } from "tables_bulk_rows_modal.slint";
 import { TablesAndroidBar } from "tables_android_bar.slint";
+import { TablesWorkbookMenu } from "tables_workbook_menu.slint";
 
 export component TablesWorkspace inherits Rectangle {
     min-width: 0px;
@@ -21,6 +22,7 @@ export component TablesWorkspace inherits Rectangle {
 
         key-pressed(ev) => {
             if ev.text == Key.Escape {
+                if TablesState.wb-ctx-menu-open { TablesState.wb-ctx-menu-open = false; return accept; }
                 if TablesState.ctx-menu-open { TablesState.ctx-menu-open = false; return accept; }
                 if TablesState.color-picker-open { TablesState.color-picker-open = false; return accept; }
                 if TablesState.bulk-rows-modal-open { TablesState.bulk-rows-modal-open = false; return accept; }
@@ -364,6 +366,23 @@ export component TablesWorkspace inherits Rectangle {
                 x: 8px;
                 y: 76px;
                 width: min(parent.width - 16px, max(520px, self.preferred-width));
+                height: self.preferred-height;
+            }
+        }
+
+        // Floating Workbook Tab Right-Click Context Menu
+        if TablesState.wb-ctx-menu-open : Rectangle {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            background: Colors.transparent;
+            TouchArea {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                pointer-event(ev) => {
+                    if ev.kind == PointerEventKind.down { TablesState.wb-ctx-menu-open = false; }
+                }
+            }
+            TablesWorkbookMenu {
+                x: clamp(TablesState.wb-ctx-x * 1px, 8px, max(8px, parent.width - 244px));
+                y: clamp(TablesState.wb-ctx-y * 1px, 36px, max(36px, parent.height - self.preferred-height - 8px));
                 height: self.preferred-height;
             }
         }

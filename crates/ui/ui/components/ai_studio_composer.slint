@@ -3,10 +3,12 @@ import { AiPanelState } from "../ai_panel_state.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
 
 /// Bottom composer of AI Studio left column: attached files strip, multiline input
-/// (Enter send / Shift+Enter newline), inline Voice dictation, Build Edits, Privacy badge & Stop/Send.
+/// (Enter send / Shift+Enter newline), right-click context menu, inline Voice dictation,
+/// Build Edits, separate non-overlapping Privacy route strip & Stop/Send.
 export component AiStudioComposer inherits Rectangle {
     vertical-stretch: 0;
     background: Colors.transparent;
+    property <bool> ctx-menu-open: false;
 
     VerticalLayout {
         spacing: 6px;
@@ -38,6 +40,25 @@ export component AiStudioComposer inherits Rectangle {
             }
         }
 
+        if root.ctx-menu-open : Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.accent;
+            background: Theme.bg-panel;
+            HorizontalLayout {
+                padding: 4px;
+                spacing: 4px;
+                alignment: start;
+                FluentButton { label: "Вырезать"; compact: true; flat: true; clicked => { prompt-inp.cut(); root.ctx-menu-open = false; } }
+                FluentButton { label: "Копировать"; compact: true; flat: true; clicked => { prompt-inp.copy(); root.ctx-menu-open = false; } }
+                FluentButton { label: "Вставить"; compact: true; flat: true; clicked => { prompt-inp.paste(); root.ctx-menu-open = false; } }
+                FluentButton { label: "Выделить всё"; compact: true; flat: true; clicked => { prompt-inp.select-all(); root.ctx-menu-open = false; } }
+                FluentButton { label: "Очистить"; compact: true; flat: true; danger: true; clicked => { AiPanelState.prompt-input = ""; root.ctx-menu-open = false; } }
+                FluentButton { label: "×"; compact: true; flat: true; clicked => { root.ctx-menu-open = false; } }
+            }
+        }
+
         Rectangle {
             vertical-stretch: 0;
             border-radius: Theme.radius-sm;
@@ -50,7 +71,7 @@ export component AiStudioComposer inherits Rectangle {
                 spacing: 6px;
 
                 Rectangle {
-                    height: 54px;
+                    height: 58px;
                     background: Colors.transparent;
                     clip: true;
 
@@ -58,7 +79,7 @@ export component AiStudioComposer inherits Rectangle {
                         x: 2px;
                         y: 2px;
                         width: parent.width - 4px;
-                        text: "Напишите запрос (Enter — отправить, Shift+Enter — новая строка) или нажмите микрофон...";
+                        text: "Напишите запрос (Enter — отправить, Shift+Enter — новая строка, ПКМ — меню) или нажмите микрофон...";
                         font-size: 11.5px;
                         color: Theme.text-dim;
                         wrap: word-wrap;
@@ -70,6 +91,10 @@ export component AiStudioComposer inherits Rectangle {
                         width: parent.width;
                         height: parent.height;
                         key-pressed(ev) => {
+                            if ev.text == Key.Escape && root.ctx-menu-open {
+                                root.ctx-menu-open = false;
+                                return accept;
+                            }
                             if ev.text == Key.Return && !ev.modifiers.shift {
                                 if !AiPanelState.busy && !AiPanelState.local-overflow-visible {
                                     AiPanelState.run-prompt(AiPanelState.prompt-input);
@@ -91,23 +116,38 @@ export component AiStudioComposer inherits Rectangle {
                             content-width: self.width;
                             content-height: max(self.height, prompt-inp.preferred-height + 8px);
 
-                            prompt-inp := TextInput {
-                                x: 2px;
-                                y: 2px;
-                                width: prompt-flick.width - 4px;
-                                height: max(prompt-flick.height - 4px, self.preferred-height);
-                                text <=> AiPanelState.prompt-input;
-                                font-size: 12px;
-                                color: Theme.text;
-                                single-line: false;
-                                wrap: word-wrap;
-                                selection-background-color: Theme.accent;
-                                selection-foreground-color: #ffffff;
+                            TouchArea {
+                                x: 0px;
+                                y: 0px;
+                                width: prompt-flick.content-width;
+                                height: prompt-flick.content-height;
+                                mouse-cursor: MouseCursor.text;
+                                clicked => { root.ctx-menu-open = false; prompt-inp.focus(); }
+                                pointer-event(ev) => {
+                                    if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
+                                        root.ctx-menu-open = !root.ctx-menu-open;
+                                    }
+                                }
+
+                                prompt-inp := TextInput {
+                                    x: 2px;
+                                    y: 2px;
+                                    width: parent.width - 4px;
+                                    height: max(prompt-flick.height - 4px, self.preferred-height);
+                                    text <=> AiPanelState.prompt-input;
+                                    font-size: 12px;
+                                    color: Theme.text;
+                                    single-line: false;
+                                    wrap: word-wrap;
+                                    selection-background-color: Theme.accent;
+                                    selection-foreground-color: #ffffff;
+                                }
                             }
                         }
                     }
                 }
 
+                // Action buttons row (never overlaps with privacy route badge)
                 HorizontalLayout {
                     alignment: space-between;
                     spacing: 5px;
@@ -149,16 +189,6 @@ export component AiStudioComposer inherits Rectangle {
 
                     HorizontalLayout {
                         spacing: 5px;
-                        VerticalLayout {
-                            horizontal-stretch: 0;
-                            alignment: center;
-                            StatusBadge {
-                                text: AiPanelState.privacy-route-label;
-                                has-icon: true;
-                                icon: AiPanelState.privacy-is-local ? @image-url("../icons/lock.svg") : @image-url("../icons/globe.svg");
-                                tone: AiPanelState.privacy-tone;
-                            }
-                        }
                         if AiPanelState.attached-files.length > 0 && !AiPanelState.busy : FluentButton {
                             label: "В очередь";
                             compact: true;
@@ -186,6 +216,25 @@ export component AiStudioComposer inherits Rectangle {
                             danger: true;
                             clicked => { AiPanelState.stop-request(); }
                         }
+                    }
+                }
+
+                // Dedicated compact privacy route footer (no overlap at any splitter width)
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: 6px;
+                    StatusBadge {
+                        text: AiPanelState.privacy-route-label;
+                        has-icon: true;
+                        icon: AiPanelState.privacy-is-local ? @image-url("../icons/lock.svg") : @image-url("../icons/globe.svg");
+                        tone: AiPanelState.privacy-tone;
+                    }
+                    Text {
+                        text: "ПКМ — вырезать / вставить";
+                        font-size: 10px;
+                        color: Theme.text-dim;
+                        vertical-alignment: center;
+                        overflow: elide;
                     }
                 }
             }

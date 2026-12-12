@@ -212,6 +212,13 @@ export component SettingsLocalLlmCard inherits Rectangle {
                         compact: true;
                         clicked => { root.install-server(); }
                     }
+                    if root.status.server_installed : FluentButton {
+                        label: root.status.runtime_downloading ? (I18n.mdl-loading + "\{root.status.runtime_progress}%") : I18nLlm.btn-upd-srv;
+                        has-icon: !root.status.runtime_downloading;
+                        icon: @image-url("../icons/sync.svg");
+                        compact: true;
+                        clicked => { root.install-server(); }
+                    }
                     if root.status.server_running : FluentButton {
                         label: I18nLlm.btn-stop-srv;
                         has-icon: true;

@@ -1,8 +1,8 @@
 project: VoiceNote
 version: 0.8.0
-current_step: 34
+current_step: 35
 step_status: completed
-last_updated: "2026-12-11"
+last_updated: "2026-12-12"
 
 completed_milestones:
   - id: step_1_foundation
@@ -260,6 +260,14 @@ completed_milestones:
       - "Автопереключение в Задачи и чистый дифф (ai_studio.rs, ai_panel_worker.rs, ai_studio_context.rs, ai_panel_presenter.rs): расширены EDIT_VERBS, добавлен wants_tasks_target с переключением NewNote/Note на AiTargetKind::Tasks при запросах создания/конвертации задач, сброс preview_note_before в start_new_free_chat/sync_context_mode и скрытие БЫЛО для NewNote/Tasks"
       - "Строгий JSON, полная история и фильтрация заглушек (ai_studio_stream.rs, ai_panel.rs, ai_assistant.rs): передача format:json / response_format:json_object при !ask_only с откатом 400/422, увеличение окна сообщений истории с 500 до 3500 символов, фильтрация шаблонных заглушек (is_schema_placeholder) и резервный разбор чек-листа из текста ответа (extract_fallback_tasks_from_text) при пустом массиве tasks"
 
+  - id: step_35_qwen35_fullscreen_ai_revisions_workbook_menu_bottleneck
+    title: "Qwen3.5 Vision, полноэкранная ИИ-Студия в сайдбаре, история версий 90д, ПКМ-меню книг Таблиц и Анализатор узких мест"
+    deliverables:
+      - "Qwen3.5 Vision и надёжность локальной LLM: Qwen3.5-4B (Q4_K_M и Q8_0) + Qwen3.5-9B (Q4_K_M) с --mmproj в local_llm_catalog.rs, кнопка «Обновить llama-server», очистка <think>...</think> (ai_response_clean.rs), repeat_penalty/max_tokens, восстановление обрезанного JSON, дедупликация задач и мгновенный офлайн-парсер списков (batch_tasks.rs)"
+      - "ИИ-Студия на весь экран и UX: раздел «✦ ИИ-Студия» в сайдбаре под «Таблицы» (ScopeFilter::AiStudio), история предпросмотров ‹ N / M › и кликабельные бейджи сообщений (ai_preview_history.rs), выделяемый/копируемый текст и ПКМ-меню в предпросмотре и поле ввода (родительский TouchArea), сброс вложений при + Чат, умный Drag-and-Drop по активному экрану и STA-поток Win32-диалога файлов (фикс Загрузок)"
+      - "Заметки, сортировка и история версий (Joplin-style): скрытие задач из «Всех заметок» и блокнотов по умолчанию с 2 независимыми тумблерами (AppPrefsState, settings_workspace_card.slint, + Задачи чип), сохранение сортировки заметок/задач в config.json, автоснимки версий раз в 10 мин и перед ИИ-правками/откатами с хранением 30/90/365 дн. и 2-колоночным просмотром в RevisionsModal"
+      - "Таблицы и Диагностика: ПКМ-меню по вкладкам книг (tables_workbook_menu.slint, table_workbook_ops.rs — переименование, дублирование книги с листами и 1 шагом Undo, сдвиг влево/вправо с сохранением порядка workbook_order, отдельное окно, экспорт .xlsx, Корзина) и Анализатор узких мест (bottleneck_monitor.rs, DiagnosticsState, diag_bottleneck_card.slint — CPU/RAM пики и дельта, дескрипторы ОС GetProcessHandleCount, PID/RAM llama-server и лог медленных операций >100 мс)"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
@@ -268,6 +276,6 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
 
 verification_notes:
-  - "Все этапы по Шаг 34 реализованы и синхронизированы между Core, Infra, Platform, App и Slint UI."
-  - "Все изменённые файлы .rs/.slint проверены по длине (<= 500 строк по AGENTS.md), содержат 0 заглушек todo!/unimplemented!, 0 непривязанных Slint-коллбэков и согласованные типы/импорты."
+  - "Все этапы по Шаг 35 реализованы и синхронизированы между Core, Infra, Platform, App и Slint UI."
+  - "Все изменённые файлы .rs/.slint проверены по длине (<= 500 строк по AGENTS.md), содержат 0 заглушек todo!/unimplemented!, 0 устаревших viewport-x/y, 0 непривязанных Slint-коллбэков и согласованные типы/импорты."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK (ENV-001); финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

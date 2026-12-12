@@ -1,45 +1,62 @@
 use std::path::{Path, PathBuf};
 
 /// Opens a native OS Open-File dialog (Win32 `GetOpenFileNameW` on Windows).
-/// Returns `None` if cancelled or on mobile/non-desktop targets.
+/// Executed on a dedicated STA thread with `OFN_EXPLORER` so Windows Explorer shell extensions
+/// and thumbnail providers in `Downloads` never conflict with Slint's main UI thread.
 pub fn pick_open_file(title: &str, filter_desc: &str, filter_pattern: &str) -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
-        use std::ffi::OsString;
-        use std::os::windows::ffi::OsStringExt;
-        use windows_sys::Win32::UI::Controls::Dialogs::{
-            GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
-        };
+        let title = title.to_string();
+        let filter_desc = filter_desc.to_string();
+        let filter_pattern = filter_pattern.to_string();
+        std::thread::spawn(move || {
+            use std::ffi::OsString;
+            use std::os::windows::ffi::OsStringExt;
+            use windows_sys::Win32::System::Com::{
+                CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
+            };
+            use windows_sys::Win32::UI::Controls::Dialogs::{
+                GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR,
+                OFN_PATHMUSTEXIST, OPENFILENAMEW,
+            };
 
-        let mut filter_w: Vec<u16> = Vec::new();
-        filter_w.extend(filter_desc.encode_utf16());
-        filter_w.push(0);
-        filter_w.extend(filter_pattern.encode_utf16());
-        filter_w.push(0);
-        filter_w.extend("Все файлы (*.*)".encode_utf16());
-        filter_w.push(0);
-        filter_w.extend("*.*".encode_utf16());
-        filter_w.push(0);
-        filter_w.push(0);
+            let hr = unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) };
+            let mut filter_w: Vec<u16> = Vec::new();
+            filter_w.extend(filter_desc.encode_utf16());
+            filter_w.push(0);
+            filter_w.extend(filter_pattern.encode_utf16());
+            filter_w.push(0);
+            filter_w.extend("Все файлы (*.*)".encode_utf16());
+            filter_w.push(0);
+            filter_w.extend("*.*".encode_utf16());
+            filter_w.push(0);
+            filter_w.push(0);
 
-        let title_w: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
-        let mut file_buf = vec![0u16; 4096];
+            let title_w: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+            let mut file_buf = vec![0u16; 4096];
 
-        let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
-        ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
-        ofn.lpstrFilter = filter_w.as_ptr();
-        ofn.lpstrFile = file_buf.as_mut_ptr();
-        ofn.nMaxFile = file_buf.len() as u32;
-        ofn.lpstrTitle = title_w.as_ptr();
-        ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+            let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+            ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+            ofn.lpstrFilter = filter_w.as_ptr();
+            ofn.lpstrFile = file_buf.as_mut_ptr();
+            ofn.nMaxFile = file_buf.len() as u32;
+            ofn.lpstrTitle = title_w.as_ptr();
+            ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
 
-        let ok = unsafe { GetOpenFileNameW(&mut ofn) != 0 };
-        if !ok {
-            return None;
-        }
-        let end = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
-        let os = OsString::from_wide(&file_buf[..end]);
-        Some(PathBuf::from(os))
+            let ok = unsafe { GetOpenFileNameW(&mut ofn) != 0 };
+            if hr >= 0 {
+                unsafe { CoUninitialize() };
+            }
+            if !ok {
+                return None;
+            }
+            let end = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
+            let os = OsString::from_wide(&file_buf[..end]);
+            Some(PathBuf::from(os))
+        })
+        .join()
+        .ok()
+        .flatten()
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -58,42 +75,60 @@ pub fn pick_save_file(
 ) -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
-        use std::ffi::OsString;
-        use std::os::windows::ffi::OsStringExt;
-        use windows_sys::Win32::UI::Controls::Dialogs::{
-            GetSaveFileNameW, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OPENFILENAMEW,
-        };
+        let title = title.to_string();
+        let default_name = default_name.to_string();
+        let filter_desc = filter_desc.to_string();
+        let filter_pattern = filter_pattern.to_string();
+        let default_ext = default_ext.to_string();
+        std::thread::spawn(move || {
+            use std::ffi::OsString;
+            use std::os::windows::ffi::OsStringExt;
+            use windows_sys::Win32::System::Com::{
+                CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
+            };
+            use windows_sys::Win32::UI::Controls::Dialogs::{
+                GetSaveFileNameW, OFN_EXPLORER, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT,
+                OPENFILENAMEW,
+            };
 
-        let mut filter_w: Vec<u16> = Vec::new();
-        filter_w.extend(filter_desc.encode_utf16());
-        filter_w.push(0);
-        filter_w.extend(filter_pattern.encode_utf16());
-        filter_w.push(0);
-        filter_w.push(0);
+            let hr = unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) };
+            let mut filter_w: Vec<u16> = Vec::new();
+            filter_w.extend(filter_desc.encode_utf16());
+            filter_w.push(0);
+            filter_w.extend(filter_pattern.encode_utf16());
+            filter_w.push(0);
+            filter_w.push(0);
 
-        let title_w: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
-        let ext_w: Vec<u16> = default_ext.encode_utf16().chain(Some(0)).collect();
-        let mut file_buf = vec![0u16; 4096];
-        for (i, ch) in default_name.encode_utf16().take(file_buf.len() - 1).enumerate() {
-            file_buf[i] = ch;
-        }
+            let title_w: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+            let ext_w: Vec<u16> = default_ext.encode_utf16().chain(Some(0)).collect();
+            let mut file_buf = vec![0u16; 4096];
+            for (i, ch) in default_name.encode_utf16().take(file_buf.len() - 1).enumerate() {
+                file_buf[i] = ch;
+            }
 
-        let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
-        ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
-        ofn.lpstrFilter = filter_w.as_ptr();
-        ofn.lpstrFile = file_buf.as_mut_ptr();
-        ofn.nMaxFile = file_buf.len() as u32;
-        ofn.lpstrTitle = title_w.as_ptr();
-        ofn.lpstrDefExt = ext_w.as_ptr();
-        ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
+            let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+            ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+            ofn.lpstrFilter = filter_w.as_ptr();
+            ofn.lpstrFile = file_buf.as_mut_ptr();
+            ofn.nMaxFile = file_buf.len() as u32;
+            ofn.lpstrTitle = title_w.as_ptr();
+            ofn.lpstrDefExt = ext_w.as_ptr();
+            ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
 
-        let ok = unsafe { GetSaveFileNameW(&mut ofn) != 0 };
-        if !ok {
-            return None;
-        }
-        let end = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
-        let os = OsString::from_wide(&file_buf[..end]);
-        Some(PathBuf::from(os))
+            let ok = unsafe { GetSaveFileNameW(&mut ofn) != 0 };
+            if hr >= 0 {
+                unsafe { CoUninitialize() };
+            }
+            if !ok {
+                return None;
+            }
+            let end = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
+            let os = OsString::from_wide(&file_buf[..end]);
+            Some(PathBuf::from(os))
+        })
+        .join()
+        .ok()
+        .flatten()
     }
     #[cfg(not(target_os = "windows"))]
     {

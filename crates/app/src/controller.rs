@@ -32,8 +32,10 @@ use voicenote_infra::{AudioCaptureController, StreamingRecorder};
 use voicenote_ui::MainWindow;
 
 pub fn refresh(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>) {
-    if let (Ok(s), Some(w)) = (state.lock(), weak.upgrade()) {
+    if let (Ok(mut s), Some(w)) = (state.lock(), weak.upgrade()) {
+        let t0 = std::time::Instant::now();
         project_to_ui(&s, &w);
+        s.bottleneck.record_if_slow("UI проекция (project_to_ui)", t0.elapsed().as_millis() as u64);
     }
 }
 
@@ -71,15 +73,30 @@ fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     ui.on_select_scope(move |scope_str| {
         if let Ok(mut s) = st.lock() {
             s.active_folder = None;
-            s.active_scope = match scope_str.as_str() {
+            let next_scope = match scope_str.as_str() {
                 "starred" => ScopeFilter::Starred,
                 "todo" => ScopeFilter::Todo,
                 "tables" => ScopeFilter::Tables,
+                "ai_studio" => ScopeFilter::AiStudio,
                 "dictation-history" => ScopeFilter::DictationHistory,
                 "conflicts" => ScopeFilter::Conflicts,
                 "trash" => ScopeFilter::Trash,
                 _ => ScopeFilter::All,
             };
+            if next_scope == ScopeFilter::AiStudio {
+                if s.active_scope != ScopeFilter::AiStudio {
+                    s.ai_panel.previous_scope = s.active_scope;
+                }
+                s.ai_panel.open = true;
+                if !cfg!(target_os = "android")
+                    && s.config.local_llm.provider == voicenote_core::LocalLlmProvider::EmbeddedLlamaServer
+                {
+                    crate::ai_local_bridge::sync_embedded_local_readiness(&mut s);
+                }
+            } else {
+                s.ai_panel.open = false;
+            }
+            s.active_scope = next_scope;
         }
         refresh(&st, &weak);
     });
@@ -138,13 +155,16 @@ fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                     SortOrder::CreatedDesc => SortOrder::TitleAsc,
                     SortOrder::TitleAsc => SortOrder::DueAsc,
                 };
+                s.config.todo_sort_order = s.todo_sort_order;
             } else {
                 s.sort_order = match s.sort_order {
                     SortOrder::UpdatedDesc => SortOrder::CreatedDesc,
                     SortOrder::CreatedDesc => SortOrder::TitleAsc,
                     SortOrder::TitleAsc | SortOrder::DueAsc | SortOrder::PriorityDesc => SortOrder::UpdatedDesc,
                 };
+                s.config.notes_sort_order = s.sort_order;
             }
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
         }
         refresh(&st, &weak);
     });
@@ -474,7 +494,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         refresh(&st, &weak);
     });
 
-    let st = state.clone();
-    let weak = ui.as_weak();
+    let (st, weak) = (state.clone(), ui.as_weak());
     ui.on_trash_summary_sources(move || { if let Ok(mut s) = st.lock() { trash_summary_sources(&mut s); } refresh(&st, &weak); });
+    crate::prefs_controller::bind_app_prefs_callbacks(ui, &state);
 }

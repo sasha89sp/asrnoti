@@ -1,0 +1,165 @@
+import { Theme } from "../theme.slint";
+import { TablesState } from "../tables_state.slint";
+import { UiIcon } from "widgets.slint";
+
+component WbCtxMenuItem inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> danger: false;
+    callback triggered();
+
+    height: 30px;
+    border-radius: Theme.radius-sm;
+    background: ta.has-hover ? (danger ? Theme.danger-bg : Theme.bg-hover) : Colors.transparent;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        alignment: start;
+
+        if has-icon : VerticalLayout {
+            alignment: center;
+            UiIcon {
+                source: icon;
+                size: 13px;
+                tint: danger ? Theme.danger : Theme.text-muted;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: label;
+            font-size: 12px;
+            font-weight: 500;
+            color: danger ? Theme.danger : Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.triggered(); }
+    }
+}
+
+export component TablesWorkbookMenu inherits Rectangle {
+    width: 236px;
+    background: Theme.bg-card;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 16px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: #00000044;
+
+    TouchArea {
+        // Absorb clicks on menu background so backdrop doesn't dismiss before item triggers
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down { }
+        }
+    }
+
+    VerticalLayout {
+        padding: 5px;
+        spacing: 2px;
+
+        Rectangle {
+            height: 24px;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 6px;
+                VerticalLayout {
+                    alignment: center;
+                    UiIcon { source: @image-url("../icons/table.svg"); size: 12px; tint: Theme.accent; }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: TablesState.wb-ctx-title;
+                    font-size: 11px;
+                    font-weight: 700;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border; opacity: 0.7; }
+
+        WbCtxMenuItem {
+            label: "Переименовать";
+            has-icon: true;
+            icon: @image-url("../icons/edit.svg");
+            triggered => {
+                TablesState.select-workbook(TablesState.wb-ctx-id);
+                TablesState.workbook-rename-input = TablesState.wb-ctx-title;
+                TablesState.workbook-rename-open = true;
+                TablesState.wb-ctx-menu-open = false;
+            }
+        }
+
+        WbCtxMenuItem {
+            label: "Дублировать таблицу";
+            has-icon: true;
+            icon: @image-url("../icons/copy.svg");
+            triggered => {
+                TablesState.duplicate-workbook(TablesState.wb-ctx-id);
+                TablesState.wb-ctx-menu-open = false;
+            }
+        }
+
+        WbCtxMenuItem {
+            label: "Переместить влево";
+            triggered => {
+                TablesState.move-workbook(TablesState.wb-ctx-id, -1);
+                TablesState.wb-ctx-menu-open = false;
+            }
+        }
+
+        WbCtxMenuItem {
+            label: "Переместить вправо";
+            triggered => {
+                TablesState.move-workbook(TablesState.wb-ctx-id, 1);
+                TablesState.wb-ctx-menu-open = false;
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border; opacity: 0.7; }
+
+        if !Theme.is-mobile : WbCtxMenuItem {
+            label: "Открыть в отдельном окне";
+            has-icon: true;
+            icon: @image-url("../icons/external_window.svg");
+            triggered => {
+                TablesState.open-workbook-detached(TablesState.wb-ctx-id);
+                TablesState.wb-ctx-menu-open = false;
+            }
+        }
+
+        WbCtxMenuItem {
+            label: "Экспорт в Excel (.xlsx)";
+            has-icon: true;
+            icon: @image-url("../icons/download.svg");
+            triggered => {
+                TablesState.export-workbook-by-id(TablesState.wb-ctx-id);
+                TablesState.wb-ctx-menu-open = false;
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.border; opacity: 0.7; }
+
+        WbCtxMenuItem {
+            label: "Удалить в Корзину";
+            has-icon: true;
+            icon: @image-url("../icons/trash.svg");
+            danger: true;
+            triggered => {
+                TablesState.trash-workbook(TablesState.wb-ctx-id);
+                TablesState.wb-ctx-menu-open = false;
+            }
+        }
+    }
+}

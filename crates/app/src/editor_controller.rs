@@ -172,6 +172,7 @@ pub fn update_selected_title(s: &mut AppState, new_title: String) {
         crate::history_sync::push_note_local_snapshot(s, &before);
         s.last_undo_snapshot_at = Some(Instant::now());
     }
+    crate::prefs_controller::maybe_snapshot_note_revision(s, &before, "autosave", false);
     note.title = new_title.clone();
     note.touch();
     let after = note.clone();
@@ -213,6 +214,7 @@ fn update_selected_body_ex(s: &mut AppState, new_body: String, record_undo: bool
         crate::history_sync::push_note_local_snapshot(s, &before);
         s.last_undo_snapshot_at = Some(Instant::now());
     }
+    crate::prefs_controller::maybe_snapshot_note_revision(s, &before, "autosave", false);
     match s.note_variant {
         NoteVariant::Smart => note.body_smart = final_body,
         NoteVariant::Verbatim => note.body_verbatim = final_body,

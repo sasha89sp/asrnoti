@@ -27,7 +27,12 @@ use voicenote_platform::{copy_text_to_clipboard, pick_open_file, read_text_from_
 use voicenote_ui::{AiPanelState, MainWindow};
 
 pub fn open_ai_panel_for_active_scope(s: &mut AppState) {
-    capture_context_for_open(s);
+    if s.active_scope != voicenote_core::ScopeFilter::AiStudio {
+        s.ai_panel.previous_scope = s.active_scope;
+        capture_context_for_open(s);
+    }
+    s.active_folder = None;
+    s.active_scope = voicenote_core::ScopeFilter::AiStudio;
     s.ai_panel.open = true;
 }
 
@@ -40,6 +45,7 @@ pub fn open_ai_studio_from_ui(state: &Arc<Mutex<AppState>>, weak: &slint::Weak<M
             s.ai_panel.prefs.local_endpoint_url.clone()
         };
         if let Some(u) = weak.upgrade() {
+            u.set_in_settings(false);
             let apg = u.global::<AiPanelState>();
             apg.set_style_prompt_input(s.ai_panel.prefs.style_prompt.clone().into());
             apg.set_local_endpoint_input(ep.into());
@@ -72,6 +78,9 @@ pub fn bind_ai_panel_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 s.ai_panel.busy = false;
             }
             s.ai_panel.open = false;
+            if s.active_scope == voicenote_core::ScopeFilter::AiStudio {
+                s.active_scope = s.ai_panel.previous_scope;
+            }
         }
         if let Some(u) = w.upgrade() {
             let apg = u.global::<AiPanelState>();
@@ -413,50 +422,49 @@ fn bind_models_and_preview_callbacks(g: &AiPanelState<'_>, state: &Arc<Mutex<App
     let (st, w) = (state.clone(), weak.clone());
     g.on_clear_preview(move || {
         if let Ok(mut s) = st.lock() {
-            s.ai_panel.preview = None;
-            s.ai_panel.rev_conflict_text.clear();
-            s.ai_panel.json_fallback_visible = false;
+            s.ai_panel.preview = None; s.ai_panel.active_preview_msg_id.clear();
+            s.ai_panel.rev_conflict_text.clear(); s.ai_panel.json_fallback_visible = false;
             s.ai_panel.right_pane_mode = "overview".into();
         }
         refresh(&st, &w);
     });
-
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_select_message_preview(move |mid| {
+        if let Ok(mut s) = st.lock() { let _ = crate::ai_preview_history::select_preview_by_message_id(&mut s, mid.as_str()); }
+        refresh(&st, &w);
+    });
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_step_preview_history(move |delta| {
+        if let Ok(mut s) = st.lock() { let _ = crate::ai_preview_history::step_preview_history(&mut s, delta); }
+        refresh(&st, &w);
+    });
     let (st, w) = (state.clone(), weak.clone());
     g.on_open_history(move || {
         if let Ok(mut s) = st.lock() { s.ai_panel.sessions = s.store.list_ai_sessions(); }
         if let Some(u) = w.upgrade() { u.global::<AiPanelState>().set_history_open(true); }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     g.on_load_session(move |sid| {
         if let Ok(mut s) = st.lock() {
             if let Some(se) = s.ai_panel.sessions.iter().find(|x| x.id == sid.as_str()).cloned() {
-                s.ai_panel.session_id = se.id;
-                s.ai_panel.messages = se.messages;
+                s.ai_panel.session_id = se.id; s.ai_panel.messages = se.messages;
+                crate::ai_preview_history::restore_latest_session_preview(&mut s);
             }
         }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     g.on_delete_session(move |sid| {
-        if let Ok(mut s) = st.lock() {
-            let _ = s.store.delete_ai_session(sid.as_str());
-            s.ai_panel.sessions = s.store.list_ai_sessions();
-        }
+        if let Ok(mut s) = st.lock() { let _ = s.store.delete_ai_session(sid.as_str()); s.ai_panel.sessions = s.store.list_ai_sessions(); }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     g.on_toggle_notes_selection_mode(move || {
         if let Ok(mut s) = st.lock() {
             if s.ai_panel.notes_selection_mode || !s.checked_ids.is_empty() {
-                s.ai_panel.notes_selection_mode = false;
-                s.checked_ids.clear();
-            } else {
-                s.ai_panel.notes_selection_mode = true;
-            }
+                s.ai_panel.notes_selection_mode = false; s.checked_ids.clear();
+            } else { s.ai_panel.notes_selection_mode = true; }
         }
         refresh(&st, &w);
     });

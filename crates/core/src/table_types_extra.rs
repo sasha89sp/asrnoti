@@ -43,6 +43,8 @@ pub struct TableViewMemory {
     pub formula_protection: Option<bool>,
     #[serde(default = "default_zoom_pct")]
     pub zoom_pct: u16,
+    #[serde(default)]
+    pub workbook_order: Vec<String>,
 }
 
 impl Default for TableViewMemory {
@@ -53,6 +55,7 @@ impl Default for TableViewMemory {
             recent_colors: Vec::new(),
             formula_protection: None,
             zoom_pct: 100,
+            workbook_order: Vec::new(),
         }
     }
 }

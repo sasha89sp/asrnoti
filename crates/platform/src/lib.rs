@@ -25,8 +25,8 @@ use thiserror::Error;
 
 pub use diagnostics::{
     build_sanitized_diagnostic_report, clear_crash_log, collect_process_diagnostics,
-    current_process_cpu_pct, current_process_ram_mb, read_crash_log_tail, sanitize_log_text,
-    verify_dir_writable, ProcessDiagnostics,
+    current_process_cpu_pct, current_process_ram_mb, get_pid_ram_mb, get_process_handle_count,
+    read_crash_log_tail, sanitize_log_text, verify_dir_writable, ProcessDiagnostics,
 };
 pub use windows_dialogs::{
     open_directory_in_shell, open_file_in_shell, pick_folder, pick_open_file, pick_save_file,

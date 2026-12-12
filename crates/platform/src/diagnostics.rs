@@ -97,6 +97,71 @@ pub fn current_process_ram_mb() -> f64 {
     }
 }
 
+/// Returns current open OS handle / file-descriptor count for this process.
+pub fn get_process_handle_count() -> u32 {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
+        let mut count: u32 = 0;
+        let ok = unsafe { GetProcessHandleCount(GetCurrentProcess(), &mut count) };
+        if ok != 0 { count } else { 0 }
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        fs::read_dir("/proc/self/fd")
+            .map(|rd| rd.count() as u32)
+            .unwrap_or(0)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "android")))]
+    {
+        0
+    }
+}
+
+/// Returns resident memory usage (Working Set / RSS) in MiB for an arbitrary child process PID.
+pub fn get_pid_ram_mb(pid: u32) -> Option<f64> {
+    if pid == 0 {
+        return None;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::ProcessStatus::{
+            K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+        };
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if handle.is_null() {
+            return None;
+        }
+        let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
+        counters.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        let ok = unsafe { K32GetProcessMemoryInfo(handle, &mut counters, counters.cb) };
+        unsafe {
+            CloseHandle(handle);
+        }
+        if ok != 0 {
+            Some(counters.WorkingSetSize as f64 / (1024.0 * 1024.0))
+        } else {
+            None
+        }
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        let statm = fs::read_to_string(format!("/proc/{pid}/statm")).ok()?;
+        let parts: Vec<&str> = statm.split_whitespace().collect();
+        let rss_pages = parts.get(1)?.parse::<u64>().ok()?;
+        Some((rss_pages * 4096) as f64 / (1024.0 * 1024.0))
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "android")))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
 static PREV_CPU_SAMPLE: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
 
 /// Measures current process CPU usage (%) across Windows (`GetProcessTimes`) and Linux/Android (`/proc/self/stat`).

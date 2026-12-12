@@ -3,10 +3,59 @@ import { AiPanelState } from "../ai_panel_state.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
 import { MiniCheckBox, SegmentedBar, SegmentedBtn } from "form_controls.slint";
 
+/// Read-only selectable multiline text block with RU/EN Ctrl+C/Ctrl+A and right-click copy menu.
+component SelectablePreviewText inherits Rectangle {
+    in property <string> text-value;
+    in property <length> text-size: 12px;
+    in property <color> text-color: Theme.text;
+    property <bool> menu-open: false;
+    background: Colors.transparent;
+
+    VerticalLayout {
+        spacing: 4px;
+        if root.menu-open : HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            FluentButton { label: "Копировать выделенное"; compact: true; accent: true; clicked => { inp.copy(); root.menu-open = false; } }
+            FluentButton { label: "Выделить всё"; compact: true; clicked => { inp.select-all(); root.menu-open = false; } }
+            FluentButton { label: "×"; compact: true; flat: true; clicked => { root.menu-open = false; } }
+        }
+        FocusScope {
+            key-pressed(ev) => {
+                if ev.text == Key.Escape && root.menu-open { root.menu-open = false; return accept; }
+                if ev.modifiers.control && (ev.text == "с" || ev.text == "С") { inp.copy(); return accept; }
+                if ev.modifiers.control && (ev.text == "ф" || ev.text == "Ф") { inp.select-all(); return accept; }
+                return reject;
+            }
+            TouchArea {
+                mouse-cursor: MouseCursor.text;
+                clicked => { root.menu-open = false; inp.focus(); }
+                pointer-event(ev) => {
+                    if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
+                        root.menu-open = !root.menu-open;
+                    }
+                }
+                inp := TextInput {
+                    text: root.text-value;
+                    read-only: true;
+                    font-size: root.text-size;
+                    color: root.text-color;
+                    single-line: false;
+                    wrap: word-wrap;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: #ffffff;
+                }
+            }
+        }
+    }
+}
+
 /// Adaptive Preview body for AI Studio right column: Formula, Table Diff Grid (+Antidup),
-/// Selectable Task Cards, Note/Fragment (Итог | Было→Стало | Править), Free Text & Raw JSON.
+/// Selectable Task Cards, Note/Fragment (Итог | Было→Стало | Править) with selectable text,
+/// Free Text & Raw JSON.
 export component AiStudioPreviewBody inherits VerticalLayout {
     spacing: 8px;
+    property <bool> edit-menu-open: false;
 
     if !AiPanelState.has-preview : Rectangle {
         border-radius: Theme.radius-sm;
@@ -46,7 +95,7 @@ export component AiStudioPreviewBody inherits VerticalLayout {
             padding: 8px;
             spacing: 6px;
             Text { text: "fx"; font-size: 12px; font-weight: 800; color: Theme.accent; vertical-alignment: center; }
-            Text { horizontal-stretch: 1; text: AiPanelState.preview-formula; font-size: 12px; font-weight: 600; color: Theme.text; wrap: word-wrap; }
+            SelectablePreviewText { horizontal-stretch: 1; text-value: AiPanelState.preview-formula; }
         }
     }
 
@@ -180,7 +229,7 @@ export component AiStudioPreviewBody inherits VerticalLayout {
             background: Theme.bg-panel;
             VerticalLayout {
                 padding: 9px;
-                Text { text: AiPanelState.preview-note-md; font-size: 12px; color: Theme.text; wrap: word-wrap; }
+                SelectablePreviewText { text-value: AiPanelState.preview-note-md; }
             }
         }
 
@@ -195,11 +244,9 @@ export component AiStudioPreviewBody inherits VerticalLayout {
                     padding: 8px;
                     spacing: 3px;
                     Text { text: "БЫЛО"; font-size: 10px; font-weight: 800; color: Theme.danger; }
-                    Text {
-                        text: AiPanelState.preview-note-before != "" ? AiPanelState.preview-note-before : "(пусто / новая заметка)";
-                        font-size: 11.5px;
-                        color: Theme.text;
-                        wrap: word-wrap;
+                    SelectablePreviewText {
+                        text-value: AiPanelState.preview-note-before != "" ? AiPanelState.preview-note-before : "(пусто / новая заметка)";
+                        text-size: 11.5px;
                     }
                 }
             }
@@ -212,7 +259,7 @@ export component AiStudioPreviewBody inherits VerticalLayout {
                     padding: 8px;
                     spacing: 3px;
                     Text { text: "СТАЛО"; font-size: 10px; font-weight: 800; color: Theme.success; }
-                    Text { text: AiPanelState.preview-note-md; font-size: 11.5px; color: Theme.text; wrap: word-wrap; }
+                    SelectablePreviewText { text-value: AiPanelState.preview-note-md; text-size: 11.5px; }
                 }
             }
         }
@@ -225,15 +272,43 @@ export component AiStudioPreviewBody inherits VerticalLayout {
             background: Theme.bg-input;
             VerticalLayout {
                 padding: 8px;
-                TextInput {
-                    text <=> AiPanelState.preview-note-md;
-                    font-size: 12px;
-                    color: Theme.text;
-                    single-line: false;
-                    wrap: word-wrap;
-                    selection-background-color: Theme.accent;
-                    selection-foreground-color: #ffffff;
-                    edited => { AiPanelState.preview-note-edited(self.text); }
+                spacing: 5px;
+                if root.edit-menu-open : HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    FluentButton { label: "Вырезать"; compact: true; flat: true; clicked => { edit-inp.cut(); root.edit-menu-open = false; } }
+                    FluentButton { label: "Копировать"; compact: true; flat: true; clicked => { edit-inp.copy(); root.edit-menu-open = false; } }
+                    FluentButton { label: "Вставить"; compact: true; flat: true; clicked => { edit-inp.paste(); root.edit-menu-open = false; } }
+                    FluentButton { label: "Выделить всё"; compact: true; flat: true; clicked => { edit-inp.select-all(); root.edit-menu-open = false; } }
+                    FluentButton { label: "×"; compact: true; flat: true; clicked => { root.edit-menu-open = false; } }
+                }
+                FocusScope {
+                    key-pressed(ev) => {
+                        if ev.modifiers.control && (ev.text == "м" || ev.text == "М") { edit-inp.paste(); return accept; }
+                        if ev.modifiers.control && (ev.text == "с" || ev.text == "С") { edit-inp.copy(); return accept; }
+                        if ev.modifiers.control && (ev.text == "ч" || ev.text == "Ч") { edit-inp.cut(); return accept; }
+                        if ev.modifiers.control && (ev.text == "ф" || ev.text == "Ф") { edit-inp.select-all(); return accept; }
+                        return reject;
+                    }
+                    TouchArea {
+                        mouse-cursor: MouseCursor.text;
+                        clicked => { root.edit-menu-open = false; edit-inp.focus(); }
+                        pointer-event(ev) => {
+                            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
+                                root.edit-menu-open = !root.edit-menu-open;
+                            }
+                        }
+                        edit-inp := TextInput {
+                            text <=> AiPanelState.preview-note-md;
+                            font-size: 12px;
+                            color: Theme.text;
+                            single-line: false;
+                            wrap: word-wrap;
+                            selection-background-color: Theme.accent;
+                            selection-foreground-color: #ffffff;
+                            edited => { AiPanelState.preview-note-edited(self.text); }
+                        }
+                    }
                 }
             }
         }
@@ -246,7 +321,7 @@ export component AiStudioPreviewBody inherits VerticalLayout {
         background: Theme.bg-panel;
         VerticalLayout {
             padding: 9px;
-            Text { text: AiPanelState.preview-reply; font-size: 12px; color: Theme.text; wrap: word-wrap; }
+            SelectablePreviewText { text-value: AiPanelState.preview-reply; }
         }
     }
 
@@ -259,7 +334,7 @@ export component AiStudioPreviewBody inherits VerticalLayout {
             padding: 7px;
             spacing: 3px;
             Text { text: "Сырой ответ модели"; font-size: 10px; font-weight: 700; color: Theme.text-dim; }
-            Text { text: AiPanelState.raw-response; font-size: 10.5px; color: Theme.text-muted; wrap: word-wrap; }
+            SelectablePreviewText { text-value: AiPanelState.raw-response; text-size: 10.5px; text-color: Theme.text-muted; }
         }
     }
 }

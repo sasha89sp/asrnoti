@@ -10,12 +10,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use voicenote_core::{
     estimate_context_tokens, generate_joplin_id, is_informational_question,
-    is_local_context_overflow, preserve_joplin_links, wants_tasks_target, AiChatRole,
-    AiEngineKind, AiStudioMessage, AiStudioSession, AiTargetKind,
+    is_local_context_overflow, preserve_joplin_links, wants_table_target, wants_tasks_target,
+    AiChatRole, AiContextItemKind, AiEngineKind, AiStudioMessage, AiStudioSession, AiTargetKind,
 };
 use voicenote_infra::{
     attachment_sha256_hex, decrypt_queued_payload_e2ee, encrypt_queued_payload_e2ee,
-    run_ai_studio_streaming_request, AiAttachmentInput, AiPanelRequest, QueuedReceiptItem,
+    parse_offline_task_list, run_ai_studio_streaming_request, AiAttachmentInput, AiPanelRequest,
+    AiPanelResult, QueuedReceiptItem,
 };
 use voicenote_ui::{AiPanelState, MainWindow};
 
@@ -47,13 +48,77 @@ pub fn dispatch_ai_studio_request(
             return None;
         }
 
+        // Fast deterministic offline list -> tasks parser (0 LLM wait, ideal for 20-50 line lists)
+        if resolved_action.as_deref() == Some("offline_parse_list") {
+            let (multi_ctx_off, _, _, _, _) = assemble_multi_context_block(&s);
+            let source_text = if !resolved_prompt.is_empty() {
+                resolved_prompt.clone()
+            } else if let Some(prev_user) = s.ai_panel.messages.iter().rev().find(|m| m.role == AiChatRole::User && !m.text.trim().is_empty()) {
+                prev_user.text.clone()
+            } else {
+                multi_ctx_off
+            };
+            let draft_tasks = parse_offline_task_list(&source_text, "Задачи", Local::now());
+            s.ai_panel.error_text.clear();
+            if draft_tasks.is_empty() {
+                s.ai_panel.error_text = "Вставьте список задач в поле ввода или отправьте его в чат, затем нажмите «Список → задачи (без ИИ)».".into();
+                return None;
+            }
+            if !resolved_prompt.is_empty() {
+                s.ai_panel.messages.push(AiStudioMessage {
+                    id: generate_joplin_id(),
+                    role: AiChatRole::User,
+                    text: resolved_prompt,
+                    time_label: Local::now().format("%H:%M").to_string(),
+                    has_preview_badge: false,
+                    raw_json: String::new(),
+                });
+                if let Some(ui) = weak.upgrade() {
+                    ui.global::<AiPanelState>().set_prompt_input("".into());
+                }
+            }
+            let count = draft_tasks.len();
+            let raw_tasks_json = serde_json::json!({
+                "reply": format!("Разобрано без ИИ: {count} задач."),
+                "tasks": draft_tasks.iter().map(|t| serde_json::json!({
+                    "title": t.title, "body": t.body, "due": t.due_label,
+                    "priority": t.priority, "recurrence": t.recurrence,
+                    "tags": t.tags, "notebook": t.notebook_name,
+                })).collect::<Vec<_>>()
+            }).to_string();
+            let reply_txt = format!("Мгновенно разобрано задач (без ИИ): {count}. Проверьте карточки справа и нажмите «Применить».");
+            let msg_id = generate_joplin_id();
+            s.ai_panel.messages.push(AiStudioMessage {
+                id: msg_id.clone(),
+                role: AiChatRole::Assistant,
+                text: reply_txt.clone(),
+                time_label: Local::now().format("%H:%M").to_string(),
+                has_preview_badge: true,
+                raw_json: raw_tasks_json.clone(),
+            });
+            s.ai_panel.active_target = AiTargetKind::Tasks;
+            s.ai_panel.active_preview_msg_id = msg_id;
+            s.ai_panel.json_fallback_visible = false;
+            s.ai_panel.right_pane_mode = "preview".into();
+            if s.platform.is_mobile() { s.ai_panel.mobile_tab = "preview".into(); }
+            s.ai_panel.preview = Some(AiPanelResult {
+                reply: reply_txt,
+                raw_response: raw_tasks_json,
+                draft_tasks,
+                ..Default::default()
+            });
+            s.ai_panel.status_text = format!("Готово (офлайн-парсер): {count} задач в предпросмотре справа.");
+            persist_current_session(&mut s);
+            return None;
+        }
+
         // Guard 1: Local Vision capability check when visual files are attached
         let is_local = s.ai_panel.engine == AiEngineKind::Local;
         let (local_model_id, local_short_label, local_supports_vision, local_max_ctx, _) =
             resolve_active_local_summary(&s);
         if is_local && s.ai_panel.has_visual_attachments() && !local_supports_vision {
             s.ai_panel.error_text = format!(
-                "Модель «{local_short_label}» не поддерживает фото/PDF. Выберите Vision-модель (Qwen 2.5 VL / Gemma 3 Vision) или переключитесь на Gemini Flash."
+                "Модель «{local_short_label}» не поддерживает фото/PDF. Выберите Vision-модель (Qwen 3.5 / Qwen 2.5 VL / Gemma 3 Vision) или переключитесь на Gemini Flash."
             );
             return None;
         }
@@ -74,15 +139,21 @@ pub fn dispatch_ai_studio_request(
             && s.ai_panel.attachments.is_empty()
             && is_informational_question(&resolved_prompt);
 
+        let has_sheet_ctx = s.ai_panel.context_items.iter().any(|c| {
+            matches!(c.kind, AiContextItemKind::Workbook | AiContextItemKind::Sheet | AiContextItemKind::SheetRange)
+        });
         if !ask_only && wants_tasks_target(&resolved_prompt, resolved_action.as_deref()) {
-            if matches!(
-                s.ai_panel.active_target,
-                AiTargetKind::NewNote
-                    | AiTargetKind::ActiveNoteReplace
-                    | AiTargetKind::ActiveNoteAppend
-                    | AiTargetKind::ActiveNoteFragment
-            ) {
+            // Switch to Tasks even if previous target was ActiveSheet when no table is attached in context
+            if !has_sheet_ctx || resolved_action.as_deref() == Some("extract_tasks") || resolved_action.as_deref() == Some("bulk_parse_list") {
                 s.ai_panel.active_target = AiTargetKind::Tasks;
+            }
+        } else if !ask_only && wants_table_target(&resolved_prompt, resolved_action.as_deref()) {
+            if !matches!(s.ai_panel.active_target, AiTargetKind::ActiveSheet | AiTargetKind::NewSheet) {
+                s.ai_panel.active_target = if has_sheet_ctx && !s.tables.active_sheet_id.is_empty() {
+                    AiTargetKind::ActiveSheet
+                } else {
+                    AiTargetKind::NewSheet
+                };
             }
         }
 
@@ -198,6 +269,7 @@ pub fn dispatch_ai_studio_request(
     };
     let (st_bg, w_bg) = (state.clone(), weak.clone());
     std::thread::spawn(move || {
+        let t0 = Instant::now();
         let mut streamed_acc = String::new();
         let mut last_ui_push = Instant::now();
         let w_stream = w_bg.clone();
@@ -226,6 +298,7 @@ pub fn dispatch_ai_studio_request(
                 }
             },
         );
+        let elapsed_ms = t0.elapsed().as_millis() as u64;
 
         let _ = slint::invoke_from_event_loop(move || {
             if cancel_flag.load(Ordering::SeqCst) {
@@ -234,6 +307,7 @@ pub fn dispatch_ai_studio_request(
             let Ok(mut s) = st_bg.lock() else { return };
             s.ai_panel.busy = false;
             s.ai_panel.streaming_text.clear();
+            s.bottleneck.record_if_slow("Ответ ИИ-Студии", elapsed_ms);
 
             match outcome {
                 Ok(mut res) => {
@@ -276,8 +350,9 @@ pub fn dispatch_ai_studio_request(
                             || !res.draft_tasks.is_empty()
                             || res.table_formula.is_some());
 
+                    let asst_msg_id = generate_joplin_id();
                     s.ai_panel.messages.push(AiStudioMessage {
-                        id: generate_joplin_id(),
+                        id: asst_msg_id.clone(),
                         role: AiChatRole::Assistant,
                         text: reply_txt,
                         time_label: Local::now().format("%H:%M").to_string(),
@@ -289,10 +364,16 @@ pub fn dispatch_ai_studio_request(
                         s.ai_panel.status_text = "Ответ в чате (предпросмотр не изменён).".into();
                     } else if res.json_parse_failed {
                         s.ai_panel.json_fallback_visible = true;
+                        s.ai_panel.active_preview_msg_id = asst_msg_id;
                         s.ai_panel.preview = Some(res);
+                        s.ai_panel.right_pane_mode = "preview".into();
+                        if s.platform.is_mobile() {
+                            s.ai_panel.mobile_tab = "preview".into();
+                        }
                         s.ai_panel.status_text = "Модель вернула свободный текст — выберите действие ниже.".into();
                     } else {
                         s.ai_panel.json_fallback_visible = false;
+                        s.ai_panel.active_preview_msg_id = asst_msg_id;
                         s.ai_panel.preview = Some(res);
                         s.ai_panel.right_pane_mode = "preview".into();
                         if s.platform.is_mobile() && has_structured {

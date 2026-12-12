@@ -354,9 +354,52 @@ fn handle_platform_event(
             }
         }
         PlatformEvent::AttachDroppedFile(path) => {
-            if let Ok(mut s) = state.lock() {
-                crate::note_actions::attach_file_to_selected(&mut s, &path);
-                project_to_ui(&s, window);
+            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+            let route = state.lock().ok().map(|s| {
+                if s.active_scope == voicenote_core::ScopeFilter::AiStudio || s.ai_panel.open {
+                    "ai"
+                } else if s.active_scope == voicenote_core::ScopeFilter::Tables
+                    && matches!(ext.as_str(), "xlsx" | "xls" | "ods" | "csv" | "tsv")
+                {
+                    "tables"
+                } else {
+                    "note"
+                }
+            });
+            match route {
+                Some("ai") => {
+                    if let Ok(mut s) = state.lock() {
+                        if s.ai_panel.attachments.len() >= 5 {
+                            s.set_toast("В ИИ-Студии максимум 5 вложений за запрос", None);
+                        } else if let Ok(bytes) = std::fs::read(&path) {
+                            let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file").to_string();
+                            let mime_type = match ext.as_str() {
+                                "png" => "image/png",
+                                "webp" => "image/webp",
+                                "pdf" => "application/pdf",
+                                "txt" | "md" | "csv" => "text/plain",
+                                _ => "image/jpeg",
+                            }
+                            .to_string();
+                            s.ai_panel.attachments.push(voicenote_infra::AiAttachmentInput {
+                                file_name: file_name.clone(),
+                                mime_type,
+                                bytes,
+                            });
+                            s.set_toast(format!("Файл «{file_name}» добавлен в ИИ-Студию"), None);
+                        }
+                        project_to_ui(&s, window);
+                    }
+                }
+                Some("tables") => {
+                    crate::table_io_controller::import_table_from_path(state, weak, path);
+                }
+                _ => {
+                    if let Ok(mut s) = state.lock() {
+                        crate::note_actions::attach_file_to_selected(&mut s, &path);
+                        project_to_ui(&s, window);
+                    }
+                }
             }
         }
         PlatformEvent::SystemAppearanceChanged => {

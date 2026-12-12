@@ -30,75 +30,7 @@ pub fn bind_table_io_and_links(
         ) else {
             return;
         };
-        if let Ok(mut s) = st.lock() {
-            s.tables.import_busy = true;
-            s.tables.import_progress_text = format!(
-                "Импорт «{}» в фоновом потоке…",
-                path.file_name().and_then(|n| n.to_str()).unwrap_or("файл")
-            );
-            s.tables.import_report_text.clear();
-        }
-        refresh(&st, &w);
-
-        let st_bg = st.clone();
-        let w_bg = w.clone();
-        std::thread::spawn(move || {
-            let res = import_excel_or_csv(&path);
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Ok(mut s) = st_bg.lock() {
-                    s.tables.import_busy = false;
-                    s.tables.import_progress_text.clear();
-                    match res {
-                        Ok((wb, sheets, report)) => {
-                            let wb_id = wb.id.clone();
-                            let wb_title = wb.title.clone();
-                            let wb_snap = wb.clone();
-                            let sh_snaps = sheets.clone();
-                            let sh_ids: Vec<String> = sheets.iter().map(|sh| sh.id.clone()).collect();
-                            let first_sh = sheets.first().map(|sh| sh.id.clone()).unwrap_or_default();
-                            let _ = s.store.upsert_workbook(wb);
-                            for sh in sheets {
-                                let _ = s.store.upsert_sheet(sh, &wb_title, false);
-                            }
-                            crate::history_sync::record_tables_action(
-                                &mut s,
-                                format!("Импорт Excel «{}»", wb_title),
-                                vec![],
-                                vec![wb_snap],
-                                vec![wb_id.clone()],
-                                vec![],
-                                sh_snaps,
-                                sh_ids,
-                                None,
-                            );
-                            { let app = &mut *s; app.tables.restore_sheet_position(app.store.as_ref(), &wb_id, &first_sh); }
-                            let root = s.platform.paths().data_root.clone();
-                            s.tables.record_position(&root);
-                            let summary = format!(
-                                "Импортировано: {} лист. · {} ячеек · {} формул (из них {} сложных сохранены в кэше)",
-                                report.sheets_imported,
-                                report.cells_imported,
-                                report.formulas_imported,
-                                report.cached_complex_formulas
-                            );
-                            s.tables.import_report_text = summary.clone();
-                            s.push_log(summary.clone());
-                            s.set_toast(summary, None);
-                            s.mark_note_mutated();
-                        }
-                        Err(err) => {
-                            let msg = format!("Ошибка импорта Excel: {err}");
-                            s.tables.import_report_text = msg.clone();
-                            s.record_error(msg.clone());
-                            s.set_toast(msg, None);
-                        }
-                    }
-                    if let Some(ui) = w_bg.upgrade() {
-                        project_to_ui(&s, &ui);
-                    }
-                }
-            });
-        });
+        import_table_from_path(&st, &w, path);
     });
 
     let (st, w) = (state.clone(), weak.clone());
@@ -307,6 +239,88 @@ pub fn bind_table_io_and_links(
             s.active_scope = ScopeFilter::Tables;
         }
         crate::ai_panel_controller::open_ai_studio_from_ui(&st, &w);
+    });
+}
+
+pub fn import_table_from_path(
+    state: &Arc<Mutex<AppState>>,
+    weak: &Weak<MainWindow>,
+    path: std::path::PathBuf,
+) {
+    if let Ok(mut s) = state.lock() {
+        s.tables.import_busy = true;
+        s.tables.import_progress_text = format!(
+            "Импорт «{}» в фоновом потоке…",
+            path.file_name().and_then(|n| n.to_str()).unwrap_or("файл")
+        );
+        s.tables.import_report_text.clear();
+    }
+    refresh(state, weak);
+
+    let st_bg = state.clone();
+    let w_bg = weak.clone();
+    std::thread::spawn(move || {
+        let t0 = std::time::Instant::now();
+        let res = import_excel_or_csv(&path);
+        let elapsed_ms = t0.elapsed().as_millis() as u64;
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Ok(mut s) = st_bg.lock() {
+                s.tables.import_busy = false;
+                s.tables.import_progress_text.clear();
+                s.bottleneck.record_if_slow("Импорт Excel/CSV", elapsed_ms);
+                match res {
+                    Ok((wb, sheets, report)) => {
+                        let wb_id = wb.id.clone();
+                        let wb_title = wb.title.clone();
+                        let wb_snap = wb.clone();
+                        let sh_snaps = sheets.clone();
+                        let sh_ids: Vec<String> = sheets.iter().map(|sh| sh.id.clone()).collect();
+                        let first_sh = sheets.first().map(|sh| sh.id.clone()).unwrap_or_default();
+                        let _ = s.store.upsert_workbook(wb);
+                        for sh in sheets {
+                            let _ = s.store.upsert_sheet(sh, &wb_title, false);
+                        }
+                        crate::history_sync::record_tables_action(
+                            &mut s,
+                            format!("Импорт Excel «{}»", wb_title),
+                            vec![],
+                            vec![wb_snap],
+                            vec![wb_id.clone()],
+                            vec![],
+                            sh_snaps,
+                            sh_ids,
+                            None,
+                        );
+                        {
+                            let app = &mut *s;
+                            app.tables.restore_sheet_position(app.store.as_ref(), &wb_id, &first_sh);
+                        }
+                        let root = s.platform.paths().data_root.clone();
+                        s.tables.record_position(&root);
+                        let summary = format!(
+                            "Импортировано: {} лист. · {} ячеек · {} формул (из них {} сложных сохранены в кэше)",
+                            report.sheets_imported,
+                            report.cells_imported,
+                            report.formulas_imported,
+                            report.cached_complex_formulas
+                        );
+                        s.tables.import_report_text = summary.clone();
+                        s.push_log(summary.clone());
+                        s.set_toast(summary, None);
+                        s.mark_note_mutated();
+                    }
+                    Err(err) => {
+                        let msg = format!("Ошибка импорта Excel: {err}");
+                        s.tables.import_report_text = msg.clone();
+                        s.record_error(msg.clone());
+                        s.set_toast(msg, None);
+                    }
+                }
+                if let Some(ui) = w_bg.upgrade() {
+                    project_to_ui(&s, &ui);
+                }
+            }
+        });
     });
 }
 

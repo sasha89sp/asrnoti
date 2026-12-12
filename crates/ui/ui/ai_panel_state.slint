@@ -144,6 +144,9 @@ export global AiPanelState {
     // Right column preview, target & guards
     in-out property <bool> has-preview: false;
     in-out property <int> preview-badge-count: 0;
+    in-out property <int> preview-history-index: 0;
+    in-out property <int> preview-history-total: 0;
+    in-out property <string> active-preview-msg-id: "";
     in-out property <string> active-target-id: "active_note_replace";
     in-out property <string> active-target-label: "Заменить заметку";
     in-out property <[AiTargetOptionUiItem]> target-options;
@@ -242,6 +245,8 @@ export global AiPanelState {
     callback apply-preview();
     callback copy-preview-reply();
     callback clear-preview();
+    callback select-message-preview(string);
+    callback step-preview-history(int);
 
     // History callbacks
     callback open-history();

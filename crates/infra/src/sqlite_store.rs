@@ -1,6 +1,6 @@
 use crate::sqlite_notes::{
     delete_note_permanently_sql, fts5_search_sql, list_notes_sql, list_revisions_sql,
-    purge_old_trash_sql, upsert_note_sql,
+    prune_revisions_older_than_sql, purge_old_trash_sql, upsert_note_sql,
 };
 use crate::sqlite_schema::{row_to_notebook, MIGRATION_V1_SQL};
 use crate::storage::{
@@ -280,6 +280,14 @@ impl NoteStore for SqliteNoteStore {
             params![rev.id, rev.note_id, rev.title, rev.body, rev.created_at, rev.origin],
         )?;
         Ok(())
+    }
+
+    fn prune_revisions_older_than(&mut self, retention_days: u16) -> Result<usize, StorageError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        prune_revisions_older_than_sql(&conn, retention_days)
     }
 
     fn fts5_search(&self, query: &str) -> Result<Vec<FtsHit>, StorageError> {

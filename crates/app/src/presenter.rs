@@ -10,8 +10,8 @@ use voicenote_core::{
 };
 use voicenote_infra::list_vnbak_backups;
 use voicenote_ui::{
-    BackupItem, I18n, I18nTables, I18nWidget, MainWindow, OfflineModelItem, TablesState, Theme,
-    EMBEDDED_CHANGELOG,
+    AppPrefsState, BackupItem, I18n, I18nTables, I18nWidget, MainWindow, OfflineModelItem,
+    TablesState, Theme, EMBEDDED_CHANGELOG,
 };
 
 pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
@@ -44,6 +44,11 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     crate::table_presenter::project_tables_to_global(state, &ui.global::<TablesState>());
     crate::table_window_controller::sync_detached_if_open(state);
     crate::ai_panel_controller::project_ai_panel_to_ui(state, ui);
+    let prefs = ui.global::<AppPrefsState>();
+    prefs.set_show_tasks_in_all_notes(state.config.show_tasks_in_all_notes);
+    prefs.set_show_tasks_in_notebooks(state.config.show_tasks_in_notebooks);
+    prefs.set_revision_retention_days(i32::from(state.config.revision_retention_days));
+    crate::bottleneck_monitor::project_diagnostics_state(state, ui);
 
     ui.set_is_recording(state.is_recording);
     ui.set_walk_mode(state.config.audio.walk_mode);

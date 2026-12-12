@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
-import { AiPanelState } from "../ai_panel_state.slint";
+import { AiPanelState } from "../ai_panel_state.slint"; import { AppPrefsState } from "../app_prefs_state.slint";
 import {
     ConflictItem, DictationHistoryItem, InternalLinkItem, NoteCardItem, NoteTagChipItem, PreviewBlockItem,
     ResourceItem, TocItem,
@@ -14,6 +14,7 @@ import { NoteCardRow } from "note_card.slint";
 import { NoteEditorPane } from "note_editor.slint";
 import { QuickCaptureBar } from "quick_capture_bar.slint";
 import { TablesWorkspace } from "tables_workspace.slint";
+import { AiPanelDrawer } from "ai_panel_drawer.slint";
 
 export component NotesWorkspace inherits Rectangle {
     in property <bool> is-recording: false;
@@ -241,9 +242,12 @@ export component NotesWorkspace inherits Rectangle {
             if root.active-scope == "tables" : TablesWorkspace {
                 x: 0px; y: 0px; width: parent.width; height: parent.height;
             }
+            if root.active-scope == "ai_studio" : AiPanelDrawer {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+            }
 
             Rectangle {
-                visible: root.active-scope != "conflicts" && root.active-scope != "dictation-history" && root.active-scope != "tables" && (!Theme.is-mobile || !root.mobile-showing-editor);
+                visible: root.active-scope != "conflicts" && root.active-scope != "dictation-history" && root.active-scope != "tables" && root.active-scope != "ai_studio" && (!Theme.is-mobile || !root.mobile-showing-editor);
                 x: 0px;
                 y: 0px;
                 width: Theme.is-mobile ? parent.width : root.list-pane-width;
@@ -289,16 +293,20 @@ export component NotesWorkspace inherits Rectangle {
                         HorizontalLayout {
                             horizontal-stretch: 0;
                             spacing: 4px;
+                            if root.active-scope == "all" && !root.global-search-active && root.active-scope-label == I18n.scope-all : FluentButton {
+                                label: AppPrefsState.show-tasks-in-all-notes ? "✓ Задачи" : "+ Задачи";
+                                compact: true; active: AppPrefsState.show-tasks-in-all-notes;
+                                tooltip: "Показывать или скрывать задачи в разделе «Все заметки»";
+                                clicked => { AppPrefsState.set-show-tasks-in-all-notes(!AppPrefsState.show-tasks-in-all-notes); }
+                            }
                             FluentButton {
                                 label: root.checked-count > 0 ? "Выбрать (\{root.checked-count})" : "Выбрать";
-                                compact: true;
-                                active: AiPanelState.notes-selection-mode || root.checked-count > 0;
+                                compact: true; active: AiPanelState.notes-selection-mode || root.checked-count > 0;
                                 clicked => { AiPanelState.toggle-notes-selection-mode(); }
                             }
                             FluentButton {
                                 label: root.sort-mode == "due" ? I18n.sort-due : (root.sort-mode == "priority" ? I18n.sort-priority : (root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha)));
-                                compact: true; flat: true;
-                                clicked => { root.cycle-sort(); }
+                                compact: true; flat: true; clicked => { root.cycle-sort(); }
                             }
                             SegmentedBar {
                                 SegmentedBtn { label: I18n.btn-normal-list; active: !root.compact-list-mode; clicked => { if root.compact-list-mode { root.compact-list-mode = false; root.toggle-compact-list(false); } } }
@@ -396,7 +404,7 @@ export component NotesWorkspace inherits Rectangle {
                 }
             }
 
-            if !Theme.is-mobile && root.active-scope != "conflicts" && root.active-scope != "dictation-history" && root.active-scope != "tables" : PanelSplitter {
+            if !Theme.is-mobile && root.active-scope != "conflicts" && root.active-scope != "dictation-history" && root.active-scope != "tables" && root.active-scope != "ai_studio" : PanelSplitter {
                 x: root.list-pane-width;
                 y: 0px;
                 height: parent.height;
@@ -405,7 +413,7 @@ export component NotesWorkspace inherits Rectangle {
             }
 
             note-editor := NoteEditorPane {
-                visible: root.active-scope != "conflicts" && root.active-scope != "dictation-history" && root.active-scope != "tables" && (!Theme.is-mobile || root.mobile-showing-editor);
+                visible: root.active-scope != "conflicts" && root.active-scope != "dictation-history" && root.active-scope != "tables" && root.active-scope != "ai_studio" && (!Theme.is-mobile || root.mobile-showing-editor);
                 x: Theme.is-mobile ? 0px : (root.list-pane-width + 7px);
                 y: 0px;
                 width: Theme.is-mobile ? parent.width : max(240px, parent.width - root.list-pane-width - 7px);
@@ -464,30 +472,20 @@ export component NotesWorkspace inherits Rectangle {
                 set-view-mode(m) => { root.set-view-mode(m); }
                 set-note-variant(v) => { root.set-note-variant(v); }
                 set-font-size(s) => { root.set-font-size(s); }
-                undo-edit => { root.undo-edit(); }
-                redo-edit => { root.redo-edit(); }
+                undo-edit => { root.undo-edit(); } redo-edit => { root.redo-edit(); }
                 apply-md(a) => { root.apply-md(a); }
                 begin-md-selection-capture => { root.begin-md-selection-capture() }
                 prepare-md-selection-paste(a) => { root.prepare-md-selection-paste(a) }
                 finish-md-selection-paste => { root.finish-md-selection-paste(); }
-                run-find-replace => { root.run-find-replace(); }
-                open-revisions => { root.open-revisions(); }
-                append-voice => { root.append-voice(); }
-                copy-internal-link => { root.copy-internal-link(); }
-                copy-note-body => { root.copy-note-body(); }
-                export-single-note-md => { root.export-single-note-md(); }
-                open-conflicts-scope => { root.open-conflicts-scope(); }
-                toggle-audio-play => { root.toggle-audio-play(); }
-                seek-audio(f) => { root.seek-audio(f); }
-                retranscribe-selected => { root.retranscribe-selected(); }
-                attach-file => { root.attach-file(); }
-                open-resource(id) => { root.open-resource(id); }
-                share-note => { root.share-note(); }
-                open-internal-link(id) => { root.open-internal-link(id); }
-                trash-summary-sources => { root.trash-summary-sources(); }
-                toggle-todo-line(idx) => { root.toggle-todo-line(idx); }
-                add-note-tag(t) => { root.add-note-tag(t); }
-                remove-note-tag(t) => { root.remove-note-tag(t); }
+                run-find-replace => { root.run-find-replace(); } open-revisions => { root.open-revisions(); }
+                append-voice => { root.append-voice(); } copy-internal-link => { root.copy-internal-link(); }
+                copy-note-body => { root.copy-note-body(); } export-single-note-md => { root.export-single-note-md(); }
+                open-conflicts-scope => { root.open-conflicts-scope(); } toggle-audio-play => { root.toggle-audio-play(); }
+                seek-audio(f) => { root.seek-audio(f); } retranscribe-selected => { root.retranscribe-selected(); }
+                attach-file => { root.attach-file(); } open-resource(id) => { root.open-resource(id); }
+                share-note => { root.share-note(); } open-internal-link(id) => { root.open-internal-link(id); }
+                trash-summary-sources => { root.trash-summary-sources(); } toggle-todo-line(idx) => { root.toggle-todo-line(idx); }
+                add-note-tag(t) => { root.add-note-tag(t); } remove-note-tag(t) => { root.remove-note-tag(t); }
                 move-selected-note(fid) => { root.move-selected-note(fid); }
                 save-editor-view-state(sy, probe, cx, cy, tw, fsz, ct) => { root.save-editor-view-state(sy, probe, cx, cy, tw, fsz, ct); }
             }

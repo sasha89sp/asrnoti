@@ -311,7 +311,26 @@ export component AiStudioLeft inherits Rectangle {
                                         color: msg.role == "user" ? Theme.accent : Theme.text-muted;
                                         vertical-alignment: center;
                                     }
-                                    if msg.has-preview-badge : StatusBadge { text: "Предпросмотр готов"; tone: 1; }
+                                    if msg.has-preview-badge : Rectangle {
+                                        height: 20px;
+                                        border-radius: 5px;
+                                        border-width: 1px;
+                                        border-color: msg.id == AiPanelState.active-preview-msg-id ? Theme.accent : Theme.border-strong;
+                                        background: msg.id == AiPanelState.active-preview-msg-id ? Theme.accent-soft : (pbdg.has-hover ? Theme.bg-hover : Theme.bg-input);
+                                        HorizontalLayout {
+                                            padding-left: 6px; padding-right: 6px;
+                                            Text {
+                                                text: msg.id == AiPanelState.active-preview-msg-id ? "✦ Открыт справа" : "Предпросмотр готов";
+                                                font-size: 10px; font-weight: 600;
+                                                color: msg.id == AiPanelState.active-preview-msg-id ? Theme.accent : Theme.text-muted;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        pbdg := TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => { AiPanelState.select-message-preview(msg.id); }
+                                        }
+                                    }
                                 }
                                 HorizontalLayout {
                                     spacing: 4px;
@@ -417,67 +436,39 @@ export component AiStudioLeft inherits Rectangle {
 
         // 8. Quick Actions + ★ Custom Commands (with ‹ › scroll controls & slim track)
         if AiPanelState.action-chips.length > 0 : qa-wrap := VerticalLayout {
-            vertical-stretch: 0;
-            spacing: 3px;
+            vertical-stretch: 0; spacing: 3px;
             property <bool> needs-scroll: qa-row.preferred-width > qa-wrap.width;
 
             HorizontalLayout {
-                height: 28px;
-                spacing: 4px;
-
+                height: 28px; spacing: 4px;
                 if qa-wrap.needs-scroll : FluentButton {
-                    label: "‹";
-                    compact: true;
-                    tooltip: "Прокрутить команды влево";
-                    clicked => {
-                        qa-flick.content-x = min(0px, qa-flick.content-x + 150px);
-                    }
+                    label: "‹"; compact: true; tooltip: "Прокрутить команды влево";
+                    clicked => { qa-flick.content-x = min(0px, qa-flick.content-x + 150px); }
                 }
-
                 qa-flick := Flickable {
-                    horizontal-stretch: 1;
-                    height: 28px;
-                    content-width: max(self.width, qa-row.preferred-width);
-                    content-height: self.height;
+                    horizontal-stretch: 1; height: 28px;
+                    content-width: max(self.width, qa-row.preferred-width); content-height: self.height;
                     qa-row := HorizontalLayout {
-                        x: 0px;
-                        y: 0px;
-                        width: qa-flick.content-width;
-                        height: qa-flick.height;
-                        spacing: 5px;
-                        alignment: start;
+                        x: 0px; y: 0px; width: qa-flick.content-width; height: qa-flick.height;
+                        spacing: 5px; alignment: start;
                         for chip in AiPanelState.action-chips : FluentButton {
-                            label: chip.label;
-                            has-icon: chip.is-custom;
-                            icon: @image-url("../icons/star_filled.svg");
-                            compact: true;
+                            label: chip.label; has-icon: chip.is-custom;
+                            icon: @image-url("../icons/star_filled.svg"); compact: true;
                             clicked => { AiPanelState.run-quick-action(chip.id); }
                         }
                     }
                 }
-
                 if qa-wrap.needs-scroll : FluentButton {
-                    label: "›";
-                    compact: true;
-                    tooltip: "Прокрутить команды вправо";
-                    clicked => {
-                        qa-flick.content-x = max(-(qa-flick.content-width - qa-flick.width), qa-flick.content-x - 150px);
-                    }
+                    label: "›"; compact: true; tooltip: "Прокрутить команды вправо";
+                    clicked => { qa-flick.content-x = max(-(qa-flick.content-width - qa-flick.width), qa-flick.content-x - 150px); }
                 }
             }
-
             if qa-wrap.needs-scroll : Rectangle {
-                height: 3px;
-                border-radius: 1.5px;
-                background: Theme.border;
+                height: 3px; border-radius: 1.5px; background: Theme.border;
                 Rectangle {
                     property <length> thumb-w: max(28px, parent.width * (qa-flick.width / max(1px, qa-flick.content-width)));
                     x: (-qa-flick.content-x / max(1px, qa-flick.content-width - qa-flick.width)) * max(0px, parent.width - self.thumb-w);
-                    y: 0px;
-                    width: self.thumb-w;
-                    height: 3px;
-                    border-radius: 1.5px;
-                    background: Theme.text-dim;
+                    y: 0px; width: self.thumb-w; height: 3px; border-radius: 1.5px; background: Theme.text-dim;
                 }
             }
         }

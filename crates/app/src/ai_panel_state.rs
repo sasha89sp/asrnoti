@@ -5,7 +5,7 @@ use std::sync::Arc;
 use voicenote_core::{
     default_offline_vision_catalog, generate_joplin_id, is_vision_capable_model, AiContextItem,
     AiCustomCommand, AiEngineKind, AiStudioMessage, AiStudioPrefs, AiStudioSession, AiTargetKind,
-    LocalLlmConfig, LocalLlmProvider,
+    LocalLlmConfig, LocalLlmProvider, ScopeFilter,
 };
 use voicenote_infra::{
     list_local_llm_models, load_json_or_default, save_json_atomic, AiAttachmentInput,
@@ -69,6 +69,8 @@ pub struct UniversalAiPanelState {
     pub history_open: bool,
     pub style_open: bool,
     pub notes_selection_mode: bool,
+    pub previous_scope: ScopeFilter,
+    pub active_preview_msg_id: String,
 }
 
 impl UniversalAiPanelState {
@@ -128,6 +130,8 @@ impl UniversalAiPanelState {
             history_open: false,
             style_open: false,
             notes_selection_mode: false,
+            previous_scope: ScopeFilter::All,
+            active_preview_msg_id: String::new(),
         }
     }
 
@@ -194,13 +198,15 @@ impl UniversalAiPanelState {
                 ("summarize", "Сжать в тезисы"),
                 ("make_plan", "В пошаговый план"),
                 ("extract_tasks", "Вытащить задачи"),
+                ("offline_parse_list", "Список → задачи (без ИИ)"),
                 ("formal_tone", "Деловой стиль"),
                 ("translate", "Перевести RU↔EN"),
                 ("expand", "Расширить"),
                 ("explain", "Объяснить проще"),
             ],
             AiPanelContextMode::Tasks => &[
-                ("bulk_parse_list", "Разобрать список"),
+                ("offline_parse_list", "Разобрать список (без ИИ)"),
+                ("bulk_parse_list", "Разобрать список (ИИ)"),
                 ("split_subtasks", "На подзадачи"),
                 ("prioritize", "Приоритеты"),
                 ("plan_week", "План на неделю"),
@@ -220,6 +226,7 @@ impl UniversalAiPanelState {
             AiPanelContextMode::Free => &[
                 ("make_plan", "План действий"),
                 ("extract_tasks", "Создать задачи"),
+                ("offline_parse_list", "Список → задачи (без ИИ)"),
                 ("parse_receipt", "Разобрать чек"),
             ],
         };

@@ -128,6 +128,7 @@ pub fn pump_policies_and_triggers(
             window.set_diag_ram_label(format!("{:.1} {unit}", s.diagnostics.ram_mb).into());
             window.set_diag_cpu_label(format!("{:.1}%", s.diagnostics.cpu_pct).into());
             window.set_diag_error_count(s.diagnostics.error_count as i32);
+            crate::bottleneck_monitor::project_diagnostics_state(&s, window);
         }
     }
 

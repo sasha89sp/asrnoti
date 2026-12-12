@@ -1,11 +1,13 @@
 pub use crate::config_sync::{merge_portable_configs, ConfigMergeOutcome, PortableSyncConfig};
 pub use crate::local_llm_config::{LocalLlmConfig, LocalLlmProvider, LocalLlmUsageMode};
 pub use crate::widget::DesktopWidgetConfig;
+use crate::events::SortOrder;
 use serde::{Deserialize, Serialize};
 
-fn default_true() -> bool {
-    true
-}
+fn default_true() -> bool { true }
+fn default_notes_sort_order() -> SortOrder { SortOrder::UpdatedDesc }
+fn default_todo_sort_order() -> SortOrder { SortOrder::DueAsc }
+fn default_revision_retention_days() -> u16 { 90 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ThemeMode {
@@ -402,8 +404,18 @@ pub struct AppConfig {
     pub joplin_import_strategy: JoplinImportStrategy,
     pub plain_md_export_enabled: bool,
     pub trash_retention_days: u16,
+    #[serde(default = "default_revision_retention_days")]
+    pub revision_retention_days: u16,
     #[serde(default)]
     pub compact_list_mode: bool,
+    #[serde(default)]
+    pub show_tasks_in_all_notes: bool,
+    #[serde(default)]
+    pub show_tasks_in_notebooks: bool,
+    #[serde(default = "default_notes_sort_order")]
+    pub notes_sort_order: SortOrder,
+    #[serde(default = "default_todo_sort_order")]
+    pub todo_sort_order: SortOrder,
     #[serde(default = "default_true")]
     pub voice_tasks_as_separate_cards: bool,
     #[serde(default = "default_true")]
@@ -434,7 +446,12 @@ impl Default for AppConfig {
             joplin_import_strategy: JoplinImportStrategy::UpdateIfNewer,
             plain_md_export_enabled: false,
             trash_retention_days: 30,
+            revision_retention_days: default_revision_retention_days(),
             compact_list_mode: false,
+            show_tasks_in_all_notes: false,
+            show_tasks_in_notebooks: false,
+            notes_sort_order: default_notes_sort_order(),
+            todo_sort_order: default_todo_sort_order(),
             voice_tasks_as_separate_cards: true,
             trash_originals_on_merge: true,
             notifications_enabled: true,

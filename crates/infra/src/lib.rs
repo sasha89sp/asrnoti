@@ -1,5 +1,6 @@
 pub mod ai_assistant;
 pub mod ai_panel;
+pub mod ai_response_clean;
 pub mod ai_studio_media;
 pub mod ai_studio_stream;
 pub mod archive_unpack;
@@ -99,7 +100,8 @@ pub use local_llm_install::{
     install_windows_llama_server,
 };
 pub use local_llm_server::{
-    local_llm_server_running_info, shutdown_local_llm_server, tick_local_llm_idle_unload,
+    local_llm_server_pid, local_llm_server_running_info, shutdown_local_llm_server,
+    tick_local_llm_idle_unload,
 };
 pub use local_stt::{has_runtime_binary_for_engine, run_local_offline_stt, LocalTranscript};
 pub use local_stt_install::install_windows_runtime_binary;

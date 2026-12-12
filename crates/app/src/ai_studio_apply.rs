@@ -283,6 +283,7 @@ fn apply_to_note_fragment(s: &mut AppState, prev: &AiPanelResult) -> bool {
     let old_frag = &note.body_smart[lo..hi];
     let (safe_frag, restored) = preserve_joplin_links(old_frag, replacement);
     s.ai_panel.restored_links_count = restored.len();
+    crate::prefs_controller::maybe_snapshot_note_revision(s, &before, "before_ai", true);
     crate::history_sync::push_note_local_snapshot(s, &before);
     let mut updated_body = String::with_capacity(note.body_smart.len() + safe_frag.len());
     updated_body.push_str(&note.body_smart[..lo]);
@@ -309,6 +310,7 @@ fn apply_to_note_replace(s: &mut AppState, prev: &AiPanelResult) -> bool {
     let before = note.clone();
     let (safe_md, restored) = preserve_joplin_links(&before.body_smart, raw_md);
     s.ai_panel.restored_links_count = restored.len();
+    crate::prefs_controller::maybe_snapshot_note_revision(s, &before, "before_ai", true);
     crate::history_sync::push_note_local_snapshot(s, &before);
     note.body_smart = safe_md;
     note.touch();
@@ -329,6 +331,7 @@ fn apply_to_note_append(s: &mut AppState, prev: &AiPanelResult) -> bool {
         return apply_to_new_note(s, prev);
     };
     let before = note.clone();
+    crate::prefs_controller::maybe_snapshot_note_revision(s, &before, "before_ai", true);
     crate::history_sync::push_note_local_snapshot(s, &before);
     if note.body_smart.trim().is_empty() {
         note.body_smart = raw_md.to_string();

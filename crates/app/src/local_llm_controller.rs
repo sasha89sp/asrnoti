@@ -254,16 +254,17 @@ pub fn bind_local_llm_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_install_local_llm_server(move || {
+        shutdown_local_llm_server();
         let task = if let Ok(mut s) = st.lock() {
             if s.local_llm_ui.runtime_downloading {
-                s.set_toast("Установка llama-server уже идёт…", None);
+                s.set_toast("Установка/обновление llama-server уже идёт…", None);
                 None
             } else {
                 s.local_llm_ui.runtime_downloading = true;
                 s.local_llm_ui.runtime_progress = 2;
                 s.local_llm_ui.error.clear();
-                s.push_log("Запущена загрузка llama-server.exe (llama.cpp)");
-                s.set_toast("Загрузка llama-server.exe…", None);
+                s.push_log("Запущена загрузка/обновление llama-server.exe (llama.cpp)");
+                s.set_toast("Загрузка актуального llama-server.exe…", None);
                 Some((s.platform.paths().models_dir.clone(), s.config.gemini.proxy_url.clone()))
             }
         } else {

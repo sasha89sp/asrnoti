@@ -70,6 +70,7 @@ pub fn spawn_webdav_sync(
     weak_ui: Weak<MainWindow>,
 ) {
     std::thread::spawn(move || {
+        let t0 = Instant::now();
         let outcome = run_bidirectional_sync(
             &config,
             &password,
@@ -85,12 +86,14 @@ pub fn spawn_webdav_sync(
             local_vault_meta.as_deref(),
             vault.as_deref(),
         );
+        let elapsed_ms = t0.elapsed().as_millis() as u64;
 
         let _ = slint::invoke_from_event_loop(move || {
             let Ok(mut s) = state.lock() else {
                 return;
             };
             s.sync_in_flight = false;
+            s.bottleneck.record_if_slow("Синхронизация WebDAV", elapsed_ms);
             match outcome {
                 Ok(res) => {
                     s.last_sync_error_at = None;

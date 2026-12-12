@@ -3,7 +3,7 @@ import { I18n } from "../i18n.slint";
 import { I18nWidget } from "../i18n_widget.slint";
 import { AccentDot, FluentButton, StatusBadge } from "widgets.slint";
 import { SegmentedBar, SegmentedBtn, StyledInput, ToggleSwitch } from "form_controls.slint";
-import { SettingsNotificationsCard } from "settings_notifications.slint";
+import { SettingsNotificationsCard } from "settings_notifications.slint"; import { SettingsWorkspaceCard } from "settings_workspace_card.slint";
 
 export component SettingsGeneralPane inherits VerticalLayout {
     in-out property <string> ui-language: "ru";
@@ -149,7 +149,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
             }
         }
     }
-
+    SettingsWorkspaceCard {}
     SettingsNotificationsCard {
         notifications-enabled <=> root.notifications-enabled;
         notif-tasks <=> root.notif-tasks;

@@ -260,6 +260,8 @@ pub fn is_vision_capable_model(model_name: &str) -> bool {
         "qwen2-vl",
         "qwen2.5-vl",
         "qwen3-vl",
+        "qwen3.5",
+        "qwen-3.5",
         "granite3.2-vision",
     ];
     VISION_MARKERS.iter().any(|m| low.contains(m))
@@ -360,6 +362,21 @@ pub fn wants_tasks_target(prompt: &str, action_id: Option<&str>) -> bool {
         "extract tasks", "create tasks", "into tasks",
     ];
     TASK_PHRASES.iter().any(|p| low.contains(p))
+}
+
+/// Detects commands that ask AI Studio to produce structured spreadsheet rows/tables.
+pub fn wants_table_target(prompt: &str, action_id: Option<&str>) -> bool {
+    if matches!(action_id, Some("parse_receipt" | "build_table_template" | "clean_normalize" | "categorize_rows")) {
+        return true;
+    }
+    let low = prompt.trim().to_lowercase();
+    const TABLE_PHRASES: &[&str] = &[
+        "создай таблиц", "создать таблиц", "сделай таблиц", "сводную таблиц",
+        "сводная таблиц", "в таблиц", "таблицу по", "таблицу из",
+        "перенеси в таблиц", "разнеси в таблиц", "добавь в таблиц",
+        "разбери чек", "create table", "into table", "pivot table",
+    ];
+    TABLE_PHRASES.iter().any(|p| low.contains(p))
 }
 
 /// Extracts all Joplin resource/audio markdown links (`![alt](:/id)` / `[label](:/id)`)

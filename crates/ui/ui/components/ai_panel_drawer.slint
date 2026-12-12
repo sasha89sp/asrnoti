@@ -6,27 +6,21 @@ import { AiStudioLeft } from "ai_studio_left.slint";
 import { AiStudioRight } from "ai_studio_right.slint";
 import { AiContextPickerModal, AiHistoryModal, AiStyleModelsModal } from "ai_studio_modals.slint";
 
-/// Full 2-column «✦ ИИ-Студия» (Desktop wide modal with movable splitter / Mobile tabbed sheet).
+/// Full-area 2-column «✦ ИИ-Студия» embedded workspace (Desktop split / Mobile tabbed).
 export component AiPanelDrawer inherits Rectangle {
-    background: #00000066;
-
-    TouchArea {
-        clicked => { AiPanelState.close-panel(); }
-    }
+    background: Theme.bg-panel;
+    border-width: Theme.is-mobile ? 0px : 1px;
+    border-color: Theme.border;
+    border-radius: Theme.is-mobile ? 0px : Theme.radius-md;
+    clip: true;
 
     studio-win := Rectangle {
-        x: Theme.is-mobile ? 0px : (parent.width - self.width) / 2;
-        y: Theme.is-mobile ? 0px : (parent.height - self.height) / 2;
-        width: Theme.is-mobile ? parent.width : min(parent.width - 32px, 1240px);
-        height: Theme.is-mobile ? parent.height : min(parent.height - 28px, 860px);
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
         background: Theme.bg-panel;
-        border-width: Theme.is-mobile ? 0px : 1px;
-        border-color: Theme.border-strong;
-        border-radius: Theme.is-mobile ? 0px : Theme.radius-lg;
         clip: true;
-
-        // Absorb clicks inside AI Studio modal
-        TouchArea {}
 
         VerticalLayout {
             x: 0px;

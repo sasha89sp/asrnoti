@@ -63,6 +63,7 @@ pub trait NoteStore: Send + Sync {
     fn purge_old_trash(&mut self, retention_days: u16) -> Result<usize, StorageError>;
     fn list_revisions(&self, note_id: &str) -> Vec<NoteRevision>;
     fn add_revision(&mut self, revision: NoteRevision) -> Result<(), StorageError>;
+    fn prune_revisions_older_than(&mut self, _retention_days: u16) -> Result<usize, StorageError> { Ok(0) }
     fn fts5_search(&self, query: &str) -> Result<Vec<FtsHit>, StorageError>;
     fn enqueue_stt_job(&mut self, job: SttJob) -> Result<(), StorageError>;
     fn list_pending_stt_jobs(&self) -> Vec<SttJob>;
