@@ -133,7 +133,10 @@ pub fn project_local_llm_to_ui(state: &AppState, ui: &MainWindow) {
         server_installed,
         server_running: running.is_some(),
         server_info: running
-            .map(|(port, name)| format!(":{port} · {name}"))
+            .map(|(port, name)| {
+                let off = voicenote_infra::local_llm_active_offload_label();
+                if off.is_empty() { format!(":{port} · {name}") } else { format!(":{port} · {name} · {off}") }
+            })
             .unwrap_or_default()
             .into(),
         runtime_downloading: state.local_llm_ui.runtime_downloading,
@@ -263,16 +266,20 @@ pub fn bind_local_llm_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 s.local_llm_ui.runtime_downloading = true;
                 s.local_llm_ui.runtime_progress = 2;
                 s.local_llm_ui.error.clear();
-                s.push_log("Запущена загрузка/обновление llama-server.exe (llama.cpp)");
-                s.set_toast("Загрузка актуального llama-server.exe…", None);
-                Some((s.platform.paths().models_dir.clone(), s.config.gemini.proxy_url.clone()))
+                s.push_log(format!("Запущена загрузка llama-server.exe ({})", s.config.local_llm.gpu_backend.label_ru()));
+                s.set_toast(format!("Загрузка llama-server.exe ({})…", s.config.local_llm.gpu_backend.label_ru()), None);
+                Some((
+                    s.platform.paths().models_dir.clone(),
+                    s.config.gemini.proxy_url.clone(),
+                    s.config.local_llm.gpu_backend,
+                ))
             }
         } else {
             None
         };
         refresh(&st, &weak);
-        if let Some((models_dir, proxy)) = task {
-            spawn_llama_server_install(models_dir, proxy, st.clone(), weak.clone());
+        if let Some((models_dir, proxy, gpu_backend)) = task {
+            spawn_llama_server_install(models_dir, proxy, gpu_backend, st.clone(), weak.clone());
         }
     });
 

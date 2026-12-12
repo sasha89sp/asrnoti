@@ -36,6 +36,32 @@ pub fn open_ai_panel_for_active_scope(s: &mut AppState) {
     s.ai_panel.open = true;
 }
 
+pub fn open_ai_studio_from_sidebar(s: &mut AppState) {
+    if s.active_scope != voicenote_core::ScopeFilter::AiStudio {
+        s.ai_panel.previous_scope = s.active_scope;
+        if s.config.ai_studio_sidebar_captures_context {
+            capture_context_for_open(s);
+        } else if !s.ai_panel.context_items.is_empty()
+            || !s.ai_panel.active_context_key.is_empty()
+            || (s.ai_panel.messages.is_empty() && s.ai_panel.preview.is_none())
+        {
+            if !s.ai_panel.messages.is_empty() {
+                crate::ai_panel_worker::persist_current_session(s);
+            }
+            start_new_free_chat(s);
+            s.ai_panel.active_context_key.clear();
+        } else {
+            sync_context_mode_and_default_target(s);
+        }
+    }
+    s.active_folder = None;
+    s.active_scope = voicenote_core::ScopeFilter::AiStudio;
+    s.ai_panel.open = true;
+    if !cfg!(target_os = "android") && s.config.local_llm.provider == LocalLlmProvider::EmbeddedLlamaServer {
+        sync_embedded_local_readiness(s);
+    }
+}
+
 pub fn open_ai_studio_from_ui(state: &Arc<Mutex<AppState>>, weak: &slint::Weak<MainWindow>) {
     let need_discover = if let Ok(mut s) = state.lock() {
         open_ai_panel_for_active_scope(&mut s);
@@ -84,11 +110,8 @@ pub fn bind_ai_panel_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         }
         if let Some(u) = w.upgrade() {
             let apg = u.global::<AiPanelState>();
-            apg.set_picker_open(false);
-            apg.set_history_open(false);
-            apg.set_style_open(false);
-            apg.set_target_menu_open(false);
-            apg.set_local_model_menu_open(false);
+            apg.set_picker_open(false); apg.set_history_open(false); apg.set_style_open(false);
+            apg.set_target_menu_open(false); apg.set_local_model_menu_open(false);
         }
         refresh(&st, &w);
     });
@@ -144,25 +167,21 @@ pub fn bind_ai_panel_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     g.on_open_picker(move || {
         if let Some(u) = w.upgrade() { u.global::<AiPanelState>().set_picker_open(true); }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     g.on_set_picker_tab(move |tab| {
         if let Ok(mut s) = st.lock() { s.ai_panel.picker_tab = tab.to_string(); }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     g.on_set_picker_query(move |q| {
         if let Ok(mut s) = st.lock() { s.ai_panel.picker_query = q.to_string(); }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     g.on_toggle_picker_item(move |id| {
         if let Ok(mut s) = st.lock() { toggle_picker_item(&mut s, id.as_str()); }
@@ -266,14 +285,12 @@ fn bind_models_and_preview_callbacks(g: &AiPanelState<'_>, state: &Arc<Mutex<App
                 s.mark_note_mutated();
                 if let Some(u) = w.upgrade() {
                     let apg = u.global::<AiPanelState>();
-                    apg.set_new_cmd_label("".into());
-                    apg.set_new_cmd_prompt("".into());
+                    apg.set_new_cmd_label("".into()); apg.set_new_cmd_prompt("".into());
                 }
             }
         }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     g.on_delete_custom_command(move |cid| {
         if let Ok(mut s) = st.lock() {
@@ -326,7 +343,6 @@ fn bind_models_and_preview_callbacks(g: &AiPanelState<'_>, state: &Arc<Mutex<App
         }
         refresh(&st, &w);
     });
-
     let (st, w) = (state.clone(), weak.clone());
     g.on_pick_attachments(move || {
         let Some(path) = pick_open_file("Выбрать чек / фото / PDF (до 5 файлов)", "Документы (*.png;*.jpg;*.jpeg;*.webp;*.pdf)", "*.png;*.jpg;*.jpeg;*.webp;*.pdf") else { return };
@@ -334,8 +350,7 @@ fn bind_models_and_preview_callbacks(g: &AiPanelState<'_>, state: &Arc<Mutex<App
             if s.ai_panel.attachments.len() >= 5 { s.set_toast("Максимум 5 вложений за один запрос", None); }
             else if let Ok(bytes) = std::fs::read(&path) {
                 let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file.bin").to_string();
-                let mime_type = guess_mime(&file_name).into();
-                s.ai_panel.attachments.push(AiAttachmentInput { file_name, mime_type, bytes });
+                s.ai_panel.attachments.push(AiAttachmentInput { mime_type: guess_mime(&file_name).into(), file_name, bytes });
             }
         }
         refresh(&st, &w);

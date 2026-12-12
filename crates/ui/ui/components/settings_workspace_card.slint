@@ -84,5 +84,37 @@ export component SettingsWorkspaceCard inherits Rectangle {
                 }
             }
         }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: "При открытии «ИИ-Студия» из левого меню";
+                font-size: 12px;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            SegmentedBar {
+                SegmentedBtn {
+                    label: "Свободный чат";
+                    active: !AppPrefsState.ai-studio-sidebar-captures-context;
+                    accent-active: true;
+                    clicked => {
+                        AppPrefsState.ai-studio-sidebar-captures-context = false;
+                        AppPrefsState.set-ai-studio-sidebar-captures-context(false);
+                    }
+                }
+                SegmentedBtn {
+                    label: "Текущий контекст";
+                    active: AppPrefsState.ai-studio-sidebar-captures-context;
+                    accent-active: true;
+                    clicked => {
+                        AppPrefsState.ai-studio-sidebar-captures-context = true;
+                        AppPrefsState.set-ai-studio-sidebar-captures-context(true);
+                    }
+                }
+            }
+        }
     }
 }

@@ -45,7 +45,14 @@ export global I18nLlm {
     out property <string> srv-running: en ? "Running" : "Запущен";
     out property <string> btn-dl-srv: en ? "Download llama-server" : "Скачать llama-server";
     out property <string> btn-upd-srv: en ? "Update" : "Обновить";
+    out property <string> btn-reinstall-gpu: en ? "Install GPU build" : "Поставить под GPU";
     out property <string> btn-stop-srv: en ? "Stop" : "Выгрузить";
+
+    out property <string> gpu-lbl: en ? "Compute backend" : "Ускорение (GPU / CPU)";
+    out property <string> gpu-auto: en ? "Auto" : "Авто";
+    out property <string> gpu-cuda: "CUDA";
+    out property <string> gpu-vulkan: "Vulkan";
+    out property <string> gpu-cpu: "CPU";
 
     out property <string> idle-lbl: en ? "Auto-unload idle server" : "Выгружать из ОЗУ при простое";
     out property <string> idle-3m: en ? "3m" : "3 мин";

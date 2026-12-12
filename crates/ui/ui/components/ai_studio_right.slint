@@ -301,6 +301,8 @@ export component AiStudioRight inherits Rectangle {
                             icon: @image-url("../icons/check.svg");
                             compact: true;
                             accent: AiPanelState.has-preview && AiPanelState.rev-conflict-text == "";
+                            flat: !AiPanelState.has-preview || AiPanelState.rev-conflict-text != "";
+                            tooltip: AiPanelState.has-preview ? "Применить изменения (1 шаг отмены)" : "Сначала сформируйте правки или предпросмотр";
                             clicked => {
                                 if AiPanelState.has-preview && AiPanelState.rev-conflict-text == "" {
                                     AiPanelState.apply-preview();

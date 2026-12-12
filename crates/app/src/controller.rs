@@ -84,19 +84,11 @@ fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 _ => ScopeFilter::All,
             };
             if next_scope == ScopeFilter::AiStudio {
-                if s.active_scope != ScopeFilter::AiStudio {
-                    s.ai_panel.previous_scope = s.active_scope;
-                }
-                s.ai_panel.open = true;
-                if !cfg!(target_os = "android")
-                    && s.config.local_llm.provider == voicenote_core::LocalLlmProvider::EmbeddedLlamaServer
-                {
-                    crate::ai_local_bridge::sync_embedded_local_readiness(&mut s);
-                }
+                crate::ai_panel_controller::open_ai_studio_from_sidebar(&mut s);
             } else {
                 s.ai_panel.open = false;
+                s.active_scope = next_scope;
             }
-            s.active_scope = next_scope;
         }
         refresh(&st, &weak);
     });

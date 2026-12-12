@@ -25,9 +25,9 @@ pub use action_history::{ActionHistory, ActionRecord, MAX_ACTION_HISTORY};
 pub use ai_studio::{
     default_offline_vision_catalog, estimate_context_tokens, extract_joplin_links,
     format_token_count_short, is_informational_question, is_local_context_overflow,
-    is_vision_capable_model, preserve_joplin_links, token_badge_tone, wants_table_target,
-    wants_tasks_target, AiChatRole, AiContextItem, AiContextItemKind, AiCustomCommand,
-    AiEngineKind, AiStudioMessage, AiStudioPrefs, AiStudioSession, AiTargetKind,
+    is_vision_capable_model, preserve_joplin_links, token_badge_tone, wants_note_target,
+    wants_table_target, wants_tasks_target, AiChatRole, AiContextItem, AiContextItemKind,
+    AiCustomCommand, AiEngineKind, AiStudioMessage, AiStudioPrefs, AiStudioSession, AiTargetKind,
     LocalVisionModelEntry,
 };
 pub use audio_policy::{
@@ -37,9 +37,9 @@ pub use audio_policy::{
 pub use config::{
     AndroidConfig, AppConfig, AudioPolicyConfig, AutostartMethod, DesktopWidgetConfig,
     EditorFontSize, GeminiConfig, HotkeyConfig, JoplinImportStrategy, Language, LocalLlmConfig,
-    LocalLlmProvider, LocalLlmUsageMode, MobileStatusBarPos, NotificationConfig,
-    NotificationDeliveryMode, OfflineSttMode, PasteMode, SidebarMode, ThemeMode, UnlockMode,
-    WebDavConfig, WindowsConfig,
+    LocalLlmGpuBackend, LocalLlmProvider, LocalLlmUsageMode, MobileStatusBarPos,
+    NotificationConfig, NotificationDeliveryMode, OfflineSttMode, PasteMode, SidebarMode,
+    ThemeMode, UnlockMode, WebDavConfig, WindowsConfig,
 };
 pub use config_sync::{merge_portable_configs, ConfigMergeOutcome, PortableSyncConfig};
 pub use dictation_history::{

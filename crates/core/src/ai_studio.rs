@@ -299,55 +299,38 @@ pub fn is_local_context_overflow(tokens: usize, is_local: bool, local_max_ctx: u
 /// "сколько всего?" answers in chat without overwriting the right-pane preview.
 pub fn is_informational_question(prompt: &str) -> bool {
     let low = prompt.trim().to_lowercase();
-    if low.is_empty() {
-        return false;
-    }
-    const EDIT_VERBS: &[&str] = &[
-        "добавь", "добавить", "внеси", "внести", "запиши", "разнеси",
-        "измени", "изменить", "поменяй", "замени", "заменить", "перепиши",
-        "переделай", "преврати", "разбей", "разбери", "конвертируй",
-        "вытащи", "выдели", "извлеки", "исправь", "создай", "сделай",
-        "преобразуй", "перенеси", "оформи", "сократи", "расширь",
-        "структурируй", "собери правки", "удали", "обнови", "подставь",
-        "заполни", "add ", "insert ", "edit ", "replace ", "rewrite ",
-        "create ", "update ", "convert ",
+    if low.is_empty() { return false; }
+    const PURE_HOWTO_PREFIXES: &[&str] = &[
+        "как ", "почему ", "зачем ", "что такое ", "объясни, как",
+        "расскажи, как", "подскажи, как", "сколько ", "how to ", "how do ", "why ", "what is ",
     ];
-    if EDIT_VERBS.iter().any(|v| low.contains(v)) {
-        return false;
-    }
-    if low.ends_with('?') {
-        return true;
-    }
+    if PURE_HOWTO_PREFIXES.iter().any(|p| low.starts_with(p)) { return true; }
+    const EDIT_VERBS: &[&str] = &[
+        "добавь", "добавить", "внеси", "внести", "запиши", "записать", "разнеси",
+        "измени", "изменить", "поменяй", "замени", "заменить", "перепиши",
+        "переделай", "преврати", "разбей", "разбить", "разбери", "конвертируй",
+        "вытащи", "вытащить", "выдели", "выделить", "извлеки", "извлечь",
+        "исправь", "исправить", "создай", "создать", "сделай", "сделать",
+        "напиши", "написать", "составь", "составить", "подготовь", "подготовить",
+        "придумай", "сгенерируй", "преобразуй", "преобразовать", "перенеси",
+        "оформи", "оформить", "переведи", "перевести", "сократи", "сократить",
+        "расширь", "расширить", "структурируй", "структурировать", "собери правки",
+        "удали", "удалить", "обнови", "обновить", "подставь", "подставить",
+        "заполни", "заполнить", "поставь задач", "поставить задач", "запланируй",
+        "add ", "insert ", "edit ", "replace ", "rewrite ", "create ", "update ", "convert ",
+    ];
+    if EDIT_VERBS.iter().any(|v| low.contains(v)) { return false; }
+    if low.ends_with('?') { return true; }
     const ASK_PREFIXES: &[&str] = &[
-        "сколько",
-        "какая ",
-        "какие ",
-        "какой ",
-        "почему ",
-        "объясни",
-        "расскажи",
-        "сравни",
-        "обсудим",
-        "подскажи",
-        "покажи ",
-        "проанализируй",
-        "посчитай",
-        "найди ",
-        "есть ли",
-        "что ",
-        "где ",
-        "кто ",
-        "как ",
-        "what ",
-        "how ",
-        "compare ",
-        "explain ",
-        "analyze ",
+        "сколько", "какая ", "какие ", "какой ", "почему ", "объясни", "расскажи",
+        "сравни", "обсудим", "подскажи", "покажи ", "проанализируй", "посчитай",
+        "найди ", "есть ли", "что ", "где ", "кто ", "как ", "what ", "how ",
+        "compare ", "explain ", "analyze ",
     ];
     ASK_PREFIXES.iter().any(|p| low.starts_with(p) || low.contains(&format!(" {p}")))
 }
 
-/// Detects commands that ask AI Studio to produce checklist tasks so Note/Free targets switch to `Tasks`.
+/// Detects explicit commands asking for checklist tasks (never fires on generic note requests).
 pub fn wants_tasks_target(prompt: &str, action_id: Option<&str>) -> bool {
     if matches!(action_id, Some("extract_tasks" | "bulk_parse_list" | "split_subtasks" | "prioritize" | "plan_week")) {
         return true;
@@ -355,13 +338,25 @@ pub fn wants_tasks_target(prompt: &str, action_id: Option<&str>) -> bool {
     let low = prompt.trim().to_lowercase();
     const TASK_PHRASES: &[&str] = &[
         "в задач", "как задач", "отдельных задач", "отдельная задача",
-        "создай задач", "создать задач", "создать столько задач", "сделай задач",
-        "переделай в задач", "преврати в задач", "разбери в задач", "разбей на задач",
-        "вытащи задач", "выдели задач", "извлеки задач", "добавь задач",
-        "список задач", "чеклист задач", "чек-лист задач",
-        "extract tasks", "create tasks", "into tasks",
+        "требуется задач", "нужна задач", "нужны задач", "поставь задач", "поставить задач",
+        "создай задач", "создай мне задач", "создать задач", "создать столько задач",
+        "сделай задач", "сделай мне задач", "переделай в задач", "преврати в задач",
+        "разбери в задач", "разбей на задач", "вытащи задач", "выдели задач",
+        "извлеки задач", "добавь задач", "добавить задач", "список задач",
+        "чеклист задач", "чек-лист задач", "extract tasks", "create tasks", "into tasks",
     ];
     TASK_PHRASES.iter().any(|p| low.contains(p))
+}
+
+/// Detects explicit requests to create a note so leftover Tasks/Sheet targets switch cleanly to `NewNote`.
+pub fn wants_note_target(prompt: &str) -> bool {
+    let low = prompt.trim().to_lowercase();
+    const NOTE_PHRASES: &[&str] = &[
+        "создай заметк", "создать заметк", "сделай заметк", "сделать заметк",
+        "новую заметк", "новая заметк", "запиши заметк", "записать заметк",
+        "в заметк", "create note", "new note",
+    ];
+    NOTE_PHRASES.iter().any(|p| low.contains(p))
 }
 
 /// Detects commands that ask AI Studio to produce structured spreadsheet rows/tables.
@@ -478,10 +473,15 @@ mod tests {
     fn ask_vs_edit_detection_works() {
         assert!(is_informational_question("Сколько всего потратили в ноябре?"));
         assert!(is_informational_question("Сравни ноябрь и декабрь"));
+        assert!(is_informational_question("Как создать заметку?"));
+        assert!(!is_informational_question("Можешь создать заметку завтра купить молоко?"));
         assert!(!is_informational_question("Добавь чек на 1250 руб в продукты"));
         assert!(!is_informational_question("Сравни и добавь итог в таблицу"));
         assert!(!is_informational_question("Тот список переделай в задачи"));
         assert!(wants_tasks_target("Тот список переделай в задачи таким образом", None));
+        assert!(wants_tasks_target("Требуется задача: завтра купить молоко", None));
+        assert!(!wants_tasks_target("Можешь создать заметку завтра купить молоко?", None));
+        assert!(wants_note_target("Можешь создать заметку завтра купить молоко?"));
         assert!(wants_tasks_target("", Some("extract_tasks")));
         assert!(!wants_tasks_target("Сколько всего задач в списке?", None));
     }

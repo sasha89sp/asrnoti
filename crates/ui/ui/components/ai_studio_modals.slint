@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { AiPanelState } from "../ai_panel_state.slint";
+import { AppPrefsState } from "../app_prefs_state.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 import { MiniCheckBox, SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
 
@@ -281,44 +282,50 @@ export component AiStyleModelsModal inherits Rectangle {
                         if AiPanelState.local-provider == "embedded" : Rectangle {
                             border-radius: Theme.radius-sm;
                             border-width: 1px;
-                            border-color: Theme.border;
+                            border-color: AppPrefsState.llm-gpu-needs-reinstall ? Theme.danger : Theme.border;
                             background: Theme.bg-card;
-                            HorizontalLayout {
+                            VerticalLayout {
                                 padding: 7px;
                                 spacing: 6px;
-                                alignment: space-between;
-                                StatusBadge {
-                                    text: AiPanelState.local-server-running
-                                        ? "Запущен " + AiPanelState.local-server-info
-                                        : (AiPanelState.local-server-installed ? "llama-server.exe готов (запуск по запросу)" : "Движок llama-server.exe не установлен");
-                                    tone: AiPanelState.local-server-running ? 2 : (AiPanelState.local-server-installed ? 1 : 3);
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: space-between;
+                                    StatusBadge {
+                                        text: AiPanelState.local-server-running ? "Запущен " + AiPanelState.local-server-info
+                                            : (AiPanelState.local-server-installed ? "llama-server.exe готов" : "Движок не установлен");
+                                        tone: AiPanelState.local-server-running ? 2 : (AiPanelState.local-server-installed ? 1 : 3);
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        if (!AiPanelState.local-server-installed || AppPrefsState.llm-gpu-needs-reinstall) && !AiPanelState.local-server-downloading : FluentButton {
+                                            label: AiPanelState.local-server-installed ? "Поставить под GPU" : "Скачать движок";
+                                            has-icon: true;
+                                            icon: @image-url("../icons/download.svg");
+                                            compact: true;
+                                            accent: true;
+                                            clicked => { AiPanelState.install-local-server(); }
+                                        }
+                                        if AiPanelState.local-server-downloading : StatusBadge { text: "Движок \{AiPanelState.local-server-progress}%"; tone: 1; }
+                                        if AiPanelState.local-server-running : FluentButton { label: "Выгрузить"; compact: true; clicked => { AiPanelState.stop-local-server(); } }
+                                        FluentButton { label: "Проверить"; has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; clicked => { AiPanelState.refresh-local-models(); } }
+                                    }
                                 }
                                 HorizontalLayout {
-                                    spacing: 5px;
-                                    if !AiPanelState.local-server-installed && !AiPanelState.local-server-downloading : FluentButton {
-                                        label: "Скачать движок";
-                                        has-icon: true;
-                                        icon: @image-url("../icons/download.svg");
-                                        compact: true;
-                                        accent: true;
-                                        clicked => { AiPanelState.install-local-server(); }
+                                    spacing: 6px;
+                                    alignment: space-between;
+                                    Text { text: "Ускорение (GPU / CPU):"; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; }
+                                    SegmentedBar {
+                                        SegmentedBtn { label: "Авто"; active: AppPrefsState.llm-gpu-backend == "auto"; accent-active: true; clicked => { AppPrefsState.set-llm-gpu-backend("auto"); } }
+                                        SegmentedBtn { label: "CUDA"; active: AppPrefsState.llm-gpu-backend == "cuda"; accent-active: true; clicked => { AppPrefsState.set-llm-gpu-backend("cuda"); } }
+                                        SegmentedBtn { label: "Vulkan"; active: AppPrefsState.llm-gpu-backend == "vulkan"; accent-active: true; clicked => { AppPrefsState.set-llm-gpu-backend("vulkan"); } }
+                                        SegmentedBtn { label: "CPU"; active: AppPrefsState.llm-gpu-backend == "cpu"; accent-active: true; clicked => { AppPrefsState.set-llm-gpu-backend("cpu"); } }
                                     }
-                                    if AiPanelState.local-server-downloading : StatusBadge {
-                                        text: "Движок \{AiPanelState.local-server-progress}%";
-                                        tone: 1;
-                                    }
-                                    if AiPanelState.local-server-running : FluentButton {
-                                        label: "Выгрузить из ОЗУ";
-                                        compact: true;
-                                        clicked => { AiPanelState.stop-local-server(); }
-                                    }
-                                    FluentButton {
-                                        label: "Проверить";
-                                        has-icon: true;
-                                        icon: @image-url("../icons/sync.svg");
-                                        compact: true;
-                                        clicked => { AiPanelState.refresh-local-models(); }
-                                    }
+                                }
+                                if AppPrefsState.llm-gpu-status-text != "" : Text {
+                                    text: AppPrefsState.llm-gpu-status-text;
+                                    font-size: 10.5px;
+                                    color: AppPrefsState.llm-gpu-needs-reinstall ? Theme.danger : Theme.text-dim;
+                                    wrap: word-wrap;
                                 }
                             }
                         }

@@ -1,5 +1,7 @@
 pub use crate::config_sync::{merge_portable_configs, ConfigMergeOutcome, PortableSyncConfig};
-pub use crate::local_llm_config::{LocalLlmConfig, LocalLlmProvider, LocalLlmUsageMode};
+pub use crate::local_llm_config::{
+    LocalLlmConfig, LocalLlmGpuBackend, LocalLlmProvider, LocalLlmUsageMode,
+};
 pub use crate::widget::DesktopWidgetConfig;
 use crate::events::SortOrder;
 use serde::{Deserialize, Serialize};
@@ -412,6 +414,8 @@ pub struct AppConfig {
     pub show_tasks_in_all_notes: bool,
     #[serde(default)]
     pub show_tasks_in_notebooks: bool,
+    #[serde(default)]
+    pub ai_studio_sidebar_captures_context: bool,
     #[serde(default = "default_notes_sort_order")]
     pub notes_sort_order: SortOrder,
     #[serde(default = "default_todo_sort_order")]
@@ -450,6 +454,7 @@ impl Default for AppConfig {
             compact_list_mode: false,
             show_tasks_in_all_notes: false,
             show_tasks_in_notebooks: false,
+            ai_studio_sidebar_captures_context: false,
             notes_sort_order: default_notes_sort_order(),
             todo_sort_order: default_todo_sort_order(),
             voice_tasks_as_separate_cards: true,

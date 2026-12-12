@@ -12,16 +12,41 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::local_llm_gpu::{
+    cleanup_old_llama_files, save_installed_backend_meta, select_install_plans_for_release,
+    LlamaInstallPlan,
+};
+use voicenote_core::LocalLlmGpuBackend;
+
 const LLAMA_RELEASE_LATEST: &str = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest";
 const LLAMA_RELEASE_LIST: &str =
-    "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=5";
+    "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=8";
 
-/// Installs official Windows `llama-server.exe` + DLLs into `UserData/models/bin/`.
+/// Installs official Windows `llama-server.exe` + DLLs into `UserData/models/bin/` (Auto GPU preference).
 pub fn install_windows_llama_server<F>(
     models_dir: &Path,
     proxy_url: &str,
-    mut on_progress: F,
+    on_progress: F,
 ) -> Result<PathBuf, SttError>
+where
+    F: FnMut(u8),
+{
+    let (exe, _) = install_windows_llama_server_for_backend(
+        models_dir,
+        proxy_url,
+        LocalLlmGpuBackend::Auto,
+        on_progress,
+    )?;
+    Ok(exe)
+}
+
+/// Installs Windows `llama-server.exe` (+ `cudart` DLLs for CUDA) for the requested GPU/CPU backend.
+pub fn install_windows_llama_server_for_backend<F>(
+    models_dir: &Path,
+    proxy_url: &str,
+    backend: LocalLlmGpuBackend,
+    mut on_progress: F,
+) -> Result<(PathBuf, String), SttError>
 where
     F: FnMut(u8),
 {
@@ -30,46 +55,66 @@ where
             "Автоустановка llama-server.exe доступна только на Windows.".into(),
         ));
     }
-    let client = build_download_client(proxy_url, 600)?;
+    let client = build_download_client(proxy_url, 900)?;
     on_progress(5);
 
-    let mut candidates = fetch_llama_candidates(&client, LLAMA_RELEASE_LATEST, false)?;
+    let mut candidates = fetch_llama_candidates(&client, LLAMA_RELEASE_LATEST, false, backend)?;
     if candidates.is_empty() {
-        candidates = fetch_llama_candidates(&client, LLAMA_RELEASE_LIST, true)?;
+        candidates = fetch_llama_candidates(&client, LLAMA_RELEASE_LIST, true, backend)?;
     }
     if candidates.is_empty() {
-        return Err(SttError::EngineFailure(
-            "Не найден Windows x64 архив llama.cpp в GitHub Releases.".into(),
-        ));
+        return Err(SttError::EngineFailure(format!(
+            "Не найден Windows x64 архив llama.cpp для режима «{}» в GitHub Releases.",
+            backend.label_ru()
+        )));
     }
 
     let bin_dir = models_dir.join("bin");
     let stage_dir = bin_dir.join("_stage_llama_server");
     let mut seen_urls = HashSet::new();
 
-    for (name, url) in candidates.into_iter().take(3) {
-        if !seen_urls.insert(url.clone()) {
+    for plan in candidates.into_iter().take(4) {
+        if !seen_urls.insert(plan.main_url.clone()) {
             continue;
         }
         let _ = fs::remove_dir_all(&stage_dir);
         fs::create_dir_all(&stage_dir).map_err(|e| SttError::EngineFailure(e.to_string()))?;
 
-        let kind = detect_archive_kind_from_url(&url);
-        let archive_path = stage_dir.join("llama_pkg.zip");
-        stream_download_simple(&client, &url, &archive_path, &mut on_progress)?;
+        let has_extra = plan.extra_url.is_some();
+        let main_kind = detect_archive_kind_from_url(&plan.main_url);
+        let main_archive = stage_dir.join("llama_pkg.zip");
+        stream_download_range(
+            &client,
+            &plan.main_url,
+            &main_archive,
+            10,
+            if has_extra { 56 } else { 88 },
+            &mut on_progress,
+        )?;
+        on_progress(if has_extra { 58 } else { 90 });
+        unpack_and_remove_archive(&main_archive, &stage_dir, main_kind)?;
 
-        on_progress(92);
-        unpack_and_remove_archive(&archive_path, &stage_dir, kind)?;
+        if let Some(extra_url) = &plan.extra_url {
+            let extra_kind = detect_archive_kind_from_url(extra_url);
+            let extra_archive = stage_dir.join("llama_cudart.zip");
+            stream_download_range(&client, extra_url, &extra_archive, 60, 88, &mut on_progress)?;
+            on_progress(91);
+            unpack_and_remove_archive(&extra_archive, &stage_dir, extra_kind)?;
+        }
+
+        on_progress(94);
+        fs::create_dir_all(&bin_dir).map_err(|e| SttError::EngineFailure(e.to_string()))?;
+        cleanup_old_llama_files(&bin_dir);
         if copy_llama_server_flat(&stage_dir, &bin_dir)? {
+            save_installed_backend_meta(&bin_dir, &plan);
             let _ = fs::remove_dir_all(&stage_dir);
             let final_exe = bin_dir.join("llama-server.exe");
             if final_exe.is_file() {
                 on_progress(100);
-                return Ok(final_exe);
+                return Ok((final_exe, plan.backend_tag.to_string()));
             }
         }
         let _ = fs::remove_dir_all(&stage_dir);
-        let _ = name;
     }
 
     Err(SttError::EngineFailure(
@@ -316,7 +361,8 @@ fn fetch_llama_candidates(
     client: &Client,
     api_url: &str,
     is_array: bool,
-) -> Result<Vec<(String, String)>, SttError> {
+    backend: LocalLlmGpuBackend,
+) -> Result<Vec<LlamaInstallPlan>, SttError> {
     let val: Value = client
         .get(api_url)
         .send()
@@ -324,7 +370,7 @@ fn fetch_llama_candidates(
         .json()
         .map_err(|e| SttError::EngineFailure(format!("Ошибка ответа GitHub Releases: {e}")))?;
     if !is_array {
-        return Ok(rank_llama_win_assets(&val));
+        return Ok(select_install_plans_for_release(&val, backend));
     }
     let mut out = Vec::new();
     if let Some(arr) = val.as_array() {
@@ -332,54 +378,18 @@ fn fetch_llama_candidates(
             if rel.get("draft").and_then(|v| v.as_bool()).unwrap_or(false) {
                 continue;
             }
-            if let Some(first) = rank_llama_win_assets(rel).into_iter().next() {
-                out.push(first);
-            }
+            out.extend(select_install_plans_for_release(rel, backend));
         }
     }
     Ok(out)
 }
 
-fn rank_llama_win_assets(release: &Value) -> Vec<(String, String)> {
-    let Some(assets) = release.get("assets").and_then(|v| v.as_array()) else {
-        return Vec::new();
-    };
-    let mut scored: Vec<(i32, String, String)> = Vec::new();
-    for asset in assets {
-        let Some(orig) = asset.get("name").and_then(|v| v.as_str()) else {
-            continue;
-        };
-        let Some(url) = asset.get("browser_download_url").and_then(|v| v.as_str()) else {
-            continue;
-        };
-        let lower = orig.to_ascii_lowercase();
-        if !lower.ends_with(".zip") || !lower.contains("win") || !lower.contains("x64") {
-            continue;
-        }
-        if lower.contains("arm64") || lower.contains("cuda") || lower.contains("sycl") || lower.contains("hip") {
-            continue;
-        }
-        let score = if lower.contains("bin-win-cpu-x64") {
-            100
-        } else if lower.contains("bin-win-avx2-x64") {
-            95
-        } else if lower.contains("bin-win-vulkan-x64") {
-            70
-        } else if lower.contains("bin-win") {
-            60
-        } else {
-            20
-        };
-        scored.push((score, orig.to_string(), url.to_string()));
-    }
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    scored.into_iter().map(|(_, n, u)| (n, u)).collect()
-}
-
-fn stream_download_simple<F>(
+fn stream_download_range<F>(
     client: &Client,
     url: &str,
     dest: &Path,
+    start_pct: u8,
+    end_pct: u8,
     on_progress: &mut F,
 ) -> Result<(), SttError>
 where
@@ -399,6 +409,7 @@ where
     let mut file = File::create(dest).map_err(|e| SttError::EngineFailure(e.to_string()))?;
     let mut downloaded = 0u64;
     let mut buf = [0u8; 64 * 1024];
+    let span = u64::from(end_pct.saturating_sub(start_pct)).max(1);
     loop {
         let n = resp
             .read(&mut buf)
@@ -410,8 +421,8 @@ where
             .map_err(|e| SttError::EngineFailure(e.to_string()))?;
         downloaded = downloaded.saturating_add(n as u64);
         if total > 0 {
-            let pct = ((downloaded.saturating_mul(80)) / total).clamp(10, 88) as u8;
-            on_progress(pct);
+            let pct = u64::from(start_pct) + (downloaded.saturating_mul(span) / total);
+            on_progress(pct.clamp(u64::from(start_pct), u64::from(end_pct)) as u8);
         }
     }
     file.sync_all()

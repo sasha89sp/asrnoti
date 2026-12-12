@@ -10,8 +10,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use voicenote_core::{
     estimate_context_tokens, generate_joplin_id, is_informational_question,
-    is_local_context_overflow, preserve_joplin_links, wants_table_target, wants_tasks_target,
-    AiChatRole, AiContextItemKind, AiEngineKind, AiStudioMessage, AiStudioSession, AiTargetKind,
+    is_local_context_overflow, preserve_joplin_links, wants_note_target, wants_table_target,
+    wants_tasks_target, AiChatRole, AiContextItemKind, AiEngineKind, AiStudioMessage,
+    AiStudioSession, AiTargetKind,
 };
 use voicenote_infra::{
     attachment_sha256_hex, decrypt_queued_payload_e2ee, encrypt_queued_payload_e2ee,
@@ -154,6 +155,10 @@ pub fn dispatch_ai_studio_request(
                 } else {
                     AiTargetKind::NewSheet
                 };
+            }
+        } else if !ask_only && wants_note_target(&resolved_prompt) {
+            if matches!(s.ai_panel.active_target, AiTargetKind::Tasks | AiTargetKind::ActiveSheet | AiTargetKind::NewSheet) && !has_sheet_ctx {
+                s.ai_panel.active_target = AiTargetKind::NewNote;
             }
         }
 

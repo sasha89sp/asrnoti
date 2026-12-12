@@ -292,7 +292,9 @@ fn assemble_studio_prompts(req: &AiPanelRequest) -> (String, String) {
 
     if req.ask_only {
         sys.push_str(
-            "Режим вопроса/обсуждения: ответь кратко, ясно и по делу обычным читаемым текстом/Markdown без JSON-обёртки.\n",
+            "Режим вопроса/обсуждения: ответь кратко и ясно обычным текстом/Markdown без JSON. \
+             Ты НЕ изменяешь базу сама: никогда не пиши «заметка создана», «задача добавлена» или «уведомление поставлено». \
+             Если пользователь просит создать или изменить объект — предложи нажать «✦ Собрать правки» или написать команду без вопросительной формы.\n",
         );
     } else {
         sys.push_str(
@@ -392,7 +394,7 @@ pub fn parse_universal_ai_response(
     };
 
     let now = Local::now();
-    if target_kind == AiTargetKind::Tasks || matches!(mode, AiPanelContextMode::Tasks | AiPanelContextMode::Notes | AiPanelContextMode::Free) {
+    if target_kind == AiTargetKind::Tasks {
         let task_parsed = parse_ai_assistant_response(&no_think, default_notebook, now);
         if !task_parsed.draft_tasks.is_empty() { result.draft_tasks = task_parsed.draft_tasks; }
         if !task_parsed.reply.is_empty() { result.reply = task_parsed.reply; }

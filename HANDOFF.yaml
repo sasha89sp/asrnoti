@@ -1,6 +1,6 @@
 project: VoiceNote
 version: 0.8.0
-current_step: 35
+current_step: 36
 step_status: completed
 last_updated: "2026-12-12"
 
@@ -268,14 +268,21 @@ completed_milestones:
       - "Заметки, сортировка и история версий (Joplin-style): скрытие задач из «Всех заметок» и блокнотов по умолчанию с 2 независимыми тумблерами (AppPrefsState, settings_workspace_card.slint, + Задачи чип), сохранение сортировки заметок/задач в config.json, автоснимки версий раз в 10 мин и перед ИИ-правками/откатами с хранением 30/90/365 дн. и 2-колоночным просмотром в RevisionsModal"
       - "Таблицы и Диагностика: ПКМ-меню по вкладкам книг (tables_workbook_menu.slint, table_workbook_ops.rs — переименование, дублирование книги с листами и 1 шагом Undo, сдвиг влево/вправо с сохранением порядка workbook_order, отдельное окно, экспорт .xlsx, Корзина) и Анализатор узких мест (bottleneck_monitor.rs, DiagnosticsState, diag_bottleneck_card.slint — CPU/RAM пики и дельта, дескрипторы ОС GetProcessHandleCount, PID/RAM llama-server и лог медленных операций >100 мс)"
 
+  - id: step_36_local_llm_gpu_and_ai_studio_fixes
+    title: "Аппаратное GPU-ускорение локальной LLM (Авто / CUDA / Vulkan / CPU) и исправление UX ИИ-Студии"
+    deliverables:
+      - "GPU-бэкенды локальной LLM (local_llm_config.rs, local_llm_gpu.rs, local_llm_install.rs, local_llm_server.rs, local_llm_client.rs): добавлен LocalLlmGpuBackend (Auto / Cuda / Vulkan / Cpu), автодетект NVIDIA/Vulkan на Windows, скачивание парных сборок bin-win-cuda + cudart / bin-win-vulkan / bin-win-cpu с безопасной заменой DLL (сохраняя Whisper/Sherpa/ONNX), запуск llama-server с -ngl 99 и откатом 24 -> 0 и отображение активного режима (local_llm_active_offload_label)"
+      - "UI и контроллер переключения GPU (app_prefs_state.slint, i18n_llm.slint, settings_local_llm.slint, ai_studio_modals.slint, prefs_controller.rs, ai_local_bridge.rs, model_download_workers.rs): переключатель Авто | CUDA | Vulkan | CPU в Настройках и модальном окне, автоостановка llama-server при смене бэкенда, индикатор несоответствия сборки и кнопка «Поставить под GPU»"
+      - "Чистый Свободный чат, явные Задачи и защита от галлюцинаций (config.rs, settings_workspace_card.slint, ai_panel_controller.rs, ai_studio.rs, ai_panel.rs, ai_studio_context.rs, ai_panel_worker.rs, ai_panel_presenter.rs, ai_studio_composer.slint, ai_studio_right.slint): открытие «✦ ИИ-Студии» из сайдбара в режиме «Свободный чат» по умолчанию с настройкой (ai_studio_sidebar_captures_context), строгое создание задач только при явном запросе (wants_tasks_target + wants_note_target + фильтр парсера target_kind == Tasks), корректная маршрутизация вежливых команд («Можешь создать заметку...»), запрет галлюцинаций в режиме вопроса, активация «Применить» строго по наличию структурированных правок (has_preview) и блокировка повторных/пустых отправок"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
   tasks:
-    - "Запушить изменения через Google AI Studio GitHub и проверить зелёные сборки build-windows.yml и build-android.yml"
-    - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на целевых устройствах"
+    - "Запушить изменения и проверить зелёные сборки build-windows.yml и build-android.yml"
+    - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) и кнопку «Поставить под GPU» на Windows с RTX 4060"
 
 verification_notes:
-  - "Все этапы по Шаг 35 реализованы и синхронизированы между Core, Infra, Platform, App и Slint UI."
-  - "Все изменённые файлы .rs/.slint проверены по длине (<= 500 строк по AGENTS.md), содержат 0 заглушек todo!/unimplemented!, 0 устаревших viewport-x/y, 0 непривязанных Slint-коллбэков и согласованные типы/импорты."
-  - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK (ENV-001); финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."
+  - "Все этапы по Шаг 36 реализованы и синхронизированы между Core, Infra, Platform, App и Slint UI."
+  - "Все файлы .rs и .slint в crates/ проверены по длине (строго <= 500 строк по AGENTS.md), содержат 0 заглушек todo!/unimplemented!, 0 устаревших viewport-x/y, 0 несвязанных Slint-коллбэков и согласованные Rust/Slint типы."
+  - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

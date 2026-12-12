@@ -48,6 +48,12 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     prefs.set_show_tasks_in_all_notes(state.config.show_tasks_in_all_notes);
     prefs.set_show_tasks_in_notebooks(state.config.show_tasks_in_notebooks);
     prefs.set_revision_retention_days(i32::from(state.config.revision_retention_days));
+    prefs.set_ai_studio_sidebar_captures_context(state.config.ai_studio_sidebar_captures_context);
+    let gpu_pref = state.config.local_llm.gpu_backend;
+    let models_dir_gpu = &state.platform.paths().models_dir;
+    prefs.set_llm_gpu_backend(gpu_pref.as_key().into());
+    prefs.set_llm_gpu_status_text(voicenote_infra::describe_installed_backend_badge(models_dir_gpu, gpu_pref).into());
+    prefs.set_llm_gpu_needs_reinstall(voicenote_infra::needs_backend_reinstall(models_dir_gpu, gpu_pref));
     crate::bottleneck_monitor::project_diagnostics_state(state, ui);
 
     ui.set_is_recording(state.is_recording);

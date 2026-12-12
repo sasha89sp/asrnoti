@@ -83,15 +83,17 @@ pub fn sync_embedded_local_readiness(s: &mut AppState) {
         s.ai_panel.local_status_text =
             "Нет скачанных GGUF-моделей — скачайте любую модель ниже.".into();
     } else if let Some((port, running_name)) = local_llm_server_running_info() {
+        let offload = voicenote_infra::local_llm_active_offload_label();
+        let suffix = if offload.is_empty() { String::new() } else { format!(" · {offload}") };
         s.ai_panel.local_status_tone = 0;
         s.ai_panel.local_status_text =
-            format!("Встроенный llama-server запущен (:{port}) · {running_name}");
+            format!("Встроенный llama-server запущен (:{port}) · {running_name}{suffix}");
     } else {
+        let badge = voicenote_infra::describe_installed_backend_badge(&models_dir, cfg.gpu_backend);
         s.ai_panel.local_status_tone = 0;
         s.ai_panel.local_status_text =
-            format!("Готов встроенный движок · активна: {short} (запустится по запросу)");
+            format!("Готов ({badge}) · активна: {short} (запустится по запросу)");
     }
-    let _ = cfg;
 }
 
 /// Checks readiness of the active local LLM backend (embedded `llama-server` + GGUF, or external Ollama/OpenAI).
@@ -336,6 +338,7 @@ pub fn bind_ai_studio_local_and_style_callbacks(
 
     let (st, w) = (state.clone(), weak.clone());
     g.on_install_local_server(move || {
+        shutdown_local_llm_server();
         let task = st.lock().ok().and_then(|mut s| {
             if s.local_llm_ui.runtime_downloading {
                 return None;
@@ -343,15 +346,17 @@ pub fn bind_ai_studio_local_and_style_callbacks(
             s.local_llm_ui.runtime_downloading = true;
             s.local_llm_ui.runtime_progress = 2;
             s.ai_panel.local_status_tone = 1;
-            s.ai_panel.local_status_text = "Загрузка llama-server.exe…".into();
+            s.ai_panel.local_status_text =
+                format!("Загрузка llama-server.exe ({})…", s.config.local_llm.gpu_backend.label_ru());
             Some((
                 s.platform.paths().models_dir.clone(),
                 s.config.gemini.proxy_url.clone(),
+                s.config.local_llm.gpu_backend,
             ))
         });
         refresh(&st, &w);
-        if let Some((models_dir, proxy)) = task {
-            spawn_llama_server_install(models_dir, proxy, st.clone(), w.clone());
+        if let Some((models_dir, proxy, gpu_backend)) = task {
+            spawn_llama_server_install(models_dir, proxy, gpu_backend, st.clone(), w.clone());
         }
     });
 

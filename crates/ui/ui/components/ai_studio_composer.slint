@@ -96,7 +96,7 @@ export component AiStudioComposer inherits Rectangle {
                                 return accept;
                             }
                             if ev.text == Key.Return && !ev.modifiers.shift {
-                                if !AiPanelState.busy && !AiPanelState.local-overflow-visible {
+                                if !AiPanelState.busy && !AiPanelState.local-overflow-visible && (AiPanelState.prompt-input != "" || AiPanelState.attached-files.length > 0) {
                                     AiPanelState.run-prompt(AiPanelState.prompt-input);
                                 }
                                 return accept;
@@ -182,8 +182,13 @@ export component AiStudioComposer inherits Rectangle {
                             has-icon: true;
                             icon: @image-url("../icons/sparkles.svg");
                             compact: true;
+                            flat: AiPanelState.busy;
                             tooltip: "Собрать структурированные правки для правого предпросмотра";
-                            clicked => { AiPanelState.build-structured-edits(); }
+                            clicked => {
+                                if !AiPanelState.busy {
+                                    AiPanelState.build-structured-edits();
+                                }
+                            }
                         }
                     }
 
@@ -200,10 +205,11 @@ export component AiStudioComposer inherits Rectangle {
                             has-icon: true;
                             icon: @image-url("../icons/sparkles.svg");
                             compact: true;
-                            accent: !AiPanelState.local-overflow-visible;
+                            accent: !AiPanelState.local-overflow-visible && (AiPanelState.prompt-input != "" || AiPanelState.attached-files.length > 0);
+                            flat: AiPanelState.prompt-input == "" && AiPanelState.attached-files.length == 0;
                             danger: AiPanelState.local-overflow-visible;
                             clicked => {
-                                if !AiPanelState.local-overflow-visible {
+                                if !AiPanelState.local-overflow-visible && (AiPanelState.prompt-input != "" || AiPanelState.attached-files.length > 0) {
                                     AiPanelState.run-prompt(AiPanelState.prompt-input);
                                 }
                             }

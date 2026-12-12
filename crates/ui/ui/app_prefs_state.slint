@@ -4,8 +4,14 @@ export global AppPrefsState {
     in-out property <bool> show-tasks-in-all-notes: false;
     in-out property <bool> show-tasks-in-notebooks: false;
     in-out property <int> revision-retention-days: 90;
+    in-out property <bool> ai-studio-sidebar-captures-context: false;
+    in-out property <string> llm-gpu-backend: "auto";
+    in-out property <string> llm-gpu-status-text: "";
+    in-out property <bool> llm-gpu-needs-reinstall: false;
 
     callback set-show-tasks-in-all-notes(bool);
     callback set-show-tasks-in-notebooks(bool);
     callback set-revision-retention-days(int);
+    callback set-ai-studio-sidebar-captures-context(bool);
+    callback set-llm-gpu-backend(string);
 }

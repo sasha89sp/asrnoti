@@ -151,44 +151,55 @@ pub fn spawn_model_download(
     });
 }
 
-/// Installs Windows `llama-server.exe` + DLLs into `UserData/models/bin/`.
+/// Installs Windows `llama-server.exe` + DLLs into `UserData/models/bin/` for the selected GPU/CPU backend.
 pub fn spawn_llama_server_install(
     models_dir: PathBuf,
     proxy_url: String,
+    gpu_backend: voicenote_core::LocalLlmGpuBackend,
     state: Arc<Mutex<AppState>>,
     weak_ui: Weak<MainWindow>,
 ) {
     std::thread::spawn(move || {
         let mut last_pct: u8 = 0;
-        let outcome = voicenote_infra::install_windows_llama_server(&models_dir, &proxy_url, |pct| {
-            if pct == last_pct && pct != 100 {
-                return;
-            }
-            last_pct = pct;
-            let st_p = state.clone();
-            let weak_p = weak_ui.clone();
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Ok(mut s) = st_p.lock() {
-                    s.local_llm_ui.runtime_progress = pct;
-                    if let Some(ui) = weak_p.upgrade() {
-                        project_to_ui(&s, &ui);
-                    }
+        let outcome = voicenote_infra::install_windows_llama_server_for_backend(
+            &models_dir,
+            &proxy_url,
+            gpu_backend,
+            |pct| {
+                if pct == last_pct && pct != 100 {
+                    return;
                 }
-            });
-        });
+                last_pct = pct;
+                let st_p = state.clone();
+                let weak_p = weak_ui.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Ok(mut s) = st_p.lock() {
+                        s.local_llm_ui.runtime_progress = pct;
+                        if let Some(ui) = weak_p.upgrade() {
+                            project_to_ui(&s, &ui);
+                        }
+                    }
+                });
+            },
+        );
 
         let _ = slint::invoke_from_event_loop(move || {
             let Ok(mut s) = state.lock() else { return };
             s.local_llm_ui.runtime_downloading = false;
             s.local_llm_ui.runtime_progress = 0;
             match outcome {
-                Ok(_) => {
+                Ok((_exe, tag)) => {
                     s.local_llm_ui.error.clear();
                     if s.local_llm_ui.state == 3 {
                         s.local_llm_ui.state = 0;
                         s.local_llm_ui.test_status.clear();
                     }
-                    let msg = "llama-server.exe установлен в UserData/models/bin/".to_string();
+                    let tag_lbl = match tag.as_str() {
+                        "cuda" => "NVIDIA CUDA GPU",
+                        "vulkan" => "Vulkan GPU",
+                        _ => "CPU",
+                    };
+                    let msg = format!("llama-server.exe установлен ({tag_lbl}) в UserData/models/bin/");
                     crate::ai_local_bridge::sync_embedded_local_readiness(&mut s);
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);

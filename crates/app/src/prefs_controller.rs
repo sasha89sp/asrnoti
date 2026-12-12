@@ -3,8 +3,8 @@ use crate::state::AppState;
 use chrono::Utc;
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
-use voicenote_core::{generate_joplin_id, Note, NoteRevision};
-use voicenote_infra::save_json_atomic;
+use voicenote_core::{generate_joplin_id, LocalLlmGpuBackend, LocalLlmProvider, Note, NoteRevision};
+use voicenote_infra::{save_json_atomic, shutdown_local_llm_server};
 use voicenote_platform::copy_text_to_clipboard;
 use voicenote_ui::{AppPrefsState, DiagnosticsState, MainWindow};
 
@@ -58,6 +58,47 @@ pub fn bind_app_prefs_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
             let _ = s.store.prune_revisions_older_than(clamped);
             s.set_toast(format!("История версий заметок: хранение {clamped} дн."), None);
+        }
+        refresh(&st, &w);
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_set_ai_studio_sidebar_captures_context(move |capture| {
+        if let Ok(mut s) = st.lock() {
+            s.config.ai_studio_sidebar_captures_context = capture;
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+            s.set_toast(
+                if capture {
+                    "ИИ-Студия из меню: будет захватывать текущий контекст"
+                } else {
+                    "ИИ-Студия из меню: открывается как свободный чат"
+                },
+                None,
+            );
+        }
+        refresh(&st, &w);
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_set_llm_gpu_backend(move |backend_key| {
+        let backend = LocalLlmGpuBackend::from_key(backend_key.as_str());
+        shutdown_local_llm_server();
+        if let Ok(mut s) = st.lock() {
+            s.config.local_llm.gpu_backend = backend;
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+            if !cfg!(target_os = "android") && s.config.local_llm.provider == LocalLlmProvider::EmbeddedLlamaServer {
+                crate::ai_local_bridge::sync_embedded_local_readiness(&mut s);
+            }
+            let installed = voicenote_infra::detect_installed_llama_backend(&s.platform.paths().models_dir);
+            let needs = voicenote_infra::needs_backend_reinstall(&s.platform.paths().models_dir, backend);
+            let msg = if needs {
+                format!("Режим {}: нажмите «Поставить под GPU» для загрузки CUDA/Vulkan-движка", backend.label_ru())
+            } else if installed == "none" {
+                format!("Выбран режим {}: при скачивании загрузится нужная сборка", backend.label_ru())
+            } else {
+                format!("Выбран режим вычислений: {}", backend.label_ru())
+            };
+            s.set_toast(msg, None);
         }
         refresh(&st, &w);
     });

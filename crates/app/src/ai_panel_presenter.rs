@@ -236,7 +236,11 @@ fn project_preview_and_modals(state: &AppState, g: &AiPanelState<'_>) {
     g.set_preview_history_total(hist_total);
     g.set_active_preview_msg_id(ap.active_preview_msg_id.clone().into());
     if let Some(prev) = &ap.preview {
-        g.set_has_preview(true);
+        let has_structured = prev.note_markdown.is_some()
+            || !prev.table_rows.is_empty()
+            || !prev.draft_tasks.is_empty()
+            || prev.table_formula.is_some();
+        g.set_has_preview(has_structured);
         g.set_preview_reply(prev.reply.clone().into());
         g.set_preview_note_md(prev.note_markdown.clone().unwrap_or_default().into());
         g.set_preview_formula(prev.table_formula.clone().unwrap_or_default().into());

@@ -88,6 +88,49 @@ impl LocalLlmProvider {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LocalLlmGpuBackend {
+    Auto,
+    Cuda,
+    Vulkan,
+    Cpu,
+}
+
+impl Default for LocalLlmGpuBackend {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
+impl LocalLlmGpuBackend {
+    pub fn as_key(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Cuda => "cuda",
+            Self::Vulkan => "vulkan",
+            Self::Cpu => "cpu",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Self {
+        match key.trim().to_ascii_lowercase().as_str() {
+            "cuda" | "nvidia" => Self::Cuda,
+            "vulkan" | "gpu" => Self::Vulkan,
+            "cpu" => Self::Cpu,
+            _ => Self::Auto,
+        }
+    }
+
+    pub fn label_ru(self) -> &'static str {
+        match self {
+            Self::Auto => "Авто (CUDA → Vulkan → CPU)",
+            Self::Cuda => "NVIDIA CUDA",
+            Self::Vulkan => "Vulkan (GPU)",
+            Self::Cpu => "Только CPU",
+        }
+    }
+}
+
 /// Configuration for local/LAN LLM post-processing, task extraction, summaries, and AI assistant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LocalLlmConfig {
@@ -95,6 +138,8 @@ pub struct LocalLlmConfig {
     pub usage_mode: LocalLlmUsageMode,
     #[serde(default)]
     pub provider: LocalLlmProvider,
+    #[serde(default)]
+    pub gpu_backend: LocalLlmGpuBackend,
     #[serde(default = "default_endpoint_url")]
     pub endpoint_url: String,
     #[serde(default = "default_external_model")]
@@ -124,6 +169,7 @@ impl Default for LocalLlmConfig {
         Self {
             usage_mode: LocalLlmUsageMode::OfflineFallback,
             provider: LocalLlmProvider::EmbeddedLlamaServer,
+            gpu_backend: LocalLlmGpuBackend::Auto,
             endpoint_url: default_endpoint_url(),
             external_model_name: default_external_model(),
             active_model_id: default_active_model_id(),

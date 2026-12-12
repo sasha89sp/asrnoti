@@ -1,6 +1,8 @@
 use crate::ai_assistant::{parse_ai_assistant_response, AiAssistantTurnResult, AiChatMessage};
 use crate::local_llm_catalog::resolve_active_gguf_and_mmproj;
-use crate::local_llm_server::ensure_llama_server_running_with_mmproj;
+use crate::local_llm_server::{
+    ensure_llama_server_running_with_mmproj, local_llm_active_offload_label,
+};
 use crate::stt::{validate_proxy_url, SttError};
 use crate::task_extractor::{parse_extracted_tasks, ExtractedTask};
 use chrono::Local;
@@ -54,6 +56,7 @@ pub fn resolve_llm_target(
         &gguf,
         mmproj.as_deref(),
         ctx,
+        cfg.gpu_backend,
     )?;
     Ok((base_v1, model_name, true))
 }
@@ -82,7 +85,12 @@ pub fn test_local_llm_connection(
     let _ = reply;
     let ms = started.elapsed().as_millis();
     if is_embedded {
-        Ok(format!("Встроенная LLM работает ({model} · {ms} мс)"))
+        let offload = local_llm_active_offload_label();
+        if offload.is_empty() {
+            Ok(format!("Встроенная LLM работает ({model} · {ms} мс)"))
+        } else {
+            Ok(format!("Встроенная LLM работает ({model} · {offload} · {ms} мс)"))
+        }
     } else {
         Ok(format!("Внешняя LLM работает ({model} · {ms} мс)"))
     }

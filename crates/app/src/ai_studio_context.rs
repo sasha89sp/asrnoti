@@ -64,40 +64,22 @@ fn capture_tables_context(s: &mut AppState) {
                     .filter(|sh| sh.workbook_id == wb.id && sh.deleted_at.is_none())
                     .collect();
                 let chars: usize = wb_sheets.iter().map(|sh| estimate_sheet_chars(sh)).sum();
-                s.ai_panel.context_items.push(AiContextItem {
-                    id: format!("wb:{}", wb.id),
-                    kind: AiContextItemKind::Workbook,
-                    entity_id: wb.id.clone(),
-                    secondary_id: String::new(),
-                    label: format!("Таблица «{}»", wb.title),
-                    detail: format!("Листов: {} · ~{} симв.", wb_sheets.len(), chars),
-                    estimated_chars: chars.max(120),
-                    expected_rev: Some(wb.rev),
-                    sel_start_byte: None,
-                    sel_end_byte: None,
-                });
+                s.ai_panel.context_items.push(mk_ctx(
+                    format!("wb:{}", wb.id), AiContextItemKind::Workbook, wb.id.clone(), String::new(),
+                    format!("Таблица «{}»", wb.title), format!("Листов: {} · ~{} симв.", wb_sheets.len(), chars),
+                    chars.max(120), Some(wb.rev),
+                ));
             }
         }
         for sh_id in &s.tables.checked_sheet_ids {
             if let Some(sh) = all_sheets.iter().find(|x| &x.id == sh_id && x.deleted_at.is_none()) {
-                let wb_title = wbs
-                    .iter()
-                    .find(|w| w.id == sh.workbook_id)
-                    .map(|w| w.title.as_str())
-                    .unwrap_or("Таблица");
+                let wb_title = wbs.iter().find(|w| w.id == sh.workbook_id).map(|w| w.title.as_str()).unwrap_or("Таблица");
                 let chars = estimate_sheet_chars(sh);
-                s.ai_panel.context_items.push(AiContextItem {
-                    id: format!("sh:{}", sh.id),
-                    kind: AiContextItemKind::Sheet,
-                    entity_id: sh.id.clone(),
-                    secondary_id: sh.workbook_id.clone(),
-                    label: format!("{wb_title} / {}", sh.name),
-                    detail: format!("Лист rev #{} · строк: {}", sh.rev, sh.max_used_row() + 1),
-                    estimated_chars: chars.max(80),
-                    expected_rev: Some(sh.rev),
-                    sel_start_byte: None,
-                    sel_end_byte: None,
-                });
+                s.ai_panel.context_items.push(mk_ctx(
+                    format!("sh:{}", sh.id), AiContextItemKind::Sheet, sh.id.clone(), sh.workbook_id.clone(),
+                    format!("{wb_title} / {}", sh.name), format!("Лист rev #{} · строк: {}", sh.rev, sh.max_used_row() + 1),
+                    chars.max(80), Some(sh.rev),
+                ));
             }
         }
         return;
@@ -116,35 +98,20 @@ fn capture_tables_context(s: &mut AppState) {
         s.ai_panel.table_scope = AiTableScope::Selection;
         let range_ref = format!("{}:{}", format_cell_ref(r1, c1), format_cell_ref(r2, c2));
         let est = ((r2 - r1 + 1) as usize * (c2 - c1 + 1) as usize * 18).max(100);
-        s.ai_panel.context_items.push(AiContextItem {
-            id: format!("rng:{}", sh.id),
-            kind: AiContextItemKind::SheetRange,
-            entity_id: sh.id.clone(),
-            secondary_id: sh.workbook_id.clone(),
-            label: format!("{} · {}", sh.name, range_ref),
-            detail: format!("Выделенный диапазон {range_ref} + шапка (rev #{})", sh.rev),
-            estimated_chars: est,
-            expected_rev: Some(sh.rev),
-            sel_start_byte: None,
-            sel_end_byte: None,
-        });
+        s.ai_panel.context_items.push(mk_ctx(
+            format!("rng:{}", sh.id), AiContextItemKind::SheetRange, sh.id.clone(), sh.workbook_id.clone(),
+            format!("{} · {}", sh.name, range_ref), format!("Выделенный диапазон {range_ref} + шапка (rev #{})", sh.rev),
+            est, Some(sh.rev),
+        ));
     } else {
-        if s.ai_panel.table_scope == AiTableScope::Selection {
-            s.ai_panel.table_scope = AiTableScope::HeaderPlus20;
-        }
+        if s.ai_panel.table_scope == AiTableScope::Selection { s.ai_panel.table_scope = AiTableScope::HeaderPlus20; }
         let chars = estimate_sheet_chars(sh);
-        s.ai_panel.context_items.push(AiContextItem {
-            id: format!("sh:{}", sh.id),
-            kind: AiContextItemKind::Sheet,
-            entity_id: sh.id.clone(),
-            secondary_id: sh.workbook_id.clone(),
-            label: format!("Лист «{}»", sh.name),
-            detail: format!("Строк: {} · колонок: {} · rev #{}", sh.max_used_row() + 1, sh.max_used_col() + 1, sh.rev),
-            estimated_chars: chars.max(80),
-            expected_rev: Some(sh.rev),
-            sel_start_byte: None,
-            sel_end_byte: None,
-        });
+        s.ai_panel.context_items.push(mk_ctx(
+            format!("sh:{}", sh.id), AiContextItemKind::Sheet, sh.id.clone(), sh.workbook_id.clone(),
+            format!("Лист «{}»", sh.name),
+            format!("Строк: {} · колонок: {} · rev #{}", sh.max_used_row() + 1, sh.max_used_col() + 1, sh.rev),
+            chars.max(80), Some(sh.rev),
+        ));
     }
 }
 
@@ -152,34 +119,20 @@ fn capture_tasks_context(s: &mut AppState) {
     let notes = s.store.list_notes();
     if !s.checked_ids.is_empty() {
         for n in notes.iter().filter(|n| !n.is_trashed && s.checked_ids.contains(&n.id)) {
-            s.ai_panel.context_items.push(AiContextItem {
-                id: format!("task:{}", n.id),
-                kind: AiContextItemKind::Task,
-                entity_id: n.id.clone(),
-                secondary_id: String::new(),
-                label: truncate_label(&n.title, 26),
-                detail: format!("Задача · приоритет {} · {} симв.", n.todo_priority, n.body_smart.len()),
-                estimated_chars: n.title.len() + n.body_smart.len() + 40,
-                expected_rev: Some(n.rev),
-                sel_start_byte: None,
-                sel_end_byte: None,
-            });
+            s.ai_panel.context_items.push(mk_ctx(
+                format!("task:{}", n.id), AiContextItemKind::Task, n.id.clone(), String::new(),
+                truncate_label(&n.title, 26), format!("Задача · приоритет {} · {} симв.", n.todo_priority, n.body_smart.len()),
+                n.title.len() + n.body_smart.len() + 40, Some(n.rev),
+            ));
         }
         return;
     }
     if let Some(n) = s.selected_note().filter(|n| n.is_todo && !n.is_trashed) {
-        s.ai_panel.context_items.push(AiContextItem {
-            id: format!("task:{}", n.id),
-            kind: AiContextItemKind::Task,
-            entity_id: n.id.clone(),
-            secondary_id: String::new(),
-            label: truncate_label(&n.title, 26),
-            detail: format!("Активная задача · {} симв.", n.body_smart.len()),
-            estimated_chars: n.title.len() + n.body_smart.len() + 40,
-            expected_rev: Some(n.rev),
-            sel_start_byte: None,
-            sel_end_byte: None,
-        });
+        s.ai_panel.context_items.push(mk_ctx(
+            format!("task:{}", n.id), AiContextItemKind::Task, n.id.clone(), String::new(),
+            truncate_label(&n.title, 26), format!("Активная задача · {} симв.", n.body_smart.len()),
+            n.title.len() + n.body_smart.len() + 40, Some(n.rev),
+        ));
     }
 }
 
@@ -188,18 +141,12 @@ fn capture_notes_context(s: &mut AppState) {
     if !s.checked_ids.is_empty() {
         for n in notes.iter().filter(|n| !n.is_trashed && s.checked_ids.contains(&n.id)) {
             let kind = if n.is_todo { AiContextItemKind::Task } else { AiContextItemKind::Note };
-            s.ai_panel.context_items.push(AiContextItem {
-                id: format!("note:{}", n.id),
-                kind,
-                entity_id: n.id.clone(),
-                secondary_id: String::new(),
-                label: truncate_label(&n.title, 26),
-                detail: format!("{} · {} симв.", if n.is_todo { "Задача" } else { "Заметка" }, n.body_smart.len()),
-                estimated_chars: n.title.len() + n.body_smart.len() + 30,
-                expected_rev: Some(n.rev),
-                sel_start_byte: None,
-                sel_end_byte: None,
-            });
+            s.ai_panel.context_items.push(mk_ctx(
+                format!("note:{}", n.id), kind, n.id.clone(), String::new(),
+                truncate_label(&n.title, 26),
+                format!("{} · {} симв.", if n.is_todo { "Задача" } else { "Заметка" }, n.body_smart.len()),
+                n.title.len() + n.body_smart.len() + 30, Some(n.rev),
+            ));
         }
         return;
     }
@@ -266,9 +213,18 @@ pub fn sync_context_mode_and_default_target(s: &mut AppState) {
     if !has_frag && !has_note {
         s.ai_panel.preview_note_before.clear();
     }
-    if s.ai_panel.context_items.is_empty() && s.ai_panel.attachments.is_empty() {
+    if s.ai_panel.context_items.is_empty() {
         s.ai_panel.context_mode = AiPanelContextMode::Free;
-        s.ai_panel.active_target = AiTargetKind::NewNote;
+        if s.ai_panel.attachments.is_empty()
+            || matches!(
+                s.ai_panel.active_target,
+                AiTargetKind::ActiveNoteReplace
+                    | AiTargetKind::ActiveNoteAppend
+                    | AiTargetKind::ActiveNoteFragment
+            )
+        {
+            s.ai_panel.active_target = AiTargetKind::NewNote;
+        }
     } else if has_table {
         s.ai_panel.context_mode = AiPanelContextMode::Tables;
         s.ai_panel.active_target = AiTargetKind::ActiveSheet;
@@ -381,7 +337,9 @@ pub fn compute_target_options(s: &AppState) -> Vec<AiTargetOptionUiItem> {
     let active_sheet_name = s.store.list_sheets(Some(&s.tables.active_workbook_id)).into_iter()
         .find(|sh| sh.id == s.tables.active_sheet_id).map(|sh| sh.name).unwrap_or_else(|| "Текущий лист".into());
     let has_fragment = s.ai_panel.context_items.iter().any(|c| c.kind == AiContextItemKind::NoteFragment);
-    let has_active_note = s.selected_note().is_some();
+    let has_active_note = s.ai_panel.context_items.iter().any(|c| {
+        matches!(c.kind, AiContextItemKind::Note | AiContextItemKind::NoteFragment | AiContextItemKind::Task)
+    });
     let mut opts = Vec::new();
     let mut push_opt = |kind: AiTargetKind, label: String| {
         opts.push(AiTargetOptionUiItem { id: kind.as_key().into(), label: label.into(), is_active: s.ai_panel.active_target == kind });
@@ -480,15 +438,24 @@ pub fn check_rev_conflicts(s: &AppState) -> Option<String> {
     None
 }
 
+#[allow(clippy::too_many_arguments)]
+fn mk_ctx(
+    id: String, kind: AiContextItemKind, entity_id: String, secondary_id: String,
+    label: String, detail: String, estimated_chars: usize, expected_rev: Option<i64>,
+) -> AiContextItem {
+    AiContextItem {
+        id, kind, entity_id, secondary_id, label, detail, estimated_chars, expected_rev,
+        sel_start_byte: None, sel_end_byte: None,
+    }
+}
+
 fn estimate_sheet_chars(sh: &voicenote_core::Sheet) -> usize {
     sh.cells.values().flat_map(|row| row.values()).map(|c| c.raw.len() + 3).sum()
 }
 
 fn truncate_label(s: &str, max_chars: usize) -> String {
     let clean = s.trim().replace('\n', " ");
-    if clean.chars().count() <= max_chars {
-        clean
-    } else {
+    if clean.chars().count() <= max_chars { clean } else {
         format!("{}…", clean.chars().take(max_chars.saturating_sub(1)).collect::<String>())
     }
 }
