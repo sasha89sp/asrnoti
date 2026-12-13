@@ -438,7 +438,7 @@ mod tests {
 
     #[test]
     fn renders_valid_note_pdf() {
-        let mut n = Note::new_text("nb1".into(), "Встреча по проекту".into(), true);
+        let mut n = Note::new_text("nb1", "Встреча по проекту", true);
         n.body_smart = "# План\n\n- [ ] Проверить смету\n- [x] Отправить отчёт\n\n> Важное замечание".into();
         n.tags = vec!["работа".into()];
         let pdf = render_note_pdf_bytes(&n, "Проекты");
