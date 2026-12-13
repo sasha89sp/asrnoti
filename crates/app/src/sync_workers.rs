@@ -199,7 +199,7 @@ pub fn spawn_webdav_sync(
                     if s.should_notify_event("error") {
                         let opts = s.notification_options(false);
                         voicenote_platform::show_os_notification_ex(
-                            "VoiceNote · Ошибка WebDAV",
+                            "AsrQ · Ошибка WebDAV",
                             &msg,
                             "",
                             false,

@@ -1,6 +1,9 @@
 use crate::PlatformError;
+use std::sync::Mutex;
 
-/// Holds a process-wide Windows Named Mutex preventing duplicate VoiceNote instances.
+static ACTIVE_INSTANCE_GUARD: Mutex<Option<SingleInstanceGuard>> = Mutex::new(None);
+
+/// Holds a process-wide Windows Named Mutex preventing duplicate AsrQ instances.
 pub struct SingleInstanceGuard {
     #[cfg(target_os = "windows")]
     handle: *mut core::ffi::c_void,
@@ -19,24 +22,25 @@ impl SingleInstanceGuard {
             use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
             use windows_sys::Win32::System::Threading::CreateMutexW;
 
-            let name = to_wide("Local\\VoiceNote_SingleInstance_Mutex");
+            let name = to_wide("Local\\AsrQ_SingleInstance_Mutex");
             let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
             if handle.is_null() {
                 return Ok(Self { handle: null_mut() });
             }
             if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
                 let first_arg = std::env::args().nth(1).unwrap_or_default();
-                let ipc_cmd = if first_arg.starts_with("voicenote://") {
+                let is_uri = first_arg.starts_with("asrq://") || first_arg.starts_with("voicenote://");
+                let ipc_cmd = if is_uri {
                     first_arg.as_str()
                 } else {
-                    "voicenote://focus"
+                    "asrq://focus"
                 };
                 {
                     use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
                     use windows_sys::Win32::UI::WindowsAndMessaging::{
                         FindWindowExW, SendMessageW, HWND_MESSAGE, WM_COPYDATA,
                     };
-                    let cls = to_wide("VoiceNoteTrayClass");
+                    let cls = to_wide("AsrQTrayClass");
                     let tray = unsafe {
                         FindWindowExW(HWND_MESSAGE, null_mut(), cls.as_ptr(), std::ptr::null())
                     };
@@ -57,7 +61,7 @@ impl SingleInstanceGuard {
                         }
                     }
                 }
-                if !first_arg.starts_with("voicenote://") {
+                if !is_uri {
                     focus_existing_voicenote_window();
                 }
                 unsafe {
@@ -72,16 +76,80 @@ impl SingleInstanceGuard {
             Ok(Self {})
         }
     }
+
+    /// Explicitly releases the OS single-instance mutex handle before spawning a self-updated process.
+    pub fn release(&mut self) {
+        #[cfg(target_os = "windows")]
+        if !self.handle.is_null() {
+            unsafe {
+                windows_sys::Win32::Foundation::CloseHandle(self.handle);
+            }
+            self.handle = std::ptr::null_mut();
+        }
+    }
 }
 
-/// Restores and brings an existing visible VoiceNote Win32 window to the foreground.
+/// Registers the process-wide single-instance guard so the self-updater can release it before restart.
+pub fn register_single_instance_guard(guard: SingleInstanceGuard) {
+    if let Ok(mut slot) = ACTIVE_INSTANCE_GUARD.lock() {
+        *slot = Some(guard);
+    }
+}
+
+/// Releases the active single-instance guard (if any) prior to spawning a replacement instance.
+pub fn release_single_instance_guard() {
+    if let Ok(mut slot) = ACTIVE_INSTANCE_GUARD.lock() {
+        if let Some(mut g) = slot.take() {
+            g.release();
+        }
+    }
+}
+
+/// Waits up to `max_ms` for an exiting parent updater process `pid` to terminate.
+pub fn wait_for_process_exit(pid: u32, max_ms: u64) {
+    if pid == 0 || pid == std::process::id() {
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+        };
+        let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+        if !handle.is_null() {
+            unsafe {
+                let _ = WaitForSingleObject(handle, max_ms.min(30_000) as u32);
+                CloseHandle(handle);
+            }
+        }
+    }
+    #[cfg(unix)]
+    {
+        let start = std::time::Instant::now();
+        let pid_str = pid.to_string();
+        while start.elapsed().as_millis() < u128::from(max_ms) {
+            let alive = std::process::Command::new("kill")
+                .args(["-0", &pid_str])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if !alive {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+}
+
+/// Restores and brings an existing visible AsrQ Win32 window to the foreground.
 pub fn focus_existing_voicenote_window() {
     #[cfg(target_os = "windows")]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
             FindWindowW, SetForegroundWindow, ShowWindow, SW_RESTORE,
         };
-        let title = to_wide("VoiceNote");
+        let title = to_wide("AsrQ");
         let existing = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
         if !existing.is_null() {
             unsafe {
@@ -242,7 +310,8 @@ fn sync_registry_autostart(enabled: bool, minimized: bool) -> Result<(), String>
     };
 
     let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-    let val_name = to_wide("VoiceNote");
+    let val_name = to_wide("AsrQ");
+    let legacy_val_name = to_wide("VoiceNote");
     let mut hkey: HKEY = null_mut();
     let rc = unsafe {
         RegCreateKeyExW(
@@ -284,6 +353,9 @@ fn sync_registry_autostart(enabled: bool, minimized: bool) -> Result<(), String>
             )
         };
         if set_rc == ERROR_SUCCESS {
+            unsafe {
+                let _ = RegDeleteValueW(hkey, legacy_val_name.as_ptr());
+            }
             Ok(())
         } else {
             Err(format!("RegSetValueExW failed ({set_rc})"))
@@ -291,6 +363,7 @@ fn sync_registry_autostart(enabled: bool, minimized: bool) -> Result<(), String>
     } else {
         unsafe {
             let _ = RegDeleteValueW(hkey, val_name.as_ptr());
+            let _ = RegDeleteValueW(hkey, legacy_val_name.as_ptr());
         }
         Ok(())
     };
@@ -316,7 +389,11 @@ fn sync_shortcut_autostart(enabled: bool, minimized: bool) -> Result<(), String>
         .join("Start Menu")
         .join("Programs")
         .join("Startup");
-    let lnk_path = startup_dir.join("VoiceNote.lnk");
+    let lnk_path = startup_dir.join("AsrQ.lnk");
+    let legacy_lnk_path = startup_dir.join("VoiceNote.lnk");
+    if legacy_lnk_path.exists() {
+        let _ = std::fs::remove_file(&legacy_lnk_path);
+    }
 
     if !enabled {
         if lnk_path.exists() {

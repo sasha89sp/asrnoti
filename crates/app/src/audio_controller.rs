@@ -98,7 +98,7 @@ pub fn start_recording_session(
     }
     if notify_hidden {
         voicenote_platform::show_os_notification(
-            "VoiceNote",
+            "AsrQ",
             if append { "Додиктовка запущена…" } else { "Идёт запись голоса…" },
             "",
             false,

@@ -50,6 +50,8 @@ pub mod table_window_controller;
 pub mod table_workbook_ops;
 pub mod todo_controller;
 pub mod todo_scheduler;
+pub mod update_controller;
+pub mod update_worker;
 pub mod vault_controller;
 pub mod widget_controller;
 pub mod workers;
@@ -78,7 +80,7 @@ fn boot_stage(_msg: &str) {}
 fn bootstrap_shared_state(override_data_dir: Option<PathBuf>) -> Arc<Mutex<state::AppState>> {
     let dir_fallback = override_data_dir.clone();
     let spawned = std::thread::Builder::new()
-        .name("voicenote-boot".into())
+        .name("asrq-boot".into())
         .stack_size(8 * 1024 * 1024)
         .spawn(move || {
             let platform = create_platform_adapter(override_data_dir);
@@ -188,6 +190,9 @@ pub fn run_app(
 
     boot_stage("boot: bootstrap_shared_state start (8MB thread)");
     let app_state = bootstrap_shared_state(override_data_dir);
+    if let Ok(s) = app_state.lock() {
+        voicenote_platform::cleanup_old_update_artifacts(&s.platform.paths().data_root.join("updates"));
+    }
     boot_stage("boot: AppState initialized; MainWindow::new start");
 
     let window = build_main_window()?;
@@ -254,7 +259,7 @@ pub fn android_main(app: slint::android::AndroidApp) {
     let crash_log = data_dir
         .as_ref()
         .map(|d| d.join("crash.log"))
-        .unwrap_or_else(|| PathBuf::from("/data/user/0/app.voicenote/files/voicenote/crash.log"));
+        .unwrap_or_else(|| PathBuf::from("/data/user/0/app.asrq/files/voicenote/crash.log"));
 
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         android_boot::record_android_boot_stage("boot: slint::android::init start");
@@ -272,7 +277,7 @@ pub fn android_main(app: slint::android::AndroidApp) {
             android_boot::record_android_boot_stage("boot: slint::android::init OK");
         }
         if let Err(err) = run_app(data_dir, false) {
-            let msg = format!("VoiceNote Android run_app failed: {err}");
+            let msg = format!("AsrQ Android run_app failed: {err}");
             let _ = voicenote_platform::append_crash_entry(&crash_log, &msg);
             android_boot::report_android_startup_error(&msg);
             std::thread::sleep(std::time::Duration::from_millis(300));
@@ -287,9 +292,9 @@ pub fn android_main(app: slint::android::AndroidApp) {
         } else {
             "Unknown Rust panic in android_main".to_string()
         };
-        let full = format!("VoiceNote Android panic: {panic_msg}");
+        let full = format!("AsrQ Android panic: {panic_msg}");
         let _ = voicenote_platform::append_crash_entry(
-            &PathBuf::from("/data/user/0/app.voicenote/files/voicenote/crash.log"),
+            &PathBuf::from("/data/user/0/app.asrq/files/voicenote/crash.log"),
             &full,
         );
         android_boot::report_android_startup_error(&full);

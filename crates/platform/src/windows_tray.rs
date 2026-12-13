@@ -100,7 +100,7 @@ pub fn start_windows_tray() -> bool {
                 if mouse_msg == WM_RBUTTONUP {
                     let menu = CreatePopupMenu();
                     if !menu.is_null() {
-                        let open_txt = to_wide("Открыть VoiceNote");
+                        let open_txt = to_wide("Открыть AsrQ");
                         let widget_txt = to_wide("Виджет задач");
                         let rec_txt = to_wide("Начать / остановить запись");
                         let sync_txt = to_wide("Синхронизировать WebDAV");
@@ -142,10 +142,10 @@ pub fn start_windows_tray() -> bool {
         }
 
         let spawned = std::thread::Builder::new()
-            .name("voicenote-win-tray".into())
+            .name("asrq-win-tray".into())
             .spawn(|| unsafe {
                 let hinstance = GetModuleHandleW(null());
-                let class_name = to_wide("VoiceNoteTrayClass");
+                let class_name = to_wide("AsrQTrayClass");
                 let mut wc: WNDCLASSW = std::mem::zeroed();
                 wc.lpfnWndProc = Some(tray_wnd_proc);
                 wc.hInstance = hinstance;
@@ -183,7 +183,7 @@ pub fn start_windows_tray() -> bool {
                 } else {
                     LoadIconW(null_mut(), IDI_APPLICATION)
                 };
-                let tip = to_wide("VoiceNote — голосовой блокнот");
+                let tip = to_wide("AsrQ — голосовой блокнот");
                 for (dst, src) in nid.szTip.iter_mut().zip(tip.iter()) {
                     *dst = *src;
                 }
@@ -208,11 +208,17 @@ pub fn start_windows_tray() -> bool {
 #[cfg(target_os = "windows")]
 fn dispatch_tray_ipc_command(cmd: &str) {
     let trimmed = cmd.trim();
-    if let Some(id) = trimmed.strip_prefix("voicenote://complete/") {
+    if let Some(id) = trimmed
+        .strip_prefix("asrq://complete/")
+        .or_else(|| trimmed.strip_prefix("voicenote://complete/"))
+    {
         if !id.is_empty() {
             push_platform_event(PlatformEvent::CompleteTask(id.trim_end_matches('/').to_string()));
         }
-    } else if let Some(id) = trimmed.strip_prefix("voicenote://snooze/") {
+    } else if let Some(id) = trimmed
+        .strip_prefix("asrq://snooze/")
+        .or_else(|| trimmed.strip_prefix("voicenote://snooze/"))
+    {
         if !id.is_empty() {
             push_platform_event(PlatformEvent::SnoozeTask(
                 id.trim_end_matches('/').to_string(),

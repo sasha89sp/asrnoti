@@ -1,4 +1,4 @@
-# ATLAS.md — Актуальная карта файлов проекта VoiceNote
+# ATLAS.md — Актуальная карта файлов проекта AsrQ
 
 ## Корень репозитория (документация и сборка)
 - `AGENTS.md` — регламент работы ИИ и правила кодовой базы.
@@ -9,10 +9,10 @@
 - `HANDOFF.yaml` — текущий статус этапов и следующий шаг.
 - `BUGS.md` — известные ограничения ОС и открытые баги.
 - `CHANGELOG.md` — единая история версий (вшивается в бинарник).
-- `Cargo.toml` — корневой манифест Cargo Workspace (5 крейтов).
+- `Cargo.toml` — корневой манифест Cargo Workspace (5 крейтов, `v0.8.1`).
 - `.cargo/config.toml` — флаги сборки SQLite (`LIBSQLITE3_FLAGS = "-DSQLITE_ENABLE_FTS5"`) для Windows и Android NDK.
-- `.github/workflows/build-windows.yml` — CI-сборка портативного Windows `.exe` (`x86_64`).
-- `.github/workflows/build-android.yml` — CI-сборка Android `.apk` (`arm64-v8a`).
+- `.github/workflows/build-windows.yml` — standalone CI-сборка Windows `AsrQ-windows-x64.exe` и `checksums.txt`.
+- `.github/workflows/build-android.yml` — единый CI-конвейер AsrQ (Windows `.exe`, Android `.apk`, macOS `AsrQ-macos.zip`) и публикация GitHub Releases с `checksums.txt`.
 
 ## `crates/core` — Чистая бизнес-логика (0% ОС)
 - `crates/core/Cargo.toml` — манифест крейта `voicenote-core`.
@@ -34,6 +34,7 @@
 - `crates/core/src/widget.rs` — модель данных, периоды (`Сегодня`/`7д`/`30д`/`Все`), режимы (`Вид: дата`/`список`), размещение, форматирование сроков и сортировка задач для Виджета задач.
 - `crates/core/src/table_models.rs`, `table_types_extra.rs`, `table_ops.rs`, `table_grid_ops.rs`, `table_formula_lexer.rs`, `table_formula.rs` — разрежённые модели книг/листов/ячеек (до 20 листов × 5 000 строк), операции над сеткой (сортировка, автозаполнение, массовая вставка N строк, объединение, «Новый месяц из листа»), парсер и движок формул с русскими алиасами и межстраничными ссылками.
 - `crates/core/src/ai_studio.rs` — чистые модели и алгоритмы 2-колоночной «✦ ИИ-Студии»: движки (`Flash`/`Pro`/`Local`), цели применения (`AiTargetKind`), каталог Vision/Text-моделей, оценка токенов и порог переполнения локальной LLM, детекция вопрос/правка (`is_informational_question`, `wants_tasks_target`, `wants_note_target`) и защита ссылок Joplin `:/id` (`preserve_joplin_links`).
+- `crates/core/src/update.rs` — чистая логика самообновления (`sasha89sp/asrnoti` / `GITHUB_REPOSITORY`, `normalize_github_repo`, сравнение semver `is_newer_version`, разбор `parse_checksums_txt`, выбор ассета `UpdatePlatform`).
 
 ## `crates/infra` — Хранилище, криптография, сеть, STT, обмен
 - `crates/infra/Cargo.toml` — манифест крейта `voicenote-infra`.
@@ -71,6 +72,7 @@
 - `crates/infra/src/local_llm_client.rs` — OpenAI-совместимый `/v1/chat/completions` клиент (встроенный `llama-server`, LAN IP Ollama / LM Studio, тест, пост-редактура транскрипта `refine_local_stt_with_llm`, извлечение задач, сводки и ИИ-помощник).
 - `crates/infra/src/stt_manager.rs` — менеджер офлайн-моделей `UserData/models/` и гибридный маршрутизатор `route_transcription_with_local_llm` (`Gemini API` → `Local STT` → `Local LLM`).
 - `crates/infra/src/sqlite_tables.rs`, `sqlite_history.rs`, `sqlite_ai_studio.rs`, `sqlite_global_search.rs`, `table_sync.rs`, `table_excel.rs`, `table_pdf.rs`, `ai_panel.rs`, `ai_response_clean.rs`, `ai_studio_media.rs`, `ai_studio_stream.rs` — `zlib`-хранилище таблиц, профилей ИИ, персистентной 80-шаговой истории и диалогов/настроек/команд ИИ-Студии (V4) в SQLite/SQLCipher + FTS5 `table_cells_fts`, единый глобальный поиск, постраничная WebDAV-синхронизация листов и `★` команд, импорт/экспорт Excel `.xlsx`/`.csv`, чистый Rust-экспорт `.pdf`, очистка `<think>`/восстановление JSON (`ai_response_clean.rs`), реальный SSE/NDJSON-стриминг Gemini/Ollama/OpenAI (автопоиск `/api/tags`, `/v1/models`, 1-клик `/api/pull`) и сжатие фото до 1600px JPEG + SHA-256 кэш + E2EE офлайн-очередь.
+- `crates/infra/src/self_update.rs` — HTTP-проверка GitHub Releases (`/releases/latest`), загрузка артефактов обновления с прогрессом и обязательной проверкой `SHA-256` по `checksums.txt`.
 
 ## `crates/platform` — Адаптеры ОС и диагностика
 - `crates/platform/Cargo.toml` — манифест крейта `voicenote-platform` (с `windows-sys` для Windows).
@@ -90,6 +92,7 @@
 - `crates/platform/src/windows_widget.rs` — перетаскивание безрамочного окна виджета (`WM_NCLBUTTONDOWN`), режимы размещения (`normal` / `topmost` / `desktop`) и сохранение геометрии окна виджета.
 - `crates/platform/src/android.rs` — адаптер Android, атомарный статус записи для Quick Settings Tile, уведомление об обновлении виджета и диспетчер JNI-действий.
 - `crates/platform/src/unix_desktop.rs` — адаптер Linux (`XDG_DATA_HOME`) и macOS (`Application Support`).
+- `crates/platform/src/updater.rs` — платформенная установка проверенного обновления (подмена `.exe` + `--wait-exit-pid` на Windows, Zip-Slip-безопасная распаковка и замена `AsrQ.app` на macOS с Finder-фоллбэком, запуск `ApkUpdateInstaller` через JNI на Android, автоочистка старых `.old`/staging файлов).
 - `crates/platform/src/fallback.rs` — модульный резервный адаптер для прочих платформ (iOS/тесты).
 
 ## `crates/ui` — Нативный интерфейс на Slint
@@ -110,8 +113,10 @@
 - `crates/ui/ui/components/dictation_history_view.slint` — изолированная панель «История диктовок» (`DictationHistoryPane`: копирование в буфер, перенос в заметку, удаление, очистка, бейджи хоткея и срока хранения).
 - `crates/ui/ui/components/vault_modals.slint` — модальная настройка и смена E2EE мастер-пароля + Recovery Key и экран разблокировки (пароль / Recovery Key / OS Keystore).
 - `crates/ui/ui/app_prefs_state.slint` — глобальное состояние Slint `AppPrefsState` для фильтрации задач, срока истории версий, режима открытия ИИ-Студии из сайдбара и выбора бэкенда GPU/CPU локальной LLM.
+- `crates/ui/ui/update_state.slint` — глобальное состояние Slint `AppUpdateState` (адрес репозитория GitHub, статус/фаза проверки, прогресс скачивания, текст релиза и колбэки обновления).
+- `crates/ui/ui/components/settings_about_card.slint` — переиспользуемая карточка «О программе и обновления AsrQ» (версия, редактируемый репозиторий GitHub, сброс по умолчанию, проверка, прогресс-бар, установка и Release Notes), встроенная в Настройки и Диагностику.
 - `crates/ui/ui/components/diag_bottleneck_card.slint` — карточка «Анализатор узких мест» в Диагностике (пики CPU/RAM, дескрипторы, `llama-server` PID/RAM, лог медленных операций).
-- `crates/ui/ui/components/diagnostics_view.slint` — вкладка «Диагностика» (CPU%, RAM, аптайм, счётчик ошибок, статус хоткеев, проверка `UserData/`, `crash.log`, безопасный отчёт и `DiagBottleneckCard`) и модальное окно разрешений Android.
+- `crates/ui/ui/components/diagnostics_view.slint` — вкладка «Диагностика» (CPU%, RAM, аптайм, счётчик ошибок, статус хоткеев, проверка `UserData/`, `crash.log`, безопасный отчёт, `DiagBottleneckCard` и `SettingsAboutCard`) и модальное окно разрешений Android.
 - `crates/ui/ui/components/note_card.slint` — адаптивная и компактная карточка заметки с заголовком дня, кнопкой `✨` сводки за день, сниппетом FTS5 и ПКМ/меню `⋮`.
 - `crates/ui/ui/components/note_preview.slint` — многосегментный нативный рендерер предпросмотра (`PreviewSpanItem`, клик для редактирования, кликабельные чекбоксы и ссылки `:/<id>`).
 - `crates/ui/ui/components/note_text_area.slint` — собственный многострочный редактор (`Flickable + TextInput`) с точным чтением/восстановлением позиции прокрутки, курсора и выделения (`set-selection-offsets`).
@@ -141,8 +146,8 @@
 
 ## `crates/app` — Координатор и точки входа
 - `crates/app/Cargo.toml` — манифест крейта `voicenote-app` (`bin` + `cdylib` с `jni` для Android).
-- `crates/app/build.rs` — встраивание `voicenote.ico` и `PerMonitorV2` DPI-манифеста `crates/app/assets/voicenote.manifest` в Windows `.exe` через `winresource`.
-- `crates/app/assets/voicenote.manifest` — валидный SxS-манифест Windows (`asm.v1`/`asm.v3`, `PerMonitorV2`).
+- `crates/app/build.rs` — встраивание `asrq.ico` и `PerMonitorV2` DPI-манифеста `crates/app/assets/asrq.manifest` в Windows `.exe` через `winresource` и линковка `c++_shared` на Android.
+- `crates/app/assets/asrq.ico`, `crates/app/assets/asrq.manifest`, `crates/app/assets/AppIcon.iconset/` — иконка Windows multi-DPI, SxS-манифест Windows и набор иконок macOS (`icon_16..512@2x.png`).
 - `crates/app/src/android_boot.rs` — преднастройка окружения до `android_main` (`RUST_MIN_STACK=8388608`, опциональный `SLINT_BACKEND=android-activity-software`) и JNI-чекпоинты этапов запуска в `BootWatchdog`.
 - `crates/app/src/android_jni.rs` — экспортируемые `#[no_mangle]` JNI-функции (`Java_app_voicenote_NativeBridge_*`) в `libvoicenote_app.so`.
 - `crates/app/src/appearance_controller.rs` — применение темы и акцента ОС, сохранение геометрии окна, ширины/режима панелей (`save-panel-layout`, `set-sidebar-mode`), метода автозапуска и расписания бэкапов.
@@ -179,17 +184,19 @@
 - `crates/app/src/prefs_controller.rs` — обработчики `AppPrefsState` (видимость задач, хранение версий заметок 30/90/365д, режим открытия ИИ-Студии из сайдбара, переключение бэкенда GPU/CPU и автоснимки `maybe_snapshot_note_revision`).
 - `crates/app/src/table_state.rs`, `table_presenter.rs`, `table_controller.rs`, `table_sheet_controller.rs`, `table_edit_controller.rs`, `table_format_controller.rs`, `table_resize_controller.rs`, `table_voice_controller.rs`, `table_io_controller.rs`, `table_workbook_ops.rs`, `table_window_controller.rs` — координация раздела «Таблицы», листов и ПКМ-меню книг (с 80-шаговым Undo/Redo на каждый лист и глобальной историей), редактирования/форматирования, живого ресайза, голосовой диктовки в ячейку, фонового импорта/экспорта Excel/CSV/PDF и отдельного окна Windows.
 - `crates/app/src/ai_panel_state.rs`, `ai_panel_presenter.rs`, `ai_panel_controller.rs`, `ai_panel_worker.rs`, `ai_preview_history.rs`, `ai_studio_context.rs`, `ai_studio_apply.rs`, `ai_studio_voice.rs`, `ai_local_bridge.rs`, `global_search_controller.rs` — координация 2-колоночной «✦ ИИ-Студии» (чистый старт/автоконтекст из сайдбара, чекбоксы Таблиц/Заметок/Задач, Пикер, стриминг, история предпросмотров `‹ N / M ›`, защита от ложного автопереключения в Задачи, Vision/Overflow-защиты, диктовка в запрос, атомарное применение с Undo и щитом `:/id`, E2EE-очередь, единый GPU/CPU мост с `llama-server`), глобального FTS5-поиска и ссылок `:/table_id/sheet_id/cell`.
-- `crates/app/src/lib.rs` — общая функция запуска `run_app` (с восстановлением/сохранением геометрии окна и `editor_state.json`, темой/акцентом ОС, треем, хоткеями, сворачиванием по «X») и точка входа Android (`android_main`).
-- `crates/app/src/main.rs` — точка входа Desktop с `SingleInstanceGuard`, CLI Drag & Drop и режимом `--minimized` (без консольного окна в release-сборке Windows).
+- `crates/app/src/update_controller.rs`, `update_worker.rs` — оркестрация самообновления (тихая автопроверка при старте, загрузка с прогрессом, автобэкап `.vnbak`, остановка записи/плеера/`llama-server`/вторичных окон, применение обновления и проекция в `AppUpdateState`).
+- `crates/app/src/lib.rs` — общая функция запуска `run_app` (с восстановлением/сохранением геометрии окна и `editor_state.json`, темой/акцентом ОС, треем, хоткеями, сворачиванием по «X», тихой проверкой обновлений) и точка входа Android (`android_main`).
+- `crates/app/src/main.rs` — точка входа Desktop с ожиданием `--wait-exit-pid` после обновления, очисткой временных файлов обновления, `SingleInstanceGuard`, CLI Drag & Drop и режимом `--minimized` (без консольного окна в release-сборке Windows).
 
 ## `android/` — Gradle + тонкий Kotlin-слой для `.apk`
 - `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties` — корневая конфигурация Gradle.
-- `android/app/build.gradle.kts` — сборка `.apk` (`arm64-v8a`, `v0.8.0`, `versionCode=9`) с подключением `jniLibs`.
-- `android/app/src/main/AndroidManifest.xml` — манифест с чистым трамплином `LauncherActivity` (`MAIN/LAUNCHER` + `@xml/shortcuts`), изолированной диагностикой `StartupDiagnosticsActivity` (`android:process=":diag"`), `MainActivity`, `voicenote://toggle`, `voicenote://record`, Share-in, `Foreground Service`, `Quick Settings Tile`, `AppWidget`, `TaskReminderReceiver` и `BootCompletedReceiver`.
+- `android/app/build.gradle.kts` — сборка `.apk` (`applicationId = "app.asrq"`, `arm64-v8a`, `v0.8.1`, `versionCode = 10`, `namespace = "app.voicenote"`, опциональный CI keystore или debug fallback) с подключением `jniLibs`.
+- `android/app/src/main/AndroidManifest.xml` — манифест AsrQ с `LauncherActivity`, изолированной диагностикой `:diag`, `MainActivity`, `FileProvider` для установки `.apk`, `REQUEST_INSTALL_PACKAGES`, `voicenote://toggle`, Share-in, сервисами и виджетом.
+- `android/app/src/main/kotlin/app/voicenote/ApkUpdateInstaller.kt` — проверка разрешения `canRequestPackageInstalls()`, открытие системных настроек установки из неизвестных источников и запуск установки проверенного `.apk` через `FileProvider`.
 - `android/app/src/main/kotlin/app/voicenote/BootWatchdog.kt` — межпроцессный сторож этапов старта в `filesDir/boot_guard_state.properties` и синхронно сбрасываемый (`fd.sync()`) журнал `voicenote_boot.log` + сборщик полного диагностического отчёта (версия, ABI, размеры `.so`, логи старта и `crash.log`).
 - `android/app/src/main/kotlin/app/voicenote/LauncherActivity.kt` — чистый Kotlin-трамплин без загрузки `.so`: при незавершённом или аварийном прошлом старте либо по ярлыку «Диагностика» открывает `StartupDiagnosticsActivity` вместо `MainActivity`.
 - `android/app/src/main/kotlin/app/voicenote/StartupDiagnosticsActivity.kt` — изолированный экран диагностики в процессе `:diag` с копированием отчёта в буфер, «Поделиться», перезапуском в Software-режиме (`android-activity-software`) и очисткой логов.
-- `android/app/src/main/kotlin/app/voicenote/NativeBridge.kt` — JNI-мост из Kotlin-сервисов в Rust `libvoicenote_app.so`, передача флага Software-рендерера, фиксация чекпоинтов `recordBootStage`/`markBootSucceeded` и перевод `reportStartupError` в процесс `:diag`.
+- `android/app/src/main/kotlin/app/voicenote/NativeBridge.kt` — JNI-мост из Kotlin-сервисов в Rust `libvoicenote_app.so`, передача флага Software-рендерера, установка `.apk` обновлений, фиксация чекпоинтов `recordBootStage`/`markBootSucceeded` и перевод `reportStartupError` в процесс `:diag`.
 - `android/app/src/main/kotlin/app/voicenote/AndroidKeystoreVault.kt` — аппаратное AES-256-GCM хранилище секретов поверх `AndroidKeyStore`.
 - `android/app/src/main/kotlin/app/voicenote/AndroidBiometricHelper.kt` — нативная биометрическая разблокировка (`BiometricPrompt`, API 28+, совместима напрямую с `NativeActivity`).
 - `android/app/src/main/kotlin/app/voicenote/AndroidOsStt.kt` — офлайн-распознавание аудиофайлов через встроенный `SpeechRecognizer` (Android 13+ API 33 `EXTRA_AUDIO_SOURCE` PCM-pipe).
@@ -204,7 +211,7 @@
 - `android/app/src/main/kotlin/app/voicenote/TaskReminderScheduler.kt` — планировщик будильников `AlarmManager` для напоминаний To-Do.
 - `android/app/src/main/kotlin/app/voicenote/TaskReminderReceiver.kt` — приёмник будильников и показ уведомлений задач с переходом в заметку.
 - `android/app/src/main/kotlin/app/voicenote/BootCompletedReceiver.kt` — восстановление напоминаний задач после перезагрузки устройства.
-- `android/app/src/main/res/` (`mipmap-anydpi-v26/`, `drawable/widget_*`, `layout/widget_*`, `layout/activity_quick_task_widget.xml`, `xml/shortcuts.xml`, `xml/voicenote_widget_info.xml`, `values/`) — векторные иконки, ярлык «Диагностика», разметка виджета и ресурсы Android.
+- `android/app/src/main/res/` (`mipmap-anydpi-v26/`, `drawable/widget_*`, `layout/widget_*`, `layout/activity_quick_task_widget.xml`, `xml/shortcuts.xml`, `xml/file_paths.xml`, `xml/voicenote_widget_info.xml`, `values/`) — векторные иконки AsrQ, `FileProvider` для APK-обновлений, ярлык «Диагностика», разметка виджета и ресурсы Android.
 
 ## Среда предпросмотра AI Studio (не входит в бинарники Rust/Android)
 - `package.json`, `index.html`, `vite.config.ts`, `src/App.tsx`, `public/assets/aistudio/voicenote_rust_slint_ui_simulator_cfd1eaed.html`, `metadata.json` — веб-обвязка среды Google AI Studio Build с встраиванием оригинального интерактивного HTML-симулятора (исключена из сборок Cargo и Gradle).

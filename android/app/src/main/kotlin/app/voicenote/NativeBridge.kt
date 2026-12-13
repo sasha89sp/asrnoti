@@ -42,7 +42,7 @@ object NativeBridge {
         } catch (err: Throwable) {
             val detail = "${err.javaClass.simpleName}: ${err.message}"
             lastLoadError = detail
-            Log.e("VoiceNote", "Failed to load libvoicenote_app.so: $detail", err)
+            Log.e("AsrQ", "Failed to load libvoicenote_app.so: $detail", err)
             appContext?.let { BootWatchdog.markFailed(it, "loadLibrary failed: $detail") }
             false
         }
@@ -63,7 +63,7 @@ object NativeBridge {
             } catch (err: Throwable) {
                 val detail = "nativeInitHost failed: ${err.javaClass.simpleName}: ${err.message}"
                 lastLoadError = detail
-                Log.e("VoiceNote", detail, err)
+                Log.e("AsrQ", detail, err)
                 BootWatchdog.markFailed(ctx, detail)
                 false
             }
@@ -88,14 +88,14 @@ object NativeBridge {
 
     @JvmStatic
     fun reportStartupError(message: String) {
-        Log.e("VoiceNote", "Startup error: $message")
+        Log.e("AsrQ", "Startup error: $message")
         val ctx = activityRef?.get() ?: appContext
         if (ctx != null) {
             BootWatchdog.markFailed(ctx, message)
             try {
                 StartupDiagnosticsActivity.launch(ctx, message)
             } catch (err: Throwable) {
-                Log.e("VoiceNote", "Failed to open StartupDiagnosticsActivity", err)
+                Log.e("AsrQ", "Failed to open StartupDiagnosticsActivity", err)
             }
         }
         activityRef?.get()?.let { act ->
@@ -298,6 +298,12 @@ object NativeBridge {
             VoiceNoteWidgetProvider.notifyAllWidgets(ctx)
         } catch (_: Exception) {
         }
+    }
+
+    @JvmStatic
+    fun installApkUpdate(apkPath: String): String {
+        val ctx = activityRef?.get() ?: appContext ?: return "ERR:Android context не инициализирован"
+        return ApkUpdateInstaller.installApk(ctx, apkPath)
     }
 
     @JvmStatic

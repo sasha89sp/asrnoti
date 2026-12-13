@@ -337,9 +337,9 @@ pub fn spawn_audio_transcription(
                     if s.should_notify_event("transcription") && !walk {
                         let opts = s.notification_options(note_is_todo);
                         let notif_title = if triggered_from_smart {
-                            "VoiceNote · Новая задача"
+                            "AsrQ · Новая задача"
                         } else {
-                            "VoiceNote · Расшифровка готова"
+                            "AsrQ · Расшифровка готова"
                         };
                         show_os_notification_ex(
                             notif_title,
@@ -397,7 +397,7 @@ pub fn spawn_audio_transcription(
                     if s.should_notify_event("error") && !s.config.audio.walk_mode {
                         let opts = s.notification_options(false);
                         show_os_notification_ex(
-                            "VoiceNote · Ошибка STT",
+                            "AsrQ · Ошибка STT",
                             &msg,
                             &target_note_id,
                             note_is_todo,

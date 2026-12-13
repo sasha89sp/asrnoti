@@ -21,6 +21,7 @@ static POCKET_GUARD_HOOK: OnceLock<fn(bool)> = OnceLock::new();
 static SAF_OPEN_HOOK: OnceLock<fn(&str, &str) -> bool> = OnceLock::new();
 static SAF_SAVE_HOOK: OnceLock<fn(&str, &str, &str) -> bool> = OnceLock::new();
 static WIDGET_NOTIFY_HOOK: OnceLock<fn()> = OnceLock::new();
+static INSTALL_APK_HOOK: OnceLock<fn(&str) -> Result<String, String>> = OnceLock::new();
 
 pub fn register_android_haptic_hook(cb: fn(bool)) {
     let _ = HAPTIC_HOOK.set(cb);
@@ -118,6 +119,18 @@ pub fn notify_android_tasks_widget_updated() {
     }
 }
 
+pub fn register_android_install_apk_hook(cb: fn(&str) -> Result<String, String>) {
+    let _ = INSTALL_APK_HOOK.set(cb);
+}
+
+pub fn trigger_android_install_apk(apk_path: &str) -> Result<String, String> {
+    if let Some(cb) = INSTALL_APK_HOOK.get() {
+        cb(apk_path)
+    } else {
+        Err("Android APK installer bridge недоступен".into())
+    }
+}
+
 /// Updates cached Android system dark mode and Material You accent color from JNI.
 pub fn update_android_system_appearance(is_dark: bool, accent_hex: String) {
     ANDROID_DARK_THEME.store(is_dark, Ordering::SeqCst);
@@ -162,9 +175,14 @@ pub enum AndroidIntentAction {
     TriggerSync,
 }
 
-/// Parses incoming `voicenote://` URIs used by the hardware side button, Widget, Quick Tile, and Notifications.
+/// Parses incoming `asrq://` (and legacy `voicenote://`) URIs used by shortcuts, Widget, Quick Tile, and Notifications.
 pub fn parse_voicenote_uri(uri: &str) -> Option<AndroidIntentAction> {
-    let normalized = uri.trim();
+    let trimmed = uri.trim();
+    let normalized = if trimmed.to_lowercase().starts_with("asrq://") {
+        format!("voicenote://{}", &trimmed["asrq://".len()..])
+    } else {
+        trimmed.to_string()
+    };
     let lower = normalized.to_lowercase();
     if lower.starts_with("voicenote://voice-task") {
         Some(AndroidIntentAction::StartVoiceTask)
@@ -236,7 +254,7 @@ impl AndroidPlatform {
     pub fn new(override_data_dir: Option<PathBuf>) -> Self {
         let root = override_data_dir
             .or_else(|| std::env::var_os("VOICENOTE_ANDROID_DATA_DIR").map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from("/data/user/0/app.voicenote/files/voicenote"));
+            .unwrap_or_else(|| PathBuf::from("/data/user/0/app.asrq/files/voicenote"));
         Self {
             paths: AppPaths::from_root(root),
         }
@@ -294,11 +312,15 @@ mod tests {
     #[test]
     fn parses_voicenote_deep_links() {
         assert_eq!(
+            parse_voicenote_uri("asrq://toggle"),
+            Some(AndroidIntentAction::ToggleRecording)
+        );
+        assert_eq!(
             parse_voicenote_uri("voicenote://toggle"),
             Some(AndroidIntentAction::ToggleRecording)
         );
         assert_eq!(
-            parse_voicenote_uri("voicenote://record?mode=smart"),
+            parse_voicenote_uri("asrq://record?mode=smart"),
             Some(AndroidIntentAction::StartRecording)
         );
         assert_eq!(

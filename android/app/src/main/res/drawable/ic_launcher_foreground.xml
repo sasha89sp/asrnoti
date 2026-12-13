@@ -5,44 +5,75 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Fluent accent circle inside Android adaptive icon 66dp safe zone -->
-    <path
-        android:fillColor="#2563EB"
-        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z" />
-
-    <!-- Subtle inner ring -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#60A5FA"
-        android:strokeWidth="1.5"
-        android:pathData="M54,26.5 A27.5,27.5 0 1,1 53.99,26.5 Z" />
-
-    <!-- Microphone capsule -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,35 C58.42,35 62,38.58 62,43 L62,55 C62,59.42 58.42,63 54,63 C49.58,63 46,59.42 46,55 L46,43 C46,38.58 49.58,35 54,35 Z" />
-
-    <!-- Microphone cradle arc -->
+    <!-- Outer AsrQ orbital arc (gap at bottom-right for Q tail) -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.2"
+        android:strokeWidth="2.8"
         android:strokeLineCap="round"
-        android:pathData="M40,54 C40,61.73 46.27,68 54,68 C61.73,68 68,61.73 68,54" />
-
-    <!-- Microphone stem & stand -->
+        android:pathData="M29,48 A25,25 0 0,1 62,29" />
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.2"
+        android:strokeWidth="2.8"
         android:strokeLineCap="round"
-        android:pathData="M54,68 L54,75 M46,75 L62,75" />
-
-    <!-- Side voice wave accents -->
+        android:pathData="M73,38 A25,25 0 0,1 72,71" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#BFDBFE"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M61,77 A25,25 0 0,1 30,61" />
+
+    <!-- Middle orbital arcs -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
         android:strokeWidth="2.4"
         android:strokeLineCap="round"
-        android:pathData="M34,47 L34,55 M74,47 L74,55" />
+        android:pathData="M53,35 A19,19 0 0,1 71,54" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M51,72 A19,19 0 0,1 39,40" />
+
+    <!-- Inner faded arc -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#99CBEBFF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M43,58 A11,11 0 1,1 60,46" />
+
+    <!-- Glowing orbital nodes -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M29,54 A3.6,3.6 0 1,1 28.99,54 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M70,35 A3.3,3.3 0 1,1 69.99,35 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M71,54 A3.0,3.0 0 1,1 70.99,54 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M60,46 A2.7,2.7 0 1,1 59.99,46 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M53,72 A3.2,3.2 0 1,1 52.99,72 Z" />
+
+    <!-- Q signature diagonal tail -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M59,65 L64,61 L80,80 L73,80 Z" />
+
+    <!-- Subtle inner ASR wave hint bars at center -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B8DCFF"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:pathData="M48,51 L48,57 M54,48 L54,60 M60,52 L60,56" />
 </vector>

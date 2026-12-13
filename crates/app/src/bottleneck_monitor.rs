@@ -118,7 +118,7 @@ impl BottleneckMonitor {
             (None, _) => "Остановлен".to_string(),
         };
         let mut out = format!(
-            "=== VoiceNote Bottleneck Analyzer ===\n\
+            "=== AsrQ Bottleneck Analyzer ===\n\
              CPU: {:.1}% (пик {:.1}%)\n\
              RAM: {:.1} MB (пик {:.1} MB, Δ {sign}{delta:.1} MB)\n\
              Handles: {} (пик {})\n\

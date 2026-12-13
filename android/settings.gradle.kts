@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "VoiceNoteAndroid"
+rootProject.name = "AsrQAndroid"
 include(":app")

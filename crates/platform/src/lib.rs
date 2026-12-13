@@ -2,6 +2,7 @@ pub mod android;
 pub mod diagnostics;
 pub mod fallback;
 pub mod unix_desktop;
+pub mod updater;
 pub mod windows;
 pub mod windows_dialogs;
 pub mod windows_drop;
@@ -44,9 +45,11 @@ pub use windows_secrets::{
     load_dpapi_secrets, register_external_secret_hooks, save_dpapi_secrets, ExternalSecretHooks,
     StoredSecrets,
 };
+pub use updater::{apply_verified_update, cleanup_old_update_artifacts, ApplyUpdateOutcome};
 pub use windows_sys_ops::{
     detect_windows_accent_hex, detect_windows_dark_theme, focus_existing_voicenote_window,
-    show_fatal_error_dialog, sync_windows_autostart, windows_virtual_screen_bounds,
+    register_single_instance_guard, release_single_instance_guard, show_fatal_error_dialog,
+    sync_windows_autostart, wait_for_process_exit, windows_virtual_screen_bounds,
     SingleInstanceGuard,
 };
 pub use windows_tray::{show_tray_balloon, start_windows_tray};
@@ -266,7 +269,7 @@ impl AppPaths {
 pub enum PlatformError {
     #[error("Filesystem error: {0}")]
     Io(#[from] std::io::Error),
-    #[error("Another instance of VoiceNote is already running")]
+    #[error("Another instance of AsrQ is already running")]
     AlreadyRunning,
     #[error("Data directory is not writable: {0}")]
     NotWritable(String),

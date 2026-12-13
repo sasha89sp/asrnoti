@@ -19,6 +19,7 @@ pub mod table_grid_ops;
 pub mod table_models;
 pub mod table_ops;
 pub mod table_types_extra;
+pub mod update;
 pub mod widget;
 
 pub use action_history::{ActionHistory, ActionRecord, MAX_ACTION_HISTORY};
@@ -100,6 +101,11 @@ pub use table_types_extra::{
     clamp_table_zoom, AiParsingProfile, EvaluatedCell, ExcelImportReport, FormulaRefHighlight,
     GlobalSearchResult, GlobalSearchScope, SelectionStats, SheetCursorState, SheetRevision,
     TableViewMemory, WorkbookViewPosition,
+};
+pub use update::{
+    default_github_update_repo, default_github_update_repo_string, is_newer_version,
+    normalize_github_repo, parse_checksums_txt, parse_semver_tuple, LatestReleaseInfo,
+    UpdateCheckOutcome, UpdatePhase, UpdatePlatform, FALLBACK_GITHUB_UPDATE_REPO,
 };
 pub use widget::{
     build_widget_snapshot_items, clamp_widget_opacity, compute_quick_task_due_ms,

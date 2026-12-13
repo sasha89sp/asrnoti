@@ -23,6 +23,7 @@ pub mod local_llm_server;
 pub mod local_stt;
 pub mod local_stt_install;
 pub mod os_stt;
+pub mod self_update;
 pub mod sqlite_ai_studio;
 pub mod sqlite_global_search;
 pub mod sqlite_history;
@@ -111,6 +112,7 @@ pub use local_llm_server::{
 pub use local_stt::{has_runtime_binary_for_engine, run_local_offline_stt, LocalTranscript};
 pub use local_stt_install::install_windows_runtime_binary;
 pub use os_stt::{has_os_system_stt, register_external_os_stt_hook, run_os_system_stt};
+pub use self_update::{check_latest_github_release, download_and_verify_update, UpdateError};
 pub use sqlite_store::SqliteNoteStore;
 pub use storage::{
     cleanup_orphan_blobs, starter_workspace_seed, BackupManifest, FtsHit, NoteStore, StorageError,

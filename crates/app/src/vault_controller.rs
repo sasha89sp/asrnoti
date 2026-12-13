@@ -133,7 +133,7 @@ pub fn bind_vault_and_sync_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState
                         w.set_lock_password_input("".into());
                         w.set_lock_error_message("".into());
                         s.push_log("Хранилище разблокировано мастер-паролем");
-                        s.set_toast("VoiceNote разблокирован", None);
+                        s.set_toast("AsrQ разблокирован", None);
                     }
                     Err(err) => w.set_lock_error_message(err.to_string().into()),
                 }
@@ -173,7 +173,7 @@ pub fn bind_vault_and_sync_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState
                     w.set_lock_error_message("Ключ ОС не сохранён — введите мастер-пароль".into());
                 } else if cfg!(target_os = "android") && s.config.android.biometric_keystore {
                     if !voicenote_platform::android::trigger_android_biometric(
-                        "VoiceNote",
+                        "AsrQ",
                         "Подтвердите личность для доступа к заметкам",
                     ) {
                         w.set_lock_error_message("Не удалось запустить биометрию — введите пароль".into());

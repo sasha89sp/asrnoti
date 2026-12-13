@@ -1,8 +1,8 @@
 #[cfg(target_os = "windows")]
 use crate::windows_tray::show_tray_balloon;
 
-/// Ensures `voicenote://` protocol is registered under HKCU so Windows Toast buttons
-/// (`voicenote://complete/<id>`, `voicenote://snooze/<id>`) route back to VoiceNote.
+/// Ensures `asrq://` (and legacy `voicenote://`) protocol is registered under HKCU so Windows Toast buttons
+/// (`asrq://complete/<id>`, `asrq://snooze/<id>`) route back to AsrQ.
 #[cfg(target_os = "windows")]
 fn ensure_hkcu_protocol_registered() {
     use crate::windows_sys_ops::to_wide;
@@ -56,15 +56,15 @@ fn ensure_hkcu_protocol_registered() {
             }
         };
 
-        set_sz("Software\\Classes\\voicenote", None, "URL:VoiceNote Protocol");
-        set_sz("Software\\Classes\\voicenote", Some("URL Protocol"), "");
+        set_sz("Software\\Classes\\asrq", None, "URL:AsrQ Protocol");
+        set_sz("Software\\Classes\\asrq", Some("URL Protocol"), "");
         set_sz(
-            "Software\\Classes\\voicenote\\DefaultIcon",
+            "Software\\Classes\\asrq\\DefaultIcon",
             None,
             &format!("\"{exe_str}\",0"),
         );
         set_sz(
-            "Software\\Classes\\voicenote\\shell\\open\\command",
+            "Software\\Classes\\asrq\\shell\\open\\command",
             None,
             &format!("\"{exe_str}\" \"%1\""),
         );
@@ -120,7 +120,7 @@ fn dispatch_windows_system_toast(
     let body_owned = xml_escape(body);
     let nid = note_id.trim().to_string();
     let _ = std::thread::Builder::new()
-        .name("voicenote-win-toast".into())
+        .name("asrq-win-toast".into())
         .spawn(move || {
             use std::os::windows::process::CommandExt;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -128,8 +128,8 @@ fn dispatch_windows_system_toast(
             let actions_xml = if is_todo && !nid.is_empty() {
                 format!(
                     "<actions>\
-                       <action content=\"Выполнить\" arguments=\"voicenote://complete/{nid}\" activationType=\"protocol\"/>\
-                       <action content=\"Отложить 15м\" arguments=\"voicenote://snooze/{nid}\" activationType=\"protocol\"/>\
+                       <action content=\"Выполнить\" arguments=\"asrq://complete/{nid}\" activationType=\"protocol\"/>\
+                       <action content=\"Отложить 15м\" arguments=\"asrq://snooze/{nid}\" activationType=\"protocol\"/>\
                      </actions>"
                 )
             } else {
@@ -142,7 +142,7 @@ fn dispatch_windows_system_toast(
             };
 
             let xml = format!(
-                "<toast launch=\"voicenote://focus\" activationType=\"protocol\">\
+                "<toast launch=\"asrq://focus\" activationType=\"protocol\">\
                    <visual><binding template=\"ToastGeneric\">\
                      <text>{title_owned}</text>\
                      <text>{body_owned}</text>\

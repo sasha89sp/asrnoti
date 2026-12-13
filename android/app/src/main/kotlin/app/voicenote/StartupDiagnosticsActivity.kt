@@ -149,7 +149,7 @@ class StartupDiagnosticsActivity : Activity() {
     private fun copyReport() {
         try {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            cm?.setPrimaryClip(ClipData.newPlainText("VoiceNote Boot Diagnostics", currentReport))
+            cm?.setPrimaryClip(ClipData.newPlainText("AsrQ Boot Diagnostics", currentReport))
             Toast.makeText(this, "Диагностический лог скопирован в буфер", Toast.LENGTH_SHORT).show()
         } catch (err: Exception) {
             Toast.makeText(this, "Ошибка копирования: ${err.message}", Toast.LENGTH_SHORT).show()
@@ -160,7 +160,7 @@ class StartupDiagnosticsActivity : Activity() {
         try {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, "VoiceNote Android Boot Diagnostics")
+                putExtra(Intent.EXTRA_SUBJECT, "AsrQ Android Boot Diagnostics")
                 putExtra(Intent.EXTRA_TEXT, currentReport)
             }
             startActivity(Intent.createChooser(send, "Отправить диагностику"))

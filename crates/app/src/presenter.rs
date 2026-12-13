@@ -55,6 +55,7 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     prefs.set_llm_gpu_status_text(voicenote_infra::describe_installed_backend_badge(models_dir_gpu, gpu_pref).into());
     prefs.set_llm_gpu_needs_reinstall(voicenote_infra::needs_backend_reinstall(models_dir_gpu, gpu_pref));
     crate::bottleneck_monitor::project_diagnostics_state(state, ui);
+    crate::update_controller::project_update_to_ui(state, ui);
 
     ui.set_is_recording(state.is_recording);
     ui.set_walk_mode(state.config.audio.walk_mode);

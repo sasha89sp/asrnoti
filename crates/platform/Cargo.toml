@@ -14,3 +14,6 @@ zeroize.workspace = true
 [target.'cfg(target_os = "windows")'.dependencies]
 serde_json.workspace = true
 windows-sys.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+zip.workspace = true

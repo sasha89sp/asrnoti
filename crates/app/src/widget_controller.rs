@@ -28,7 +28,7 @@ use voicenote_platform::{
 use voicenote_ui::{I18nWidget, MainWindow, TaskWidgetItem, TasksWidgetWindow};
 
 pub type TasksWidgetHandle = Rc<RefCell<Option<TasksWidgetWindow>>>;
-pub const WIDGET_WINDOW_TITLE: &str = "VoiceNote — Задачи";
+pub const WIDGET_WINDOW_TITLE: &str = "AsrQ — Задачи";
 const WIDGET_SNAPSHOT_FILE: &str = "tasks_widget_state.json";
 const WIDGET_PENDING_TOGGLES_FILE: &str = "widget_pending_toggles.json";
 const WIDGET_PENDING_TASKS_FILE: &str = "widget_pending_tasks.json";

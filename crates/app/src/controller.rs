@@ -48,7 +48,7 @@ pub fn bind_callbacks(
 ) {
     bind_navigation_callbacks(ui, &state);
     bind_editor_callbacks(ui, &state);
-    bind_audio_and_ai_callbacks(ui, &state, capture, recorder);
+    bind_audio_and_ai_callbacks(ui, &state, capture.clone(), recorder.clone());
     bind_settings_and_modals(ui, &state);
     bind_modal_and_toast_callbacks(ui, &state);
     bind_appearance_and_autostart(ui, &state);
@@ -65,6 +65,7 @@ pub fn bind_callbacks(
     crate::table_controller::bind_table_callbacks(ui, &state);
     crate::ai_panel_controller::bind_ai_panel_callbacks(ui, &state);
     crate::global_search_controller::bind_global_search_callbacks(ui, &state);
+    crate::update_controller::bind_update_callbacks(ui, state, capture, recorder, widget_handle);
 }
 
 fn bind_navigation_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {

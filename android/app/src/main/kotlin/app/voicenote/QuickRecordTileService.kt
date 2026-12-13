@@ -24,7 +24,7 @@ class QuickRecordTileService : TileService() {
     override fun onClick() {
         super.onClick()
         PermissionOnboardingHelper.triggerHapticPulse(this, doublePulse = false)
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("voicenote://toggle")).apply {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("asrq://toggle")).apply {
             setClass(applicationContext, MainActivity::class.java)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }

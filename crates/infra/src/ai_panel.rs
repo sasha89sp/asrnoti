@@ -285,7 +285,7 @@ where
 
 fn assemble_studio_prompts(req: &AiPanelRequest) -> (String, String) {
     let now_str = Local::now().format("%d.%m.%Y %H:%M").to_string();
-    let mut sys = format!("Ты встроенная ИИ-Студия приложения VoiceNote (дата: {now_str}).\n");
+    let mut sys = format!("Ты встроенная ИИ-Студия приложения AsrQ (дата: {now_str}).\n");
     if !req.style_prompt.trim().is_empty() {
         sys.push_str(&format!("Личный стиль пользователя: {}\n", req.style_prompt.trim()));
     }

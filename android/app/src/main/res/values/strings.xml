@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">VoiceNote</string>
-    <string name="tile_record_label">VoiceNote Запись</string>
-    <string name="notification_channel_recording">Запись голоса VoiceNote</string>
+    <string name="app_name">AsrQ</string>
+    <string name="tile_record_label">AsrQ Запись</string>
+    <string name="notification_channel_recording">Запись голоса AsrQ</string>
     <string name="notification_recording_active">Идёт запись голосовой заметки…</string>
     <string name="action_stop">Стоп</string>
     <string name="action_cancel">Отмена</string>
-    <string name="widget_label">VoiceNote: Задачи</string>
+    <string name="widget_label">AsrQ: Задачи</string>
     <string name="widget_tasks_title">Задачи</string>
     <string name="widget_period_today">Сегодня</string>
     <string name="widget_period_7d">7д</string>
@@ -26,11 +26,11 @@
     <string name="quick_task_due_none">Без срока</string>
     <string name="quick_task_btn_create">Создать</string>
     <string name="notification_channel_tasks">Напоминания о задачах</string>
-    <string name="notification_channel_alerts">Уведомления VoiceNote</string>
+    <string name="notification_channel_alerts">Уведомления AsrQ</string>
     <string name="notification_task_due_body">Наступило время выполнения задачи</string>
     <string name="action_task_done">Выполнить</string>
     <string name="action_task_snooze">Отложить 15м</string>
     <string name="shortcut_diag_short">Диагностика</string>
-    <string name="shortcut_diag_long">Диагностика запуска VoiceNote</string>
-    <string name="diag_activity_title">VoiceNote — Диагностика запуска</string>
+    <string name="shortcut_diag_long">Диагностика запуска AsrQ</string>
+    <string name="diag_activity_title">AsrQ — Диагностика запуска</string>
 </resources>

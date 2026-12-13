@@ -306,7 +306,7 @@ pub fn build_sanitized_diagnostic_report(
         .map(|l| sanitize_log_text(l))
         .collect();
     format!(
-        "=== VoiceNote Diagnostic Report (Sanitized) ===\n\
+        "=== AsrQ Diagnostic Report (Sanitized) ===\n\
          Generated: {ts}\n\
          Version: {app_version}\n\
          OS/Arch: {}\n\

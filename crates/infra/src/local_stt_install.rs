@@ -56,7 +56,7 @@ where
 
     validate_proxy_url(proxy_url)?;
     let mut builder = Client::builder()
-        .user_agent("VoiceNote/0.7 (Windows; Rust)")
+        .user_agent("AsrQ/0.8 (Rust)")
         .connect_timeout(Duration::from_secs(20))
         .timeout(Duration::from_secs(600));
     if !proxy_url.trim().is_empty() {

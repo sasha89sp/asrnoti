@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
 import { DiagBottleneckCard } from "diag_bottleneck_card.slint";
+import { SettingsAboutCard } from "settings_about_card.slint";
 
 component SelectableLogBox inherits Rectangle {
     in property <string> text: "";
@@ -228,6 +229,8 @@ export component DiagnosticsTabPane inherits VerticalLayout {
             crash-log-box := SelectableLogBox { text: root.crash-log-text; box-height: 115px; }
         }
     }
+
+    SettingsAboutCard {}
 
     Rectangle {
         background: Theme.bg-card;

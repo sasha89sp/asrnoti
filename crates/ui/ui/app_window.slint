@@ -5,7 +5,7 @@ import { I18nWidget } from "i18n_widget.slint";
 import { I18nTables } from "i18n_tables.slint";
 import { ColorSwatchItem, SheetTabUiItem, TableCellUiItem, TableColHeaderItem, TableRowUiItem, TablesState, WorkbookUiItem } from "tables_state.slint";
 import { AiActionChipUiItem, AiChatMsgUiItem, AiContextChipUiItem, AiCustomCmdUiItem, AiLocalModelUiItem, AiOverviewUiItem, AiPanelState, AiPickerUiItem, AiPreviewRowUiItem, AiProfileUiItem, AiQueuedReceiptUiItem, AiSessionUiItem, AiTargetOptionUiItem } from "ai_panel_state.slint";
-import { GlobalSearchHitUiItem, GlobalSearchState } from "global_search_state.slint"; import { AppPrefsState } from "app_prefs_state.slint"; import { DiagnosticsState, SlowOpUiItem } from "diagnostics_state.slint";
+import { GlobalSearchHitUiItem, GlobalSearchState } from "global_search_state.slint"; import { AppPrefsState } from "app_prefs_state.slint"; import { AppUpdateState } from "update_state.slint"; import { DiagnosticsState, SlowOpUiItem } from "diagnostics_state.slint";
 import {
     ActionHistoryItem, AiChatItem, BackupItem, CalendarDayItem, CalendarWeekItem, CmdPaletteItem, ConflictItem, DictationHistoryItem, DraftTaskUiItem,
     FolderItem, InternalLinkItem, LocalLlmModelUiItem, LocalLlmStatusUi, NoteCardItem, NoteTagChipItem,
@@ -21,7 +21,7 @@ import { MobileAppStatusBar, MobileBottomNav, MobileDrawerOverlay, MobileSwipeEd
 import { WindowOverlaysHost } from "components/window_overlays.slint";
 
 export {
-    I18n, I18nLlm, I18nWidget, I18nTables, Theme, TablesState, AiPanelState, GlobalSearchState, AppPrefsState, DiagnosticsState, TasksWidgetWindow, DetachedTableWindow,
+    I18n, I18nLlm, I18nWidget, I18nTables, Theme, TablesState, AiPanelState, GlobalSearchState, AppPrefsState, AppUpdateState, DiagnosticsState, TasksWidgetWindow, DetachedTableWindow,
     WorkbookUiItem, SheetTabUiItem, TableColHeaderItem, TableCellUiItem, TableRowUiItem, ColorSwatchItem, SlowOpUiItem,
     AiActionChipUiItem, AiChatMsgUiItem, AiContextChipUiItem, AiCustomCmdUiItem, AiLocalModelUiItem, AiOverviewUiItem, AiPickerUiItem, AiProfileUiItem, AiPreviewRowUiItem, AiQueuedReceiptUiItem, AiSessionUiItem, AiTargetOptionUiItem, GlobalSearchHitUiItem,
     FolderItem, TagItem, TagRowItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem,
@@ -30,7 +30,7 @@ export {
 }
 
 export component MainWindow inherits Window {
-    title: "VoiceNote";
+    title: "AsrQ";
     icon: @image-url("icons/app_icon.png");
     preferred-width: 1260px;
     preferred-height: 790px;

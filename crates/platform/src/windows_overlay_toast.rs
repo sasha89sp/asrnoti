@@ -284,7 +284,7 @@ mod imp {
         is_todo: bool,
         opts: &NotificationOptions,
     ) {
-        let title_owned = if title.trim().is_empty() { "VoiceNote".into() } else { title.trim().to_string() };
+        let title_owned = if title.trim().is_empty() { "AsrQ".into() } else { title.trim().to_string() };
         let body_owned = body.trim().to_string();
         let note_id_owned = note_id.trim().to_string();
         let dark = opts.dark_theme;
@@ -295,10 +295,10 @@ mod imp {
         let slot = SLOT_COUNTER.fetch_add(1, Ordering::Relaxed) % MAX_STACK_SLOTS;
 
         let _ = std::thread::Builder::new()
-            .name("voicenote-topmost-toast".into())
+            .name("asrq-topmost-toast".into())
             .spawn(move || unsafe {
                 let hinstance = GetModuleHandleW(null());
-                let class_w = to_wide("VoiceNoteTopToastClass");
+                let class_w = to_wide("AsrQTopToastClass");
                 CLASS_REGISTERED.get_or_init(|| {
                     let wc = WNDCLASSW {
                         style: CS_HREDRAW | CS_VREDRAW | CS_DROPSHADOW,

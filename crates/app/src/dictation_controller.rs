@@ -118,7 +118,7 @@ pub fn start_clipboard_dictation_session(ctx: &RecordingStopContext<'_>) {
     }
     if notify_hidden {
         show_os_notification(
-            "VoiceNote",
+            "AsrQ",
             if en {
                 "Dictating to clipboard…"
             } else {
@@ -295,7 +295,7 @@ pub fn finish_clipboard_dictation(ctx: &RecordingStopContext<'_>, cancel: bool) 
                                 if s.should_notify_event("transcription") && !s.config.audio.walk_mode {
                                     let opts = s.notification_options(false);
                                     show_os_notification_ex(
-                                        &format!("VoiceNote · {msg}"),
+                                        &format!("AsrQ · {msg}"),
                                         &preview,
                                         "",
                                         false,
@@ -317,7 +317,7 @@ pub fn finish_clipboard_dictation(ctx: &RecordingStopContext<'_>, cancel: bool) 
                             s.set_toast(msg.clone(), None);
                             if s.should_notify_event("error") {
                                 let opts = s.notification_options(false);
-                                show_os_notification_ex("VoiceNote · Ошибка диктовки", &msg, "", false, &opts);
+                                show_os_notification_ex("AsrQ · Ошибка диктовки", &msg, "", false, &opts);
                             }
                         }
                     }

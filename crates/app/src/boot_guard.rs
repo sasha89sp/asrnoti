@@ -43,7 +43,7 @@ pub fn evaluate_boot_version(paths: &AppPaths, event_log: &mut Vec<String>) -> B
         Err(FsError::DowngradeBlocked { found, supported }) => {
             let msg = format!(
                 "Обнаружена более новая схема данных (v{found} > v{supported}). \
-                 Чтобы не повредить заметки, обновите VoiceNote до актуальной версии!"
+                 Чтобы не повредить заметки, обновите AsrQ до актуальной версии!"
             );
             event_log.push(format!("[boot][ERR] {msg}"));
             BootGuardOutcome {
@@ -54,8 +54,8 @@ pub fn evaluate_boot_version(paths: &AppPaths, event_log: &mut Vec<String>) -> B
         }
         Err(FsError::AppDowngradeBlocked { found, current }) => {
             let msg = format!(
-                "Запущена устаревшая версия VoiceNote (v{current} < v{found}). \
-                 Запись в основную базу отключена, чтобы не повредить данные — обновите .exe!"
+                "Запущена устаревшая версия AsrQ (v{current} < v{found}). \
+                 Запись в основную базу отключена, чтобы не повредить данные — обновите приложение!"
             );
             event_log.push(format!("[boot][ERR] {msg}"));
             BootGuardOutcome {

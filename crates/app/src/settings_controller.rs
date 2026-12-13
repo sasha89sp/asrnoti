@@ -113,6 +113,7 @@ fn save_config_from_ui_inner(state: &mut AppState, ui: &MainWindow, show_toast: 
         "hidden" => MobileStatusBarPos::Hidden,
         _ => MobileStatusBarPos::Top,
     };
+    let _ = crate::update_controller::sync_repo_from_ui(state, ui, show_toast);
     if state.config.to_portable_sync() != prev_portable {
         state.config.bump_config_rev(&state.device_id);
     }
@@ -476,7 +477,7 @@ pub fn bind_settings_and_modals(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 save_config_from_ui_silent(&mut s, &w);
                 let en = s.config.language == Language::En;
                 let opts = s.notification_options(true);
-                let title = if en { "VoiceNote · Test reminder" } else { "VoiceNote · Тестовое уведомление" };
+                let title = if en { "AsrQ · Test reminder" } else { "AsrQ · Тестовое уведомление" };
                 let body = if en { "Always-on-top alert works over all windows." } else { "Уведомление поверх всех окон работает корректно." };
                 Some((title.to_string(), body.to_string(), opts))
             } else {

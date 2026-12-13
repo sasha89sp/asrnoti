@@ -1,4 +1,4 @@
-name: Build Windows Portable (.exe) — Standalone
+name: Build AsrQ Windows Portable (.exe) — Standalone
 
 on:
   workflow_dispatch:
@@ -31,6 +31,8 @@ jobs:
 
       - name: Build Windows release portable binary (no console window)
         shell: pwsh
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           $cargoArgs = @("build", "--release", "--package", "voicenote-app", "--bin", "voicenote", "--target", "x86_64-pc-windows-msvc")
           if ("${{ inputs.enable_sqlcipher }}" -eq "true") {
@@ -39,19 +41,22 @@ jobs:
           & cargo @cargoArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Package portable distribution
+      - name: Package portable distribution and SHA-256
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-win/UserData | Out-Null
-          Copy-Item target/x86_64-pc-windows-msvc/release/voicenote.exe dist-win/voicenote.exe
+          Copy-Item target/x86_64-pc-windows-msvc/release/voicenote.exe dist-win/AsrQ-windows-x64.exe
           Copy-Item CHANGELOG.md dist-win/CHANGELOG.md
-          Compress-Archive -Path dist-win/* -DestinationPath voicenote-windows-x86_64-portable.zip -Force
+          $hash = (Get-FileHash -Path dist-win/AsrQ-windows-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  AsrQ-windows-x64.exe" | Set-Content -Path dist-win/checksums.txt -Encoding ASCII
+          Compress-Archive -Path dist-win/* -DestinationPath AsrQ-windows-x64-portable.zip -Force
 
       - name: Upload Windows portable artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: voicenote-windows-x86_64-portable
+          name: asrq-windows-x64-portable
           path: |
-            dist-win/voicenote.exe
-            voicenote-windows-x86_64-portable.zip
+            dist-win/AsrQ-windows-x64.exe
+            dist-win/checksums.txt
+            AsrQ-windows-x64-portable.zip
           if-no-files-found: error

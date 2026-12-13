@@ -67,12 +67,14 @@ pub fn bind_diagnostics_and_platform(ui: &MainWindow, state: &Arc<Mutex<AppState
 
 pub fn enqueue_cli_file_args() -> bool {
     let mut start_minimized = false;
+    let mut skip_next = false;
     for arg in std::env::args().skip(1) {
+        if skip_next || arg.starts_with("--wait-exit-pid=") { skip_next = false; continue; }
+        if arg == "--wait-exit-pid" { skip_next = true; continue; }
         if arg == "--minimized" { start_minimized = true; continue; }
         let path = PathBuf::from(&arg);
         if !path.is_file() { continue; }
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-        match ext.as_str() {
+        match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase().as_str() {
             "wav" | "ogg" | "mp3" | "m4a" | "flac" | "audio" => push_platform_event(PlatformEvent::IncomingAudioFile(path)),
             "jex" => push_platform_event(PlatformEvent::IncomingJexFile(path)),
             _ => {}
@@ -408,7 +410,7 @@ fn handle_platform_event(
                     window.set_is_locked(false);
                     window.set_lock_error_message("".into());
                     s.push_log("Хранилище разблокировано биометрией Android");
-                    s.set_toast("VoiceNote разблокирован", None);
+                    s.set_toast("AsrQ разблокирован", None);
                     project_to_ui(&s, window);
                 }
             }

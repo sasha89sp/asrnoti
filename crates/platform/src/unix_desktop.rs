@@ -23,22 +23,36 @@ impl UnixDesktopPlatform {
 }
 
 fn resolve_unix_data_root(os: TargetOs) -> PathBuf {
-    if let Ok(custom) = std::env::var("VOICENOTE_DATA_DIR") {
-        if !custom.trim().is_empty() {
-            return PathBuf::from(custom);
+    for env_key in ["ASRQ_DATA_DIR", "VOICENOTE_DATA_DIR"] {
+        if let Ok(custom) = std::env::var(env_key) {
+            if !custom.trim().is_empty() {
+                return PathBuf::from(custom);
+            }
         }
     }
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
     match os {
-        TargetOs::MacOs => PathBuf::from(home)
-            .join("Library")
-            .join("Application Support")
-            .join("VoiceNote"),
+        TargetOs::MacOs => {
+            let support = PathBuf::from(&home).join("Library").join("Application Support");
+            let preferred = support.join("AsrQ");
+            let legacy = support.join("VoiceNote");
+            if !preferred.exists() && legacy.exists() {
+                legacy
+            } else {
+                preferred
+            }
+        }
         _ => {
             let xdg = std::env::var("XDG_DATA_HOME")
                 .map(PathBuf::from)
                 .unwrap_or_else(|_| PathBuf::from(&home).join(".local").join("share"));
-            xdg.join("voicenote")
+            let preferred = xdg.join("asrq");
+            let legacy = xdg.join("voicenote");
+            if !preferred.exists() && legacy.exists() {
+                legacy
+            } else {
+                preferred
+            }
         }
     }
 }

@@ -50,7 +50,7 @@ class VoiceNoteWidgetProvider : AppWidgetProvider() {
                 if (NativeBridge.isHostInitialized()) {
                     NativeBridge.pushAction("trigger_sync", "")
                 } else {
-                    val syncIntent = Intent(Intent.ACTION_VIEW, Uri.parse("voicenote://sync")).apply {
+                    val syncIntent = Intent(Intent.ACTION_VIEW, Uri.parse("asrq://sync")).apply {
                         setClass(context, MainActivity::class.java)
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     }
@@ -71,9 +71,9 @@ class VoiceNoteWidgetProvider : AppWidgetProvider() {
             ACTION_OPEN_TASK -> {
                 val noteId = intent.getStringExtra(EXTRA_NOTE_ID) ?: ""
                 val uri = if (noteId.isNotEmpty() && !noteId.startsWith("pending_")) {
-                    Uri.parse("voicenote://open/$noteId")
+                    Uri.parse("asrq://open/$noteId")
                 } else {
-                    Uri.parse("voicenote://open")
+                    Uri.parse("asrq://open")
                 }
                 val openIntent = Intent(Intent.ACTION_VIEW, uri).apply {
                     setClass(context, MainActivity::class.java)
@@ -176,7 +176,7 @@ class VoiceNoteWidgetProvider : AppWidgetProvider() {
             )
         )
 
-        val voiceIntent = Intent(Intent.ACTION_VIEW, Uri.parse("voicenote://voice-task")).apply {
+        val voiceIntent = Intent(Intent.ACTION_VIEW, Uri.parse("asrq://voice-task")).apply {
             setClass(context, MainActivity::class.java)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }

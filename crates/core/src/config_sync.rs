@@ -50,6 +50,8 @@ pub struct PortableSyncConfig {
     pub webdav_backup_retention_count: u16,
     pub webdav_backup_auto_upload: bool,
     pub webdav_backup_interval_hours: u16,
+    #[serde(default = "crate::update::default_github_update_repo_string")]
+    pub github_update_repo: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,6 +95,7 @@ impl AppConfig {
             webdav_backup_retention_count: self.webdav.backup_retention_count,
             webdav_backup_auto_upload: self.webdav.backup_auto_upload,
             webdav_backup_interval_hours: self.webdav.backup_interval_hours,
+            github_update_repo: self.github_update_repo.clone(),
         }
     }
 
@@ -124,6 +127,7 @@ impl AppConfig {
         self.webdav.backup_retention_count = remote.webdav_backup_retention_count;
         self.webdav.backup_auto_upload = remote.webdav_backup_auto_upload;
         self.webdav.backup_interval_hours = remote.webdav_backup_interval_hours;
+        self.github_update_repo = remote.github_update_repo.clone();
     }
 }
 
@@ -176,5 +180,21 @@ mod tests {
         assert_eq!(a.windows.sidebar_width, 310);
         assert_eq!(a.windows.notes_list_ratio_pct, 55);
         assert_eq!(a.windows.selected_microphone, "Local USB Mic");
+    }
+
+    #[test]
+    fn syncs_cleared_github_update_repo_without_reverting_to_default() {
+        let mut a = AppConfig::default();
+        a.bump_config_rev("dev_a");
+        let mut b = AppConfig::default();
+        b.github_update_repo.clear();
+        b.bump_config_rev("dev_b");
+        b.bump_config_rev("dev_b");
+
+        match merge_portable_configs(&a.to_portable_sync(), &b.to_portable_sync()) {
+            ConfigMergeOutcome::AcceptRemote(r) => a.apply_portable_sync(&r),
+            ConfigMergeOutcome::KeepLocal => panic!("expected remote rev 2 to win"),
+        }
+        assert_eq!(a.github_update_repo, "");
     }
 }

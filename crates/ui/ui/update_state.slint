@@ -1,0 +1,21 @@
+/// Dedicated global for cross-platform GitHub Releases self-update status,
+/// repository override, progress, and release notes preview.
+export global AppUpdateState {
+    in-out property <string> repo-input: "sasha89sp/asrnoti";
+    in-out property <string> default-repo: "sasha89sp/asrnoti";
+    in-out property <string> current-version: "0.8.1";
+    in-out property <string> latest-version: "";
+    in-out property <string> phase: "idle";
+    in-out property <string> status-text: "";
+    in-out property <string> error-text: "";
+    in-out property <string> release-notes: "";
+    in-out property <int> progress-pct: 0;
+    in-out property <bool> has-update: false;
+    in-out property <bool> busy: false;
+    in-out property <bool> is-en: false;
+
+    callback check-updates();
+    callback apply-update();
+    callback save-repo(string);
+    callback reset-repo();
+}

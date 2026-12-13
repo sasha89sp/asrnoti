@@ -1,0 +1,180 @@
+import { Theme } from "../theme.slint";
+import { AppUpdateState } from "../update_state.slint";
+import { StyledInput } from "form_controls.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
+
+/// About AsrQ & GitHub Releases Self-Updater card shared cleanly across
+/// General Settings and Diagnostics -> About.
+export component SettingsAboutCard inherits Rectangle {
+    background: Theme.bg-card;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: AppUpdateState.has-update ? Theme.accent : Theme.border;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: 8px;
+                alignment: start;
+
+                Image {
+                    source: @image-url("../icons/app_icon.png");
+                    width: 22px;
+                    height: 22px;
+                    image-fit: contain;
+                }
+
+                Text {
+                    text: AppUpdateState.is-en ? "AsrQ · About & Updates" : "AsrQ · О программе и обновления";
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    StatusBadge {
+                        text: AppUpdateState.has-update
+                            ? "v" + AppUpdateState.current-version + " → v" + AppUpdateState.latest-version
+                            : "v" + AppUpdateState.current-version;
+                        tone: AppUpdateState.phase == "error" ? 3
+                            : (AppUpdateState.has-update ? 1 : 2);
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 6px;
+                FluentButton {
+                    label: AppUpdateState.busy && AppUpdateState.phase == "checking"
+                        ? (AppUpdateState.is-en ? "Checking…" : "Проверка…")
+                        : (AppUpdateState.is-en ? "Check updates" : "Проверить обновления");
+                    has-icon: true;
+                    icon: @image-url("../icons/sync.svg");
+                    compact: true;
+                    clicked => { if !AppUpdateState.busy { AppUpdateState.check-updates(); } }
+                }
+                if AppUpdateState.has-update : FluentButton {
+                    label: AppUpdateState.is-en
+                        ? "Update to v" + AppUpdateState.latest-version
+                        : "Обновить до v" + AppUpdateState.latest-version;
+                    has-icon: true;
+                    icon: @image-url("../icons/download.svg");
+                    accent: true;
+                    compact: true;
+                    clicked => { if !AppUpdateState.busy { AppUpdateState.apply-update(); } }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                horizontal-stretch: 0;
+                text: AppUpdateState.is-en ? "GitHub updates repo:" : "Репозиторий обновлений GitHub:";
+                font-size: 12px;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+            }
+            StyledInput {
+                horizontal-stretch: 1;
+                compact: true;
+                text <=> AppUpdateState.repo-input;
+                placeholder-text: AppUpdateState.is-en
+                    ? "owner/repo or https://github.com/owner/repo (empty = off)"
+                    : "owner/repo или https://github.com/owner/repo (пусто = выкл)";
+                accepted(val) => { AppUpdateState.save-repo(val); }
+            }
+            FluentButton {
+                label: AppUpdateState.is-en ? "Save" : "Сохранить";
+                compact: true;
+                clicked => { AppUpdateState.save-repo(AppUpdateState.repo-input); }
+            }
+            FluentButton {
+                label: AppUpdateState.is-en ? "Reset default" : "Сбросить по умолчанию";
+                compact: true;
+                clicked => { AppUpdateState.reset-repo(); }
+            }
+        }
+
+        Text {
+            text: AppUpdateState.is-en
+                ? "Default: " + AppUpdateState.default-repo + ". Clear the field to disable checks (synced via WebDAV)."
+                : "По умолчанию: " + AppUpdateState.default-repo + ". Очистите поле для отключения автопроверки (синхронизируется через WebDAV).";
+            font-size: 11px;
+            color: Theme.text-dim;
+            wrap: word-wrap;
+        }
+
+        if AppUpdateState.status-text != "" : Text {
+            text: AppUpdateState.status-text;
+            font-size: 11.5px;
+            font-weight: 500;
+            color: AppUpdateState.has-update ? Theme.accent : Theme.text-muted;
+            wrap: word-wrap;
+        }
+
+        if AppUpdateState.phase == "downloading" || AppUpdateState.phase == "verifying" || AppUpdateState.phase == "applying" : Rectangle {
+            height: 7px;
+            border-radius: 3.5px;
+            background: Theme.border;
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width * max(0.03, min(1.0, AppUpdateState.progress-pct / 100.0));
+                height: parent.height;
+                border-radius: 3.5px;
+                background: Theme.accent;
+                animate width { duration: 100ms; easing: ease-out; }
+            }
+        }
+
+        if AppUpdateState.error-text != "" : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.danger;
+            background: Theme.danger-bg;
+            HorizontalLayout {
+                padding: 8px;
+                Text {
+                    text: AppUpdateState.error-text;
+                    font-size: 11.5px;
+                    color: Theme.danger;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if AppUpdateState.release-notes != "" : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.bg-input;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 4px;
+                Text {
+                    text: AppUpdateState.is-en ? "What's new in v" + AppUpdateState.latest-version : "Что нового в v" + AppUpdateState.latest-version;
+                    font-size: 11.5px;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+                Text {
+                    text: AppUpdateState.release-notes;
+                    font-size: 11px;
+                    color: Theme.text-muted;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

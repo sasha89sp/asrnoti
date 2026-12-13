@@ -8,7 +8,7 @@
         android:shortcutLongLabel="@string/shortcut_diag_long">
         <intent
             android:action="app.voicenote.action.OPEN_DIAGNOSTICS"
-            android:targetPackage="app.voicenote"
+            android:targetPackage="app.asrq"
             android:targetClass="app.voicenote.LauncherActivity" />
     </shortcut>
 </shortcuts>

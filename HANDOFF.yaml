@@ -1,8 +1,8 @@
-project: VoiceNote
-version: 0.8.0
-current_step: 38
+project: AsrQ
+version: 0.8.1
+current_step: 39
 step_status: completed
-last_updated: "2026-12-12"
+last_updated: "2026-12-13"
 
 completed_milestones:
   - id: step_1_foundation
@@ -292,14 +292,24 @@ completed_milestones:
       - "Устранение причин падения самого Android APK (crates/app/src/android_boot.rs, android_jni.rs, lib.rs, platform_controller.rs, crates/app/build.rs, MainActivity.kt, NativeBridge.kt): предзадание RUST_MIN_STACK=8388608 и опционального SLINT_BACKEND=android-activity-software в nativeInitHost ДО запуска потока android_main (защита MainWindow::new() от переполнения 1-2 МБ стека), явная линковка c++_shared + предзагрузка в NativeBridge, защита MainActivity от вторичного SuperNotCalledException при ошибке загрузки .so (handleFatalBootError + инспекция lib/*.so в base.apk), перенос запроса разрешений в onNativeBootSucceeded() и пошаговые чекпоинты от android_main до window.run()"
       - "Защита от рассинхрона NDK в GitHub Actions (.github/workflows/build-android.yml): принудительное переопределение ANDROID_NDK_ROOT / ANDROID_NDK_LATEST_HOME / NDK_HOME на 27.2.12479018, сброс и привязка ключа Swatinem/rust-cache (android-arm64-${{ env.NDK_VERSION }}-v2), безусловная упаковка libc++_shared.so и CI-сверка всех неопределённых C++-символов (_Z*) libvoicenote_app.so с упакованным libc++_shared.so через llvm-nm"
 
+  - id: step_39_asrq_rebrand_macos_and_self_updater
+    title: "Ребрендинг AsrQ, отдельное приложение Android (app.asrq), сборка macOS и самообновление через GitHub Releases"
+    deliverables:
+      - "Ребрендинг VoiceNote → AsrQ и новая иконка: обновлены crates/ui/ui/icons/app_icon.png, crates/app/assets/asrq.ico + asrq.manifest + AppIcon.iconset (16–512@2x), Android ic_launcher_foreground.xml / ic_stat_voicenote.xml / strings, Slint UI, уведомления и виджеты (при сохранении путей UserData/, voicenote.db, .vnbak и WebDAV VoiceNote)"
+      - "Android app.asrq (v0.8.1, versionCode = 10): сменён applicationId на app.asrq при сохранении JNI-неймспейса app.voicenote, добавлены FileProvider (@xml/file_paths), REQUEST_INSTALL_PACKAGES и ApkUpdateInstaller.kt + NativeBridge.installApkUpdate"
+      - "Самообновление через GitHub Releases (crates/core/src/update.rs, crates/infra/src/self_update.rs, crates/platform/src/updater.rs, crates/app/src/update_controller.rs): поддержка редактируемого поля GitHub-репозитория (по умолчанию sasha89sp/asrnoti / GITHUB_REPOSITORY) с нормализацией owner/repo и URL, полной очисткой, сбросом по умолчанию и синхронизацией в PortableSyncConfig"
+      - "Безопасный цикл обновления: тихая проверка при старте (2.5с, скрытые сетевые сбои), живой прогресс загрузки, обязательная сверка SHA-256 по checksums.txt, предварительный бэкап .vnbak, остановка записи/плеера/llama-server/вторичных окон и ОС-специфическая установка (--wait-exit-pid на Windows, Zip-Slip-безопасная замена AsrQ.app на macOS и запуск установки APK на Android)"
+      - "Slint UI (update_state.slint, settings_about_card.slint, settings_general.slint, diagnostics_view.slint, app_window.slint): карточка «О программе и обновления AsrQ» встроена и в «Настройки → Общие», и в «Диагностика → О программе»"
+      - "CI/CD (.github/workflows/build-android.yml, build-windows.yml, android/app/build.gradle.kts): сборка AsrQ-windows-x64.exe, AsrQ-android.apk (с опциональным CI release keystore) и новой джобы build-macos (AsrQ.app → AppIcon.icns → codesign → AsrQ-macos.zip), а также автоматическая публикация GitHub Release с checksums.txt"
+
 next_step:
   id: ci_build_and_release
-  title: "Сборка релизных Windows .exe и Android .apk через GitHub Actions"
+  title: "Сборка и релиз AsrQ v0.8.1 через GitHub Actions"
   tasks:
-    - "Запушить изменения и проверить зелёные сборки build-windows.yml и build-android.yml"
-    - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на Windows (RTX 4060) и Android-устройстве"
+    - "Запушить изменения и дождаться зелёных сборок build-windows, build-android и build-macos"
+    - "При запуске тега v0.8.1 или workflow_dispatch (publish_release=true) проверить публикацию GitHub Release (AsrQ-windows-x64.exe, AsrQ-android.apk, AsrQ-macos.zip, checksums.txt) и автообновление на устройствах"
 
 verification_notes:
-  - "Все этапы по Шаг 38 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin, CI и Slint UI."
-  - "Все модифицированные файлы .rs, .slint, .xml, .yml и .kt проверены по длине (строго <= 500 строк по AGENTS.md), содержат 0 заглушек todo!/unimplemented! и согласованные JNI-сигнатуры."
-  - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."
+  - "Все этапы по Шаг 39 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin, CI и Slint UI."
+  - "Все файлы .rs и .slint проверены на соответствие лимиту <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, валидные XML/YAML и согласованные колбэки."
+  - "В контейнере Google AI Studio Build отсутствует cargo/rustc, Android NDK и macOS SDK; финальная компиляция и прогон Rust-тестов выполняются в GitHub Actions ([ENV-001])."

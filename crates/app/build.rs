@@ -1,13 +1,13 @@
 fn main() {
     #[cfg(target_os = "windows")]
     {
-        println!("cargo:rerun-if-changed=assets/voicenote.ico");
-        println!("cargo:rerun-if-changed=assets/voicenote.manifest");
+        println!("cargo:rerun-if-changed=assets/asrq.ico");
+        println!("cargo:rerun-if-changed=assets/asrq.manifest");
         let mut res = winresource::WindowsResource::new();
-        res.set_icon("assets/voicenote.ico");
-        res.set_manifest_file("assets/voicenote.manifest");
-        res.set("ProductName", "VoiceNote");
-        res.set("FileDescription", "VoiceNote — голосовой блокнот и база заметок");
+        res.set_icon("assets/asrq.ico");
+        res.set_manifest_file("assets/asrq.manifest");
+        res.set("ProductName", "AsrQ");
+        res.set("FileDescription", "AsrQ — голосовой блокнот и база заметок");
         if let Err(err) = res.compile() {
             println!("cargo:warning=Failed to embed Windows icon/DPI manifest: {err}");
         }

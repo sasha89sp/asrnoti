@@ -27,7 +27,7 @@ object BootWatchdog {
     const val STATUS_RUNNING = "RUNNING"
     const val STATUS_FAILED = "FAILED"
 
-    private const val TAG = "VoiceNote"
+    private const val TAG = "AsrQ"
     private const val STATE_FILE = "boot_guard_state.properties"
     private const val BOOT_LOG_FILE = "voicenote_boot.log"
     private const val MAX_LOG_BYTES = 65_536L
@@ -195,7 +195,7 @@ object BootWatchdog {
         val st = readStateUnlocked(appCtx)
         val sb = StringBuilder(4096)
 
-        sb.appendLine("=== VoiceNote Android Startup Diagnostics ===")
+        sb.appendLine("=== AsrQ Android Startup Diagnostics ===")
         sb.appendLine("Generated: ${nowIso()}")
 
         val pkgInfo = readPackageInfo(appCtx)
@@ -330,7 +330,7 @@ object BootWatchdog {
         }
         try {
             FileOutputStream(tmp).use { fos ->
-                props.store(fos, "VoiceNote Boot Watchdog")
+                props.store(fos, "AsrQ Boot Watchdog")
                 fos.flush()
                 fos.fd.sync()
             }

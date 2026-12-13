@@ -58,7 +58,7 @@ class MainActivity : NativeActivity(), SensorEventListener {
             val sw = StringWriter()
             err.printStackTrace(PrintWriter(sw))
             val trace = sw.toString()
-            Log.e("VoiceNote", "NativeActivity.onCreate crashed", err)
+            Log.e("AsrQ", "NativeActivity.onCreate crashed", err)
             val msg = NativeBridge.lastLoadError ?: "${err.javaClass.simpleName}: ${err.message}"
             handleFatalBootError("NativeActivity.onCreate CRASH: $msg\n$trace")
             return
@@ -78,7 +78,7 @@ class MainActivity : NativeActivity(), SensorEventListener {
         try {
             StartupDiagnosticsActivity.launch(this, message)
         } catch (err: Throwable) {
-            Log.e("VoiceNote", "Failed to launch StartupDiagnosticsActivity", err)
+            Log.e("AsrQ", "Failed to launch StartupDiagnosticsActivity", err)
         }
         finish()
         try {
@@ -210,7 +210,7 @@ class MainActivity : NativeActivity(), SensorEventListener {
                 if (pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {
                     val wl = pm.newWakeLock(
                         PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
-                        "VoiceNote:PocketProximityGuard"
+                        "AsrQ:PocketProximityGuard"
                     )
                     wl.setReferenceCounted(false)
                     wl.acquire(60L * 60L * 1000L)
@@ -301,8 +301,13 @@ class MainActivity : NativeActivity(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     private fun handleIncomingIntent(intent: Intent) {
-        val dataUri = intent.dataString
-        if (dataUri != null) {
+        val rawUri = intent.dataString
+        if (rawUri != null) {
+            val dataUri = if (rawUri.startsWith("asrq://")) {
+                "voicenote://" + rawUri.removePrefix("asrq://")
+            } else {
+                rawUri
+            }
             if (dataUri.startsWith("voicenote://voice-task")) {
                 PermissionOnboardingHelper.triggerHapticPulse(this, doublePulse = false)
                 NativeBridge.pushAction("voice_task")

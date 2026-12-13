@@ -435,6 +435,8 @@ pub struct AppConfig {
     pub webdav: WebDavConfig,
     pub windows: WindowsConfig,
     pub android: AndroidConfig,
+    #[serde(default = "crate::update::default_github_update_repo_string")]
+    pub github_update_repo: String,
 }
 
 impl Default for AppConfig {
@@ -467,6 +469,7 @@ impl Default for AppConfig {
             webdav: WebDavConfig::default(),
             windows: WindowsConfig::default(),
             android: AndroidConfig::default(),
+            github_update_repo: crate::update::default_github_update_repo_string(),
         }
     }
 }

@@ -99,6 +99,7 @@ pub struct AppState {
     pub downgrade_warning: String,
     pub pending_undo: Option<PendingUndo>,
     pub toast_message: String, pub toast_expires_at: Option<Instant>,
+    pub update: crate::update_controller::UpdateRuntimeState,
 }
 
 impl AppState {
@@ -282,6 +283,7 @@ impl AppState {
             crash_log_tail, event_log, error_count,
             downgrade_warning: boot_guard.downgrade_warning,
             pending_undo: None, toast_message: String::new(), toast_expires_at: None,
+            update: crate::update_controller::UpdateRuntimeState::default(),
         };
         crate::widget_controller::replay_pending_widget_actions(&mut s);
         crate::widget_controller::export_tasks_widget_snapshot(&s);

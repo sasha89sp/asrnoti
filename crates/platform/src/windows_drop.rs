@@ -71,8 +71,8 @@ mod win_impl {
             let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
             if len > 0 {
                 let title = String::from_utf16_lossy(&buf[..len as usize]);
-                if title == "VoiceNote"
-                    || (title.contains("VoiceNote")
+                if title == "AsrQ"
+                    || (title.contains("AsrQ")
                         && !title.contains("Задачи")
                         && !title.contains("Tasks")
                         && !title.contains("Таблица")

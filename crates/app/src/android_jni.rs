@@ -11,9 +11,10 @@ mod jni_exports {
     use voicenote_platform::android::{
         dispatch_android_action, is_native_recording_active, register_android_alarm_hooks,
         register_android_biometric_hook, register_android_haptic_hook,
-        register_android_notify_hook, register_android_pocket_guard_hook,
-        register_android_saf_hooks, register_android_share_hook,
-        register_android_widget_notify_hook, update_android_system_appearance, AndroidIntentAction,
+        register_android_install_apk_hook, register_android_notify_hook,
+        register_android_pocket_guard_hook, register_android_saf_hooks,
+        register_android_share_hook, register_android_widget_notify_hook,
+        update_android_system_appearance, AndroidIntentAction,
     };
     use voicenote_platform::{
         register_external_secret_hooks, AndroidPermissionState, ExternalSecretHooks,
@@ -196,6 +197,28 @@ mod jni_exports {
         });
     }
 
+    fn jni_install_apk(apk_path: &str) -> Result<String, String> {
+        with_bridge_class(|env, cls| {
+            let j_path = env.new_string(apk_path).map_err(|e| e.to_string())?;
+            let val = env
+                .call_static_method(
+                    cls,
+                    "installApkUpdate",
+                    "(Ljava/lang/String;)Ljava/lang/String;",
+                    &[JValue::Object(&j_path)],
+                )
+                .map_err(|e| e.to_string())?;
+            let obj = val.l().map_err(|e| e.to_string())?;
+            if obj.is_null() {
+                return Err("Пустой ответ от installApkUpdate".into());
+            }
+            let jstr = JString::from(obj);
+            let res: String = env.get_string(&jstr).map_err(|e| e.to_string())?.into();
+            Ok(res)
+        })
+        .unwrap_or_else(|| Err("Android JNI host not initialized".into()))
+    }
+
     fn jni_prompt_biometric(title: &str, subtitle: &str) -> bool {
         with_bridge_class(|env, cls| {
             let (Ok(j_t), Ok(j_s)) = (env.new_string(title), env.new_string(subtitle)) else {
@@ -347,6 +370,7 @@ mod jni_exports {
         register_android_pocket_guard_hook(jni_set_pocket_guard);
         register_android_saf_hooks(jni_saf_open, jni_saf_save);
         register_android_widget_notify_hook(jni_notify_tasks_widget_updated);
+        register_android_install_apk_hook(jni_install_apk);
     }
 
     #[no_mangle]
@@ -456,7 +480,7 @@ mod jni_exports {
     }
 
     pub(crate) fn log_android_prio(prio: i32, msg: &str) {
-        if let (Ok(tag), Ok(text)) = (std::ffi::CString::new("VoiceNote"), std::ffi::CString::new(msg)) {
+        if let (Ok(tag), Ok(text)) = (std::ffi::CString::new("AsrQ"), std::ffi::CString::new(msg)) {
             unsafe { __android_log_write(prio, tag.as_ptr() as *const u8, text.as_ptr() as *const u8); }
         }
     }

@@ -103,7 +103,7 @@ class RecordingForegroundService : Service() {
     private fun acquireWakeLock() {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "VoiceNote::PocketCapture").apply {
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AsrQ::PocketCapture").apply {
             acquire(60 * 60 * 1000L)
         }
     }
@@ -143,7 +143,7 @@ class RecordingForegroundService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.notification_recording_active))
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_stat_voicenote)
             .setOngoing(true)
             .addAction(0, getString(R.string.action_stop), stopIntent)
             .addAction(0, getString(R.string.action_cancel), cancelIntent)
