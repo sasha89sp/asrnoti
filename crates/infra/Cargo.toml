@@ -31,5 +31,5 @@ rust_xlsxwriter.workspace = true
 sha2.workspace = true
 image.workspace = true
 
-[target.'cfg(target_os = "windows")'.dependencies]
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 cpal.workspace = true

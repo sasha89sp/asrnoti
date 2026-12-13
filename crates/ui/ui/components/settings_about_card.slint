@@ -63,7 +63,7 @@ export component SettingsAboutCard inherits Rectangle {
                     compact: true;
                     clicked => { if !AppUpdateState.busy { AppUpdateState.check-updates(); } }
                 }
-                if AppUpdateState.has-update : FluentButton {
+                if AppUpdateState.has-update && AppUpdateState.phase != "downloading" : FluentButton {
                     label: AppUpdateState.is-en
                         ? "Update to v" + AppUpdateState.latest-version
                         : "Обновить до v" + AppUpdateState.latest-version;
@@ -72,6 +72,17 @@ export component SettingsAboutCard inherits Rectangle {
                     accent: true;
                     compact: true;
                     clicked => { if !AppUpdateState.busy { AppUpdateState.apply-update(); } }
+                }
+                if AppUpdateState.phase == "downloading" : FluentButton {
+                    label: AppUpdateState.is-en ? "Cancel" : "Отмена";
+                    danger: true;
+                    compact: true;
+                    clicked => { AppUpdateState.cancel-download(); }
+                }
+                if AppUpdateState.release-url != "" && (AppUpdateState.has-update || AppUpdateState.phase == "error") : FluentButton {
+                    label: AppUpdateState.is-en ? "Open release" : "Открыть релиз";
+                    compact: true;
+                    clicked => { AppUpdateState.open-release-url(); }
                 }
             }
         }

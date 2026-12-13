@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
+import { AppUpdateState } from "../update_state.slint";
 import { TooltipState } from "tooltip_overlay.slint";
 
 export component UiIcon inherits Rectangle {
@@ -284,7 +285,7 @@ export component DesktopStatusBar inherits Rectangle {
     in property <bool> e2ee-enabled: true;
     in property <int> gemini-key-state: 0; // 0=unset, 1=testing, 2=ok, 3=error
     in property <string> gemini-status-short: "Gemini: нет ключа";
-    in property <string> app-version: "v0.5.0";
+    in property <string> app-version: "v0.8.1";
     in property <string> integrity-status-text: "";
     in property <int> integrity-status-tone: 0; // 0=neutral, 1=match, 2=mismatch
 
@@ -292,6 +293,7 @@ export component DesktopStatusBar inherits Rectangle {
     callback open-cmd-palette();
     callback open-gemini-settings();
     callback open-integrity-settings();
+    callback open-update-settings();
     callback cycle-sidebar-mode();
 
     height: 30px;
@@ -429,6 +431,13 @@ export component DesktopStatusBar inherits Rectangle {
                     has-icon: true;
                     icon: @image-url("../icons/lock.svg");
                     tone: root.e2ee-enabled ? 2 : 3;
+                } }
+                if AppUpdateState.has-update : VerticalLayout { horizontal-stretch: 0; alignment: center; Rectangle {
+                    height: 21px; border-radius: 10px; border-width: 1px; border-color: Theme.accent; background: Theme.accent-soft;
+                    HorizontalLayout { padding-left: 7px; padding-right: 7px; alignment: center;
+                        Text { text: "↑ v" + AppUpdateState.latest-version; font-size: 10px; font-weight: 700; color: Theme.accent; vertical-alignment: center; }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.open-update-settings(); } }
                 } }
                 if root.width >= 760px : Text { text: root.app-version; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
             }

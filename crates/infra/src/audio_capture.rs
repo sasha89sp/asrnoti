@@ -3,7 +3,7 @@ use std::sync::{
     Arc, Mutex, OnceLock,
 };
 
-#[cfg_attr(target_os = "windows", allow(dead_code))]
+#[cfg_attr(any(target_os = "windows", target_os = "macos"), allow(dead_code))]
 #[derive(Clone, Copy)]
 struct ExternalCaptureHooks {
     start: fn() -> Result<(), String>,
@@ -13,7 +13,7 @@ struct ExternalCaptureHooks {
 static GLOBAL_CAPTURE_ACTIVE: AtomicBool = AtomicBool::new(false);
 static GLOBAL_EXTERNAL_RMS_MILLI: AtomicU32 = AtomicU32::new(0);
 static GLOBAL_EXTERNAL_PCM: Mutex<Vec<i16>> = Mutex::new(Vec::new());
-#[cfg_attr(target_os = "windows", allow(dead_code))]
+#[cfg_attr(any(target_os = "windows", target_os = "macos"), allow(dead_code))]
 static EXTERNAL_CAPTURE_HOOKS: OnceLock<ExternalCaptureHooks> = OnceLock::new();
 
 pub fn register_external_capture_hooks(start: fn() -> Result<(), String>, stop: fn()) {
@@ -53,12 +53,12 @@ impl AudioCaptureController {
     }
 
     pub fn list_input_devices() -> Vec<String> {
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
         {
             // Run cpal enumeration on a short-lived worker thread so WASAPI COM (MTA)
             // never touches the main UI thread required to be STA by Slint/winit.
             let handle = std::thread::Builder::new()
-                .name("voicenote-mic-enum".into())
+                .name("asrq-mic-enum".into())
                 .spawn(|| {
                     use cpal::traits::{DeviceTrait, HostTrait};
                     let host = cpal::default_host();
@@ -76,7 +76,7 @@ impl AudioCaptureController {
                 _ => vec!["System Default Microphone".into()],
             }
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             vec![
                 "Системный микрофон (Bluetooth Auto)".into(),
@@ -127,15 +127,15 @@ impl AudioCaptureController {
         self.active.store(true, Ordering::SeqCst);
         GLOBAL_CAPTURE_ACTIVE.store(true, Ordering::SeqCst);
 
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
         {
-            if let Err(err) = self.start_windows_wasapi(preferred_device) {
+            if let Err(err) = self.start_desktop_cpal(preferred_device) {
                 self.active.store(false, Ordering::SeqCst);
                 GLOBAL_CAPTURE_ACTIVE.store(false, Ordering::SeqCst);
                 return Err(err);
             }
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             let _ = preferred_device;
             if let Some(hooks) = EXTERNAL_CAPTURE_HOOKS.get() {
@@ -176,7 +176,7 @@ impl AudioCaptureController {
         GLOBAL_CAPTURE_ACTIVE.store(false, Ordering::SeqCst);
         self.latest_rms_milli.store(0, Ordering::Relaxed);
         GLOBAL_EXTERNAL_RMS_MILLI.store(0, Ordering::Relaxed);
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             if let Some(hooks) = EXTERNAL_CAPTURE_HOOKS.get() {
                 (hooks.stop)();
@@ -188,8 +188,8 @@ impl AudioCaptureController {
             .unwrap_or_default()
     }
 
-    #[cfg(target_os = "windows")]
-    fn start_windows_wasapi(&mut self, preferred_device: &str) -> Result<(), String> {
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    fn start_desktop_cpal(&mut self, preferred_device: &str) -> Result<(), String> {
         use std::sync::mpsc;
         use std::time::Duration;
 
@@ -200,7 +200,7 @@ impl AudioCaptureController {
         let (tx, rx) = mpsc::sync_channel::<Result<u32, String>>(1);
 
         std::thread::Builder::new()
-            .name("voicenote-wasapi-capture".into())
+            .name("asrq-audio-capture".into())
             .spawn(move || {
                 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
                 let host = cpal::default_host();
@@ -300,7 +300,7 @@ impl AudioCaptureController {
 
         let sr = rx
             .recv_timeout(Duration::from_secs(4))
-            .map_err(|_| "Таймаут инициализации микрофона WASAPI".to_string())??;
+            .map_err(|_| "Таймаут инициализации микрофона".to_string())??;
         self.sample_rate = sr;
         Ok(())
     }

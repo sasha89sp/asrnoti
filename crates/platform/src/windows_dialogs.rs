@@ -1,5 +1,28 @@
 use std::path::{Path, PathBuf};
 
+#[cfg(target_os = "macos")]
+fn escape_applescript_str(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+#[cfg(target_os = "macos")]
+fn run_osascript_path(script: &str) -> Option<PathBuf> {
+    let out = std::process::Command::new("osascript")
+        .arg("-e")
+        .arg(script)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if path.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(path))
+    }
+}
+
 /// Opens a native OS Open-File dialog (Win32 `GetOpenFileNameW` on Windows).
 /// Executed on a dedicated STA thread with `OFN_EXPLORER` so Windows Explorer shell extensions
 /// and thumbnail providers in `Downloads` never conflict with Slint's main UI thread.
@@ -58,7 +81,14 @@ pub fn pick_open_file(title: &str, filter_desc: &str, filter_pattern: &str) -> O
         .ok()
         .flatten()
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (filter_desc, filter_pattern);
+        let prompt = escape_applescript_str(title);
+        let script = format!("POSIX path of (choose file with prompt \"{prompt}\")");
+        run_osascript_path(&script)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         let _ = (title, filter_desc, filter_pattern);
         None
@@ -130,7 +160,17 @@ pub fn pick_save_file(
         .ok()
         .flatten()
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (filter_desc, filter_pattern, default_ext);
+        let prompt = escape_applescript_str(title);
+        let def = escape_applescript_str(default_name);
+        let script = format!(
+            "POSIX path of (choose file name with prompt \"{prompt}\" default name \"{def}\")"
+        );
+        run_osascript_path(&script)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         let _ = (title, default_name, filter_desc, filter_pattern, default_ext);
         None
@@ -193,6 +233,15 @@ pub fn open_file_in_shell(path: &Path) -> Result<(), String> {
     open_directory_in_shell(path)
 }
 
+/// Opens an HTTP/HTTPS URL in the OS default web browser.
+pub fn open_url_in_browser(url: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err("Некорректный адрес ссылки".into());
+    }
+    open_directory_in_shell(Path::new(trimmed))
+}
+
 /// Opens a native OS folder selection dialog (Win32 `SHBrowseForFolderW` on Windows).
 pub fn pick_folder(title: &str) -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
@@ -230,7 +279,13 @@ pub fn pick_folder(title: &str) -> Option<PathBuf> {
         }
         Some(PathBuf::from(OsString::from_wide(&path_buf[..end])))
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        let prompt = escape_applescript_str(title);
+        let script = format!("POSIX path of (choose folder with prompt \"{prompt}\")");
+        run_osascript_path(&script)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         let _ = title;
         None

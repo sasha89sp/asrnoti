@@ -203,6 +203,11 @@ jobs:
             echo "Using debug signing keystore fallback"
           fi
 
+      - name: Resolve versionName and monotonic versionCode from Cargo.toml
+        shell: bash
+        run: |
+          python3 -c 'import os, re; m = re.search(r"^version\s*=\s*\"(\d+)\.(\d+)\.(\d+)", open("Cargo.toml", encoding="utf-8").read(), re.M); maj, mn, pat = map(int, m.groups()); ver = f"{maj}.{mn}.{pat}"; code = maj * 10000 + mn * 100 + pat; open(os.environ["GITHUB_ENV"], "a").write(f"ASRQ_VERSION_NAME={ver}\nASRQ_VERSION_CODE={code}\n"); print(f"Android versionName={ver} versionCode={code}")'
+
       - name: Assemble Android APK
         working-directory: android
         env:
@@ -260,7 +265,7 @@ jobs:
           cp target/release/voicenote dist-macos/AsrQ.app/Contents/MacOS/AsrQ
           chmod +x dist-macos/AsrQ.app/Contents/MacOS/AsrQ
           iconutil -c icns crates/app/assets/AppIcon.iconset -o dist-macos/AsrQ.app/Contents/Resources/AppIcon.icns
-          python3 -c 'import plistlib, sys; plistlib.dump({"CFBundleDevelopmentRegion":"ru","CFBundleDisplayName":"AsrQ","CFBundleExecutable":"AsrQ","CFBundleIconFile":"AppIcon","CFBundleIdentifier":"app.asrq","CFBundleInfoDictionaryVersion":"6.0","CFBundleName":"AsrQ","CFBundlePackageType":"APPL","CFBundleShortVersionString":sys.argv[1],"CFBundleVersion":"10","LSMinimumSystemVersion":"12.0","NSHighResolutionCapable":True,"NSMicrophoneUsageDescription":"AsrQ requires microphone access for voice notes and dictation."}, open("dist-macos/AsrQ.app/Contents/Info.plist","wb"))' "${VER}"
+          python3 -c 'import plistlib, re, sys; v = sys.argv[1]; m = re.match(r"(\d+)\.(\d+)\.(\d+)", v); code = str(int(m.group(1)) * 10000 + int(m.group(2)) * 100 + int(m.group(3))) if m else "801"; plistlib.dump({"CFBundleDevelopmentRegion":"ru","CFBundleDisplayName":"AsrQ","CFBundleExecutable":"AsrQ","CFBundleIconFile":"AppIcon","CFBundleIdentifier":"app.asrq","CFBundleInfoDictionaryVersion":"6.0","CFBundleName":"AsrQ","CFBundlePackageType":"APPL","CFBundleShortVersionString":v,"CFBundleVersion":code,"LSMinimumSystemVersion":"12.0","NSHighResolutionCapable":True,"NSMicrophoneUsageDescription":"AsrQ requires microphone access for voice notes and dictation."}, open("dist-macos/AsrQ.app/Contents/Info.plist","wb"))' "${VER}"
           codesign --force --deep --sign - dist-macos/AsrQ.app
           (cd dist-macos && ditto -c -k --sequesterRsrc --keepParent AsrQ.app AsrQ-macos.zip)
 

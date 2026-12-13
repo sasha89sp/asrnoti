@@ -432,7 +432,7 @@ export component MainWindow inherits Window {
                 trigger-sync => { root.trigger-sync(); }
                 open-cmd-palette => { root.open-cmd-palette(); }
                 open-gemini-settings => { root.in-settings = true; root.settings-tab = "stt"; }
-                open-integrity-settings => { root.in-settings = true; root.settings-tab = "sync"; }
+                open-integrity-settings => { root.in-settings = true; root.settings-tab = "sync"; } open-update-settings => { root.in-settings = true; root.settings-tab = "general"; }
                 cycle-sidebar-mode => {
                     if root.effective-sidebar-mode == "full" { root.sidebar-narrow-pinned = false; root.sidebar-mode = "icons"; root.set-sidebar-mode("icons"); }
                     else if root.effective-sidebar-mode == "icons" { root.sidebar-narrow-pinned = false; root.sidebar-mode = "hidden"; root.set-sidebar-mode("hidden"); }

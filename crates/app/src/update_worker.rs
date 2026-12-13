@@ -1,19 +1,19 @@
 use crate::controller::refresh;
 use crate::presenter::project_to_ui;
 use crate::state::AppState;
-use crate::update_controller::project_update_to_ui;
-use crate::widget_controller::TasksWidgetHandle;
+use crate::update_controller::{
+    close_tasks_widget_on_ui_thread, project_update_to_ui, stop_active_capture_on_ui_thread,
+};
 use slint::{ComponentHandle, Weak};
-use std::cell::RefCell;
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
     AutostartMethod, Language, LatestReleaseInfo, UpdateCheckOutcome, UpdatePhase, UpdatePlatform,
 };
 use voicenote_infra::{
     check_latest_github_release, create_vnbak_backup, download_and_verify_update, save_json_atomic,
-    shutdown_local_llm_server, AudioCaptureController, StreamingRecorder,
+    shutdown_local_llm_server, UpdateError,
 };
 use voicenote_platform::{apply_verified_update, ApplyUpdateOutcome};
 use voicenote_ui::{AppUpdateState, MainWindow};
@@ -109,16 +109,13 @@ pub(crate) fn spawn_check_release(
         });
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_download_and_apply(
     release: LatestReleaseInfo,
     updates_dir: PathBuf,
     proxy: String,
+    cancel_flag: Arc<AtomicBool>,
     state: Arc<Mutex<AppState>>,
     weak: Weak<MainWindow>,
-    capture: Rc<RefCell<AudioCaptureController>>,
-    recorder: Rc<RefCell<Option<StreamingRecorder>>>,
-    widget_handle: TasksWidgetHandle,
 ) {
     let _ = std::thread::Builder::new()
         .name("asrq-update-dl".into())
@@ -126,45 +123,77 @@ pub(crate) fn spawn_download_and_apply(
             let st_prog = state.clone();
             let w_prog = weak.clone();
             let asset_name = release.asset_name.clone();
-            let res = download_and_verify_update(&release, &updates_dir, &proxy, move |dl, total| {
-                let pct = if total > 0 {
-                    ((dl.saturating_mul(95)) / total).clamp(1, 95) as u8
-                } else {
-                    15
-                };
-                let st_inner = st_prog.clone();
-                let w_inner = w_prog.clone();
-                let name_inner = asset_name.clone();
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let (Ok(mut s), Some(win)) = (st_inner.lock(), w_inner.upgrade()) {
-                        s.update.phase = if pct >= 95 {
-                            UpdatePhase::Verifying
-                        } else {
-                            UpdatePhase::Downloading
-                        };
-                        s.update.progress_pct = pct;
-                        let lbl = if s.update.phase == UpdatePhase::Verifying {
-                            format!("SHA-256 проверка {name_inner}…")
-                        } else {
-                            format!("Загрузка {name_inner}: {pct}%")
-                        };
-                        s.update.status_text = lbl.clone();
-                        let g = win.global::<AppUpdateState>();
-                        g.set_phase(s.update.phase.as_str().into());
-                        g.set_progress_pct(i32::from(pct));
-                        g.set_status_text(lbl.into());
+            let cancel_prog = cancel_flag.clone();
+            let res = download_and_verify_update(
+                &release,
+                &updates_dir,
+                &proxy,
+                &cancel_flag,
+                move |dl, total| {
+                    if cancel_prog.load(Ordering::Relaxed) {
+                        return;
                     }
-                });
-            });
+                    let pct = if total > 0 {
+                        ((dl.saturating_mul(95)) / total).clamp(1, 95) as u8
+                    } else {
+                        15
+                    };
+                    let st_inner = st_prog.clone();
+                    let w_inner = w_prog.clone();
+                    let name_inner = asset_name.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let (Ok(mut s), Some(win)) = (st_inner.lock(), w_inner.upgrade()) {
+                            s.update.phase = if pct >= 95 {
+                                UpdatePhase::Verifying
+                            } else {
+                                UpdatePhase::Downloading
+                            };
+                            s.update.progress_pct = pct;
+                            let lbl = if s.update.phase == UpdatePhase::Verifying {
+                                format!("SHA-256 проверка {name_inner}…")
+                            } else {
+                                format!("Загрузка {name_inner}: {pct}%")
+                            };
+                            s.update.status_text = lbl.clone();
+                            let g = win.global::<AppUpdateState>();
+                            g.set_phase(s.update.phase.as_str().into());
+                            g.set_progress_pct(i32::from(pct));
+                            g.set_status_text(lbl.into());
+                        }
+                    });
+                },
+            );
 
             let _ = slint::invoke_from_event_loop(move || match res {
-                Ok(verified_path) => finish_apply_verified_update(
-                    verified_path, &state, &weak, &capture, &recorder, &widget_handle,
-                ),
+                Ok(verified_path) => finish_apply_verified_update(verified_path, &state, &weak),
+                Err(UpdateError::Cancelled) => {
+                    if let Ok(mut s) = state.lock() {
+                        let en = s.config.language == Language::En;
+                        s.update.install_in_flight = false;
+                        s.update.cancel_flag = None;
+                        s.update.progress_pct = 0;
+                        s.update.error_text.clear();
+                        s.update.phase = if s.update.latest_release.is_some() {
+                            UpdatePhase::Available
+                        } else {
+                            UpdatePhase::Idle
+                        };
+                        s.update.status_text = if en {
+                            "Download cancelled"
+                        } else {
+                            "Загрузка обновления отменена"
+                        }
+                        .into();
+                        let msg = s.update.status_text.clone();
+                        s.set_toast(msg, None);
+                    }
+                    refresh(&state, &weak);
+                }
                 Err(err) => {
                     if let Ok(mut s) = state.lock() {
                         let msg = err.to_string();
                         s.update.install_in_flight = false;
+                        s.update.cancel_flag = None;
                         s.update.phase = UpdatePhase::Error;
                         s.update.progress_pct = 0;
                         s.update.error_text = msg.clone();
@@ -182,11 +211,9 @@ pub(crate) fn finish_apply_verified_update(
     verified_path: PathBuf,
     state: &Arc<Mutex<AppState>>,
     weak: &Weak<MainWindow>,
-    capture: &Rc<RefCell<AudioCaptureController>>,
-    recorder: &Rc<RefCell<Option<StreamingRecorder>>>,
-    widget_handle: &TasksWidgetHandle,
 ) {
     let prep = if let Ok(mut s) = state.lock() {
+        s.update.cancel_flag = None;
         s.update.phase = UpdatePhase::Applying;
         s.update.progress_pct = 98;
         s.update.verified_artifact = Some(verified_path.clone());
@@ -200,10 +227,7 @@ pub(crate) fn finish_apply_verified_update(
         if s.is_recording {
             s.is_recording = false;
             s.recording_started_at = None;
-            let _ = capture.borrow_mut().stop();
-            if let Some(mut rec) = recorder.borrow_mut().take() {
-                rec.cancel();
-            }
+            stop_active_capture_on_ui_thread();
         }
         s.persist_editor_memory();
         crate::widget_controller::capture_widget_geometry(&mut s);
@@ -239,7 +263,7 @@ pub(crate) fn finish_apply_verified_update(
     };
 
     if !cfg!(target_os = "android") {
-        *widget_handle.borrow_mut() = None;
+        close_tasks_widget_on_ui_thread();
         crate::table_window_controller::close_detached_table_window();
         shutdown_local_llm_server();
     }

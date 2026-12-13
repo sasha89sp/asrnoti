@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { I18nTables } from "../i18n_tables.slint";
+import { AppUpdateState } from "../update_state.slint";
 import { FolderItem, TagItem, TagRowItem } from "../types.slint";
 import { FluentButton, NavRow, UiIcon } from "widgets.slint";
 
@@ -421,6 +422,7 @@ export component SidebarPanel inherits Rectangle {
                 label: I18n.nav-settings;
                 icons-only: root.icons-only;
                 active: root.in-settings;
+                badge-text: AppUpdateState.has-update ? "↑" : "";
                 clicked => { root.open-settings(); }
             }
 

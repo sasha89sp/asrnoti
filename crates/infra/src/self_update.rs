@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use thiserror::Error;
 use voicenote_core::{
@@ -30,6 +31,8 @@ pub enum UpdateError {
     MissingChecksums { tag: String },
     #[error("Не пройдена проверка целостности SHA-256 для {asset}")]
     ChecksumMismatch { asset: String },
+    #[error("Загрузка обновления отменена")]
+    Cancelled,
     #[error("Ошибка записи файла обновления: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -174,11 +177,15 @@ pub fn download_and_verify_update<F>(
     release: &LatestReleaseInfo,
     staging_dir: &Path,
     proxy_url: &str,
+    cancel: &AtomicBool,
     mut on_progress: F,
 ) -> Result<PathBuf, UpdateError>
 where
     F: FnMut(u64, u64),
 {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(UpdateError::Cancelled);
+    }
     if !release.asset_url.starts_with("https://") || !release.checksums_url.starts_with("https://")
     {
         return Err(UpdateError::Http(
@@ -207,6 +214,9 @@ where
         .ok_or_else(|| UpdateError::MissingChecksums {
             tag: release.tag_name.clone(),
         })?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(UpdateError::Cancelled);
+    }
 
     // 2. Stream release binary into `.part` while computing SHA-256.
     let safe_name = Path::new(&release.asset_name)
@@ -238,6 +248,11 @@ where
     on_progress(0, total_bytes);
 
     loop {
+        if cancel.load(Ordering::Relaxed) {
+            drop(file);
+            let _ = fs::remove_file(&part_path);
+            return Err(UpdateError::Cancelled);
+        }
         let n = resp.read(&mut buf)?;
         if n == 0 {
             break;

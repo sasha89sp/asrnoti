@@ -135,13 +135,13 @@ impl AudioPlaybackController {
         thread::Builder::new()
             .name("voicenote-audio-play".into())
             .spawn(move || {
-                #[cfg(target_os = "windows")]
+                #[cfg(any(target_os = "windows", target_os = "macos"))]
                 {
-                    if play_windows_cpal(sample_rate, channels, &samples, &playing, &progress, &seek_req).is_err() {
+                    if play_desktop_cpal(sample_rate, channels, &samples, &playing, &progress, &seek_req).is_err() {
                         play_timed_or_external(sample_rate, channels, &samples, &playing, &progress, &seek_req);
                     }
                 }
-                #[cfg(not(target_os = "windows"))]
+                #[cfg(not(any(target_os = "windows", target_os = "macos")))]
                 {
                     play_timed_or_external(sample_rate, channels, &samples, &playing, &progress, &seek_req);
                 }
@@ -210,8 +210,8 @@ fn play_timed_or_external(
     }
 }
 
-#[cfg(target_os = "windows")]
-fn play_windows_cpal(
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn play_desktop_cpal(
     src_rate: u32,
     src_channels: u16,
     samples: &[i16],

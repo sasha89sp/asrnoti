@@ -30,7 +30,8 @@ pub use diagnostics::{
     read_crash_log_tail, sanitize_log_text, verify_dir_writable, ProcessDiagnostics,
 };
 pub use windows_dialogs::{
-    open_directory_in_shell, open_file_in_shell, pick_folder, pick_open_file, pick_save_file,
+    open_directory_in_shell, open_file_in_shell, open_url_in_browser, pick_folder, pick_open_file,
+    pick_save_file,
 };
 pub use windows_drop::install_windows_drop_target;
 pub use windows_ducking::WindowsAutoDucker;

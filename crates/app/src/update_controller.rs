@@ -8,16 +8,44 @@ use slint::{ComponentHandle, Timer, TimerMode};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use voicenote_core::{
     default_github_update_repo, normalize_github_repo, Language, LatestReleaseInfo, UpdatePhase,
 };
 use voicenote_infra::{save_json_atomic, AudioCaptureController, StreamingRecorder};
+use voicenote_platform::{copy_text_to_clipboard, open_url_in_browser};
 use voicenote_ui::{AppUpdateState, MainWindow};
+
+struct UiUpdateHandles {
+    capture: Rc<RefCell<AudioCaptureController>>,
+    recorder: Rc<RefCell<Option<StreamingRecorder>>>,
+    widget_handle: TasksWidgetHandle,
+}
 
 thread_local! {
     static LAST_PROJECTED_REPO: RefCell<Option<String>> = const { RefCell::new(None) };
+    static UI_UPDATE_HANDLES: RefCell<Option<UiUpdateHandles>> = const { RefCell::new(None) };
+}
+
+pub(crate) fn stop_active_capture_on_ui_thread() {
+    UI_UPDATE_HANDLES.with(|cell| {
+        if let Some(h) = cell.borrow().as_ref() {
+            let _ = h.capture.borrow_mut().stop();
+            if let Some(rec) = h.recorder.borrow_mut().take() {
+                rec.cancel();
+            }
+        }
+    });
+}
+
+pub(crate) fn close_tasks_widget_on_ui_thread() {
+    UI_UPDATE_HANDLES.with(|cell| {
+        if let Some(h) = cell.borrow().as_ref() {
+            *h.widget_handle.borrow_mut() = None;
+        }
+    });
 }
 
 #[derive(Debug, Clone)]
@@ -30,6 +58,7 @@ pub struct UpdateRuntimeState {
     pub progress_pct: u8,
     pub check_in_flight: bool,
     pub install_in_flight: bool,
+    pub cancel_flag: Option<Arc<AtomicBool>>,
 }
 
 impl Default for UpdateRuntimeState {
@@ -43,6 +72,7 @@ impl Default for UpdateRuntimeState {
             progress_pct: 0,
             check_in_flight: false,
             install_in_flight: false,
+            cancel_flag: None,
         }
     }
 }
@@ -71,9 +101,19 @@ pub fn project_update_to_ui(state: &AppState, ui: &MainWindow) {
     if let Some(ref rel) = state.update.latest_release {
         g.set_latest_version(rel.version.clone().into());
         g.set_release_notes(rel.notes_markdown.trim().into());
+        g.set_release_url(rel.release_url.clone().into());
     } else {
         g.set_latest_version("".into());
         g.set_release_notes("".into());
+        let fallback_url = if state.config.github_update_repo.trim().is_empty() {
+            String::new()
+        } else {
+            format!(
+                "https://github.com/{}/releases",
+                state.config.github_update_repo.trim()
+            )
+        };
+        g.set_release_url(fallback_url.into());
     }
 
     let status = if !state.update.status_text.is_empty() {
@@ -141,6 +181,14 @@ pub fn bind_update_callbacks(
     recorder: Rc<RefCell<Option<StreamingRecorder>>>,
     widget_handle: TasksWidgetHandle,
 ) {
+    UI_UPDATE_HANDLES.with(|cell| {
+        *cell.borrow_mut() = Some(UiUpdateHandles {
+            capture,
+            recorder,
+            widget_handle,
+        });
+    });
+
     let g = ui.global::<AppUpdateState>();
     let weak = ui.as_weak();
 
@@ -177,7 +225,8 @@ pub fn bind_update_callbacks(
                     if let Some(win) = w.upgrade() {
                         win.global::<AppUpdateState>().set_repo_input(norm.into());
                     }
-                    s.set_toast(s.update.status_text.clone(), None);
+                    let msg = s.update.status_text.clone();
+                    s.set_toast(msg, None);
                 }
                 Err(err) => {
                     s.update.phase = UpdatePhase::Error;
@@ -210,7 +259,8 @@ pub fn bind_update_callbacks(
             if let Some(win) = w.upgrade() {
                 win.global::<AppUpdateState>().set_repo_input(def.into());
             }
-            s.set_toast(s.update.status_text.clone(), None);
+            let msg = s.update.status_text.clone();
+            s.set_toast(msg, None);
         }
         refresh(&st, &w);
     });
@@ -235,7 +285,8 @@ pub fn bind_update_callbacks(
                         "Укажите репозиторий GitHub для проверки обновлений"
                     }
                     .into();
-                    s.set_toast(s.update.status_text.clone(), None);
+                    let msg = s.update.status_text.clone();
+                    s.set_toast(msg, None);
                     None
                 } else {
                     s.update.check_in_flight = true;
@@ -292,7 +343,9 @@ pub fn bind_update_callbacks(
                     .into();
                     Some(Err(existing))
                 } else {
+                    let cancel_flag = Arc::new(AtomicBool::new(false));
                     s.update.install_in_flight = true;
+                    s.update.cancel_flag = Some(cancel_flag.clone());
                     s.update.phase = UpdatePhase::Downloading;
                     s.update.error_text.clear();
                     s.update.progress_pct = 1;
@@ -302,7 +355,12 @@ pub fn bind_update_callbacks(
                         format!("Загрузка {}…", rel.asset_name)
                     };
                     let updates_dir = s.platform.paths().data_root.join("updates");
-                    Some(Ok((rel, updates_dir, s.config.gemini.proxy_url.clone())))
+                    Some(Ok((
+                        rel,
+                        updates_dir,
+                        s.config.gemini.proxy_url.clone(),
+                        cancel_flag,
+                    )))
                 }
             } else {
                 None
@@ -312,14 +370,64 @@ pub fn bind_update_callbacks(
         };
         refresh(&st, &w);
         match payload {
-            Some(Err(artifact)) => finish_apply_verified_update(
-                artifact, &st, &w, &capture, &recorder, &widget_handle,
-            ),
-            Some(Ok((rel, updates_dir, proxy))) => spawn_download_and_apply(
-                rel, updates_dir, proxy, st.clone(), w.clone(), capture.clone(), recorder.clone(), widget_handle.clone(),
+            Some(Err(artifact)) => finish_apply_verified_update(artifact, &st, &w),
+            Some(Ok((rel, updates_dir, proxy, cancel_flag))) => spawn_download_and_apply(
+                rel, updates_dir, proxy, cancel_flag, st.clone(), w.clone(),
             ),
             None => {}
         }
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_cancel_download(move || {
+        if let Ok(mut s) = st.lock() {
+            if let Some(ref flag) = s.update.cancel_flag {
+                flag.store(true, Ordering::SeqCst);
+                let en = s.config.language == Language::En;
+                s.update.status_text = if en {
+                    "Cancelling download…"
+                } else {
+                    "Отмена загрузки…"
+                }
+                .into();
+            }
+        }
+        refresh(&st, &w);
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_open_release_url(move || {
+        if let Ok(mut s) = st.lock() {
+            let en = s.config.language == Language::En;
+            let url = s
+                .update
+                .latest_release
+                .as_ref()
+                .map(|r| r.release_url.clone())
+                .filter(|u| !u.is_empty())
+                .or_else(|| {
+                    let repo = s.config.github_update_repo.trim();
+                    if repo.is_empty() {
+                        None
+                    } else {
+                        Some(format!("https://github.com/{repo}/releases"))
+                    }
+                });
+            if let Some(url) = url {
+                if open_url_in_browser(&url).is_err() {
+                    let _ = copy_text_to_clipboard(&url);
+                    s.set_toast(
+                        if en {
+                            "Release URL copied to clipboard"
+                        } else {
+                            "Ссылка на релиз скопирована в буфер обмена"
+                        },
+                        None,
+                    );
+                }
+            }
+        }
+        refresh(&st, &w);
     });
 
     schedule_silent_startup_check(ui, state);

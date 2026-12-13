@@ -88,7 +88,24 @@ impl PlatformAdapter for UnixDesktopPlatform {
     }
 
     fn os_prefers_dark(&self) -> bool {
-        true
+        #[cfg(target_os = "macos")]
+        {
+            std::process::Command::new("defaults")
+                .args(["read", "-g", "AppleInterfaceStyle"])
+                .output()
+                .ok()
+                .map(|o| {
+                    o.status.success()
+                        && String::from_utf8_lossy(&o.stdout)
+                            .trim()
+                            .eq_ignore_ascii_case("Dark")
+                })
+                .unwrap_or(false)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            true
+        }
     }
 
     fn os_accent_hex(&self) -> String {

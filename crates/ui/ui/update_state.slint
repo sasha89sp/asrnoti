@@ -9,6 +9,7 @@ export global AppUpdateState {
     in-out property <string> status-text: "";
     in-out property <string> error-text: "";
     in-out property <string> release-notes: "";
+    in-out property <string> release-url: "";
     in-out property <int> progress-pct: 0;
     in-out property <bool> has-update: false;
     in-out property <bool> busy: false;
@@ -16,6 +17,8 @@ export global AppUpdateState {
 
     callback check-updates();
     callback apply-update();
+    callback cancel-download();
+    callback open-release-url();
     callback save-repo(string);
     callback reset-repo();
 }

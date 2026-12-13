@@ -302,14 +302,23 @@ completed_milestones:
       - "Slint UI (update_state.slint, settings_about_card.slint, settings_general.slint, diagnostics_view.slint, app_window.slint): карточка «О программе и обновления AsrQ» встроена и в «Настройки → Общие», и в «Диагностика → О программе»"
       - "CI/CD (.github/workflows/build-android.yml, build-windows.yml, android/app/build.gradle.kts): сборка AsrQ-windows-x64.exe, AsrQ-android.apk (с опциональным CI release keystore) и новой джобы build-macos (AsrQ.app → AppIcon.icns → codesign → AsrQ-macos.zip), а также автоматическая публикация GitHub Release с checksums.txt"
 
+  - id: step_40_macos_parity_updater_polish_and_ci_fixes
+    title: "Фикс сборки voicenote-app, нативные интеграции macOS, полировка автообновления и авто-versionCode CI"
+    deliverables:
+      - "Фикс ошибок CI в voicenote-app: перенос Rc<RefCell<...>> (capture, recorder, widget_handle) в thread_local! UI_UPDATE_HANDLES в update_controller.rs (устранены 3x E0277 в update_worker.rs), устранены 3x E0502 s.set_toast(s.update.status_text.clone()) и предупреждение unused_mut"
+      - "UX автообновления: добавлена отмена загрузки через AtomicBool (UpdateError::Cancelled + кнопка «Отмена» в SettingsAboutCard), кнопка «Открыть релиз» (open_url_in_browser с фоллбэком в буфер обмена) и заметные бейджи обновления (кликабельный ↑ vX.Y.Z в DesktopStatusBar и ↑ на «Настройки» в SidebarPanel)"
+      - "Нативная поддержка macOS: включён cpal (CoreAudio) для записи и воспроизведения в crates/infra (Cargo.toml, audio_capture.rs, audio_playback.rs), добавлены osascript-диалоги файлов/папок (windows_dialogs.rs), буфер обмена pbcopy/pbpaste (windows_paste.rs), системная тёмная тема AppleInterfaceStyle (unix_desktop.rs) и корректный путь данных ~/Library/Application Support/AsrQ в main.rs"
+      - "Автоматическая синхронизация версий в CI: android/app/build.gradle.kts читает ASRQ_VERSION_NAME и монотонный ASRQ_VERSION_CODE (major*10000+minor*100+patch, 0.8.1 -> 801) из Cargo.toml; аналогично синхронизируется CFBundleVersion для macOS Info.plist"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка и релиз AsrQ v0.8.1 через GitHub Actions"
   tasks:
     - "Запушить изменения и дождаться зелёных сборок build-windows, build-android и build-macos"
+    - "Добавить 4 секрета GitHub Actions (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS, ANDROID_KEY_PASS) для постоянной подписи Android APK при обновлениях"
     - "При запуске тега v0.8.1 или workflow_dispatch (publish_release=true) проверить публикацию GitHub Release (AsrQ-windows-x64.exe, AsrQ-android.apk, AsrQ-macos.zip, checksums.txt) и автообновление на устройствах"
 
 verification_notes:
-  - "Все этапы по Шаг 39 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin, CI и Slint UI."
-  - "Все файлы .rs и .slint проверены на соответствие лимиту <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, валидные XML/YAML и согласованные колбэки."
+  - "Все этапы по Шаг 40 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin, CI и Slint UI."
+  - "Все файлы .rs, .slint и .kt проверены на соответствие лимиту <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, валидные XML/YAML и согласованные колбэки."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc, Android NDK и macOS SDK; финальная компиляция и прогон Rust-тестов выполняются в GitHub Actions ([ENV-001])."

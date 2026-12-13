@@ -12,10 +12,10 @@ use voicenote_platform::{
 };
 
 fn early_user_data_dir() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.join("UserData")))
-        .unwrap_or_else(|| PathBuf::from("UserData"))
+    voicenote_platform::create_platform_adapter(None)
+        .paths()
+        .data_root
+        .clone()
 }
 
 fn parse_wait_exit_pid() -> Option<u32> {
