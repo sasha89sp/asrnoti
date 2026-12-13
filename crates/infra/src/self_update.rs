@@ -275,7 +275,7 @@ mod tests {
         let sample = r##"{
             "tag_name": "v0.9.0",
             "html_url": "https://github.com/sasha89sp/asrnoti/releases/tag/v0.9.0",
-            "body": "### Что нового\n- Самообновление",
+            "body": "Что нового\n- Самообновление",
             "published_at": "2026-12-13T10:00:00Z",
             "draft": false,
             "prerelease": false,
