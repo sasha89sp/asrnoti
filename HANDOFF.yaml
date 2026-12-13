@@ -289,7 +289,8 @@ completed_milestones:
       - "Сторож запуска BootWatchdog.kt: синхронная (fd.sync()) фиксация этапов в boot_guard_state.properties и voicenote_boot.log внутри filesDir и externalFilesDir, детектор оборвавшегося старта (BOOTING/FAILED) и полный сборщик отчёта (устройство, ABI, размеры .so, boot/crash логи)"
       - "Чистый Kotlin-трамплин LauncherActivity.kt + shortcuts.xml: является точкой MAIN/LAUNCHER без загрузки libvoicenote_app.so; при сбое прошлого запуска или по долгому нажатию на иконку («Диагностика») открывает изолированный экран StartupDiagnosticsActivity"
       - "Экран StartupDiagnosticsActivity.kt (android:process=\":diag\"): работает даже после SIGSEGV/EGL/JNI крашей, позволяет в 1 тап «Скопировать лог», «Поделиться», «Запуск (Software)», «Повторить запуск» и «Очистить логи»"
-      - "Устранение причин падения самого Android APK (crates/app/src/android_boot.rs, android_jni.rs, lib.rs, platform_controller.rs, MainActivity.kt, NativeBridge.kt): предзадание RUST_MIN_STACK=8388608 и опционального SLINT_BACKEND=android-activity-software в nativeInitHost ДО запуска потока android_main (защита MainWindow::new() от переполнения 1-2 МБ стека), перенос запроса разрешений с 900мс гонки в onNativeBootSucceeded() после первого тика UI и пошаговые чекпоинты от android_main до window.run()"
+      - "Устранение причин падения самого Android APK (crates/app/src/android_boot.rs, android_jni.rs, lib.rs, platform_controller.rs, crates/app/build.rs, MainActivity.kt, NativeBridge.kt): предзадание RUST_MIN_STACK=8388608 и опционального SLINT_BACKEND=android-activity-software в nativeInitHost ДО запуска потока android_main (защита MainWindow::new() от переполнения 1-2 МБ стека), явная линковка c++_shared + предзагрузка в NativeBridge, защита MainActivity от вторичного SuperNotCalledException при ошибке загрузки .so (handleFatalBootError + инспекция lib/*.so в base.apk), перенос запроса разрешений в onNativeBootSucceeded() и пошаговые чекпоинты от android_main до window.run()"
+      - "Защита от рассинхрона NDK в GitHub Actions (.github/workflows/build-android.yml): принудительное переопределение ANDROID_NDK_ROOT / ANDROID_NDK_LATEST_HOME / NDK_HOME на 27.2.12479018, сброс и привязка ключа Swatinem/rust-cache (android-arm64-${{ env.NDK_VERSION }}-v2), безусловная упаковка libc++_shared.so и CI-сверка всех неопределённых C++-символов (_Z*) libvoicenote_app.so с упакованным libc++_shared.so через llvm-nm"
 
 next_step:
   id: ci_build_and_release
@@ -299,6 +300,6 @@ next_step:
     - "Проверить готовые артефакты (VoiceNote.exe и app-release.apk) на Windows (RTX 4060) и Android-устройстве"
 
 verification_notes:
-  - "Все этапы по Шаг 38 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin и Slint UI."
-  - "Все модифицированные файлы .rs, .slint, .xml и .kt проверены по длине (строго <= 500 строк по AGENTS.md), содержат 0 заглушек todo!/unimplemented! и согласованные JNI-сигнатуры."
-  - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после компита."
+  - "Все этапы по Шаг 38 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin, CI и Slint UI."
+  - "Все модифицированные файлы .rs, .slint, .xml, .yml и .kt проверены по длине (строго <= 500 строк по AGENTS.md), содержат 0 заглушек todo!/unimplemented! и согласованные JNI-сигнатуры."
+  - "В контейнере Google AI Studio Build отсутствует cargo/rustc и Android NDK; финальная компиляция Windows .exe и Android .apk и прогон Rust-тестов выполняются в GitHub Actions после коммита."

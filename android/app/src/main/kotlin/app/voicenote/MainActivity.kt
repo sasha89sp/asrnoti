@@ -38,6 +38,8 @@ class MainActivity : NativeActivity(), SensorEventListener {
     private var proximityWakeLock: PowerManager.WakeLock? = null
     @Volatile
     private var pendingExportSrcPath: String? = null
+    @Volatile
+    private var startupErrorHandled: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installCrashLogger()
@@ -47,7 +49,8 @@ class MainActivity : NativeActivity(), SensorEventListener {
         NativeBridge.attachActivity(this)
         if (!nativeOk) {
             val msg = NativeBridge.lastLoadError ?: "Не удалось загрузить libvoicenote_app.so"
-            BootWatchdog.markFailed(this, msg)
+            handleFatalBootError(msg)
+            return
         }
         try {
             super.onCreate(savedInstanceState)
@@ -57,25 +60,32 @@ class MainActivity : NativeActivity(), SensorEventListener {
             val trace = sw.toString()
             Log.e("VoiceNote", "NativeActivity.onCreate crashed", err)
             val msg = NativeBridge.lastLoadError ?: "${err.javaClass.simpleName}: ${err.message}"
-            BootWatchdog.markFailed(this, "NativeActivity.onCreate CRASH: $msg\n$trace")
-            NativeBridge.reportStartupError(msg)
-            finish()
+            handleFatalBootError("NativeActivity.onCreate CRASH: $msg\n$trace")
             return
         }
         BootWatchdog.recordStage(this, "MainActivity.onCreate super.onCreate OK")
-        if (!nativeOk) {
-            NativeBridge.reportStartupError(
-                NativeBridge.lastLoadError ?: "Не удалось инициализировать NativeBridge"
-            )
-            finish()
-            return
-        }
         TaskReminderScheduler.ensureChannels(this)
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
         syncSystemAppearanceToNative()
         intent?.let { handleIncomingIntent(it) }
+    }
+
+    private fun handleFatalBootError(message: String) {
+        startupErrorHandled = true
+        BootWatchdog.markFailed(this, message)
+        try {
+            StartupDiagnosticsActivity.launch(this, message)
+        } catch (err: Throwable) {
+            Log.e("VoiceNote", "Failed to launch StartupDiagnosticsActivity", err)
+        }
+        finish()
+        try {
+            Thread.sleep(200L)
+        } catch (_: InterruptedException) {
+        }
+        android.os.Process.killProcess(android.os.Process.myPid())
     }
 
     fun onNativeBootSucceeded() {
@@ -90,14 +100,16 @@ class MainActivity : NativeActivity(), SensorEventListener {
     private fun installCrashLogger() {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            try {
-                val sw = StringWriter()
-                throwable.printStackTrace(PrintWriter(sw))
-                val msg = "Uncaught Java crash (${thread.name}): ${throwable.javaClass.simpleName}: ${throwable.message}"
-                BootWatchdog.markFailed(applicationContext, "$msg\n$sw")
-                StartupDiagnosticsActivity.launch(applicationContext, msg)
-                Thread.sleep(200L)
-            } catch (_: Exception) {
+            if (!startupErrorHandled) {
+                try {
+                    val sw = StringWriter()
+                    throwable.printStackTrace(PrintWriter(sw))
+                    val msg = "Uncaught Java crash (${thread.name}): ${throwable.javaClass.simpleName}: ${throwable.message}"
+                    BootWatchdog.markFailed(applicationContext, "$msg\n$sw")
+                    StartupDiagnosticsActivity.launch(applicationContext, msg)
+                    Thread.sleep(200L)
+                } catch (_: Exception) {
+                }
             }
             prev?.uncaughtException(thread, throwable)
         }

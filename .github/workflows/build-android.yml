@@ -124,6 +124,9 @@ jobs:
             echo "ANDROID_HOME=${SDK_ROOT}"
             echo "ANDROID_SDK_ROOT=${SDK_ROOT}"
             echo "ANDROID_NDK_HOME=${SDK_ROOT}/ndk/${NDK_VERSION}"
+            echo "ANDROID_NDK_ROOT=${SDK_ROOT}/ndk/${NDK_VERSION}"
+            echo "ANDROID_NDK_LATEST_HOME=${SDK_ROOT}/ndk/${NDK_VERSION}"
+            echo "NDK_HOME=${SDK_ROOT}/ndk/${NDK_VERSION}"
             echo "ANDROID_PLATFORM=${PLATFORM_NAME}"
             echo "ANDROID_JAR=${JAR_PATH}"
             echo "ANDROID_BUILD_TOOLS_VERSION=${BT_VER}"
@@ -141,6 +144,8 @@ jobs:
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: "android-arm64-${{ env.NDK_VERSION }}-v2"
 
       - name: Install cargo-ndk
         uses: taiki-e/install-action@v2
@@ -155,7 +160,8 @@ jobs:
         run: |
           set -euo pipefail
           env | grep -E '^(ANDROID_|JAVA_HOME)' | sort || true
-          mkdir -p android/app/src/main/jniLibs
+          rm -rf android/app/src/main/jniLibs/arm64-v8a
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
           EXTRA_FEATURES=""
           if [ "${{ inputs.enable_sqlcipher }}" = "true" ]; then
             EXTRA_FEATURES="--features voicenote-infra/sqlcipher"
@@ -164,17 +170,33 @@ jobs:
             cargo ndk -t arm64-v8a --platform 26 -o android/app/src/main/jniLibs \
             build --release --package voicenote-app --lib ${EXTRA_FEATURES}
           SO_PATH="android/app/src/main/jniLibs/arm64-v8a/libvoicenote_app.so"
+          LIBCXX_NDK="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          LIBCXX_DST="android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so"
+          LLVM_NM="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          cp -f "${LIBCXX_NDK}" "${LIBCXX_DST}"
           echo "=== Verifying exported Android entry symbols in ${SO_PATH} ==="
           readelf --dyn-syms -W "${SO_PATH}" | grep -E 'ANativeActivity_onCreate|android_main|Java_app_voicenote_NativeBridge_nativeInitHost'
           readelf --dyn-syms -W "${SO_PATH}" | grep -q 'ANativeActivity_onCreate'
           readelf --dyn-syms -W "${SO_PATH}" | grep -q 'android_main'
           readelf --dyn-syms -W "${SO_PATH}" | grep -q 'Java_app_voicenote_NativeBridge_nativeInitHost'
-          echo "=== Verifying 16KB ELF LOAD alignment ==="
+          echo "=== Verifying 16KB ELF LOAD alignment and NEEDED libraries ==="
           readelf -lW "${SO_PATH}" | grep LOAD || true
-          if readelf -d "${SO_PATH}" | grep -q 'libc++_shared.so'; then
-            cp "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" \
-              android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
-          fi
+          readelf -d "${SO_PATH}" | grep NEEDED || true
+          echo "=== Verifying undefined C++ symbols against packaged libc++_shared.so ==="
+          python3 - "${LLVM_NM}" "${SO_PATH}" "${LIBCXX_DST}" <<'PY'
+import subprocess, sys
+nm, so_path, cxx_path = sys.argv[1:4]
+def syms(args):
+    out = subprocess.check_output([nm] + args, text=True)
+    return {line.strip().split()[-1].split("@")[0] for line in out.splitlines() if line.strip()}
+undef_cxx = {s for s in syms(["--undefined-only", "--dynamic", so_path]) if s.startswith("_Z")}
+defined_cxx = syms(["--defined-only", "--dynamic", cxx_path])
+missing = sorted(undef_cxx - defined_cxx)
+print(f"Verified {len(undef_cxx)} undefined C++ symbols against {cxx_path}")
+if missing:
+    print("ERROR: Unresolved C++ symbols in libvoicenote_app.so:", missing)
+    sys.exit(1)
+PY
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4

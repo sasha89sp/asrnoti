@@ -219,10 +219,29 @@ object BootWatchdog {
         sb.appendLine("nativeLibraryDir: $nativeDirPath")
         val nativeFiles = File(nativeDirPath).listFiles()
         if (nativeFiles.isNullOrEmpty()) {
-            sb.appendLine("  (empty or inaccessible)")
+            sb.appendLine("  (empty on disk; expected with extractNativeLibs=false)")
         } else {
             nativeFiles.sortedBy { it.name }.forEach { f ->
                 sb.appendLine("  - ${f.name} (${f.length()} bytes)")
+            }
+        }
+        val apkPath = appCtx.applicationInfo?.sourceDir.orEmpty()
+        if (apkPath.isNotBlank()) {
+            sb.appendLine("APK lib/ entries:")
+            try {
+                java.util.zip.ZipFile(apkPath).use { zip ->
+                    val libs = zip.entries().asSequence()
+                        .filter { it.name.startsWith("lib/") && it.name.endsWith(".so") }
+                        .sortedBy { it.name }
+                        .toList()
+                    if (libs.isEmpty()) {
+                        sb.appendLine("  (NO .so libraries packed in APK!)")
+                    } else {
+                        libs.forEach { e -> sb.appendLine("  - ${e.name} (${e.size} bytes)") }
+                    }
+                }
+            } catch (err: Exception) {
+                sb.appendLine("  (APK inspect failed: ${err.message})")
             }
         }
 

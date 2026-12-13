@@ -12,5 +12,9 @@ fn main() {
             println!("cargo:warning=Failed to embed Windows icon/DPI manifest: {err}");
         }
     }
+
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
+        println!("cargo:rustc-link-lib=c++_shared");
+    }
 }
 

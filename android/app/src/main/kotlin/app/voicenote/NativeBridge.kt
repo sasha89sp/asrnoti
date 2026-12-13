@@ -28,6 +28,11 @@ object NativeBridge {
 
     private fun ensureLoaded(): Boolean {
         if (loaded) return true
+        try {
+            System.loadLibrary("c++_shared")
+        } catch (_: UnsatisfiedLinkError) {
+            // Only needed when packaged with libc++_shared.so
+        }
         return try {
             System.loadLibrary("voicenote_app")
             loaded = true
