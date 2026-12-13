@@ -48,8 +48,17 @@ export component NoteCardRow inherits VerticalLayout {
         border-radius: Theme.radius-sm;
         border-width: 1px;
         border-color: note.is_selected ? Theme.accent : (card-ta.has-hover ? Theme.border-strong : Theme.border);
-        background: note.is_selected ? Theme.bg-hover : Theme.bg-panel;
+        background: note.is_selected ? Theme.accent-soft : (card-ta.has-hover ? Theme.bg-hover : Theme.bg-panel);
         clip: true;
+
+        if note.is_selected : Rectangle {
+            x: 0px;
+            y: 5px;
+            width: 3px;
+            height: parent.height - 10px;
+            border-radius: 2px;
+            background: Theme.accent;
+        }
 
         card-ta := TouchArea {
             x: 0px;
@@ -79,6 +88,7 @@ export component NoteCardRow inherits VerticalLayout {
 
             if root.compact-list : HorizontalLayout {
                 padding: 6px;
+                padding-left: 10px;
                 spacing: 6px;
                 alignment: space-between;
 
@@ -108,7 +118,7 @@ export component NoteCardRow inherits VerticalLayout {
                         horizontal-stretch: 1;
                         text: note.title;
                         font-size: 12px;
-                        font-weight: 600;
+                        font-weight: note.is_selected ? 700 : 600;
                         color: note.is_done ? Theme.text-dim : Theme.text;
                         vertical-alignment: center;
                         overflow: elide;
@@ -146,6 +156,7 @@ export component NoteCardRow inherits VerticalLayout {
 
             if !root.compact-list : VerticalLayout {
                 padding: 9px;
+                padding-left: 11px;
                 spacing: 4px;
 
                 HorizontalLayout {
@@ -233,7 +244,7 @@ export component NoteCardRow inherits VerticalLayout {
                         horizontal-stretch: 1;
                         text: note.title;
                         font-size: 12.5px;
-                        font-weight: 600;
+                        font-weight: note.is_selected ? 700 : 600;
                         color: note.is_done ? Theme.text-dim : Theme.text;
                         overflow: elide;
                     }

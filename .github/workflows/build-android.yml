@@ -69,8 +69,6 @@ jobs:
   build-android:
     name: Build Android APK (arm64-v8a)
     runs-on: ubuntu-latest
-    env:
-      NDK_VERSION: "27.2.12479018"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -81,7 +79,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android SDK components & NDK
+      - name: Install Android SDK components & unify NDK
         shell: bash
         run: |
           set -euo pipefail
@@ -96,8 +94,16 @@ jobs:
           "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install \
             "platform-tools" \
             "platforms;android-35" \
-            "build-tools;35.0.0" \
-            "ndk;${NDK_VERSION}" < /dev/null
+            "build-tools;35.0.0" < /dev/null
+
+          NDK_DIR=$(ls -d "${SDK_ROOT}"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "${NDK_DIR}" ] || [ ! -d "${NDK_DIR}" ]; then
+            "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install "ndk;27.2.12479018" < /dev/null
+            NDK_DIR="${SDK_ROOT}/ndk/27.2.12479018"
+          fi
+          NDK_VER=$(basename "${NDK_DIR}")
+          LLVM_BIN="${NDK_DIR}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "Using unified NDK ${NDK_VER} at ${NDK_DIR}"
 
           JAR_PATH="${SDK_ROOT}/platforms/android-35/android.jar"
           if [ ! -f "${JAR_PATH}" ]; then
@@ -118,12 +124,16 @@ jobs:
           fi
 
           {
+            echo "NDK_VER=${NDK_VER}"
             echo "ANDROID_HOME=${SDK_ROOT}"
             echo "ANDROID_SDK_ROOT=${SDK_ROOT}"
-            echo "ANDROID_NDK_HOME=${SDK_ROOT}/ndk/${NDK_VERSION}"
-            echo "ANDROID_NDK_ROOT=${SDK_ROOT}/ndk/${NDK_VERSION}"
-            echo "ANDROID_NDK_LATEST_HOME=${SDK_ROOT}/ndk/${NDK_VERSION}"
-            echo "NDK_HOME=${SDK_ROOT}/ndk/${NDK_VERSION}"
+            echo "ANDROID_NDK_HOME=${NDK_DIR}"
+            echo "ANDROID_NDK_ROOT=${NDK_DIR}"
+            echo "ANDROID_NDK_LATEST_HOME=${NDK_DIR}"
+            echo "NDK_HOME=${NDK_DIR}"
+            echo "CC_aarch64_linux_android=${LLVM_BIN}/aarch64-linux-android26-clang"
+            echo "CXX_aarch64_linux_android=${LLVM_BIN}/aarch64-linux-android26-clang++"
+            echo "AR_aarch64_linux_android=${LLVM_BIN}/llvm-ar"
             echo "ANDROID_PLATFORM=${PLATFORM_NAME}"
             echo "ANDROID_JAR=${JAR_PATH}"
             echo "ANDROID_BUILD_TOOLS_VERSION=${BT_VER}"
@@ -142,7 +152,7 @@ jobs:
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
         with:
-          prefix-key: "android-arm64-${{ env.NDK_VERSION }}-v2"
+          prefix-key: "android-arm64-${{ env.NDK_VER }}-v4"
 
       - name: Install cargo-ndk
         uses: taiki-e/install-action@v2
@@ -277,10 +287,10 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Publish GitHub Release
+    name: Publish GitHub Release (raw APK/EXE/macOS)
     needs: [build-windows, build-android, build-macos]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
     permissions:
       contents: write
     steps:
@@ -300,19 +310,31 @@ jobs:
           find release-staging -type f \( -name 'AsrQ-windows-x64.exe' -o -name 'AsrQ-android.apk' -o -name 'AsrQ-macos.zip' \) -exec cp -f {} release-assets/ \;
           (cd release-assets && sha256sum AsrQ-windows-x64.exe AsrQ-android.apk AsrQ-macos.zip > checksums.txt)
           cat release-assets/checksums.txt
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF_NAME}"
+          VER=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "RELEASE_TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+            echo "RELEASE_NAME=AsrQ ${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+            echo "IS_PRERELEASE=false" >> "$GITHUB_ENV"
+            echo "MAKE_LATEST=true" >> "$GITHUB_ENV"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.publish_release }}" = "true" ]; then
+            echo "RELEASE_TAG=v${VER}" >> "$GITHUB_ENV"
+            echo "RELEASE_NAME=AsrQ v${VER}" >> "$GITHUB_ENV"
+            echo "IS_PRERELEASE=false" >> "$GITHUB_ENV"
+            echo "MAKE_LATEST=true" >> "$GITHUB_ENV"
           else
-            VER=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
-            TAG="v${VER}"
+            echo "RELEASE_TAG=dev-latest" >> "$GITHUB_ENV"
+            echo "RELEASE_NAME=AsrQ Dev Build (v${VER})" >> "$GITHUB_ENV"
+            echo "IS_PRERELEASE=true" >> "$GITHUB_ENV"
+            echo "MAKE_LATEST=false" >> "$GITHUB_ENV"
           fi
-          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
 
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: "AsrQ ${{ env.RELEASE_TAG }}"
+          name: ${{ env.RELEASE_NAME }}
+          prerelease: ${{ env.IS_PRERELEASE == 'true' }}
+          make_latest: ${{ env.MAKE_LATEST }}
           generate_release_notes: true
           files: |
             release-assets/AsrQ-windows-x64.exe

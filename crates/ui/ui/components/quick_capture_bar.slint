@@ -3,6 +3,7 @@ import { I18n } from "../i18n.slint";
 import { I18nWidget } from "../i18n_widget.slint";
 import { I18nTables } from "../i18n_tables.slint";
 import { AiPanelState } from "../ai_panel_state.slint";
+import { AppPrefsState } from "../app_prefs_state.slint";
 import { GlobalSearchState } from "../global_search_state.slint";
 import { FluentButton } from "widgets.slint";
 import { SegmentedBar, SegmentedBtn, ToggleSwitch } from "form_controls.slint";
@@ -99,6 +100,19 @@ export component QuickCaptureBar inherits Rectangle {
                         SegmentedBtn { label: I18n.mode-tasks; active: root.quick-mode == "tasks"; accent-active: true; tooltip: I18n.tt-mode-tasks; clicked => { root.set-quick-mode("tasks"); } }
                     }
                 }
+                if !root.narrow-desktop : VerticalLayout {
+                    horizontal-stretch: 0; alignment: center;
+                    FluentButton {
+                        label: Theme.is-mobile ? "" : AppPrefsState.stt-route-chip-label;
+                        has-icon: true;
+                        icon: AppPrefsState.stt-route-mode == "local" ? @image-url("../icons/lock.svg")
+                            : (AppPrefsState.stt-route-mode == "queue" ? @image-url("../icons/globe.svg") : @image-url("../icons/sparkles.svg"));
+                        active: AppPrefsState.stt-route-mode == "local";
+                        compact: true;
+                        tooltip: AppPrefsState.stt-badge-text + " · " + (I18n.en ? "Click to switch Auto / Local / Cloud" : "Клик: Авто / Локально / Облако");
+                        clicked => { AppPrefsState.cycle-stt-route-mode(); }
+                    }
+                }
             }
 
             HorizontalLayout {
@@ -166,12 +180,24 @@ export component QuickCaptureBar inherits Rectangle {
         if root.narrow-desktop : HorizontalLayout {
             spacing: 6px;
             alignment: space-between;
-            VerticalLayout {
-                horizontal-stretch: 0; alignment: center;
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 5px;
+                alignment: center;
                 SegmentedBar {
                     SegmentedBtn { label: I18n.mode-smart; active: root.quick-mode == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-quick-mode("smart"); } }
                     SegmentedBtn { label: I18n.mode-verbatim; active: root.quick-mode == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-quick-mode("verbatim"); } }
                     SegmentedBtn { label: I18n.mode-tasks; active: root.quick-mode == "tasks"; accent-active: true; tooltip: I18n.tt-mode-tasks; clicked => { root.set-quick-mode("tasks"); } }
+                }
+                FluentButton {
+                    label: AppPrefsState.stt-route-chip-label;
+                    has-icon: true;
+                    icon: AppPrefsState.stt-route-mode == "local" ? @image-url("../icons/lock.svg")
+                        : (AppPrefsState.stt-route-mode == "queue" ? @image-url("../icons/globe.svg") : @image-url("../icons/sparkles.svg"));
+                    active: AppPrefsState.stt-route-mode == "local";
+                    compact: true;
+                    tooltip: AppPrefsState.stt-badge-text + " · " + (I18n.en ? "Click to switch Auto / Local / Cloud" : "Клик: Авто / Локально / Облако");
+                    clicked => { AppPrefsState.cycle-stt-route-mode(); }
                 }
             }
             HorizontalLayout {

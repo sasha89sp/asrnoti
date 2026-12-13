@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
+import { AppPrefsState } from "../app_prefs_state.slint";
 import { NoteTagChipItem } from "../types.slint";
 import { FluentButton, UiIcon } from "widgets.slint";
 import { StyledInput } from "form_controls.slint";
@@ -173,6 +174,7 @@ export component EditorAudioPlayerBar inherits Rectangle {
                 has-icon: true;
                 icon: @image-url("../icons/sparkles.svg");
                 compact: true;
+                tooltip: AppPrefsState.stt-retranscribe-tooltip;
                 clicked => { root.retranscribe(); }
             }
         }
@@ -184,6 +186,7 @@ export component EditorAudioPlayerBar inherits Rectangle {
                 has-icon: true;
                 icon: @image-url("../icons/sparkles.svg");
                 compact: true;
+                tooltip: AppPrefsState.stt-retranscribe-tooltip;
                 clicked => { root.retranscribe(); }
             }
         }

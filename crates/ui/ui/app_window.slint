@@ -430,7 +430,7 @@ export component MainWindow inherits Window {
                 e2ee-enabled: root.e2ee-enabled; gemini-key-state: root.gemini-key-state; gemini-status-short: root.gemini-status-short;
                 app-version: root.app-version; integrity-status-text: root.integrity-status-text; integrity-status-tone: root.integrity-status-tone;
                 trigger-sync => { root.trigger-sync(); }
-                open-cmd-palette => { root.open-cmd-palette(); }
+                open-cmd-palette => { root.open-cmd-palette(); } cycle-microphone => { root.cycle-microphone(); }
                 open-gemini-settings => { root.in-settings = true; root.settings-tab = "stt"; }
                 open-integrity-settings => { root.in-settings = true; root.settings-tab = "sync"; } open-update-settings => { root.in-settings = true; root.settings-tab = "general"; }
                 cycle-sidebar-mode => {

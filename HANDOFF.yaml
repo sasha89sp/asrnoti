@@ -1,6 +1,6 @@
 project: AsrQ
 version: 0.8.1
-current_step: 39
+current_step: 41
 step_status: completed
 last_updated: "2026-12-13"
 
@@ -310,15 +310,22 @@ completed_milestones:
       - "Нативная поддержка macOS: включён cpal (CoreAudio) для записи и воспроизведения в crates/infra (Cargo.toml, audio_capture.rs, audio_playback.rs), добавлены osascript-диалоги файлов/папок (windows_dialogs.rs), буфер обмена pbcopy/pbpaste (windows_paste.rs), системная тёмная тема AppleInterfaceStyle (unix_desktop.rs) и корректный путь данных ~/Library/Application Support/AsrQ в main.rs"
       - "Автоматическая синхронизация версий в CI: android/app/build.gradle.kts читает ASRQ_VERSION_NAME и монотонный ASRQ_VERSION_CODE (major*10000+minor*100+patch, 0.8.1 -> 801) из Cargo.toml; аналогично синхронизируется CFBundleVersion для macOS Info.plist"
 
+  - id: step_41_android_ndk_raw_apk_engine_badges_ui_polish
+    title: "Фикс NDK Android + прямой .apk (dev-latest), видимые бейджи STT/LLM и полировка вёрстки"
+    deliverables:
+      - "Android CI (.github/workflows/build-android.yml): унифицирован единый NDK (NDK_VER, ANDROID_NDK_HOME/ROOT, CC/CXX/AR_aarch64_linux_android, libc++_shared.so и ключ Swatinem/rust-cache v4) — устранён конфликт unresolved C++ symbols _ZNSt6__ndk113__hash_memoryEPKvm; добавлена публикация пререлиза dev-latest (prerelease: true, make_latest: false) на push с прямым неархивированным AsrQ-android.apk"
+      - "Видимость активных движков STT и LLM (app_prefs_state.slint, prefs_controller.rs, presenter.rs, widgets.slint, quick_capture_bar.slint, mobile_chrome.slint, editor_bars.slint, app_window.slint): кликабельные бейджи STT и ИИ в DesktopStatusBar (с индикатором ● и кнопкой выгрузки ⏹ для запущенного llama-server), кликабельный микрофон, 1-клик переключатель Авто/Локально/Облако в QuickCaptureBar, кликабельный бейдж STT в MobileAppStatusBar и подсказка активного движка на «Перераспознать»"
+      - "Исправления визуала по скриншоту: 2-строчная панель фильтров списка заметок без наложения (notes_view.slint), заметное выделение выбранной карточки 3px акцентной полосой и Theme.accent-soft (note_card.slint), компактная 1-строчная панель задач TodoMetaBar с календарём (todo_meta_bar.slint) и переименование переключателя версий редактора в «Умный | Оригинал» (note_editor.slint, i18n.slint)"
+
 next_step:
   id: ci_build_and_release
   title: "Сборка и релиз AsrQ v0.8.1 через GitHub Actions"
   tasks:
     - "Запушить изменения и дождаться зелёных сборок build-windows, build-android и build-macos"
+    - "Проверить прямой неархивированный AsrQ-android.apk в GitHub Releases (пререлиз dev-latest)"
     - "Добавить 4 секрета GitHub Actions (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS, ANDROID_KEY_PASS) для постоянной подписи Android APK при обновлениях"
-    - "При запуске тега v0.8.1 или workflow_dispatch (publish_release=true) проверить публикацию GitHub Release (AsrQ-windows-x64.exe, AsrQ-android.apk, AsrQ-macos.zip, checksums.txt) и автообновление на устройствах"
 
 verification_notes:
-  - "Все этапы по Шаг 40 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin, CI и Slint UI."
+  - "Все этапы по Шаг 41 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin, CI и Slint UI."
   - "Все файлы .rs, .slint и .kt проверены на соответствие лимиту <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, валидные XML/YAML и согласованные колбэки."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc, Android NDK и macOS SDK; финальная компиляция и прогон Rust-тестов выполняются в GitHub Actions ([ENV-001])."

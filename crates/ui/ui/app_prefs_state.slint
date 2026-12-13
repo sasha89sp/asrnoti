@@ -8,10 +8,21 @@ export global AppPrefsState {
     in-out property <string> llm-gpu-backend: "auto";
     in-out property <string> llm-gpu-status-text: "";
     in-out property <bool> llm-gpu-needs-reinstall: false;
+    in-out property <string> stt-route-mode: "hybrid";
+    in-out property <string> stt-route-chip-label: "Авто";
+    in-out property <string> stt-badge-text: "STT: Авто";
+    in-out property <int> stt-badge-tone: 0;
+    in-out property <string> stt-retranscribe-tooltip: "";
+    in-out property <string> llm-badge-text: "ИИ: Gemini";
+    in-out property <int> llm-badge-tone: 0;
+    in-out property <bool> llm-server-running: false;
+    in-out property <string> llm-server-tooltip: "";
 
     callback set-show-tasks-in-all-notes(bool);
     callback set-show-tasks-in-notebooks(bool);
     callback set-revision-retention-days(int);
     callback set-ai-studio-sidebar-captures-context(bool);
     callback set-llm-gpu-backend(string);
+    callback cycle-stt-route-mode();
+    callback unload-local-llm-now();
 }

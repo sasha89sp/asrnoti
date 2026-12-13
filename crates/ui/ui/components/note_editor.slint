@@ -214,8 +214,8 @@ export component NoteEditorPane inherits Rectangle {
                 spacing: 4px;
                 alignment: center;
                 SegmentedBar {
-                    SegmentedBtn { label: I18n.mode-smart; active: root.note-variant == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-note-variant("smart"); } }
-                    SegmentedBtn { label: I18n.mode-verbatim; active: root.note-variant == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-note-variant("verbatim"); } }
+                    SegmentedBtn { label: I18n.var-smart; active: root.note-variant == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-note-variant("smart"); } }
+                    SegmentedBtn { label: I18n.var-original; active: root.note-variant == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-note-variant("verbatim"); } }
                 }
                 FluentButton { label: I18n.ed-toc; compact: true; flat: !root.toc-open; active: root.toc-open; clicked => { root.toc-open = !root.toc-open; } }
                 FluentButton { label: I18n.ed-find; compact: true; flat: !root.find-bar-open; active: root.find-bar-open; clicked => { root.find-bar-open = !root.find-bar-open; } }
@@ -242,8 +242,8 @@ export component NoteEditorPane inherits Rectangle {
                     if !Theme.is-mobile : SegmentedBtn { label: I18n.ed-split; active: root.editor-view-mode == "split"; accent-active: true; clicked => { root.set-view-mode("split"); } }
                 }
                 SegmentedBar {
-                    SegmentedBtn { label: I18n.mode-smart; active: root.note-variant == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-note-variant("smart"); } }
-                    SegmentedBtn { label: I18n.mode-verbatim; active: root.note-variant == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-note-variant("verbatim"); } }
+                    SegmentedBtn { label: I18n.var-smart; active: root.note-variant == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-note-variant("smart"); } }
+                    SegmentedBtn { label: I18n.var-original; active: root.note-variant == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-note-variant("verbatim"); } }
                 }
             }
             HorizontalLayout {

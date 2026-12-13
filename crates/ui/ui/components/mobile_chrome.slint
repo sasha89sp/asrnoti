@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { FolderItem, TagItem, TagRowItem } from "../types.slint";
 import { AiPanelState } from "../ai_panel_state.slint";
+import { AppPrefsState } from "../app_prefs_state.slint";
 import { GlobalSearchState } from "../global_search_state.slint";
 import { SidebarPanel } from "sidebar.slint";
 import { FluentButton, UiIcon } from "widgets.slint";
@@ -95,11 +96,29 @@ export component MobileAppStatusBar inherits Rectangle {
                     clicked => { root.trigger-sync(); }
                 }
             }
-            Text {
-                text: root.stt-text;
-                font-size: 10.5px;
-                color: Theme.text-muted;
-                vertical-alignment: center;
+            Rectangle {
+                horizontal-stretch: 0;
+                background: Colors.transparent;
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: center;
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon {
+                        source: AppPrefsState.stt-route-mode == "local" ? @image-url("../icons/lock.svg") : @image-url("../icons/mic.svg");
+                        size: 11px;
+                        tint: AppPrefsState.stt-badge-tone == 1 ? Theme.accent : (AppPrefsState.stt-badge-tone == 2 ? Theme.success : Theme.text-muted);
+                    } }
+                    Text {
+                        text: AppPrefsState.stt-badge-text;
+                        font-size: 10.5px;
+                        font-weight: 600;
+                        color: AppPrefsState.stt-badge-tone == 1 ? Theme.accent : (AppPrefsState.stt-badge-tone == 2 ? Theme.success : Theme.text-muted);
+                        vertical-alignment: center;
+                    }
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { AppPrefsState.cycle-stt-route-mode(); }
+                }
             }
         }
         Rectangle { height: 1px; background: Theme.border; }

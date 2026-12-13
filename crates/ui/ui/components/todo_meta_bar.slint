@@ -1,7 +1,7 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
-import { SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
+import { SegmentedBar, SegmentedBtn } from "form_controls.slint";
 
 export component TodoMetaBar inherits Rectangle {
     in property <bool> narrow: false;
@@ -32,10 +32,10 @@ export component TodoMetaBar inherits Rectangle {
 
         HorizontalLayout {
             alignment: space-between;
-            spacing: 4px;
+            spacing: 6px;
             HorizontalLayout {
                 horizontal-stretch: 0;
-                spacing: 4px;
+                spacing: 5px;
                 FluentButton {
                     label: root.completed ? I18n.todo-status-done : I18n.todo-status-active;
                     has-icon: true;
@@ -44,21 +44,42 @@ export component TodoMetaBar inherits Rectangle {
                     compact: true;
                     clicked => { root.toggle-completed(); }
                 }
-                if root.due-label != "" : VerticalLayout {
+                if root.due-label != "" : HorizontalLayout {
                     horizontal-stretch: 0;
-                    alignment: center;
-                    Rectangle {
-                        height: 21px;
-                        background: Colors.transparent;
-                        StatusBadge {
-                            text: root.due-label;
-                            tone: root.completed ? 2 : (root.due-overdue ? 4 : 1);
-                        }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.open-due-picker(); }
+                    spacing: 2px;
+                    VerticalLayout {
+                        horizontal-stretch: 0;
+                        alignment: center;
+                        Rectangle {
+                            height: 22px;
+                            background: Colors.transparent;
+                            StatusBadge {
+                                text: root.due-label;
+                                tone: root.completed ? 2 : (root.due-overdue ? 4 : 1);
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-due-picker(); }
+                            }
                         }
                     }
+                    FluentButton {
+                        has-icon: true;
+                        icon: @image-url("../icons/close.svg");
+                        compact: true;
+                        flat: true;
+                        tooltip: I18n.todo-due-clear;
+                        clicked => { root.set-due-preset("clear"); }
+                    }
+                }
+                if root.due-label == "" : FluentButton {
+                    label: I18n.todo-set-due;
+                    has-icon: true;
+                    icon: @image-url("../icons/calendar.svg");
+                    compact: true;
+                    flat: true;
+                    tooltip: I18n.tt-due-calendar;
+                    clicked => { root.open-due-picker(); }
                 }
                 if !root.narrow : SegmentedBar {
                     SegmentedBtn { label: "—"; active: root.priority == 0; clicked => { root.set-priority(0); } }
@@ -82,115 +103,12 @@ export component TodoMetaBar inherits Rectangle {
             }
         }
 
-        if !root.narrow : HorizontalLayout {
-            alignment: space-between;
-            spacing: 4px;
-            HorizontalLayout {
-                horizontal-stretch: 0;
-                spacing: 2px;
-                FluentButton { label: I18n.todo-due-today; compact: true; flat: true; clicked => { root.set-due-preset("today_evening"); } }
-                FluentButton { label: I18n.todo-due-tomorrow; compact: true; flat: true; clicked => { root.set-due-preset("tomorrow_morning"); } }
-                FluentButton { label: I18n.todo-due-1h; compact: true; flat: true; clicked => { root.set-due-preset("plus_1h"); } }
-                FluentButton { label: I18n.todo-due-1w; compact: true; flat: true; clicked => { root.set-due-preset("plus_1w"); } }
-                FluentButton { label: I18n.todo-due-1m; compact: true; flat: true; clicked => { root.set-due-preset("plus_1m"); } }
-                if root.due-label != "" : FluentButton { label: I18n.todo-due-clear; compact: true; flat: true; clicked => { root.set-due-preset("clear"); } }
-            }
-            HorizontalLayout {
-                horizontal-stretch: 0;
-                spacing: 4px;
-                Text { text: I18n.todo-custom-lbl; font-size: 10.5px; color: Theme.text-dim; vertical-alignment: center; }
-                FluentButton {
-                    has-icon: true;
-                    icon: @image-url("../icons/calendar.svg");
-                    compact: true;
-                    flat: true;
-                    tooltip: I18n.tt-due-calendar;
-                    clicked => { root.open-due-picker(); }
-                }
-                StyledInput {
-                    width: 88px;
-                    compact: true;
-                    font-size: 11px;
-                    text <=> root.custom-date;
-                    placeholder-text: I18n.ph-due-date;
-                    accepted => { root.set-custom-due(root.custom-date, root.custom-time); }
-                }
-                StyledInput {
-                    width: 56px;
-                    compact: true;
-                    font-size: 11px;
-                    text <=> root.custom-time;
-                    placeholder-text: I18n.ph-due-time;
-                    accepted => { root.set-custom-due(root.custom-date, root.custom-time); }
-                }
-                FluentButton {
-                    has-icon: true;
-                    icon: @image-url("../icons/check.svg");
-                    accent: true;
-                    compact: true;
-                    tooltip: I18n.tt-due-apply;
-                    clicked => { root.set-custom-due(root.custom-date, root.custom-time); }
-                }
-            }
-        }
-
-        if root.narrow : VerticalLayout {
-            spacing: 4px;
-            HorizontalLayout {
-                alignment: start;
-                spacing: 2px;
-                FluentButton { label: I18n.todo-due-today; compact: true; flat: true; clicked => { root.set-due-preset("today_evening"); } }
-                FluentButton { label: I18n.todo-due-tomorrow; compact: true; flat: true; clicked => { root.set-due-preset("tomorrow_morning"); } }
-                FluentButton { label: I18n.todo-due-1h; compact: true; flat: true; clicked => { root.set-due-preset("plus_1h"); } }
-                FluentButton { label: I18n.todo-due-1w; compact: true; flat: true; clicked => { root.set-due-preset("plus_1w"); } }
-                FluentButton { label: I18n.todo-due-1m; compact: true; flat: true; clicked => { root.set-due-preset("plus_1m"); } }
-                if root.due-label != "" : FluentButton { label: I18n.todo-due-clear; compact: true; flat: true; clicked => { root.set-due-preset("clear"); } }
-            }
-            SegmentedBar {
-                SegmentedBtn { label: I18n.todo-rep-none; active: root.repeat-mode == ""; clicked => { root.set-repeat("none"); } }
-                SegmentedBtn { label: I18n.todo-rep-daily; active: root.repeat-mode == "daily"; accent-active: true; clicked => { root.set-repeat("daily"); } }
-                SegmentedBtn { label: I18n.todo-rep-weekly; active: root.repeat-mode == "weekly"; accent-active: true; clicked => { root.set-repeat("weekly"); } }
-                SegmentedBtn { label: I18n.todo-rep-monthly; active: root.repeat-mode == "monthly"; accent-active: true; clicked => { root.set-repeat("monthly"); } }
-                SegmentedBtn { label: I18n.todo-rep-yearly; active: root.repeat-mode == "yearly"; accent-active: true; clicked => { root.set-repeat("yearly"); } }
-            }
-            HorizontalLayout {
-                alignment: start;
-                spacing: 5px;
-                Text { text: I18n.todo-custom-lbl; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
-                FluentButton {
-                    has-icon: true;
-                    icon: @image-url("../icons/calendar.svg");
-                    compact: true;
-                    flat: true;
-                    tooltip: I18n.tt-due-calendar;
-                    clicked => { root.open-due-picker(); }
-                }
-                StyledInput {
-                    width: 96px;
-                    compact: true;
-                    font-size: 11px;
-                    text <=> root.custom-date;
-                    placeholder-text: I18n.ph-due-date;
-                    accepted => { root.set-custom-due(root.custom-date, root.custom-time); }
-                }
-                StyledInput {
-                    width: 60px;
-                    compact: true;
-                    font-size: 11px;
-                    text <=> root.custom-time;
-                    placeholder-text: I18n.ph-due-time;
-                    accepted => { root.set-custom-due(root.custom-date, root.custom-time); }
-                }
-                FluentButton {
-                    label: I18n.btn-apply;
-                    has-icon: true;
-                    icon: @image-url("../icons/check.svg");
-                    accent: true;
-                    compact: true;
-                    tooltip: I18n.tt-due-apply;
-                    clicked => { root.set-custom-due(root.custom-date, root.custom-time); }
-                }
-            }
+        if root.narrow : SegmentedBar {
+            SegmentedBtn { label: I18n.todo-rep-none; active: root.repeat-mode == ""; clicked => { root.set-repeat("none"); } }
+            SegmentedBtn { label: I18n.todo-rep-daily; active: root.repeat-mode == "daily"; accent-active: true; clicked => { root.set-repeat("daily"); } }
+            SegmentedBtn { label: I18n.todo-rep-weekly; active: root.repeat-mode == "weekly"; accent-active: true; clicked => { root.set-repeat("weekly"); } }
+            SegmentedBtn { label: I18n.todo-rep-monthly; active: root.repeat-mode == "monthly"; accent-active: true; clicked => { root.set-repeat("monthly"); } }
+            SegmentedBtn { label: I18n.todo-rep-yearly; active: root.repeat-mode == "yearly"; accent-active: true; clicked => { root.set-repeat("yearly"); } }
         }
     }
 }

@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
+import { AppPrefsState } from "../app_prefs_state.slint";
 import { AppUpdateState } from "../update_state.slint";
 import { TooltipState } from "tooltip_overlay.slint";
 
@@ -294,6 +295,7 @@ export component DesktopStatusBar inherits Rectangle {
     callback open-gemini-settings();
     callback open-integrity-settings();
     callback open-update-settings();
+    callback cycle-microphone();
     callback cycle-sidebar-mode();
 
     height: 30px;
@@ -359,18 +361,28 @@ export component DesktopStatusBar inherits Rectangle {
                     }
                 }
 
-                if root.width >= 1020px : HorizontalLayout {
+                if root.width >= 1020px : Rectangle {
                     horizontal-stretch: 1;
-                    spacing: 5px;
-                    alignment: start;
-                    VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon { source: @image-url("../icons/mic.svg"); size: 12px; tint: Theme.text-dim; } }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: root.mic-status-text;
-                        font-size: 11px;
-                        color: Theme.text-muted;
-                        vertical-alignment: center;
-                        overflow: elide;
+                    border-radius: 4px;
+                    background: mta.has-hover ? Theme.bg-hover : Colors.transparent;
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        spacing: 5px;
+                        alignment: start;
+                        VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon { source: @image-url("../icons/mic.svg"); size: 12px; tint: mta.has-hover ? Theme.accent : Theme.text-dim; } }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.mic-status-text;
+                            font-size: 11px;
+                            color: mta.has-hover ? Theme.text : Theme.text-muted;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                    mta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.cycle-microphone(); }
                     }
                 }
             }
@@ -381,40 +393,33 @@ export component DesktopStatusBar inherits Rectangle {
                 alignment: end;
 
                 VerticalLayout { horizontal-stretch: 0; alignment: center; Rectangle {
-                    height: 21px;
-                    border-radius: 10px;
-                    border-width: 1px;
-                    border-color: root.gemini-key-state == 2 ? Theme.success
-                        : (root.gemini-key-state == 3 ? Theme.danger
-                        : (root.gemini-key-state == 1 ? Theme.accent : Theme.border));
-                    background: root.gemini-key-state == 2 ? Theme.success-bg
-                        : (root.gemini-key-state == 3 ? Theme.danger-bg
-                        : (root.gemini-key-state == 1 ? Theme.accent-soft : Theme.bg-input));
-                    HorizontalLayout {
-                        padding-left: 7px;
-                        padding-right: 7px;
-                        spacing: 4px;
-                        alignment: center;
-                        VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon {
-                            source: @image-url("../icons/sparkles.svg");
-                            size: 11px;
-                            tint: root.gemini-key-state == 2 ? Theme.success
-                                : (root.gemini-key-state == 3 ? Theme.danger
-                                : (root.gemini-key-state == 1 ? Theme.accent : Theme.text-muted));
-                        } }
-                        Text {
-                            text: root.gemini-status-short;
-                            font-size: 10px;
-                            font-weight: 600;
-                            color: root.gemini-key-state == 2 ? Theme.success
-                                : (root.gemini-key-state == 3 ? Theme.danger
-                                : (root.gemini-key-state == 1 ? Theme.accent : Theme.text-muted));
-                            vertical-alignment: center;
-                        }
+                    height: 21px; background: Colors.transparent;
+                    StatusBadge {
+                        text: AppPrefsState.stt-badge-text;
+                        has-icon: true;
+                        icon: AppPrefsState.stt-route-mode == "local" ? @image-url("../icons/lock.svg") : @image-url("../icons/mic.svg");
+                        tone: AppPrefsState.stt-badge-tone;
                     }
-                    TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.open-gemini-settings(); }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.open-gemini-settings(); } }
+                } }
+
+                if root.width >= 920px : VerticalLayout { horizontal-stretch: 0; alignment: center; HorizontalLayout {
+                    spacing: 3px;
+                    Rectangle {
+                        height: 21px; background: Colors.transparent;
+                        StatusBadge {
+                            text: (AppPrefsState.llm-server-running ? "● " : "") + AppPrefsState.llm-badge-text;
+                            has-icon: true;
+                            icon: @image-url("../icons/sparkles.svg");
+                            tone: AppPrefsState.llm-badge-tone;
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.open-gemini-settings(); } }
+                    }
+                    if AppPrefsState.llm-server-running : FluentButton {
+                        has-icon: true; icon: @image-url("../icons/stop.svg");
+                        danger: true; compact: true;
+                        tooltip: I18n.en ? "Unload local LLM from RAM/VRAM" : "Выгрузить локальную LLM из памяти";
+                        clicked => { AppPrefsState.unload-local-llm-now(); }
                     }
                 } }
 

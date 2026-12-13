@@ -3,8 +3,14 @@ use crate::state::AppState;
 use chrono::Utc;
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
-use voicenote_core::{generate_joplin_id, LocalLlmGpuBackend, LocalLlmProvider, Note, NoteRevision};
-use voicenote_infra::{save_json_atomic, shutdown_local_llm_server};
+use voicenote_core::{
+    generate_joplin_id, Language, LocalLlmGpuBackend, LocalLlmProvider, LocalLlmUsageMode, Note,
+    NoteRevision, OfflineSttMode,
+};
+use voicenote_infra::{
+    list_local_llm_models, local_llm_active_offload_label, local_llm_server_running_info,
+    resolve_active_offline_model_id, save_json_atomic, shutdown_local_llm_server,
+};
 use voicenote_platform::copy_text_to_clipboard;
 use voicenote_ui::{AppPrefsState, DiagnosticsState, MainWindow};
 
@@ -103,6 +109,64 @@ pub fn bind_app_prefs_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         refresh(&st, &w);
     });
 
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_cycle_stt_route_mode(move || {
+        if let Ok(mut s) = st.lock() {
+            let en = s.config.language == Language::En;
+            let next = match s.config.audio.offline_mode {
+                OfflineSttMode::Hybrid => OfflineSttMode::LocalEngine,
+                OfflineSttMode::LocalEngine => OfflineSttMode::QueueOnly,
+                OfflineSttMode::QueueOnly => OfflineSttMode::Hybrid,
+            };
+            s.config.audio.offline_mode = next;
+            s.bump_config_rev();
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+            let msg = match next {
+                OfflineSttMode::LocalEngine => {
+                    if en {
+                        "Voice engine: Local offline only"
+                    } else {
+                        "Движок речи: Только локально (офлайн)"
+                    }
+                }
+                OfflineSttMode::QueueOnly => {
+                    if en {
+                        "Voice engine: Cloud (Gemini)"
+                    } else {
+                        "Движок речи: Облако (Gemini)"
+                    }
+                }
+                OfflineSttMode::Hybrid => {
+                    if en {
+                        "Voice engine: Auto (Gemini → Local)"
+                    } else {
+                        "Движок речи: Авто (Gemini → Локально)"
+                    }
+                }
+            };
+            s.set_toast(msg, None);
+        }
+        refresh(&st, &w);
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_unload_local_llm_now(move || {
+        shutdown_local_llm_server();
+        if let Ok(mut s) = st.lock() {
+            let en = s.config.language == Language::En;
+            s.push_log("[llm] Локальная LLM выгружена из памяти пользователем");
+            s.set_toast(
+                if en {
+                    "Local LLM unloaded from RAM/VRAM"
+                } else {
+                    "Локальная LLM выгружена из памяти"
+                },
+                None,
+            );
+        }
+        refresh(&st, &w);
+    });
+
     let diag = ui.global::<DiagnosticsState>();
     let (st, w) = (state.clone(), weak.clone());
     diag.on_copy_bottleneck_report(move || {
@@ -159,4 +223,212 @@ pub fn maybe_snapshot_note_revision(s: &mut AppState, note: &Note, origin: &str,
         s.last_revision_at.insert(note.id.clone(), now_ms);
         let _ = s.store.prune_revisions_older_than(s.config.revision_retention_days);
     }
+}
+
+fn short_offline_stt_label(model_id: &str, en: bool) -> String {
+    let low = model_id.to_ascii_lowercase();
+    if low.contains("gigaam") {
+        "GigaAM".into()
+    } else if low.contains("parakeet") {
+        "Parakeet".into()
+    } else if low.contains("whisper") {
+        "Whisper".into()
+    } else if low.contains("vosk") {
+        "Vosk".into()
+    } else if low == "os-system-stt" {
+        if en { "OS STT" } else { "ОС" }.into()
+    } else {
+        model_id.chars().take(12).collect()
+    }
+}
+
+fn short_local_llm_label(state: &AppState, en: bool) -> String {
+    let cfg = &state.config.local_llm;
+    if cfg.provider == LocalLlmProvider::ExternalApi {
+        let m = cfg.external_model_name.trim();
+        if m.is_empty() {
+            return "Ollama/API".into();
+        }
+        return m.split(':').next().unwrap_or(m).chars().take(14).collect();
+    }
+    let models = list_local_llm_models(&state.platform.paths().models_dir, &cfg.custom_gguf_path);
+    let active = models
+        .iter()
+        .find(|m| m.installed && m.id == cfg.active_model_id)
+        .or_else(|| models.iter().find(|m| m.installed));
+    if let Some(m) = active {
+        let name = m.display_name.split('(').next().unwrap_or(&m.display_name).trim();
+        return name.chars().take(14).collect();
+    }
+    if en { "Local" } else { "Лок." }.into()
+}
+
+/// Projects active STT & LLM engine indicators (Cloud / Auto / Local) and live llama-server
+/// status into `AppPrefsState` for instant visibility in the status bar, capture bar, and player.
+pub fn project_engine_badges_to_ui(state: &AppState, ui: &MainWindow) {
+    let en = state.config.language == Language::En;
+    let g = ui.global::<AppPrefsState>();
+    let has_gemini = !state.gemini_api_key.trim().is_empty();
+    let gemini_ok = state.gemini_key_state == 2;
+    let gemini_err = state.gemini_key_state == 3;
+
+    let raw_models = state.model_manager.list_models();
+    let active_offline_id = resolve_active_offline_model_id(
+        &raw_models,
+        &state.config.audio.preferred_offline_model_id,
+    );
+    let offline_label = if active_offline_id.is_empty() {
+        None
+    } else {
+        Some(short_offline_stt_label(&active_offline_id, en))
+    };
+
+    let (route_key, chip_lbl, stt_badge, stt_tone, retrans_tt) = match state.config.audio.offline_mode {
+        OfflineSttMode::LocalEngine => {
+            let chip = if en { "Local" } else { "Локально" };
+            if let Some(ref name) = offline_label {
+                let badge = if en {
+                    format!("STT: {name} (local)")
+                } else {
+                    format!("STT: {name} (лок.)")
+                };
+                let tt = if en {
+                    format!("Retranscribe locally via {name}")
+                } else {
+                    format!("Перераспознать локально через {name}")
+                };
+                ("local", chip, badge, 1, tt)
+            } else {
+                let badge = if en { "STT: no local model" } else { "STT: нет офлайн-модели" }.into();
+                let tt = if en { "Download an offline STT model in Settings" } else { "Установите офлайн-модель STT в Настройках" }.into();
+                ("local", chip, badge, 3, tt)
+            }
+        }
+        OfflineSttMode::QueueOnly => {
+            let chip = if en { "Cloud" } else { "Облако" };
+            let (badge, tone) = if gemini_ok {
+                ("STT: Gemini".into(), 2)
+            } else if gemini_err {
+                (if en { "STT: Gemini error" } else { "STT: ошибка Gemini" }.into(), 4)
+            } else if has_gemini {
+                ("STT: Gemini".into(), 0)
+            } else {
+                (if en { "STT: no Gemini key" } else { "STT: нет ключа" }.into(), 3)
+            };
+            let tt = if en {
+                "Retranscribe via Gemini (cloud)"
+            } else {
+                "Перераспознать через Gemini (облако)"
+            }
+            .into();
+            ("queue", chip, badge, tone, tt)
+        }
+        OfflineSttMode::Hybrid => {
+            let chip = if en { "Auto" } else { "Авто" };
+            if has_gemini {
+                let badge = match offline_label {
+                    Some(ref name) => format!("STT: Gemini → {name}"),
+                    None => "STT: Gemini".into(),
+                };
+                let tone = if gemini_ok { 2 } else if gemini_err { 3 } else { 0 };
+                let tt = match offline_label {
+                    Some(ref name) if en => format!("Retranscribe: Auto (Gemini → {name})"),
+                    Some(ref name) => format!("Перераспознать: Авто (Gemini → {name})"),
+                    None if en => "Retranscribe via Gemini (cloud)".into(),
+                    None => "Перераспознать через Gemini (облако)".into(),
+                };
+                ("hybrid", chip, badge, tone, tt)
+            } else if let Some(ref name) = offline_label {
+                let badge = if en {
+                    format!("STT: {name} (local)")
+                } else {
+                    format!("STT: {name} (лок.)")
+                };
+                let tt = if en {
+                    format!("Retranscribe locally via {name}")
+                } else {
+                    format!("Перераспознать локально через {name}")
+                };
+                ("hybrid", chip, badge, 1, tt)
+            } else {
+                let badge = if en { "STT: not configured" } else { "STT: не настроен" }.into();
+                let tt = if en { "Configure Gemini or offline STT in Settings" } else { "Настройте Gemini или офлайн-STT" }.into();
+                ("hybrid", chip, badge, 3, tt)
+            }
+        }
+    };
+
+    g.set_stt_route_mode(route_key.into());
+    g.set_stt_route_chip_label(chip_lbl.into());
+    g.set_stt_badge_text(stt_badge.into());
+    g.set_stt_badge_tone(stt_tone);
+    g.set_stt_retranscribe_tooltip(retrans_tt.into());
+
+    let running_info = local_llm_server_running_info();
+    let server_running = running_info.is_some();
+    let short_llm = short_local_llm_label(state, en);
+    let ai_pfx = if en { "AI" } else { "ИИ" };
+
+    let (llm_badge, llm_tone) = match state.config.local_llm.usage_mode {
+        LocalLlmUsageMode::Off => {
+            if gemini_ok {
+                (format!("{ai_pfx}: Gemini"), 2)
+            } else if gemini_err {
+                (
+                    if en { "AI: Gemini error" } else { "ИИ: ошибка Gemini" }.into(),
+                    4,
+                )
+            } else if has_gemini {
+                (format!("{ai_pfx}: Gemini"), 0)
+            } else {
+                (
+                    if en { "AI: no key" } else { "ИИ: нет ключа" }.into(),
+                    0,
+                )
+            }
+        }
+        LocalLlmUsageMode::Always => {
+            let hw = if state.config.local_llm.provider == LocalLlmProvider::EmbeddedLlamaServer {
+                if server_running {
+                    let off = local_llm_active_offload_label();
+                    if off.contains("GPU") { " · GPU" } else { " · CPU" }
+                } else {
+                    ""
+                }
+            } else {
+                " · API"
+            };
+            (format!("{ai_pfx}: {short_llm}{hw}"), 1)
+        }
+        LocalLlmUsageMode::OfflineFallback => {
+            let lbl = if has_gemini {
+                if en {
+                    format!("{ai_pfx}: Auto ({short_llm})")
+                } else {
+                    format!("{ai_pfx}: Авто ({short_llm})")
+                }
+            } else {
+                format!("{ai_pfx}: {short_llm}")
+            };
+            let tone = if gemini_ok { 2 } else { 1 };
+            (lbl, tone)
+        }
+    };
+
+    let server_tt = if let Some((port, model)) = running_info {
+        if en {
+            format!("Local LLM running on 127.0.0.1:{port} ({model}) · click to open settings")
+        } else {
+            format!("Локальная LLM активна на 127.0.0.1:{port} ({model}) · клик для настроек")
+        }
+    } else if en {
+        "Active AI engine · click to configure".into()
+    } else {
+        "Активный ИИ-движок · клик для настройки".into()
+    };
+
+    g.set_llm_badge_text(llm_badge.into());
+    g.set_llm_badge_tone(llm_tone);
+    g.set_llm_server_running(server_running);
+    g.set_llm_server_tooltip(server_tt.into());
 }
