@@ -73,7 +73,9 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
         .into(),
     );
     ui.set_mic_status_text(state.config.windows.selected_microphone.clone().into());
-    ui.set_app_version(format!("v{}", env!("CARGO_PKG_VERSION")).into());
+    ui.set_app_version(
+        voicenote_core::current_version_display(env!("CARGO_PKG_VERSION")).into(),
+    );
     ui.set_data_path_display(state.platform.display_data_path().into());
     ui.set_changelog_text(SharedString::from(EMBEDDED_CHANGELOG));
     ui.set_event_log_text(state.event_log.join("\n").into());

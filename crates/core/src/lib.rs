@@ -103,8 +103,10 @@ pub use table_types_extra::{
     TableViewMemory, WorkbookViewPosition,
 };
 pub use update::{
-    default_github_update_repo, default_github_update_repo_string, is_newer_version,
-    normalize_github_repo, parse_checksums_txt, parse_semver_tuple, LatestReleaseInfo,
+    current_build_num, current_build_sha, current_is_dev_build, current_version_display,
+    default_github_update_repo, default_github_update_repo_string, is_candidate_newer,
+    is_newer_version, normalize_github_repo, parse_checksums_txt, parse_release_candidate_meta,
+    parse_semver_tuple, CurrentBuildInfo, LatestReleaseInfo, ParsedCandidateMeta,
     UpdateCheckOutcome, UpdatePhase, UpdatePlatform, FALLBACK_GITHUB_UPDATE_REPO,
 };
 pub use widget::{

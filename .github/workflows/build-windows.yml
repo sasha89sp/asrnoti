@@ -33,6 +33,9 @@ jobs:
         shell: pwsh
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
+          ASRQ_BUILD_SHA: ${{ github.sha }}
+          ASRQ_BUILD_NUM: ${{ github.run_number }}
+          ASRQ_IS_RELEASE_TAG: "false"
         run: |
           $cargoArgs = @("build", "--release", "--package", "voicenote-app", "--bin", "voicenote", "--target", "x86_64-pc-windows-msvc")
           if ("${{ inputs.enable_sqlcipher }}" -eq "true") {

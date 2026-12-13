@@ -1,6 +1,6 @@
 project: AsrQ
 version: 0.8.1
-current_step: 41
+current_step: 42
 step_status: completed
 last_updated: "2026-12-13"
 
@@ -317,15 +317,22 @@ completed_milestones:
       - "Видимость активных движков STT и LLM (app_prefs_state.slint, prefs_controller.rs, presenter.rs, widgets.slint, quick_capture_bar.slint, mobile_chrome.slint, editor_bars.slint, app_window.slint): кликабельные бейджи STT и ИИ в DesktopStatusBar (с индикатором ● и кнопкой выгрузки ⏹ для запущенного llama-server), кликабельный микрофон, 1-клик переключатель Авто/Локально/Облако в QuickCaptureBar, кликабельный бейдж STT в MobileAppStatusBar и подсказка активного движка на «Перераспознать»"
       - "Исправления визуала по скриншоту: 2-строчная панель фильтров списка заметок без наложения (notes_view.slint), заметное выделение выбранной карточки 3px акцентной полосой и Theme.accent-soft (note_card.slint), компактная 1-строчная панель задач TodoMetaBar с календарём (todo_meta_bar.slint) и переименование переключателя версий редактора в «Умный | Оригинал» (note_editor.slint, i18n.slint)"
 
+  - id: step_42_dev_prerelease_self_updates
+    title: "Поддержка скачивания и самообновления промежуточных сборок (Релизы + Dev)"
+    deliverables:
+      - "Core (crates/core/src/update.rs, config.rs, config_sync.rs): добавлены настройка github_update_include_prereleases (по умолчанию true, синхронизируется в PortableSyncConfig), локальный маркер last_installed_update_id, чтение вшитых в CI ASRQ_BUILD_SHA/ASRQ_BUILD_NUM/ASRQ_IS_RELEASE_TAG, парсер dev-сборок parse_release_candidate_meta и защита от циклического обновления is_candidate_newer"
+      - "Infra (crates/infra/src/self_update.rs): check_latest_github_release переведён на GET /releases?per_page=15 с поддержкой стабильных и dev-релизов, ранжированием по наличию бинарника+checksums.txt / semver / времени обновления ассета и понятными сообщениями при отсутствии стабильных релизов"
+      - "App & UI (update_state.slint, settings_about_card.slint, widgets.slint, update_controller.rs, update_worker.rs, presenter.rs): переключатель канала «Только релизы | Релизы + Dev», бейдж DEV, сохранение last_installed_update_id перед установкой и чистое отображение v0.8.1-dev.N"
+      - "CI (.github/workflows/build-android.yml, build-windows.yml): проброс ASRQ_BUILD_SHA/NUM/IS_RELEASE_TAG во все сборки, монотонный Android versionCode для соседних dev-APK и автозаполнение заголовка/описания коммитов в пререлизе dev-latest"
+
 next_step:
   id: ci_build_and_release
-  title: "Сборка и релиз AsrQ v0.8.1 через GitHub Actions"
+  title: "Сборка и проверка обновлений AsrQ v0.8.1 / dev-latest через GitHub Actions"
   tasks:
-    - "Запушить изменения и дождаться зелёных сборок build-windows, build-android и build-macos"
-    - "Проверить прямой неархивированный AsrQ-android.apk в GitHub Releases (пререлиз dev-latest)"
-    - "Добавить 4 секрета GitHub Actions (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS, ANDROID_KEY_PASS) для постоянной подписи Android APK при обновлениях"
+    - "Запушить изменения и убедиться, что репозиторий sasha89sp/asrnoti открыт (Public) для анонимного доступа GitHub Releases API"
+    - "Проверить самообновление на промежуточную сборку dev-latest в «Настройки → Общие» / «Диагностика → О программе»"
 
 verification_notes:
-  - "Все этапы по Шаг 41 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin, CI и Slint UI."
+  - "Все этапы по Шаг 42 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin, CI и Slint UI."
   - "Все файлы .rs, .slint и .kt проверены на соответствие лимиту <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, валидные XML/YAML и согласованные колбэки."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc, Android NDK и macOS SDK; финальная компиляция и прогон Rust-тестов выполняются в GitHub Actions ([ENV-001])."

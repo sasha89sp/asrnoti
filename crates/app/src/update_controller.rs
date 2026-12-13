@@ -12,7 +12,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use voicenote_core::{
-    default_github_update_repo, normalize_github_repo, Language, LatestReleaseInfo, UpdatePhase,
+    current_version_display, default_github_update_repo, normalize_github_repo, CurrentBuildInfo,
+    Language, LatestReleaseInfo, UpdatePhase,
 };
 use voicenote_infra::{save_json_atomic, AudioCaptureController, StreamingRecorder};
 use voicenote_platform::{copy_text_to_clipboard, open_url_in_browser};
@@ -90,7 +91,8 @@ pub fn project_update_to_ui(state: &AppState, ui: &MainWindow) {
     });
 
     g.set_default_repo(default_github_update_repo().into());
-    g.set_current_version(env!("CARGO_PKG_VERSION").into());
+    g.set_current_version(current_version_display(env!("CARGO_PKG_VERSION")).into());
+    g.set_include_prereleases(state.config.github_update_include_prereleases);
     g.set_is_en(en);
     g.set_phase(effective_phase(state).as_str().into());
     g.set_error_text(state.update.error_text.clone().into());
@@ -100,10 +102,12 @@ pub fn project_update_to_ui(state: &AppState, ui: &MainWindow) {
 
     if let Some(ref rel) = state.update.latest_release {
         g.set_latest_version(rel.version.clone().into());
+        g.set_latest_is_prerelease(rel.is_prerelease);
         g.set_release_notes(rel.notes_markdown.trim().into());
         g.set_release_url(rel.release_url.clone().into());
     } else {
         g.set_latest_version("".into());
+        g.set_latest_is_prerelease(false);
         g.set_release_notes("".into());
         let fallback_url = if state.config.github_update_repo.trim().is_empty() {
             String::new()
@@ -300,6 +304,11 @@ pub fn bind_update_callbacks(
                     .into();
                     Some((
                         s.config.github_update_repo.clone(),
+                        CurrentBuildInfo::from_compile_env(
+                            env!("CARGO_PKG_VERSION"),
+                            &s.config.last_installed_update_id,
+                        ),
+                        s.config.github_update_include_prereleases,
                         s.config.gemini.proxy_url.clone(),
                     ))
                 }
@@ -308,9 +317,33 @@ pub fn bind_update_callbacks(
             None
         };
         refresh(&st, &w);
-        if let Some((repo, proxy)) = task {
-            spawn_check_release(repo, proxy, false, st.clone(), w.clone());
+        if let Some((repo, build, inc_pre, proxy)) = task {
+            spawn_check_release(repo, build, inc_pre, proxy, false, st.clone(), w.clone());
         }
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_set_include_prereleases(move |include| {
+        if let Ok(mut s) = st.lock() {
+            let en = s.config.language == Language::En;
+            s.config.github_update_include_prereleases = include;
+            s.bump_config_rev();
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+            s.update.latest_release = None;
+            s.update.verified_artifact = None;
+            s.update.error_text.clear();
+            s.update.phase = UpdatePhase::Idle;
+            let msg = if include {
+                if en { "Update channel: Releases + Dev builds" } else { "Канал обновлений: Релизы + промежуточные (Dev)" }
+            } else if en {
+                "Update channel: Stable releases only"
+            } else {
+                "Канал обновлений: Только стабильные релизы"
+            };
+            s.update.status_text = msg.into();
+            s.set_toast(msg, None);
+        }
+        refresh(&st, &w);
     });
 
     let (st, w) = (state.clone(), weak.clone());
@@ -442,11 +475,19 @@ fn schedule_silent_startup_check(ui: &MainWindow, state: Arc<Mutex<AppState>>) {
             if repo.is_empty() || s.update.check_in_flight || s.update.install_in_flight {
                 None
             } else {
-                Some((repo, s.config.gemini.proxy_url.clone()))
+                Some((
+                    repo,
+                    CurrentBuildInfo::from_compile_env(
+                        env!("CARGO_PKG_VERSION"),
+                        &s.config.last_installed_update_id,
+                    ),
+                    s.config.github_update_include_prereleases,
+                    s.config.gemini.proxy_url.clone(),
+                ))
             }
         });
-        if let Some((repo, proxy)) = task {
-            spawn_check_release(repo, proxy, true, state.clone(), weak.clone());
+        if let Some((repo, build, inc_pre, proxy)) = task {
+            spawn_check_release(repo, build, inc_pre, proxy, true, state.clone(), weak.clone());
         }
     });
     std::mem::forget(timer);

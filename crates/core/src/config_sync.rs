@@ -52,6 +52,8 @@ pub struct PortableSyncConfig {
     pub webdav_backup_interval_hours: u16,
     #[serde(default = "crate::update::default_github_update_repo_string")]
     pub github_update_repo: String,
+    #[serde(default = "default_true")]
+    pub github_update_include_prereleases: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,6 +98,7 @@ impl AppConfig {
             webdav_backup_auto_upload: self.webdav.backup_auto_upload,
             webdav_backup_interval_hours: self.webdav.backup_interval_hours,
             github_update_repo: self.github_update_repo.clone(),
+            github_update_include_prereleases: self.github_update_include_prereleases,
         }
     }
 
@@ -128,6 +131,7 @@ impl AppConfig {
         self.webdav.backup_auto_upload = remote.webdav_backup_auto_upload;
         self.webdav.backup_interval_hours = remote.webdav_backup_interval_hours;
         self.github_update_repo = remote.github_update_repo.clone();
+        self.github_update_include_prereleases = remote.github_update_include_prereleases;
     }
 }
 

@@ -9,7 +9,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
-    AutostartMethod, Language, LatestReleaseInfo, UpdateCheckOutcome, UpdatePhase, UpdatePlatform,
+    current_version_display, AutostartMethod, CurrentBuildInfo, Language, LatestReleaseInfo,
+    UpdateCheckOutcome, UpdatePhase, UpdatePlatform,
 };
 use voicenote_infra::{
     check_latest_github_release, create_vnbak_backup, download_and_verify_update, save_json_atomic,
@@ -20,6 +21,8 @@ use voicenote_ui::{AppUpdateState, MainWindow};
 
 pub(crate) fn spawn_check_release(
     repo: String,
+    build: CurrentBuildInfo,
+    include_prereleases: bool,
     proxy: String,
     silent: bool,
     state: Arc<Mutex<AppState>>,
@@ -30,7 +33,8 @@ pub(crate) fn spawn_check_release(
         .spawn(move || {
             let res = check_latest_github_release(
                 &repo,
-                env!("CARGO_PKG_VERSION"),
+                &build,
+                include_prereleases,
                 &proxy,
                 UpdatePlatform::current(),
             );
@@ -41,41 +45,43 @@ pub(crate) fn spawn_check_release(
                     match res {
                         Ok(UpdateCheckOutcome::Available(info)) => {
                             let ver = info.version.clone();
+                            let dev_tag = if info.is_prerelease { " (dev)" } else { "" };
                             s.update.phase = UpdatePhase::Available;
                             s.update.error_text.clear();
                             s.update.verified_artifact = None;
                             s.update.latest_release = Some(info);
                             s.update.status_text = if en {
-                                format!("Update available: v{ver}")
+                                format!("Update available: {ver}{dev_tag}")
                             } else {
-                                format!("Доступно обновление: v{ver}")
+                                format!("Доступно обновление: {ver}{dev_tag}")
                             };
-                            s.push_log(format!("[update] Доступно обновление AsrQ v{ver}"));
+                            s.push_log(format!("[update] Доступно обновление AsrQ {ver}{dev_tag}"));
                             s.set_toast(
                                 if en {
-                                    format!("AsrQ v{ver} is available")
+                                    format!("AsrQ {ver} is available")
                                 } else {
-                                    format!("Доступно обновление AsrQ v{ver}")
+                                    format!("Доступно обновление AsrQ {ver}")
                                 },
                                 None,
                             );
                         }
                         Ok(UpdateCheckOutcome::UpToDate { latest_version, .. }) => {
+                            let cur_disp = current_version_display(env!("CARGO_PKG_VERSION"));
                             s.update.phase = UpdatePhase::UpToDate;
                             s.update.error_text.clear();
                             s.update.latest_release = None;
                             s.update.verified_artifact = None;
                             s.update.status_text = if en {
-                                format!("AsrQ v{} is up to date", env!("CARGO_PKG_VERSION"))
+                                format!("AsrQ {cur_disp} is up to date")
                             } else {
-                                format!("Установлена актуальная версия v{}", env!("CARGO_PKG_VERSION"))
+                                format!("Установлена актуальная версия {cur_disp}")
                             };
                             if !silent {
                                 s.set_toast(
                                     if en {
-                                        format!("Up to date (latest v{latest_version})")
+                                        format!("Up to date (latest {latest_version})")
                                     } else {
-                                        format!("Обновлений нет (актуальная v{latest_version})")
+                                        format!("Обновлений нет (актуальная {latest_version})")
                                     },
                                     None,
                                 );
@@ -246,6 +252,9 @@ pub(crate) fn finish_apply_verified_update(
             Err(err) => s.push_log(format!(
                 "[update] Предупреждение: бэкап перед обновлением не создан ({err})"
             )),
+        }
+        if let Some(ref rel) = s.update.latest_release {
+            s.config.last_installed_update_id = rel.release_identity.clone();
         }
         let _ = save_json_atomic(&paths.config_path, &s.config);
         Some((

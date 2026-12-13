@@ -3,8 +3,10 @@
 export global AppUpdateState {
     in-out property <string> repo-input: "sasha89sp/asrnoti";
     in-out property <string> default-repo: "sasha89sp/asrnoti";
-    in-out property <string> current-version: "0.8.1";
+    in-out property <string> current-version: "v0.8.1";
     in-out property <string> latest-version: "";
+    in-out property <bool> include-prereleases: true;
+    in-out property <bool> latest-is-prerelease: false;
     in-out property <string> phase: "idle";
     in-out property <string> status-text: "";
     in-out property <string> error-text: "";
@@ -21,4 +23,5 @@ export global AppUpdateState {
     callback open-release-url();
     callback save-repo(string);
     callback reset-repo();
+    callback set-include-prereleases(bool);
 }

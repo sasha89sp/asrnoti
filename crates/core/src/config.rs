@@ -437,6 +437,10 @@ pub struct AppConfig {
     pub android: AndroidConfig,
     #[serde(default = "crate::update::default_github_update_repo_string")]
     pub github_update_repo: String,
+    #[serde(default = "default_true")]
+    pub github_update_include_prereleases: bool,
+    #[serde(default)]
+    pub last_installed_update_id: String,
 }
 
 impl Default for AppConfig {
@@ -470,6 +474,8 @@ impl Default for AppConfig {
             windows: WindowsConfig::default(),
             android: AndroidConfig::default(),
             github_update_repo: crate::update::default_github_update_repo_string(),
+            github_update_include_prereleases: true,
+            last_installed_update_id: String::new(),
         }
     }
 }

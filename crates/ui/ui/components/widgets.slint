@@ -440,7 +440,7 @@ export component DesktopStatusBar inherits Rectangle {
                 if AppUpdateState.has-update : VerticalLayout { horizontal-stretch: 0; alignment: center; Rectangle {
                     height: 21px; border-radius: 10px; border-width: 1px; border-color: Theme.accent; background: Theme.accent-soft;
                     HorizontalLayout { padding-left: 7px; padding-right: 7px; alignment: center;
-                        Text { text: "↑ v" + AppUpdateState.latest-version; font-size: 10px; font-weight: 700; color: Theme.accent; vertical-alignment: center; }
+                        Text { text: "↑ " + AppUpdateState.latest-version; font-size: 10px; font-weight: 700; color: Theme.accent; vertical-alignment: center; }
                     }
                     TouchArea { mouse-cursor: pointer; clicked => { root.open-update-settings(); } }
                 } }

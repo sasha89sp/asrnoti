@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use thiserror::Error;
 use voicenote_core::{
-    is_newer_version, normalize_github_repo, parse_checksums_txt, LatestReleaseInfo,
-    UpdateCheckOutcome, UpdatePlatform,
+    is_candidate_newer, normalize_github_repo, parse_checksums_txt, parse_release_candidate_meta,
+    CurrentBuildInfo, LatestReleaseInfo, UpdateCheckOutcome, UpdatePlatform,
 };
 
 #[derive(Debug, Error)]
@@ -41,11 +41,15 @@ pub enum UpdateError {
 struct GhReleaseDto {
     tag_name: String,
     #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
     html_url: String,
     #[serde(default)]
     body: Option<String>,
     #[serde(default)]
     published_at: Option<String>,
+    #[serde(default)]
+    created_at: Option<String>,
     #[serde(default)]
     draft: bool,
     #[serde(default)]
@@ -60,6 +64,8 @@ struct GhAssetDto {
     browser_download_url: String,
     #[serde(default)]
     size: u64,
+    #[serde(default)]
+    updated_at: Option<String>,
 }
 
 fn build_http_client(proxy_url: &str, timeout_secs: u64) -> Result<Client, UpdateError> {
@@ -77,9 +83,19 @@ fn build_http_client(proxy_url: &str, timeout_secs: u64) -> Result<Client, Updat
         .map_err(|e| UpdateError::Http(e.to_string()))
 }
 
+fn effective_release_timestamp<'a>(dto: &'a GhReleaseDto, asset: Option<&'a GhAssetDto>) -> &'a str {
+    asset
+        .and_then(|a| a.updated_at.as_deref())
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| dto.published_at.as_deref().filter(|s| !s.trim().is_empty()))
+        .or_else(|| dto.created_at.as_deref().filter(|s| !s.trim().is_empty()))
+        .unwrap_or("")
+}
+
 pub fn check_latest_github_release(
     raw_repo: &str,
-    current_version: &str,
+    current: &CurrentBuildInfo,
+    include_prereleases: bool,
     proxy_url: &str,
     platform: UpdatePlatform,
 ) -> Result<UpdateCheckOutcome, UpdateError> {
@@ -92,7 +108,7 @@ pub fn check_latest_github_release(
         .ok_or(UpdateError::UnsupportedPlatform)?;
 
     let client = build_http_client(proxy_url, 20)?;
-    let api_url = format!("https://api.github.com/repos/{repo_slug}/releases/latest");
+    let api_url = format!("https://api.github.com/repos/{repo_slug}/releases?per_page=15");
     let resp = client
         .get(&api_url)
         .header("Accept", "application/vnd.github+json")
@@ -104,7 +120,7 @@ pub fn check_latest_github_release(
     if !status.is_success() {
         let body = resp.text().unwrap_or_default();
         let detail = if status.as_u16() == 404 {
-            "релизы ещё не опубликованы или репозиторий не найден".into()
+            "репозиторий не найден или он приватный (для обновлений без токена нужен публичный репозиторий)".into()
         } else if status.as_u16() == 403 && body.to_lowercase().contains("rate limit") {
             "превышен лимит запросов GitHub API (попробуйте позже)".into()
         } else {
@@ -116,54 +132,94 @@ pub fn check_latest_github_release(
         });
     }
 
-    let dto: GhReleaseDto = resp
+    let releases: Vec<GhReleaseDto> = resp
         .json()
         .map_err(|e| UpdateError::Http(format!("Некорректный JSON GitHub API: {e}")))?;
 
-    if dto.draft || dto.prerelease {
-        return Ok(UpdateCheckOutcome::UpToDate {
-            repo_slug,
-            latest_version: current_version.to_string(),
+    let non_drafts: Vec<&GhReleaseDto> = releases.iter().filter(|r| !r.draft).collect();
+    if non_drafts.is_empty() {
+        return Err(UpdateError::ApiStatus {
+            status: 404,
+            detail: "в репозитории пока нет опубликованных релизов или сборок".into(),
         });
     }
 
-    let latest_version = dto
-        .tag_name
-        .trim()
-        .trim_start_matches(['v', 'V'])
-        .to_string();
+    let eligible: Vec<&GhReleaseDto> = non_drafts
+        .iter()
+        .copied()
+        .filter(|r| include_prereleases || !r.prerelease)
+        .collect();
 
-    if !is_newer_version(current_version, &dto.tag_name) {
-        return Ok(UpdateCheckOutcome::UpToDate {
-            repo_slug,
-            latest_version,
+    if eligible.is_empty() {
+        return Err(UpdateError::ApiStatus {
+            status: 404,
+            detail: "стабильных релизов ещё нет, но найдена промежуточная сборка — включите канал «Релизы + Dev»".into(),
         });
     }
 
-    let asset = dto
-        .assets
-        .iter()
-        .find(|a| a.name.eq_ignore_ascii_case(expected_asset))
-        .ok_or_else(|| UpdateError::MissingAsset {
-            tag: dto.tag_name.clone(),
-            asset: expected_asset.to_string(),
-        })?;
+    select_best_release_outcome(repo_slug, current, expected_asset, &eligible)
+}
 
-    let checksums = dto
-        .assets
+fn select_best_release_outcome(
+    repo_slug: String,
+    current: &CurrentBuildInfo,
+    expected_asset: &str,
+    eligible: &[&GhReleaseDto],
+) -> Result<UpdateCheckOutcome, UpdateError> {
+    let mut ranked: Vec<(&GhReleaseDto, Option<&GhAssetDto>, Option<&GhAssetDto>, voicenote_core::ParsedCandidateMeta, &str)> = eligible
         .iter()
-        .find(|a| a.name.eq_ignore_ascii_case("checksums.txt"))
-        .ok_or_else(|| UpdateError::MissingChecksums {
-            tag: dto.tag_name.clone(),
-        })?;
+        .map(|dto| {
+            let asset = dto.assets.iter().find(|a| a.name.eq_ignore_ascii_case(expected_asset));
+            let cs = dto.assets.iter().find(|a| a.name.eq_ignore_ascii_case("checksums.txt"));
+            let meta = parse_release_candidate_meta(
+                &dto.tag_name,
+                dto.name.as_deref().unwrap_or(""),
+                dto.prerelease,
+            );
+            let ts = effective_release_timestamp(dto, asset);
+            (*dto, asset, cs, meta, ts)
+        })
+        .collect();
+
+    // Prefer releases containing both platform binary & checksums, then highest semver,
+    // then newest asset/release timestamp, then highest dev build number.
+    ranked.sort_by(|a, b| {
+        let a_complete = a.1.is_some() && a.2.is_some();
+        let b_complete = b.1.is_some() && b.2.is_some();
+        b_complete
+            .cmp(&a_complete)
+            .then_with(|| b.3.semver.cmp(&a.3.semver))
+            .then_with(|| b.4.cmp(a.4))
+            .then_with(|| b.3.dev_num.cmp(&a.3.dev_num))
+    });
+
+    let (dto, asset_opt, cs_opt, meta, ts) = ranked.remove(0);
+    let release_identity = format!("{}@{}", dto.tag_name.trim(), ts);
+
+    if !is_candidate_newer(current, &meta, dto.prerelease, &release_identity) {
+        return Ok(UpdateCheckOutcome::UpToDate {
+            repo_slug,
+            latest_version: meta.display_version,
+        });
+    }
+
+    let asset = asset_opt.ok_or_else(|| UpdateError::MissingAsset {
+        tag: dto.tag_name.clone(),
+        asset: expected_asset.to_string(),
+    })?;
+    let checksums = cs_opt.ok_or_else(|| UpdateError::MissingChecksums {
+        tag: dto.tag_name.clone(),
+    })?;
 
     Ok(UpdateCheckOutcome::Available(LatestReleaseInfo {
         repo_slug,
-        tag_name: dto.tag_name,
-        version: latest_version,
-        release_url: dto.html_url,
-        notes_markdown: dto.body.unwrap_or_default(),
-        published_at: dto.published_at.unwrap_or_default(),
+        tag_name: dto.tag_name.clone(),
+        version: meta.display_version,
+        is_prerelease: dto.prerelease,
+        release_identity,
+        release_url: dto.html_url.clone(),
+        notes_markdown: dto.body.clone().unwrap_or_default(),
+        published_at: ts.to_string(),
         asset_name: asset.name.clone(),
         asset_url: asset.browser_download_url.clone(),
         asset_size: asset.size,

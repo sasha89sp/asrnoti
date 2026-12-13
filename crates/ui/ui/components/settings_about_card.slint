@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { AppUpdateState } from "../update_state.slint";
-import { StyledInput } from "form_controls.slint";
+import { SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
 
 /// About AsrQ & GitHub Releases Self-Updater card shared cleanly across
@@ -43,10 +43,19 @@ export component SettingsAboutCard inherits Rectangle {
                     alignment: center;
                     StatusBadge {
                         text: AppUpdateState.has-update
-                            ? "v" + AppUpdateState.current-version + " → v" + AppUpdateState.latest-version
-                            : "v" + AppUpdateState.current-version;
+                            ? AppUpdateState.current-version + " → " + AppUpdateState.latest-version
+                            : AppUpdateState.current-version;
                         tone: AppUpdateState.phase == "error" ? 3
                             : (AppUpdateState.has-update ? 1 : 2);
+                    }
+                }
+
+                if AppUpdateState.has-update && AppUpdateState.latest-is-prerelease : VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    StatusBadge {
+                        text: "DEV";
+                        tone: 3;
                     }
                 }
             }
@@ -65,8 +74,8 @@ export component SettingsAboutCard inherits Rectangle {
                 }
                 if AppUpdateState.has-update && AppUpdateState.phase != "downloading" : FluentButton {
                     label: AppUpdateState.is-en
-                        ? "Update to v" + AppUpdateState.latest-version
-                        : "Обновить до v" + AppUpdateState.latest-version;
+                        ? "Update to " + AppUpdateState.latest-version
+                        : "Обновить до " + AppUpdateState.latest-version;
                     has-icon: true;
                     icon: @image-url("../icons/download.svg");
                     accent: true;
@@ -117,13 +126,44 @@ export component SettingsAboutCard inherits Rectangle {
             }
         }
 
-        Text {
-            text: AppUpdateState.is-en
-                ? "Default: " + AppUpdateState.default-repo + ". Clear the field to disable checks (synced via WebDAV)."
-                : "По умолчанию: " + AppUpdateState.default-repo + ". Очистите поле для отключения автопроверки (синхронизируется через WebDAV).";
-            font-size: 11px;
-            color: Theme.text-dim;
-            wrap: word-wrap;
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: space-between;
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 6px;
+                Text {
+                    text: AppUpdateState.is-en ? "Update channel:" : "Канал обновлений:";
+                    font-size: 11.5px;
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                }
+                SegmentedBar {
+                    SegmentedBtn {
+                        label: AppUpdateState.is-en ? "Releases only" : "Только релизы";
+                        active: !AppUpdateState.include-prereleases;
+                        accent-active: true;
+                        clicked => { AppUpdateState.set-include-prereleases(false); }
+                    }
+                    SegmentedBtn {
+                        label: AppUpdateState.is-en ? "Releases + Dev" : "Релизы + Dev";
+                        active: AppUpdateState.include-prereleases;
+                        accent-active: true;
+                        clicked => { AppUpdateState.set-include-prereleases(true); }
+                    }
+                }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: AppUpdateState.is-en
+                    ? "Default: " + AppUpdateState.default-repo + " (empty = off, synced via WebDAV)"
+                    : "По умолчанию: " + AppUpdateState.default-repo + " (пусто = выкл, синхр. WebDAV)";
+                font-size: 10.5px;
+                color: Theme.text-dim;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                overflow: elide;
+            }
         }
 
         if AppUpdateState.status-text != "" : Text {
@@ -174,7 +214,7 @@ export component SettingsAboutCard inherits Rectangle {
                 padding: 8px;
                 spacing: 4px;
                 Text {
-                    text: AppUpdateState.is-en ? "What's new in v" + AppUpdateState.latest-version : "Что нового в v" + AppUpdateState.latest-version;
+                    text: AppUpdateState.is-en ? "What's new in " + AppUpdateState.latest-version : "Что нового в " + AppUpdateState.latest-version;
                     font-size: 11.5px;
                     font-weight: 600;
                     color: Theme.text;
