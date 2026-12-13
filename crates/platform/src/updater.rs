@@ -50,7 +50,7 @@ pub fn cleanup_old_update_artifacts(updates_dir: &Path) {
 /// Applies a SHA-256 verified update package for the current OS.
 pub fn apply_verified_update(
     verified_artifact: &Path,
-    staging_dir: &Path,
+    _staging_dir: &Path,
     autostart_enabled: bool,
     autostart_minimized: bool,
     autostart_use_shortcut: bool,
@@ -67,18 +67,17 @@ pub fn apply_verified_update(
     #[cfg(target_os = "macos")]
     {
         let _ = (autostart_enabled, autostart_minimized, autostart_use_shortcut);
-        apply_macos_update(verified_artifact, staging_dir)
+        apply_macos_update(verified_artifact, _staging_dir)
     }
     #[cfg(target_os = "android")]
     {
-        let _ = (staging_dir, autostart_enabled, autostart_minimized, autostart_use_shortcut);
+        let _ = (autostart_enabled, autostart_minimized, autostart_use_shortcut);
         apply_android_update(verified_artifact)
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
     {
         let _ = (
             verified_artifact,
-            staging_dir,
             autostart_enabled,
             autostart_minimized,
             autostart_use_shortcut,
@@ -228,7 +227,7 @@ fn extract_zip_secure(zip_path: &Path, dst_root: &Path) -> Result<(), String> {
     let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("zip read: {e}"))?;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| format!("zip entry: {e}"))?;
-        let Some(rel) = entry.enclosed_name().map(Path::to_path_buf) else {
+        let Some(rel) = entry.enclosed_name() else {
             continue;
         };
         let out_path = dst_root.join(rel);

@@ -272,7 +272,7 @@ mod tests {
 
     #[test]
     fn parses_github_release_dto_and_verifies_sha256_logic() {
-        let sample = r#"{
+        let sample = r##"{
             "tag_name": "v0.9.0",
             "html_url": "https://github.com/sasha89sp/asrnoti/releases/tag/v0.9.0",
             "body": "### Что нового\n- Самообновление",
@@ -283,7 +283,7 @@ mod tests {
                 {"name": "AsrQ-windows-x64.exe", "browser_download_url": "https://example.com/AsrQ-windows-x64.exe", "size": 12345},
                 {"name": "checksums.txt", "browser_download_url": "https://example.com/checksums.txt", "size": 256}
             ]
-        }"#;
+        }"##;
         let dto: GhReleaseDto = serde_json::from_str(sample).unwrap();
         assert_eq!(dto.tag_name, "v0.9.0");
         assert_eq!(dto.assets.len(), 2);
