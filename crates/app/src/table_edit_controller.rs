@@ -6,7 +6,6 @@ use crate::table_presenter::{
     scaled_px,
 };
 use crate::table_state::VIEWPORT_VISIBLE_ROWS;
-use chrono::Local;
 use slint::{ComponentHandle, Weak};
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
@@ -462,8 +461,14 @@ pub fn bind_cell_and_nav_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_insert_today_date(move || {
         if let Ok(mut s) = st.lock() {
-            let (r, c) = (s.tables.active_row, s.tables.active_col);
-            commit_cell_value(&mut s, r, c, Local::now().format("%d.%m.%Y").to_string(), true);
+            crate::table_controller::smart_insert_or_append_today_date(&mut s, "");
+        }
+        refresh(&st, &w);
+    });
+    let (st, w) = (state.clone(), weak.clone());
+    ts.on_insert_or_append_date(move |live_draft| {
+        if let Ok(mut s) = st.lock() {
+            crate::table_controller::smart_insert_or_append_today_date(&mut s, live_draft.as_str());
         }
         refresh(&st, &w);
     });

@@ -5,7 +5,7 @@ import { I18nWidget } from "i18n_widget.slint";
 import { I18nTables } from "i18n_tables.slint";
 import { ColorSwatchItem, SheetTabUiItem, TableCellUiItem, TableColHeaderItem, TableRowUiItem, TablesState, WorkbookUiItem } from "tables_state.slint";
 import { AiActionChipUiItem, AiChatMsgUiItem, AiContextChipUiItem, AiCustomCmdUiItem, AiLocalModelUiItem, AiOverviewUiItem, AiPanelState, AiPickerUiItem, AiPreviewRowUiItem, AiProfileUiItem, AiQueuedReceiptUiItem, AiSessionUiItem, AiTargetOptionUiItem } from "ai_panel_state.slint";
-import { GlobalSearchHitUiItem, GlobalSearchState } from "global_search_state.slint"; import { AppPrefsState } from "app_prefs_state.slint"; import { AppUpdateState } from "update_state.slint"; import { DiagnosticsState, SlowOpUiItem } from "diagnostics_state.slint";
+import { GlobalSearchHitUiItem, GlobalSearchState } from "global_search_state.slint"; import { AppPrefsState, EngineOptionUiItem } from "app_prefs_state.slint"; import { AppUpdateState } from "update_state.slint"; import { DiagnosticsState, SlowOpUiItem } from "diagnostics_state.slint";
 import {
     ActionHistoryItem, AiChatItem, BackupItem, CalendarDayItem, CalendarWeekItem, CmdPaletteItem, ConflictItem, DictationHistoryItem, DraftTaskUiItem,
     FolderItem, InternalLinkItem, LocalLlmModelUiItem, LocalLlmStatusUi, NoteCardItem, NoteTagChipItem,
@@ -22,7 +22,7 @@ import { WindowOverlaysHost } from "components/window_overlays.slint";
 
 export {
     I18n, I18nLlm, I18nWidget, I18nTables, Theme, TablesState, AiPanelState, GlobalSearchState, AppPrefsState, AppUpdateState, DiagnosticsState, TasksWidgetWindow, DetachedTableWindow,
-    WorkbookUiItem, SheetTabUiItem, TableColHeaderItem, TableCellUiItem, TableRowUiItem, ColorSwatchItem, SlowOpUiItem,
+    WorkbookUiItem, SheetTabUiItem, TableColHeaderItem, TableCellUiItem, TableRowUiItem, ColorSwatchItem, SlowOpUiItem, EngineOptionUiItem,
     AiActionChipUiItem, AiChatMsgUiItem, AiContextChipUiItem, AiCustomCmdUiItem, AiLocalModelUiItem, AiOverviewUiItem, AiPickerUiItem, AiProfileUiItem, AiPreviewRowUiItem, AiQueuedReceiptUiItem, AiSessionUiItem, AiTargetOptionUiItem, GlobalSearchHitUiItem,
     FolderItem, TagItem, TagRowItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem,
     PreviewSpanItem, OfflineModelItem, LocalLlmModelUiItem, LocalLlmStatusUi, RevisionItem, CmdPaletteItem, TocItem, TaskWidgetItem,
@@ -81,7 +81,7 @@ export component MainWindow inherits Window {
     in-out property <bool> find-bar-open: false; in-out property <string> find-query: ""; in-out property <string> replace-query: "";
 
     in-out property <string> sync-status-text: "Синхронизировано · rev #1"; in-out property <string> mic-status-text: "Системный микрофон";
-    in-out property <string> app-version: "v0.5.0"; in-out property <string> data-path-display: ""; in-out property <string> downgrade-warning: "";
+    in-out property <string> app-version: "v0.8.2"; in-out property <string> data-path-display: ""; in-out property <string> downgrade-warning: "";
     in-out property <string> changelog-text: ""; in-out property <string> event-log-text: ""; in-out property <string> crash-log-text: "";
     in-out property <string> diag-os-label: ""; in-out property <string> diag-ram-label: "0.0 МБ"; in-out property <string> diag-cpu-label: "0.0%";
     in-out property <string> diag-uptime-label: "0 сек"; in-out property <int> diag-error-count: 0;
@@ -209,9 +209,8 @@ export component MainWindow inherits Window {
             if event.modifiers.control && (event.text == "f" || event.text == "F") { if !root.in-settings { root.find-bar-open = !root.find-bar-open; } return accept; }
             if event.text == Key.Escape {
                 if root.hotkey-capturing { root.hotkey-capturing = false; root.hotkey-capture-target = ""; return accept; }
-                if GlobalSearchState.open { GlobalSearchState.open = false; return accept; }
-                if AiPanelState.open { AiPanelState.close-panel(); return accept; }
-                if root.ai-assistant-open { root.ai-assistant-open = false; return accept; }
+                if AppPrefsState.engine-popover-open { AppPrefsState.engine-popover-open = false; return accept; } if GlobalSearchState.open { GlobalSearchState.open = false; return accept; }
+                if AiPanelState.open { AiPanelState.close-panel(); return accept; } if root.ai-assistant-open { root.ai-assistant-open = false; return accept; }
                 if root.due-picker-open { root.due-picker-open = false; return accept; }
                 if root.action-history-open { root.action-history-open = false; return accept; }
                 if root.cmd-palette-open { root.cmd-palette-open = false; return accept; }
@@ -356,7 +355,7 @@ export component MainWindow inherits Window {
                             redo-app-action => { root.redo-app-action(); } open-action-history => { root.action-history-open = true; }
                             copy-dictation-item(id) => { root.copy-dictation-item(id); } promote-dictation-item(id) => { root.promote-dictation-item(id); }
                             delete-dictation-item(id) => { root.delete-dictation-item(id); } clear-dictation-history => { root.clear-dictation-history(); }
-                            open-hotkey-settings => { root.in-settings = true; root.settings-tab = "general"; } toggle-tasks-widget => { root.toggle-tasks-widget(); }
+                            open-hotkey-settings => { root.in-settings = true; root.settings-tab = "recording"; } toggle-tasks-widget => { root.toggle-tasks-widget(); }
                         }
 
                         if root.in-settings : SettingsWorkspace {
@@ -432,7 +431,7 @@ export component MainWindow inherits Window {
                 trigger-sync => { root.trigger-sync(); }
                 open-cmd-palette => { root.open-cmd-palette(); } cycle-microphone => { root.cycle-microphone(); }
                 open-gemini-settings => { root.in-settings = true; root.settings-tab = "stt"; }
-                open-integrity-settings => { root.in-settings = true; root.settings-tab = "sync"; } open-update-settings => { root.in-settings = true; root.settings-tab = "general"; }
+                open-integrity-settings => { root.in-settings = true; root.settings-tab = "sync"; } open-update-settings => { root.in-settings = true; root.settings-tab = "updates"; }
                 cycle-sidebar-mode => {
                     if root.effective-sidebar-mode == "full" { root.sidebar-narrow-pinned = false; root.sidebar-mode = "icons"; root.set-sidebar-mode("icons"); }
                     else if root.effective-sidebar-mode == "icons" { root.sidebar-narrow-pinned = false; root.sidebar-mode = "hidden"; root.set-sidebar-mode("hidden"); }

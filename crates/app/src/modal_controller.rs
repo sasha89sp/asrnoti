@@ -163,6 +163,14 @@ pub fn bind_modal_and_toast_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppStat
                     w.set_in_settings(false);
                 }
             }
+            "table_cell" => {
+                if let Some(w) = weak.upgrade() {
+                    w.set_in_settings(false);
+                }
+                if let Ok(mut s) = st.lock() {
+                    crate::global_search_controller::try_open_table_cross_link(&mut s, id.as_str());
+                }
+            }
             "cmd" => match id.as_str() {
                 "new_note" => {
                     if let Ok(mut s) = st.lock() {
@@ -172,6 +180,12 @@ pub fn bind_modal_and_toast_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppStat
                 "new_todo" => {
                     if let Ok(mut s) = st.lock() {
                         s.create_note(true, false);
+                    }
+                }
+                "global_search" => {
+                    if let Some(w) = weak.upgrade() {
+                        let g = w.global::<voicenote_ui::GlobalSearchState>();
+                        g.set_open(true);
                     }
                 }
                 "daily_summary" => {

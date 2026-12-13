@@ -1,0 +1,239 @@
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { I18nLlm } from "../i18n_llm.slint";
+import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn, StyledInput, ToggleSwitch } from "form_controls.slint";
+import { SettingsDivider, SettingsSectionHeader } from "settings_ui_kit.slint";
+
+/// Dedicated Cloud (Gemini API), Custom Dictionary & Audio Recording Options pane.
+export component SettingsCloudPane inherits VerticalLayout {
+    in-out property <string> gemini-api-key: "";
+    in-out property <bool> reveal-gemini-key: false;
+    in-out property <string> gemini-model: "gemini-3.5-flash-lite";
+    in-out property <string> gemini-summary-model: "gemini-3.5-flash-lite";
+    in-out property <string> proxy-url: "";
+    in-out property <string> custom-base-url: "";
+    in-out property <string> custom-dictionary: "";
+    in property <string> quick-mode: "smart";
+    in-out property <bool> stop-by-codeword: true;
+    in-out property <bool> stream-audio-chunks: true;
+    in-out property <bool> auto-stop-silence: false;
+    in-out property <int> max-duration-mins: 30;
+    in-out property <bool> compress-audio: true;
+    in-out property <bool> include-timestamps: false;
+    in-out property <bool> smart-task-triggers-enabled: true;
+    in-out property <string> smart-task-triggers: "задача, создай задачу, поставь задачу, напомни";
+    in property <string> gemini-test-status: "";
+    in property <int> gemini-key-state: 0;
+
+    callback gemini-key-edited(string);
+    callback test-gemini-api();
+    callback set-quick-mode(string);
+    callback set-max-duration-mins(int);
+    callback schedule-settings-autosave();
+    callback flush-settings-autosave();
+
+    spacing: 12px;
+
+    SettingsSectionHeader {
+        title: I18n.en ? "Cloud AI (Gemini) & Dictation Rules" : "Облако (Gemini) и правила диктовки";
+        subtitle: I18n.en ? "API key, model selection, proxy, custom glossary, and voice triggers" : "API-ключ, выбор моделей, прокси, словарь терминов и параметры аудиозаписи";
+    }
+
+    Rectangle {
+        background: Theme.bg-card;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border;
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: I18n.stt-gemini-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
+                        text: root.gemini-key-state == 2 ? I18n.gem-ok
+                            : (root.gemini-key-state == 3 ? I18n.gem-err
+                            : (root.gemini-key-state == 1 ? I18n.gem-checking
+                            : (root.gemini-api-key != "" ? I18n.gem-untested : I18n.gem-nokey)));
+                        tone: root.gemini-key-state == 2 ? 2
+                            : (root.gemini-key-state == 3 ? 4
+                            : (root.gemini-key-state == 1 ? 1
+                            : (root.gemini-api-key != "" ? 3 : 0)));
+                    } }
+                }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
+                    label: root.gemini-key-state == 1 ? I18n.gem-checking : I18n.btn-test-api;
+                    has-icon: true;
+                    icon: @image-url("../icons/sparkles.svg");
+                    accent: true;
+                    compact: true;
+                    clicked => { root.test-gemini-api(); }
+                } }
+            }
+
+            if root.gemini-test-status != "" : Rectangle {
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: root.gemini-key-state == 2 ? Theme.success : (root.gemini-key-state == 3 ? Theme.danger : Theme.accent);
+                background: root.gemini-key-state == 2 ? Theme.success-bg : (root.gemini-key-state == 3 ? Theme.danger-bg : Theme.accent-soft);
+                HorizontalLayout {
+                    padding: 8px;
+                    spacing: 6px;
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon {
+                        source: root.gemini-key-state == 2 ? @image-url("../icons/check.svg")
+                            : (root.gemini-key-state == 3 ? @image-url("../icons/warning.svg") : @image-url("../icons/sparkles.svg"));
+                        size: 14px;
+                        tint: root.gemini-key-state == 2 ? Theme.success : (root.gemini-key-state == 3 ? Theme.danger : Theme.accent);
+                    } }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.gemini-test-status;
+                        font-size: 11.5px;
+                        color: root.gemini-key-state == 2 ? Theme.success : (root.gemini-key-state == 3 ? Theme.danger : Theme.text);
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                StyledInput {
+                    horizontal-stretch: 1;
+                    text <=> root.gemini-api-key;
+                    input-type: root.reveal-gemini-key ? InputType.text : InputType.password;
+                    placeholder-text: I18n.ph-gemini-key;
+                    edited(val) => { root.gemini-key-edited(val); }
+                }
+                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: root.reveal-gemini-key ? I18n.btn-hide : I18n.btn-show; compact: true; clicked => { root.reveal-gemini-key = !root.reveal-gemini-key; } } }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+                    Text { text: I18n.lbl-stt-model; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
+                    StyledInput { text <=> root.gemini-model; placeholder-text: "gemini-3.5-flash-lite"; edited => { root.schedule-settings-autosave(); } }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+                    Text { text: I18n.lbl-sum-model; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
+                    StyledInput { text <=> root.gemini-summary-model; placeholder-text: I18n.ph-gemini-sum; edited => { root.schedule-settings-autosave(); } }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 5px;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    Text { text: I18nLlm.gem-stt-pick; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
+                    SegmentedBar {
+                        SegmentedBtn { label: "gemini-3.5-transcribe"; active: root.gemini-model == "gemini-3.5-transcribe"; accent-active: true; clicked => { root.gemini-model = "gemini-3.5-transcribe"; if root.gemini-summary-model == "" || root.gemini-summary-model == "gemini-3.5-transcribe" { root.gemini-summary-model = "gemini-3.5-flash-lite"; } root.flush-settings-autosave(); } }
+                        SegmentedBtn { label: "gemini-3.5-flash-lite"; active: root.gemini-model == "gemini-3.5-flash-lite"; accent-active: true; clicked => { root.gemini-model = "gemini-3.5-flash-lite"; root.flush-settings-autosave(); } }
+                        SegmentedBtn { label: "gemini-3.5-flash"; active: root.gemini-model == "gemini-3.5-flash"; accent-active: true; clicked => { root.gemini-model = "gemini-3.5-flash"; root.flush-settings-autosave(); } }
+                    }
+                    FluentButton {
+                        label: I18nLlm.gem-preset-opt;
+                        compact: true;
+                        clicked => { root.gemini-model = "gemini-3.5-transcribe"; root.gemini-summary-model = "gemini-3.5-flash-lite"; root.flush-settings-autosave(); }
+                    }
+                }
+                if root.gemini-model == "gemini-3.5-transcribe" : Text {
+                    text: I18nLlm.gem-transcribe-note;
+                    font-size: 10.5px;
+                    color: Theme.accent;
+                    wrap: word-wrap;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                StyledInput { horizontal-stretch: 1; text <=> root.proxy-url; placeholder-text: I18n.ph-proxy; edited => { root.schedule-settings-autosave(); } }
+                StyledInput { horizontal-stretch: 1; text <=> root.custom-base-url; placeholder-text: I18n.ph-base-url; edited => { root.schedule-settings-autosave(); } }
+            }
+
+            VerticalLayout {
+                spacing: 3px;
+                Text { text: I18n.lbl-custom-dict; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
+                StyledInput { text <=> root.custom-dictionary; placeholder-text: I18n.ph-dict; edited => { root.schedule-settings-autosave(); } }
+            }
+        }
+    }
+
+    Rectangle {
+        background: Theme.bg-card;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 9px;
+            Text { text: I18n.en ? "Dictation & Audio Processing" : "Параметры диктовки и обработки аудио"; font-size: 13px; font-weight: 600; color: Theme.text; }
+            SettingsDivider {}
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.stt-preset-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.mode-smart; active: root.quick-mode == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-quick-mode("smart"); } }
+                    SegmentedBtn { label: I18n.mode-verbatim; active: root.quick-mode == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-quick-mode("verbatim"); } }
+                    SegmentedBtn { label: I18n.mode-tasks; active: root.quick-mode == "tasks"; accent-active: true; tooltip: I18n.tt-mode-tasks; clicked => { root.set-quick-mode("tasks"); } }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.stt-max-dur; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.min-15; active: root.max-duration-mins == 15; accent-active: true; clicked => { root.max-duration-mins = 15; root.set-max-duration-mins(15); } }
+                    SegmentedBtn { label: I18n.min-30; active: root.max-duration-mins == 30; accent-active: true; clicked => { root.max-duration-mins = 30; root.set-max-duration-mins(30); } }
+                    SegmentedBtn { label: I18n.min-60; active: root.max-duration-mins == 60; accent-active: true; clicked => { root.max-duration-mins = 60; root.set-max-duration-mins(60); } }
+                }
+            }
+            SettingsDivider {}
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.stt-auto-stop; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.auto-stop-silence; toggled => { root.flush-settings-autosave(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.stt-compress; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.compress-audio; toggled => { root.flush-settings-autosave(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.stt-timestamps; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.include-timestamps; toggled => { root.flush-settings-autosave(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.lbl-codeword; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.stop-by-codeword; toggled => { root.flush-settings-autosave(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.lbl-stream-chunks; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.stream-audio-chunks; toggled => { root.flush-settings-autosave(); } }
+            }
+            SettingsDivider {}
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.stt-smart-triggers; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.smart-task-triggers-enabled; toggled => { root.flush-settings-autosave(); } }
+            }
+            if root.smart-task-triggers-enabled : VerticalLayout {
+                spacing: 3px;
+                Text { text: I18n.lbl-smart-triggers; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
+                StyledInput { text <=> root.smart-task-triggers; placeholder-text: I18n.ph-smart-triggers; edited => { root.schedule-settings-autosave(); } }
+            }
+        }
+    }
+}

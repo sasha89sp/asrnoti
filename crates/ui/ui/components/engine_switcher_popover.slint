@@ -1,0 +1,253 @@
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { AppPrefsState } from "../app_prefs_state.slint";
+import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn } from "form_controls.slint";
+
+/// Floating quick-switcher anchored above the DesktopStatusBar for switching
+/// STT mode/model and Local LLM mode/model without leaving the current workspace.
+export component EngineSwitcherPopover inherits Rectangle {
+    background: Colors.transparent;
+
+    // Click outside to close
+    TouchArea {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        clicked => { AppPrefsState.engine-popover-open = false; }
+    }
+
+    card := Rectangle {
+        width: min(380px, max(280px, parent.width - 24px));
+        height: min(parent.height - 60px, content.preferred-height);
+        x: max(12px, parent.width - self.width - 14px);
+        y: max(12px, parent.height - self.height - 38px);
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+        drop-shadow-blur: 20px;
+        drop-shadow-color: #00000055;
+        drop-shadow-offset-y: 4px;
+        clip: true;
+
+        // Absorb clicks inside the popover card
+        TouchArea { x: 0px; y: 0px; width: parent.width; height: parent.height; }
+
+        content := VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    VerticalLayout { alignment: center; UiIcon { source: @image-url("../icons/sparkles.svg"); size: 14px; tint: Theme.accent; } }
+                    Text {
+                        text: I18n.en ? "Voice & AI Engines" : "Движки речи и ИИ";
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                }
+                FluentButton {
+                    has-icon: true;
+                    icon: @image-url("../icons/close.svg");
+                    compact: true;
+                    flat: true;
+                    clicked => { AppPrefsState.engine-popover-open = false; }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            // Section 1: Speech-to-Text (STT)
+            VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: I18n.en ? "Speech Recognition (STT)" : "Распознавание речи (STT)";
+                        font-size: 11.5px;
+                        font-weight: 700;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
+                    }
+                    StatusBadge { text: AppPrefsState.stt-badge-text; tone: AppPrefsState.stt-badge-tone; }
+                }
+                SegmentedBar {
+                    SegmentedBtn {
+                        label: I18n.en ? "Cloud (Gemini)" : "Облако";
+                        active: AppPrefsState.stt-route-mode == "queue";
+                        clicked => { AppPrefsState.quick-set-stt-mode("queue"); }
+                    }
+                    SegmentedBtn {
+                        label: I18n.en ? "Auto" : "Авто";
+                        active: AppPrefsState.stt-route-mode == "hybrid";
+                        clicked => { AppPrefsState.quick-set-stt-mode("hybrid"); }
+                    }
+                    SegmentedBtn {
+                        label: I18n.en ? "Local offline" : "Локально";
+                        active: AppPrefsState.stt-route-mode == "local";
+                        clicked => { AppPrefsState.quick-set-stt-mode("local"); }
+                    }
+                }
+                if AppPrefsState.stt-quick-models.length > 0 : VerticalLayout {
+                    spacing: 3px;
+                    for m in AppPrefsState.stt-quick-models : Rectangle {
+                        height: 28px;
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: m.is-active ? Theme.accent : Theme.border;
+                        background: m.is-active ? Theme.accent-soft : (stt-ta.has-hover ? Theme.bg-hover : Theme.bg-card);
+                        HorizontalLayout {
+                            padding-left: 8px; padding-right: 8px; spacing: 6px; alignment: space-between;
+                            HorizontalLayout {
+                                horizontal-stretch: 1; spacing: 6px; alignment: start;
+                                VerticalLayout {
+                                    horizontal-stretch: 0; alignment: center;
+                                    UiIcon {
+                                        source: m.is-active ? @image-url("../icons/check.svg") : @image-url("../icons/mic.svg");
+                                        size: 12px;
+                                        tint: m.is-active ? Theme.accent : Theme.text-dim;
+                                    }
+                                }
+                                Text {
+                                    horizontal-stretch: 1; text: m.label; font-size: 11.5px;
+                                    font-weight: m.is-active ? 600 : 400;
+                                    color: m.is-active ? Theme.accent : Theme.text;
+                                    vertical-alignment: center; overflow: elide;
+                                }
+                            }
+                            if m.badge != "" : Text {
+                                text: m.badge; font-size: 10px; color: Theme.text-dim; vertical-alignment: center;
+                            }
+                        }
+                        stt-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { AppPrefsState.quick-select-stt-model(m.id); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            // Section 2: Local LLM / AI
+            VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: I18n.en ? "Text Improvement & AI (LLM)" : "Обработка и ИИ (LLM)";
+                        font-size: 11.5px;
+                        font-weight: 700;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
+                    }
+                    StatusBadge { text: AppPrefsState.llm-badge-text; tone: AppPrefsState.llm-badge-tone; }
+                }
+                SegmentedBar {
+                    SegmentedBtn {
+                        label: I18n.en ? "Cloud only" : "Только Gemini";
+                        active: AppPrefsState.llm-usage-mode-key == "off";
+                        clicked => { AppPrefsState.quick-set-llm-mode("off"); }
+                    }
+                    SegmentedBtn {
+                        label: I18n.en ? "Offline fallback" : "Авто";
+                        active: AppPrefsState.llm-usage-mode-key == "offline";
+                        clicked => { AppPrefsState.quick-set-llm-mode("offline"); }
+                    }
+                    SegmentedBtn {
+                        label: I18n.en ? "Always local" : "Всегда лок.";
+                        active: AppPrefsState.llm-usage-mode-key == "always";
+                        clicked => { AppPrefsState.quick-set-llm-mode("always"); }
+                    }
+                }
+                if AppPrefsState.llm-quick-models.length > 0 : VerticalLayout {
+                    spacing: 3px;
+                    for m in AppPrefsState.llm-quick-models : Rectangle {
+                        height: 28px;
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: m.is-active ? Theme.accent : Theme.border;
+                        background: m.is-active ? Theme.accent-soft : (llm-ta.has-hover ? Theme.bg-hover : Theme.bg-card);
+                        HorizontalLayout {
+                            padding-left: 8px; padding-right: 8px; spacing: 6px; alignment: space-between;
+                            HorizontalLayout {
+                                horizontal-stretch: 1; spacing: 6px; alignment: start;
+                                VerticalLayout {
+                                    horizontal-stretch: 0; alignment: center;
+                                    UiIcon {
+                                        source: m.is-active ? @image-url("../icons/check.svg") : @image-url("../icons/sparkles.svg");
+                                        size: 12px;
+                                        tint: m.is-active ? Theme.accent : Theme.text-dim;
+                                    }
+                                }
+                                Text {
+                                    horizontal-stretch: 1; text: m.label; font-size: 11.5px;
+                                    font-weight: m.is-active ? 600 : 400;
+                                    color: m.is-active ? Theme.accent : Theme.text;
+                                    vertical-alignment: center; overflow: elide;
+                                }
+                            }
+                            if m.badge != "" : Text {
+                                text: m.badge; font-size: 10px; color: Theme.text-dim; vertical-alignment: center;
+                            }
+                        }
+                        llm-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { AppPrefsState.quick-select-llm-model(m.id); }
+                        }
+                    }
+                }
+                if AppPrefsState.llm-server-running : HorizontalLayout {
+                    alignment: space-between;
+                    spacing: 6px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: I18n.en ? "Local llama-server is loaded in memory" : "Локальный llama-server загружен в память";
+                        font-size: 10.5px;
+                        color: Theme.success;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    FluentButton {
+                        label: I18n.en ? "Unload" : "Выгрузить";
+                        has-icon: true;
+                        icon: @image-url("../icons/stop.svg");
+                        danger: true;
+                        compact: true;
+                        clicked => { AppPrefsState.unload-local-llm-now(); }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 6px;
+                FluentButton {
+                    label: I18n.en ? "Cloud (Gemini)" : "Настройки Gemini";
+                    compact: true;
+                    flat: true;
+                    clicked => {
+                        AppPrefsState.engine-popover-open = false;
+                        AppPrefsState.open-settings-section("cloud");
+                    }
+                }
+                FluentButton {
+                    label: I18n.en ? "All AI & Speech Settings →" : "Все настройки ИИ и речи →";
+                    compact: true;
+                    accent: true;
+                    clicked => {
+                        AppPrefsState.engine-popover-open = false;
+                        AppPrefsState.open-settings-section("local_ai");
+                    }
+                }
+            }
+        }
+    }
+}

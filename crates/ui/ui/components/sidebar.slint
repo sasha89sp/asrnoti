@@ -44,26 +44,15 @@ export component SidebarPanel inherits Rectangle {
         if !root.show-drawer-header : HorizontalLayout {
             height: 28px;
             vertical-stretch: 0;
-            alignment: root.icons-only ? center : space-between;
-            padding-left: root.icons-only ? 0px : 4px;
-            padding-right: root.icons-only ? 0px : 2px;
+            alignment: root.icons-only ? center : start;
+            padding-left: root.icons-only ? 0px : 2px;
+            padding-right: root.icons-only ? 0px : 4px;
             spacing: 6px;
-
-            if !root.icons-only : Text {
-                horizontal-stretch: 1;
-                height: 26px;
-                text: "AsrQ";
-                font-size: 13px;
-                font-weight: 700;
-                color: Theme.text;
-                vertical-alignment: center;
-                overflow: elide;
-            }
 
             HorizontalLayout {
                 horizontal-stretch: 0;
                 height: 26px;
-                spacing: 4px;
+                spacing: 3px;
                 alignment: center;
 
                 FluentButton {
@@ -82,6 +71,17 @@ export component SidebarPanel inherits Rectangle {
                     tooltip: I18n.tt-sidebar-hide;
                     clicked => { root.hide-sidebar(); }
                 }
+            }
+
+            if !root.icons-only : Text {
+                horizontal-stretch: 1;
+                height: 26px;
+                text: "AsrQ";
+                font-size: 13px;
+                font-weight: 700;
+                color: Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
             }
         }
 

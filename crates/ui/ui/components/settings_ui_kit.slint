@@ -1,0 +1,158 @@
+import { Theme } from "../theme.slint";
+import { UiIcon } from "widgets.slint";
+import { TooltipState } from "tooltip_overlay.slint";
+
+/// Subtle 1px hairline separator used between rows inside Settings cards.
+export component SettingsDivider inherits Rectangle {
+    height: 1px;
+    background: Theme.border;
+    opacity: 0.45;
+}
+
+/// Calm icon-only delete button: muted at rest, turns danger red only on hover.
+export component QuietDeleteButton inherits Rectangle {
+    in property <string> tooltip: "Удалить";
+    callback clicked();
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.danger : Colors.transparent;
+    background: ta.has-hover ? Theme.danger-bg : Colors.transparent;
+
+    UiIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: @image-url("../icons/trash.svg");
+        size: 13px;
+        tint: ta.has-hover ? Theme.danger : Theme.text-dim;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if self.has-hover && root.tooltip != "" {
+                TooltipState.text = root.tooltip;
+                TooltipState.anchor-x = root.absolute-position.x + self.mouse-x + 10px;
+                TooltipState.anchor-y = root.absolute-position.y + root.height + 6px;
+                TooltipState.visible = true;
+            } else if !self.has-hover && TooltipState.text == root.tooltip {
+                TooltipState.visible = false;
+            }
+        }
+        clicked => {
+            if root.tooltip != "" && TooltipState.text == root.tooltip {
+                TooltipState.visible = false;
+            }
+            root.clicked();
+        }
+    }
+}
+
+/// Vertical navigation item for the desktop Settings left rail.
+export component SettingsNavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active: false;
+    in property <string> badge-text: "";
+    callback clicked();
+
+    height: 34px;
+    border-radius: Theme.radius-sm;
+    border-width: active ? 1px : 0px;
+    border-color: Theme.border;
+    background: active ? Theme.bg-card : (ta.has-hover ? Theme.bg-hover : Colors.transparent);
+
+    if active : Rectangle {
+        x: 0px;
+        y: 6px;
+        width: 3px;
+        height: parent.height - 12px;
+        border-radius: 2px;
+        background: Theme.accent;
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 8px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+            alignment: start;
+            VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                UiIcon {
+                    source: root.icon;
+                    size: 14px;
+                    tint: root.active ? Theme.accent : Theme.text-muted;
+                }
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: root.label;
+                font-size: 12px;
+                font-weight: root.active ? 600 : 400;
+                color: root.active ? Theme.text : Theme.text-muted;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        if root.badge-text != "" : VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
+            Rectangle {
+                height: 17px;
+                border-radius: 8.5px;
+                border-width: 1px;
+                border-color: Theme.accent;
+                background: Theme.accent-soft;
+                HorizontalLayout {
+                    padding-left: 5px;
+                    padding-right: 5px;
+                    Text {
+                        text: root.badge-text;
+                        font-size: 9.5px;
+                        font-weight: 700;
+                        color: Theme.accent;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Clean section heading shown at the top of each centered Settings category.
+export component SettingsSectionHeader inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle: "";
+    spacing: 2px;
+    padding-left: 2px;
+    padding-bottom: 2px;
+
+    Text {
+        text: root.title;
+        font-size: 15px;
+        font-weight: 700;
+        color: Theme.text;
+    }
+    if root.subtitle != "" : Text {
+        text: root.subtitle;
+        font-size: 11.5px;
+        color: Theme.text-dim;
+        wrap: word-wrap;
+    }
+}

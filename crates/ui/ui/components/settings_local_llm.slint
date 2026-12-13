@@ -5,6 +5,71 @@ import { AppPrefsState } from "../app_prefs_state.slint";
 import { LocalLlmModelUiItem, LocalLlmStatusUi } from "../types.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 import { SegmentedBar, SegmentedBtn, StyledInput, ToggleSwitch } from "form_controls.slint";
+import { QuietDeleteButton, SettingsDivider } from "settings_ui_kit.slint";
+
+component LocalLlmModelRow inherits Rectangle {
+    in property <LocalLlmModelUiItem> m;
+    callback download-model(string);
+    callback select-model(string);
+    callback delete-model(string);
+
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: m.is_active ? Theme.accent : Theme.border;
+    background: m.is_active ? Theme.accent-soft : Theme.bg-input;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 5px;
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                horizontal-stretch: 1;
+                text: m.display_name + " (" + m.size_label + ")";
+                font-size: 11.5px;
+                font-weight: m.is_active ? 600 : 400;
+                color: m.is_active ? Theme.text : Theme.text-muted;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 5px;
+                VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
+                    text: m.is_active ? I18nLlm.badge-active : (m.is_downloading ? I18n.mdl-loading + "\{m.progress_pct}%" : (m.installed ? I18n.mdl-ready : m.recommended_badge));
+                    tone: m.is_active ? 2 : (m.is_downloading ? 1 : (m.installed ? 2 : 0));
+                } }
+                if !m.installed && !m.is_downloading : FluentButton {
+                    label: I18n.btn-download; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true;
+                    clicked => { root.download-model(m.id); }
+                }
+                if m.installed && !m.is_active && !m.is_downloading : FluentButton {
+                    label: I18nLlm.btn-select; compact: true;
+                    clicked => { root.select-model(m.id); }
+                }
+                if m.installed && !m.is_downloading && m.id != "custom" : VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    QuietDeleteButton {
+                        tooltip: I18n.btn-delete;
+                        clicked => { root.delete-model(m.id); }
+                    }
+                }
+            }
+        }
+        if m.is_downloading : VerticalLayout {
+            spacing: 3px;
+            Rectangle {
+                height: 6px; border-radius: 3px; background: Theme.bg-card; border-width: 1px; border-color: Theme.border; clip: true;
+                Rectangle {
+                    x: 0px; y: 0px; height: parent.height; border-radius: 3px; background: Theme.accent;
+                    width: parent.width * min(max(m.progress_pct, 2), 100) / 100;
+                }
+            }
+            if m.progress_label != "" : Text { text: m.progress_label; font-size: 10.5px; color: Theme.accent; overflow: elide; }
+        }
+    }
+}
 
 export component SettingsLocalLlmCard inherits Rectangle {
     in-out property <string> usage-mode: "offline";
@@ -21,6 +86,8 @@ export component SettingsLocalLlmCard inherits Rectangle {
     in-out property <bool> ai-summary: false;
     in property <[LocalLlmModelUiItem]> models;
     in property <LocalLlmStatusUi> status;
+
+    property <bool> show-gguf-catalog: false;
 
     callback test-local-llm();
     callback set-usage-mode(string);
@@ -42,8 +109,8 @@ export component SettingsLocalLlmCard inherits Rectangle {
     border-color: Theme.border;
 
     VerticalLayout {
-        padding: 12px;
-        spacing: 8px;
+        padding: 14px;
+        spacing: 9px;
 
         HorizontalLayout {
             spacing: 8px;
@@ -72,6 +139,7 @@ export component SettingsLocalLlmCard inherits Rectangle {
                 clicked => { root.test-local-llm(); }
             } }
         }
+        SettingsDivider {}
 
         if root.status.test_status != "" : Rectangle {
             border-radius: Theme.radius-sm;
@@ -123,7 +191,7 @@ export component SettingsLocalLlmCard inherits Rectangle {
         }
 
         if root.usage-mode != "off" : VerticalLayout {
-            spacing: 8px;
+            spacing: 9px;
 
             if !Theme.is-mobile : HorizontalLayout {
                 spacing: 8px;
@@ -140,6 +208,7 @@ export component SettingsLocalLlmCard inherits Rectangle {
                 wrap: word-wrap;
             }
 
+            SettingsDivider {}
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18nLlm.tg-smart; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
@@ -163,6 +232,7 @@ export component SettingsLocalLlmCard inherits Rectangle {
 
             if Theme.is-mobile || root.provider == "external" : VerticalLayout {
                 spacing: 6px;
+                SettingsDivider {}
                 HorizontalLayout {
                     alignment: start;
                     spacing: 6px;
@@ -195,7 +265,8 @@ export component SettingsLocalLlmCard inherits Rectangle {
             }
 
             if !Theme.is-mobile && root.provider == "embedded" : VerticalLayout {
-                spacing: 8px;
+                spacing: 9px;
+                SettingsDivider {}
 
                 HorizontalLayout {
                     spacing: 8px;
@@ -264,68 +335,64 @@ export component SettingsLocalLlmCard inherits Rectangle {
                     }
                 }
 
-                Text { text: I18nLlm.cat-title; font-size: 11.5px; font-weight: 600; color: Theme.text; }
+                SettingsDivider {}
+                Text { text: I18n.en ? "Installed GGUF models" : "Установленные модели GGUF"; font-size: 11px; font-weight: 600; color: Theme.text-dim; }
 
                 for m in root.models : VerticalLayout {
-                    spacing: 4px;
-                    HorizontalLayout {
-                        spacing: 6px;
-                        Text { horizontal-stretch: 1; text: m.display_name + " (" + m.size_label + ")"; font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                        HorizontalLayout {
-                            horizontal-stretch: 0;
-                            spacing: 5px;
-                            VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
-                                text: m.is_active ? I18nLlm.badge-active : (m.is_downloading ? I18n.mdl-loading + "\{m.progress_pct}%" : (m.installed ? I18n.mdl-ready : m.recommended_badge));
-                                tone: m.is_active ? 2 : (m.is_downloading ? 1 : (m.installed ? 2 : 0));
-                            } }
-                            if !m.installed && !m.is_downloading : FluentButton {
-                                label: I18n.btn-download; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true;
-                                clicked => { root.download-model(m.id); }
-                            }
-                            if m.installed && !m.is_active && !m.is_downloading : FluentButton {
-                                label: I18nLlm.btn-select; compact: true;
-                                clicked => { root.select-model(m.id); }
-                            }
-                            if m.installed && !m.is_downloading && m.id != "custom" : FluentButton {
-                                label: I18n.btn-delete; danger: true; compact: true;
-                                clicked => { root.delete-model(m.id); }
-                            }
-                        }
-                    }
-                    if m.is_downloading : VerticalLayout {
-                        spacing: 3px;
-                        Rectangle {
-                            height: 6px; border-radius: 3px; background: Theme.bg-input; border-width: 1px; border-color: Theme.border; clip: true;
-                            Rectangle {
-                                x: 0px; y: 0px; height: parent.height; border-radius: 3px; background: Theme.accent;
-                                width: parent.width * min(max(m.progress_pct, 2), 100) / 100;
-                            }
-                        }
-                        if m.progress_label != "" : Text { text: m.progress_label; font-size: 10.5px; color: Theme.accent; overflow: elide; }
+                    if m.installed || m.is_downloading : LocalLlmModelRow {
+                        m: m;
+                        download-model(id) => { root.download-model(id); }
+                        select-model(id) => { root.select-model(id); }
+                        delete-model(id) => { root.delete-model(id); }
                     }
                 }
 
                 HorizontalLayout {
-                    spacing: 6px;
-                    StyledInput { horizontal-stretch: 1; text <=> root.custom-dl-url; placeholder-text: I18nLlm.custom-url-ph; }
-                    VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
-                        label: I18nLlm.btn-dl-url;
+                    alignment: start;
+                    FluentButton {
+                        label: root.show-gguf-catalog
+                            ? (I18n.en ? "Hide GGUF catalog" : "Скрыть каталог моделей GGUF")
+                            : (I18n.en ? "Download more GGUF models…" : "Каталог моделей GGUF для скачивания…");
                         has-icon: true;
-                        icon: @image-url("../icons/download.svg");
+                        icon: root.show-gguf-catalog ? @image-url("../icons/chevron_down.svg") : @image-url("../icons/chevron_right.svg");
                         compact: true;
-                        clicked => { root.download-custom-gguf(root.custom-dl-url); }
-                    } }
+                        flat: true;
+                        clicked => { root.show-gguf-catalog = !root.show-gguf-catalog; }
+                    }
                 }
-                HorizontalLayout {
+
+                if root.show-gguf-catalog : VerticalLayout {
                     spacing: 6px;
-                    StyledInput { horizontal-stretch: 1; text <=> root.custom-gguf-path; placeholder-text: I18nLlm.ph-custom-path; edited => { root.schedule-settings-autosave(); } }
-                    VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
-                        label: I18nLlm.btn-browse-gguf;
-                        has-icon: true;
-                        icon: @image-url("../icons/folder.svg");
-                        compact: true;
-                        clicked => { root.browse-custom-gguf(); }
-                    } }
+                    for m in root.models : VerticalLayout {
+                        if !m.installed && !m.is_downloading : LocalLlmModelRow {
+                            m: m;
+                            download-model(id) => { root.download-model(id); }
+                            select-model(id) => { root.select-model(id); }
+                            delete-model(id) => { root.delete-model(id); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        StyledInput { horizontal-stretch: 1; text <=> root.custom-dl-url; placeholder-text: I18nLlm.custom-url-ph; }
+                        VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
+                            label: I18nLlm.btn-dl-url;
+                            has-icon: true;
+                            icon: @image-url("../icons/download.svg");
+                            compact: true;
+                            clicked => { root.download-custom-gguf(root.custom-dl-url); }
+                        } }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        StyledInput { horizontal-stretch: 1; text <=> root.custom-gguf-path; placeholder-text: I18nLlm.ph-custom-path; edited => { root.schedule-settings-autosave(); } }
+                        VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
+                            label: I18nLlm.btn-browse-gguf;
+                            has-icon: true;
+                            icon: @image-url("../icons/folder.svg");
+                            compact: true;
+                            clicked => { root.browse-custom-gguf(); }
+                        } }
+                    }
                 }
             }
         }

@@ -1,0 +1,289 @@
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn, StyledInput, ToggleSwitch } from "form_controls.slint";
+import { SettingsDivider, SettingsSectionHeader } from "settings_ui_kit.slint";
+
+/// Dedicated Recording, Global Hotkeys, Microphone & OS Integration pane.
+export component SettingsRecordingPane inherits VerticalLayout {
+    in property <string> data-path-display: "";
+    in property <string> hotkey-status-text: "";
+    in property <bool> hotkey-ok: true;
+    in property <string> selected-mic-name: "System Default Microphone";
+    in property <bool> mic-testing: false;
+    in property <float> mic-test-level: 0.0;
+    in property <int> mic-test-pct: 0;
+    in property <string> mic-test-status-text: "Нажмите «Проверка уровня»";
+
+    in-out property <string> hotkey-primary: "Ctrl + Alt + Space";
+    in-out property <string> hotkey-secondary: "Ctrl + Alt + H";
+    in-out property <string> hotkey-paste-last: "Ctrl + Alt + V";
+    in-out property <string> hotkey-cancel: "Esc";
+    in-out property <string> hotkey-dictate-clip: "Ctrl + Alt + D";
+    in-out property <bool> hotkey-push-to-talk: true;
+    in-out property <bool> hotkey-clip-push-to-talk: true;
+    in-out property <bool> hotkey-capturing: false;
+    in-out property <string> hotkey-capture-target: "";
+
+    in-out property <bool> win-minimize-tray: true;
+    in-out property <bool> win-autostart: false;
+    in-out property <string> win-autostart-method: "registry";
+    in-out property <bool> win-auto-ducking: true;
+    in-out property <bool> win-paste-active: true;
+    in-out property <bool> win-protect-clipboard: true;
+    in-out property <bool> clipboard-dictation-auto-paste: false;
+    in-out property <int> clipboard-history-retention-days: 30;
+
+    callback cycle-microphone();
+    callback toggle-mic-test();
+    callback apply-hotkeys();
+    callback reset-hotkeys();
+    callback set-autostart-method(string);
+    callback open-data-dir();
+    callback schedule-settings-autosave();
+    callback flush-settings-autosave();
+    callback set-clipboard-history-retention(int);
+
+    property <string> cap-prefix: "";
+    property <string> cap-key: "";
+    property <string> cap-full: "";
+
+    spacing: 12px;
+
+    SettingsSectionHeader {
+        title: I18n.en ? "Recording, Hotkeys & System" : "Запись, хоткеи и система";
+        subtitle: I18n.en ? "Microphone check, global shortcuts, clipboard dictation, and OS integration" : "Проверка микрофона, глобальные клавиши, диктовка в буфер и интеграция с ОС";
+    }
+
+    if Theme.has-hotkeys : hk-scope := FocusScope {
+        key-pressed(event) => {
+            if !root.hotkey-capturing { return reject; }
+            if event.text == Key.Control || event.text == Key.Alt || event.text == Key.Shift || event.text == Key.Meta {
+                return accept;
+            }
+            root.cap-prefix = (event.modifiers.control ? "Ctrl + " : "")
+                + (event.modifiers.alt ? "Alt + " : "")
+                + (event.modifiers.shift ? "Shift + " : "");
+            if event.text == Key.Escape { root.cap-key = "Esc"; }
+            else if event.text == Key.Space || event.text == " " { root.cap-key = "Space"; }
+            else if event.text == Key.Return { root.cap-key = "Enter"; }
+            else { root.cap-key = event.text; }
+            if root.cap-key != "" {
+                root.cap-full = root.cap-prefix + root.cap-key;
+                if root.hotkey-capture-target == "primary" { root.hotkey-primary = root.cap-full; }
+                else if root.hotkey-capture-target == "secondary" { root.hotkey-secondary = root.cap-full; }
+                else if root.hotkey-capture-target == "paste" { root.hotkey-paste-last = root.cap-full; }
+                else if root.hotkey-capture-target == "cancel" { root.hotkey-cancel = root.cap-full; }
+                else if root.hotkey-capture-target == "dictate-clip" { root.hotkey-dictate-clip = root.cap-full; }
+                root.hotkey-capturing = false;
+                root.hotkey-capture-target = "";
+            }
+            return accept;
+        }
+
+        Rectangle {
+            background: Theme.bg-card;
+            border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: root.hotkey-capturing ? Theme.accent : Theme.border;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 9px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 8px;
+                        alignment: start;
+                        Text { text: I18n.gen-hotkeys-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                        VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: root.hotkey-status-text; tone: root.hotkey-ok ? 2 : 3; } }
+                    }
+                    HorizontalLayout {
+                        horizontal-stretch: 0;
+                        spacing: 4px;
+                        FluentButton { label: I18n.btn-apply; accent: true; compact: true; clicked => { root.apply-hotkeys(); } }
+                        FluentButton { label: I18n.btn-reset; compact: true; clicked => { root.reset-hotkeys(); } }
+                    }
+                }
+                SettingsDivider {}
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.hk-lbl-primary; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    StyledInput { width: 175px; horizontal-stretch: 0; compact: true; text <=> root.hotkey-primary; placeholder-text: I18n.ph-hk-primary; edited => { root.schedule-settings-autosave(); } }
+                    FluentButton {
+                        label: (root.hotkey-capturing && root.hotkey-capture-target == "primary") ? I18n.btn-capturing : I18n.btn-capture;
+                        active: root.hotkey-capturing && root.hotkey-capture-target == "primary";
+                        compact: true;
+                        clicked => { root.hotkey-capture-target = "primary"; root.hotkey-capturing = true; hk-scope.focus(); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.hk-lbl-secondary; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    StyledInput { width: 175px; horizontal-stretch: 0; compact: true; text <=> root.hotkey-secondary; placeholder-text: I18n.ph-hk-secondary; edited => { root.schedule-settings-autosave(); } }
+                    FluentButton {
+                        label: (root.hotkey-capturing && root.hotkey-capture-target == "secondary") ? I18n.btn-capturing : I18n.btn-capture;
+                        active: root.hotkey-capturing && root.hotkey-capture-target == "secondary";
+                        compact: true;
+                        clicked => { root.hotkey-capture-target = "secondary"; root.hotkey-capturing = true; hk-scope.focus(); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.hk-lbl-paste; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    StyledInput { width: 175px; horizontal-stretch: 0; compact: true; text <=> root.hotkey-paste-last; placeholder-text: I18n.ph-hk-paste; edited => { root.schedule-settings-autosave(); } }
+                    FluentButton {
+                        label: (root.hotkey-capturing && root.hotkey-capture-target == "paste") ? I18n.btn-capturing : I18n.btn-capture;
+                        active: root.hotkey-capturing && root.hotkey-capture-target == "paste";
+                        compact: true;
+                        clicked => { root.hotkey-capture-target = "paste"; root.hotkey-capturing = true; hk-scope.focus(); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.hk-lbl-cancel; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    StyledInput { width: 175px; horizontal-stretch: 0; compact: true; text <=> root.hotkey-cancel; placeholder-text: I18n.ph-hk-cancel; edited => { root.schedule-settings-autosave(); } }
+                    FluentButton {
+                        label: (root.hotkey-capturing && root.hotkey-capture-target == "cancel") ? I18n.btn-capturing : I18n.btn-capture;
+                        active: root.hotkey-capturing && root.hotkey-capture-target == "cancel";
+                        compact: true;
+                        clicked => { root.hotkey-capture-target = "cancel"; root.hotkey-capturing = true; hk-scope.focus(); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.hk-lbl-dictate-clip; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    StyledInput { width: 175px; horizontal-stretch: 0; compact: true; text <=> root.hotkey-dictate-clip; placeholder-text: I18n.ph-hk-dictate-clip; edited => { root.schedule-settings-autosave(); } }
+                    FluentButton {
+                        label: (root.hotkey-capturing && root.hotkey-capture-target == "dictate-clip") ? I18n.btn-capturing : I18n.btn-capture;
+                        active: root.hotkey-capturing && root.hotkey-capture-target == "dictate-clip";
+                        compact: true;
+                        clicked => { root.hotkey-capture-target = "dictate-clip"; root.hotkey-capturing = true; hk-scope.focus(); }
+                    }
+                }
+                SettingsDivider {}
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.gen-hk-ptt; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    ToggleSwitch { checked <=> root.hotkey-push-to-talk; toggled => { root.flush-settings-autosave(); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: I18n.gen-hk-clip-ptt; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                    ToggleSwitch { checked <=> root.hotkey-clip-push-to-talk; toggled => { root.flush-settings-autosave(); } }
+                }
+                Text { text: I18n.gen-hk-hint; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; }
+            }
+        }
+    }
+
+    if !Theme.is-mobile : Rectangle {
+        background: Theme.bg-card;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 9px;
+            Text { text: Theme.has-windows-ops ? I18n.gen-win-title : I18n.gen-unix-title; font-size: 13px; font-weight: 600; color: Theme.text; wrap: word-wrap; }
+            if !Theme.has-windows-ops : Text { text: I18n.gen-unix-degrade; font-size: 11.5px; color: Theme.text-dim; wrap: word-wrap; }
+            SettingsDivider {}
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-mic + root.selected-mic-name; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                FluentButton { label: I18n.gen-mic-cycle; compact: true; clicked => { root.cycle-microphone(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    FluentButton {
+                        label: root.mic-testing ? I18n.gen-mic-stop : I18n.gen-mic-test;
+                        has-icon: true;
+                        icon: root.mic-testing ? @image-url("../icons/stop.svg") : @image-url("../icons/mic.svg");
+                        active: root.mic-testing;
+                        compact: true;
+                        clicked => { root.toggle-mic-test(); }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1; min-width: 60px; height: 28px; background: Colors.transparent;
+                    Rectangle {
+                        x: 0px; y: (parent.height - 8px) / 2; width: parent.width; height: 8px; border-radius: 4px; background: Theme.border;
+                        Rectangle {
+                            x: 0px; y: 0px; width: parent.width * max(0.03, min(1.0, root.mic-test-level)); height: parent.height;
+                            border-radius: 4px; background: root.mic-testing ? (root.mic-test-pct >= 8 ? Theme.success : Theme.accent) : Theme.text-dim;
+                            animate width { duration: 70ms; easing: ease-out; }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    StatusBadge {
+                        text: "\{root.mic-test-pct}% · " + root.mic-test-status-text;
+                        tone: root.mic-testing ? (root.mic-test-pct >= 8 ? 2 : 1) : 0;
+                    }
+                }
+            }
+            SettingsDivider {}
+            if Theme.has-windows-ops : HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-paste; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.win-paste-active; toggled => { root.flush-settings-autosave(); } }
+            }
+            if Theme.has-windows-ops : HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-protect-clip; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.win-protect-clipboard; toggled => { root.flush-settings-autosave(); } }
+            }
+            if Theme.has-windows-ops : HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-clip-auto-paste; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.clipboard-dictation-auto-paste; toggled => { root.flush-settings-autosave(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-clip-ret-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.ret-7d; active: root.clipboard-history-retention-days == 7; accent-active: true; clicked => { root.clipboard-history-retention-days = 7; root.set-clipboard-history-retention(7); } }
+                    SegmentedBtn { label: I18n.ret-30d; active: root.clipboard-history-retention-days == 30; accent-active: true; clicked => { root.clipboard-history-retention-days = 30; root.set-clipboard-history-retention(30); } }
+                    SegmentedBtn { label: I18n.ret-90d; active: root.clipboard-history-retention-days == 90; accent-active: true; clicked => { root.clipboard-history-retention-days = 90; root.set-clipboard-history-retention(90); } }
+                    SegmentedBtn { label: I18n.ret-365d; active: root.clipboard-history-retention-days == 365; accent-active: true; clicked => { root.clipboard-history-retention-days = 365; root.set-clipboard-history-retention(365); } }
+                    SegmentedBtn { label: I18n.ret-inf; active: root.clipboard-history-retention-days == 0; accent-active: true; clicked => { root.clipboard-history-retention-days = 0; root.set-clipboard-history-retention(0); } }
+                }
+            }
+            SettingsDivider {}
+            if Theme.has-windows-ops : HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-duck; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.win-auto-ducking; toggled => { root.flush-settings-autosave(); } }
+            }
+            if Theme.has-tray : HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-tray; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.win-minimize-tray; toggled => { root.flush-settings-autosave(); } }
+            }
+            if Theme.has-autostart : HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-autostart; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                ToggleSwitch { checked <=> root.win-autostart; toggled => { root.flush-settings-autosave(); } }
+            }
+            if Theme.has-autostart : HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-autostart-method; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.gen-reg; active: root.win-autostart-method == "registry"; accent-active: true; clicked => { root.win-autostart-method = "registry"; root.set-autostart-method("registry"); } }
+                    SegmentedBtn { label: I18n.gen-lnk; active: root.win-autostart-method == "shortcut"; accent-active: true; clicked => { root.win-autostart-method = "shortcut"; root.set-autostart-method("shortcut"); } }
+                }
+            }
+            SettingsDivider {}
+            HorizontalLayout {
+                spacing: 8px;
+                Text { horizontal-stretch: 1; text: I18n.gen-storage + root.data-path-display; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; overflow: elide; }
+                FluentButton { label: I18n.gen-open-data; compact: true; clicked => { root.open-data-dir(); } }
+            }
+        }
+    }
+}

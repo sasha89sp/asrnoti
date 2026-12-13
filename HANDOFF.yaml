@@ -1,6 +1,6 @@
 project: AsrQ
-version: 0.8.1
-current_step: 42
+version: 0.8.2
+current_step: 43
 step_status: completed
 last_updated: "2026-12-13"
 
@@ -325,14 +325,23 @@ completed_milestones:
       - "App & UI (update_state.slint, settings_about_card.slint, widgets.slint, update_controller.rs, update_worker.rs, presenter.rs): переключатель канала «Только релизы | Релизы + Dev», бейдж DEV, сохранение last_installed_update_id перед установкой и чистое отображение v0.8.1-dev.N"
       - "CI (.github/workflows/build-android.yml, build-windows.yml): проброс ASRQ_BUILD_SHA/NUM/IS_RELEASE_TAG во все сборки, монотонный Android versionCode для соседних dev-APK и автозаполнение заголовка/описания коммитов в пререлизе dev-latest"
 
+  - id: step_43_v082_ux_settings_tables_clipboard_pdf
+    title: "AsrQ v0.8.2: редизайн Настроек, быстрый поповер STT/ИИ, умная дата и Alt+Enter в Таблицах, вставка картинок Ctrl+V, экспорт заметок в PDF и Таблицы в Ctrl+K"
+    deliverables:
+      - "Версия 0.8.2 синхронизирована в Cargo.toml, android/app/build.gradle.kts (802), Slint UI, CHANGELOG.md, ATLAS.md и HANDOFF.yaml"
+      - "Боковое меню и лента заметок: кнопки [ ☰ ] [ × ] перенесены левее «AsrQ» (sidebar.slint), добавлены адаптивные компактные подписи панели фильтров в узкой колонке (notes_view.slint)"
+      - "Таблицы: умная кнопка «Дата» и Ctrl+;/Ctrl+ж (вставка в пустую, дописывание с пробелом к тексту в живом вводе/ячейке, нормализация дат), многострочный ввод Alt+Enter с авто-wrap и capture-key-pressed, хоткеи Ctrl+B/I/U (RU И/Ш/Г)"
+      - "Статус-бар и Настройки: всплывающий EngineSwitcherPopover (engine_switcher_popover.slint, engine_popover_controller.rs) для смены STT/LLM и моделей в 1 клик; редизайн Настроек с 8-раздельной левой навигацией, живым поиском (settings-search-match), колонкой 860px, QuietDeleteButton, сворачиваемыми каталогами моделей и кнопкой «Установить (Python)» для Vosk"
+      - "Ежедневные функции: вставка изображений из буфера обмена Ctrl+V как E2EE Joplin Resource res_<id>.enc (clipboard_image.rs, note_export_paste.rs, note_text_area.slint), чистый Rust-экспорт заметки в A4 PDF (note_pdf.rs, кнопка PDF в note_editor.slint) и живые результаты по ячейкам Таблиц в Ctrl+K (presenter_lists.rs, modal_controller.rs)"
+
 next_step:
-  id: ci_build_and_release
-  title: "Сборка и проверка обновлений AsrQ v0.8.1 / dev-latest через GitHub Actions"
+  id: ci_build_and_release_082
+  title: "Сборка и проверка AsrQ v0.8.2 через GitHub Actions"
   tasks:
-    - "Запушить изменения и убедиться, что репозиторий sasha89sp/asrnoti открыт (Public) для анонимного доступа GitHub Releases API"
-    - "Проверить самообновление на промежуточную сборку dev-latest в «Настройки → Общие» / «Диагностика → О программе»"
+    - "Запушить изменения v0.8.2 и проверить сборку Windows .exe, Android .apk и macOS .zip в GitHub Actions"
+    - "Проверить новый экран Настроек, поповер STT/ИИ, умную дату/Alt+Enter в Таблицах, Ctrl+V изображений и экспорт заметки в PDF"
 
 verification_notes:
-  - "Все этапы по Шаг 42 реализованы и синхронизированы между Core, Infra, Platform, App, Android Kotlin, CI и Slint UI."
-  - "Все файлы .rs, .slint и .kt проверены на соответствие лимиту <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, валидные XML/YAML и согласованные колбэки."
+  - "Все этапы по Шаг 43 (v0.8.2) реализованы и синхронизированы между Core, Infra, Platform, App, Android Gradle, документацией и Slint UI."
+  - "Все файлы .rs, .slint и .kt проверены на соответствие лимиту <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, баланс скобок и согласованные колбэки."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc, Android NDK и macOS SDK; финальная компиляция и прогон Rust-тестов выполняются в GitHub Actions ([ENV-001])."

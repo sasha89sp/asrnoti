@@ -3,29 +3,105 @@ import { I18n } from "../i18n.slint";
 import { I18nLlm } from "../i18n_llm.slint";
 import { LocalLlmModelUiItem, LocalLlmStatusUi, OfflineModelItem } from "../types.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
-import { SegmentedBar, SegmentedBtn, StyledInput, ToggleSwitch } from "form_controls.slint";
+import { SegmentedBar, SegmentedBtn } from "form_controls.slint";
 import { SettingsLocalLlmCard } from "settings_local_llm.slint";
+import { QuietDeleteButton, SettingsDivider, SettingsSectionHeader } from "settings_ui_kit.slint";
 
+component OfflineSttModelRow inherits Rectangle {
+    in property <OfflineModelItem> m;
+    callback download-model(string);
+    callback download-runtime(string);
+    callback select-model(string);
+    callback delete-model(string);
+
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: m.is_active ? Theme.accent : Theme.border;
+    background: m.is_active ? Theme.accent-soft : Theme.bg-input;
+
+    VerticalLayout {
+        padding: 9px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: m.display_name + " (" + m.size_label + ")";
+                font-size: 12px;
+                font-weight: m.is_active ? 600 : 500;
+                color: m.is_active ? Theme.text : Theme.text-muted;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 5px;
+                VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
+                    text: m.is_downloading ? I18n.mdl-loading + "\{m.progress_pct}%" : (m.is_active ? I18nLlm.badge-active : (m.installed ? I18n.mdl-ready : I18n.mdl-missing));
+                    tone: m.is_downloading ? 1 : (m.is_active ? 2 : 0);
+                } }
+                if !m.installed && !m.is_downloading : FluentButton {
+                    label: I18n.btn-download; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true;
+                    clicked => { root.download-model(m.id); }
+                }
+                if m.installed && !m.is_active && !m.is_downloading : FluentButton {
+                    label: I18nLlm.btn-select; compact: true;
+                    clicked => { root.select-model(m.id); }
+                }
+                if m.installed && !m.is_downloading && m.id != "os-system-stt" : VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    QuietDeleteButton {
+                        tooltip: I18n.btn-delete;
+                        clicked => { root.delete-model(m.id); }
+                    }
+                }
+            }
+        }
+        if !m.is_downloading : HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
+                text: m.runner_ok ? I18n.mdl-engine-ready : I18n.mdl-weights-only;
+                tone: m.runner_ok ? 2 : (m.installed ? 3 : 0);
+            } }
+            Text {
+                horizontal-stretch: 1;
+                text: m.runner_hint;
+                font-size: 10.5px;
+                color: (!m.runner_ok && m.installed) ? Theme.warning : Theme.text-dim;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if !m.runner_ok && !Theme.is-mobile && m.id != "os-system-stt" : FluentButton {
+                label: m.runtime_downloading
+                    ? (I18n.mdl-loading + "\{m.runtime_progress}%")
+                    : (m.id == "vosk-small-ru" ? (I18n.en ? "Install (Python)" : "Установить (Python)") : I18n.btn-dl-engine);
+                has-icon: !m.runtime_downloading;
+                icon: @image-url("../icons/download.svg");
+                accent: true;
+                compact: true;
+                clicked => { root.download-runtime(m.id); }
+            }
+        }
+        if m.is_downloading || m.runtime_downloading : VerticalLayout {
+            spacing: 3px;
+            Rectangle {
+                height: 6px; border-radius: 3px; background: Theme.bg-card; border-width: 1px; border-color: Theme.border; clip: true;
+                Rectangle {
+                    x: 0px; y: 0px; height: parent.height; border-radius: 3px; background: Theme.accent;
+                    width: parent.width * min(max(m.runtime_downloading ? m.runtime_progress : m.progress_pct, 2), 100) / 100;
+                    animate width { duration: 150ms; easing: ease-out; }
+                }
+            }
+            if m.is_downloading : Text { text: m.progress_label != "" ? m.progress_label : I18n.mdl-connecting; font-size: 10.5px; color: Theme.accent; overflow: elide; }
+        }
+    }
+}
+
+/// Focused Local AI & Offline Speech Recognition (Offline STT + Local LLM) pane.
 export component SettingsSttPane inherits VerticalLayout {
-    in-out property <string> gemini-api-key: "";
-    in-out property <bool> reveal-gemini-key: false;
-    in-out property <string> gemini-model: "gemini-3.5-flash-lite";
-    in-out property <string> gemini-summary-model: "gemini-3.5-flash-lite";
-    in-out property <string> proxy-url: "";
-    in-out property <string> custom-base-url: "";
-    in-out property <string> custom-dictionary: "";
-    in property <string> quick-mode: "smart";
     in-out property <string> offline-stt-mode: "hybrid";
-    in-out property <bool> stop-by-codeword: true;
-    in-out property <bool> stream-audio-chunks: true;
-    in-out property <bool> auto-stop-silence: false;
-    in-out property <int> max-duration-mins: 30;
-    in-out property <bool> compress-audio: true;
-    in-out property <bool> include-timestamps: false;
-    in-out property <bool> smart-task-triggers-enabled: true;
-    in-out property <string> smart-task-triggers: "задача, создай задачу, поставь задачу, напомни";
-    in property <string> gemini-test-status: "";
-    in property <int> gemini-key-state: 0;
     in property <[OfflineModelItem]> offline-models;
     in property <string> model-download-error: "";
     in-out property <string> llm-usage-mode: "offline";
@@ -43,11 +119,9 @@ export component SettingsSttPane inherits VerticalLayout {
     in property <[LocalLlmModelUiItem]> llm-models;
     in property <LocalLlmStatusUi> llm-status;
 
-    callback gemini-key-edited(string);
-    callback test-gemini-api();
-    callback set-quick-mode(string);
+    property <bool> show-stt-catalog: false;
+
     callback set-offline-mode(string);
-    callback set-max-duration-mins(int);
     callback download-offline-model(string);
     callback download-offline-runtime(string);
     callback select-offline-model(string);
@@ -66,185 +140,11 @@ export component SettingsSttPane inherits VerticalLayout {
     callback schedule-settings-autosave();
     callback flush-settings-autosave();
 
-    spacing: 10px;
+    spacing: 12px;
 
-    Rectangle {
-        background: Theme.bg-card;
-        border-radius: Theme.radius-md;
-        border-width: 1px;
-        border-color: Theme.border;
-
-        VerticalLayout {
-            padding: 12px;
-            spacing: 8px;
-
-            HorizontalLayout {
-                spacing: 8px;
-                HorizontalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 8px;
-                    alignment: start;
-                    Text { text: I18n.stt-gemini-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                    VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
-                        text: root.gemini-key-state == 2 ? I18n.gem-ok
-                            : (root.gemini-key-state == 3 ? I18n.gem-err
-                            : (root.gemini-key-state == 1 ? I18n.gem-checking
-                            : (root.gemini-api-key != "" ? I18n.gem-untested : I18n.gem-nokey)));
-                        tone: root.gemini-key-state == 2 ? 2
-                            : (root.gemini-key-state == 3 ? 4
-                            : (root.gemini-key-state == 1 ? 1
-                            : (root.gemini-api-key != "" ? 3 : 0)));
-                    } }
-                }
-                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton {
-                    label: root.gemini-key-state == 1 ? I18n.gem-checking : I18n.btn-test-api;
-                    has-icon: true;
-                    icon: @image-url("../icons/sparkles.svg");
-                    accent: true;
-                    compact: true;
-                    clicked => { root.test-gemini-api(); }
-                } }
-            }
-
-            if root.gemini-test-status != "" : Rectangle {
-                border-radius: Theme.radius-sm;
-                border-width: 1px;
-                border-color: root.gemini-key-state == 2 ? Theme.success : (root.gemini-key-state == 3 ? Theme.danger : Theme.accent);
-                background: root.gemini-key-state == 2 ? Theme.success-bg : (root.gemini-key-state == 3 ? Theme.danger-bg : Theme.accent-soft);
-                HorizontalLayout {
-                    padding: 8px;
-                    spacing: 6px;
-                    VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon {
-                        source: root.gemini-key-state == 2 ? @image-url("../icons/check.svg")
-                            : (root.gemini-key-state == 3 ? @image-url("../icons/warning.svg") : @image-url("../icons/sparkles.svg"));
-                        size: 14px;
-                        tint: root.gemini-key-state == 2 ? Theme.success : (root.gemini-key-state == 3 ? Theme.danger : Theme.accent);
-                    } }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: root.gemini-test-status;
-                        font-size: 11.5px;
-                        color: root.gemini-key-state == 2 ? Theme.success : (root.gemini-key-state == 3 ? Theme.danger : Theme.text);
-                        wrap: word-wrap;
-                    }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 6px;
-                StyledInput {
-                    horizontal-stretch: 1;
-                    text <=> root.gemini-api-key;
-                    input-type: root.reveal-gemini-key ? InputType.text : InputType.password;
-                    placeholder-text: I18n.ph-gemini-key;
-                    edited(val) => { root.gemini-key-edited(val); }
-                }
-                VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { label: root.reveal-gemini-key ? I18n.btn-hide : I18n.btn-show; compact: true; clicked => { root.reveal-gemini-key = !root.reveal-gemini-key; } } }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 3px;
-                    Text { text: I18n.lbl-stt-model; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
-                    StyledInput { text <=> root.gemini-model; placeholder-text: "gemini-3.5-flash-lite"; edited => { root.schedule-settings-autosave(); } }
-                }
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 3px;
-                    Text { text: I18n.lbl-sum-model; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
-                    StyledInput { text <=> root.gemini-summary-model; placeholder-text: I18n.ph-gemini-sum; edited => { root.schedule-settings-autosave(); } }
-                }
-            }
-            VerticalLayout {
-                spacing: 5px;
-                HorizontalLayout {
-                    alignment: start;
-                    spacing: 6px;
-                    Text { text: I18nLlm.gem-stt-pick; font-size: 11px; color: Theme.text-dim; vertical-alignment: center; }
-                    SegmentedBar {
-                        SegmentedBtn { label: "gemini-3.5-transcribe"; active: root.gemini-model == "gemini-3.5-transcribe"; accent-active: true; clicked => { root.gemini-model = "gemini-3.5-transcribe"; if root.gemini-summary-model == "" || root.gemini-summary-model == "gemini-3.5-transcribe" { root.gemini-summary-model = "gemini-3.5-flash-lite"; } root.flush-settings-autosave(); } }
-                        SegmentedBtn { label: "gemini-3.5-flash-lite"; active: root.gemini-model == "gemini-3.5-flash-lite"; accent-active: true; clicked => { root.gemini-model = "gemini-3.5-flash-lite"; root.flush-settings-autosave(); } }
-                        SegmentedBtn { label: "gemini-3.5-flash"; active: root.gemini-model == "gemini-3.5-flash"; accent-active: true; clicked => { root.gemini-model = "gemini-3.5-flash"; root.flush-settings-autosave(); } }
-                    }
-                    FluentButton {
-                        label: I18nLlm.gem-preset-opt;
-                        compact: true;
-                        clicked => { root.gemini-model = "gemini-3.5-transcribe"; root.gemini-summary-model = "gemini-3.5-flash-lite"; root.flush-settings-autosave(); }
-                    }
-                }
-                if root.gemini-model == "gemini-3.5-transcribe" : Text {
-                    text: I18nLlm.gem-transcribe-note;
-                    font-size: 10.5px;
-                    color: Theme.accent;
-                    wrap: word-wrap;
-                }
-            }
-            HorizontalLayout {
-                spacing: 6px;
-                StyledInput { horizontal-stretch: 1; text <=> root.proxy-url; placeholder-text: I18n.ph-proxy; edited => { root.schedule-settings-autosave(); } }
-                StyledInput { horizontal-stretch: 1; text <=> root.custom-base-url; placeholder-text: I18n.ph-base-url; edited => { root.schedule-settings-autosave(); } }
-            }
-            VerticalLayout {
-                spacing: 3px;
-                Text { text: I18n.lbl-custom-dict; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
-                StyledInput { text <=> root.custom-dictionary; placeholder-text: I18n.ph-dict; edited => { root.schedule-settings-autosave(); } }
-            }
-
-            HorizontalLayout {
-                spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.stt-preset-lbl; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                SegmentedBar {
-                    SegmentedBtn { label: I18n.mode-smart; active: root.quick-mode == "smart"; accent-active: true; tooltip: I18n.tt-mode-smart; clicked => { root.set-quick-mode("smart"); } }
-                    SegmentedBtn { label: I18n.mode-verbatim; active: root.quick-mode == "verbatim"; accent-active: true; tooltip: I18n.tt-mode-verbatim; clicked => { root.set-quick-mode("verbatim"); } }
-                    SegmentedBtn { label: I18n.mode-tasks; active: root.quick-mode == "tasks"; accent-active: true; tooltip: I18n.tt-mode-tasks; clicked => { root.set-quick-mode("tasks"); } }
-                }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.stt-max-dur; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                SegmentedBar {
-                    SegmentedBtn { label: I18n.min-15; active: root.max-duration-mins == 15; accent-active: true; clicked => { root.max-duration-mins = 15; root.set-max-duration-mins(15); } }
-                    SegmentedBtn { label: I18n.min-30; active: root.max-duration-mins == 30; accent-active: true; clicked => { root.max-duration-mins = 30; root.set-max-duration-mins(30); } }
-                    SegmentedBtn { label: I18n.min-60; active: root.max-duration-mins == 60; accent-active: true; clicked => { root.max-duration-mins = 60; root.set-max-duration-mins(60); } }
-                }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.stt-auto-stop; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                ToggleSwitch { checked <=> root.auto-stop-silence; toggled => { root.flush-settings-autosave(); } }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.stt-compress; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                ToggleSwitch { checked <=> root.compress-audio; toggled => { root.flush-settings-autosave(); } }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.stt-timestamps; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                ToggleSwitch { checked <=> root.include-timestamps; toggled => { root.flush-settings-autosave(); } }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.lbl-codeword; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                ToggleSwitch { checked <=> root.stop-by-codeword; toggled => { root.flush-settings-autosave(); } }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.lbl-stream-chunks; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                ToggleSwitch { checked <=> root.stream-audio-chunks; toggled => { root.flush-settings-autosave(); } }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Text { horizontal-stretch: 1; text: I18n.stt-smart-triggers; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; }
-                ToggleSwitch { checked <=> root.smart-task-triggers-enabled; toggled => { root.flush-settings-autosave(); } }
-            }
-            if root.smart-task-triggers-enabled : VerticalLayout {
-                spacing: 3px;
-                Text { text: I18n.lbl-smart-triggers; font-size: 10.5px; color: Theme.text-dim; overflow: elide; }
-                StyledInput { text <=> root.smart-task-triggers; placeholder-text: I18n.ph-smart-triggers; edited => { root.schedule-settings-autosave(); } }
-            }
-        }
+    SettingsSectionHeader {
+        title: I18n.en ? "Local AI & Offline Speech" : "Локальный ИИ и офлайн-распознавание";
+        subtitle: I18n.en ? "On-device Whisper/GigaAM/Parakeet speech models and local GGUF LLM (CUDA/Vulkan/CPU)" : "Офлайн-модели речи (Whisper, GigaAM, Parakeet, Vosk) и локальная LLM (llama.cpp / Ollama)";
     }
 
     Rectangle {
@@ -253,8 +153,8 @@ export component SettingsSttPane inherits VerticalLayout {
         border-width: 1px;
         border-color: Theme.border;
         VerticalLayout {
-            padding: 12px;
-            spacing: 8px;
+            padding: 14px;
+            spacing: 9px;
             HorizontalLayout {
                 spacing: 8px;
                 Text { horizontal-stretch: 1; text: I18n.stt-offline-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; wrap: word-wrap; }
@@ -264,6 +164,7 @@ export component SettingsSttPane inherits VerticalLayout {
                     SegmentedBtn { label: I18n.stt-hybrid; active: root.offline-stt-mode == "hybrid"; accent-active: true; tooltip: I18n.tt-stt-hybrid; clicked => { root.set-offline-mode("hybrid"); } }
                 }
             }
+            SettingsDivider {}
             if root.model-download-error != "" : Rectangle {
                 border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.danger; background: Theme.danger-bg;
                 HorizontalLayout {
@@ -272,69 +173,46 @@ export component SettingsSttPane inherits VerticalLayout {
                     Text { horizontal-stretch: 1; text: root.model-download-error; font-size: 11.5px; color: Theme.danger; wrap: word-wrap; }
                 }
             }
+
+            // Installed or actively downloading models always shown first
+            Text { text: I18n.en ? "Installed & active" : "Установленные модели"; font-size: 11px; font-weight: 600; color: Theme.text-dim; }
             for m in root.offline-models : VerticalLayout {
-                spacing: 4px;
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text { horizontal-stretch: 1; text: m.display_name + " (" + m.size_label + ")"; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                    HorizontalLayout {
-                        horizontal-stretch: 0;
-                        spacing: 6px;
-                        VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
-                            text: m.is_downloading ? I18n.mdl-loading + "\{m.progress_pct}%" : (m.is_active ? I18nLlm.badge-active : (m.installed ? I18n.mdl-ready : I18n.mdl-missing));
-                            tone: m.is_downloading ? 1 : (m.is_active ? 2 : 0);
-                        } }
-                        if !m.installed && !m.is_downloading : FluentButton {
-                            label: I18n.btn-download; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true;
-                            clicked => { root.download-offline-model(m.id); }
-                        }
-                        if m.installed && !m.is_active && !m.is_downloading : FluentButton {
-                            label: I18nLlm.btn-select; compact: true;
-                            clicked => { root.select-offline-model(m.id); }
-                        }
-                        if m.installed && !m.is_downloading && m.id != "os-system-stt" : FluentButton {
-                            label: I18n.btn-delete; danger: true; compact: true;
-                            clicked => { root.delete-offline-model(m.id); }
-                        }
-                    }
-                }
-                if !m.is_downloading : HorizontalLayout {
-                    spacing: 6px;
-                    alignment: start;
-                    VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge {
-                        text: m.runner_ok ? I18n.mdl-engine-ready : I18n.mdl-weights-only;
-                        tone: m.runner_ok ? 2 : (m.installed ? 3 : 0);
-                    } }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: m.runner_hint;
-                        font-size: 10.5px;
-                        color: (!m.runner_ok && m.installed) ? Theme.warning : Theme.text-dim;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                    if !m.runner_ok && !Theme.is-mobile && m.id != "os-system-stt" : FluentButton {
-                        label: m.runtime_downloading ? (I18n.mdl-loading + "\{m.runtime_progress}%") : I18n.btn-dl-engine;
-                        has-icon: !m.runtime_downloading;
-                        icon: @image-url("../icons/download.svg");
-                        accent: true;
-                        compact: true;
-                        clicked => { root.download-offline-runtime(m.id); }
-                    }
-                }
-                if m.is_downloading || m.runtime_downloading : VerticalLayout {
-                    spacing: 3px;
-                    Rectangle {
-                        height: 7px; border-radius: 3.5px; background: Theme.bg-input; border-width: 1px; border-color: Theme.border; clip: true;
-                        Rectangle {
-                            x: 0px; y: 0px; height: parent.height; border-radius: 3.5px; background: Theme.accent;
-                            width: parent.width * min(max(m.runtime_downloading ? m.runtime_progress : m.progress_pct, 2), 100) / 100;
-                            animate width { duration: 150ms; easing: ease-out; }
-                        }
-                    }
-                    if m.is_downloading : Text { text: m.progress_label != "" ? m.progress_label : I18n.mdl-connecting; font-size: 10.5px; color: Theme.accent; overflow: elide; }
+                if m.installed || m.is_downloading || m.runtime_downloading : OfflineSttModelRow {
+                    m: m;
+                    download-model(id) => { root.download-offline-model(id); }
+                    download-runtime(id) => { root.download-offline-runtime(id); }
+                    select-model(id) => { root.select-offline-model(id); }
+                    delete-model(id) => { root.delete-offline-model(id); }
                 }
             }
+
+            // Collapsible catalog for uninstalled models
+            HorizontalLayout {
+                alignment: start;
+                FluentButton {
+                    label: root.show-stt-catalog
+                        ? (I18n.en ? "Hide download catalog" : "Скрыть каталог для скачивания")
+                        : (I18n.en ? "Show download catalog…" : "Каталог моделей для скачивания…");
+                    has-icon: true;
+                    icon: root.show-stt-catalog ? @image-url("../icons/chevron_down.svg") : @image-url("../icons/chevron_right.svg");
+                    compact: true;
+                    flat: true;
+                    clicked => { root.show-stt-catalog = !root.show-stt-catalog; }
+                }
+            }
+            if root.show-stt-catalog : VerticalLayout {
+                spacing: 6px;
+                for m in root.offline-models : VerticalLayout {
+                    if !m.installed && !m.is_downloading && !m.runtime_downloading : OfflineSttModelRow {
+                        m: m;
+                        download-model(id) => { root.download-offline-model(id); }
+                        download-runtime(id) => { root.download-offline-runtime(id); }
+                        select-model(id) => { root.select-offline-model(id); }
+                        delete-model(id) => { root.delete-offline-model(id); }
+                    }
+                }
+            }
+
             Text { text: I18n.stt-offline-hint; font-size: 10.5px; color: Theme.text-dim; wrap: word-wrap; }
         }
     }

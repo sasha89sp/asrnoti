@@ -297,16 +297,19 @@ export component NotesWorkspace inherits Rectangle {
                                 horizontal-stretch: 0;
                                 spacing: 4px;
                                 if root.active-scope == "all" && !root.global-search-active && root.active-scope-label == I18n.scope-all : FluentButton {
-                                    label: AppPrefsState.show-tasks-in-all-notes ? "✓ Задачи" : "+ Задачи";
+                                    label: root.narrow-list
+                                        ? (AppPrefsState.show-tasks-in-all-notes ? "✓ Зад." : "+ Зад.")
+                                        : (AppPrefsState.show-tasks-in-all-notes ? "✓ Задачи" : "+ Задачи");
                                     compact: true;
                                     active: AppPrefsState.show-tasks-in-all-notes;
                                     tooltip: "Показывать или скрывать задачи в разделе «Все заметки»";
                                     clicked => { AppPrefsState.set-show-tasks-in-all-notes(!AppPrefsState.show-tasks-in-all-notes); }
                                 }
                                 FluentButton {
-                                    label: root.checked-count > 0 ? "Выб. (\{root.checked-count})" : "Выбрать";
+                                    label: root.checked-count > 0 ? "Выб. (\{root.checked-count})" : (root.narrow-list ? "Выб." : "Выбрать");
                                     compact: true;
                                     active: AiPanelState.notes-selection-mode || root.checked-count > 0;
+                                    tooltip: "Выбрать несколько заметок для пакетных действий";
                                     clicked => { AiPanelState.toggle-notes-selection-mode(); }
                                 }
                             }
@@ -315,14 +318,27 @@ export component NotesWorkspace inherits Rectangle {
                             spacing: 6px;
                             alignment: space-between;
                             FluentButton {
-                                label: root.sort-mode == "due" ? I18n.sort-due : (root.sort-mode == "priority" ? I18n.sort-priority : (root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha)));
+                                label: root.narrow-list
+                                    ? (root.sort-mode == "due" ? "Срок" : (root.sort-mode == "priority" ? "Приор." : (root.sort-mode == "updated" ? "Изм." : (root.sort-mode == "created" ? "Созд." : "А–Я"))))
+                                    : (root.sort-mode == "due" ? I18n.sort-due : (root.sort-mode == "priority" ? I18n.sort-priority : (root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha))));
+                                tooltip: root.sort-mode == "due" ? I18n.sort-due : (root.sort-mode == "priority" ? I18n.sort-priority : (root.sort-mode == "updated" ? I18n.sort-updated : (root.sort-mode == "created" ? I18n.sort-created : I18n.sort-alpha)));
                                 compact: true;
                                 flat: true;
                                 clicked => { root.cycle-sort(); }
                             }
                             SegmentedBar {
-                                SegmentedBtn { label: I18n.btn-normal-list; active: !root.compact-list-mode; clicked => { if root.compact-list-mode { root.compact-list-mode = false; root.toggle-compact-list(false); } } }
-                                SegmentedBtn { label: I18n.btn-compact-list; active: root.compact-list-mode; tooltip: I18n.tt-compact; clicked => { if !root.compact-list-mode { root.compact-list-mode = true; root.toggle-compact-list(true); } } }
+                                SegmentedBtn {
+                                    label: root.narrow-list ? "Спис." : I18n.btn-normal-list;
+                                    tooltip: I18n.btn-normal-list;
+                                    active: !root.compact-list-mode;
+                                    clicked => { if root.compact-list-mode { root.compact-list-mode = false; root.toggle-compact-list(false); } }
+                                }
+                                SegmentedBtn {
+                                    label: root.narrow-list ? "Комп." : I18n.btn-compact-list;
+                                    tooltip: I18n.tt-compact;
+                                    active: root.compact-list-mode;
+                                    clicked => { if !root.compact-list-mode { root.compact-list-mode = true; root.toggle-compact-list(true); } }
+                                }
                             }
                         }
                     }

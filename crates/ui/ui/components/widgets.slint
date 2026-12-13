@@ -286,7 +286,7 @@ export component DesktopStatusBar inherits Rectangle {
     in property <bool> e2ee-enabled: true;
     in property <int> gemini-key-state: 0; // 0=unset, 1=testing, 2=ok, 3=error
     in property <string> gemini-status-short: "Gemini: нет ключа";
-    in property <string> app-version: "v0.8.1";
+    in property <string> app-version: "v0.8.2";
     in property <string> integrity-status-text: "";
     in property <int> integrity-status-tone: 0; // 0=neutral, 1=match, 2=mismatch
 
@@ -398,9 +398,9 @@ export component DesktopStatusBar inherits Rectangle {
                         text: AppPrefsState.stt-badge-text;
                         has-icon: true;
                         icon: AppPrefsState.stt-route-mode == "local" ? @image-url("../icons/lock.svg") : @image-url("../icons/mic.svg");
-                        tone: AppPrefsState.stt-badge-tone;
+                        tone: AppPrefsState.engine-popover-open ? 1 : AppPrefsState.stt-badge-tone;
                     }
-                    TouchArea { mouse-cursor: pointer; clicked => { root.open-gemini-settings(); } }
+                    TouchArea { mouse-cursor: pointer; clicked => { AppPrefsState.engine-popover-open = !AppPrefsState.engine-popover-open; } }
                 } }
 
                 if root.width >= 920px : VerticalLayout { horizontal-stretch: 0; alignment: center; HorizontalLayout {
@@ -411,9 +411,9 @@ export component DesktopStatusBar inherits Rectangle {
                             text: (AppPrefsState.llm-server-running ? "● " : "") + AppPrefsState.llm-badge-text;
                             has-icon: true;
                             icon: @image-url("../icons/sparkles.svg");
-                            tone: AppPrefsState.llm-badge-tone;
+                            tone: AppPrefsState.engine-popover-open ? 1 : AppPrefsState.llm-badge-tone;
                         }
-                        TouchArea { mouse-cursor: pointer; clicked => { root.open-gemini-settings(); } }
+                        TouchArea { mouse-cursor: pointer; clicked => { AppPrefsState.engine-popover-open = !AppPrefsState.engine-popover-open; } }
                     }
                     if AppPrefsState.llm-server-running : FluentButton {
                         has-icon: true; icon: @image-url("../icons/stop.svg");

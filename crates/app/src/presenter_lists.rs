@@ -251,6 +251,7 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
     let mut cmd_items = vec![
         CmdPaletteItem { id: "new_note".into(), kind: "cmd".into(), label: if en { "New Note" } else { "Создать новую заметку" }.into(), hint: if en { "Cmd" } else { "Команда" }.into() },
         CmdPaletteItem { id: "new_todo".into(), kind: "cmd".into(), label: if en { "New To-Do Task" } else { "Создать новую задачу (To-Do)" }.into(), hint: if en { "Cmd" } else { "Команда" }.into() },
+        CmdPaletteItem { id: "global_search".into(), kind: "cmd".into(), label: if en { "Global Search (Notes + Tables) · Ctrl+Shift+F" } else { "Поиск везде (заметки + таблицы) · Ctrl+Shift+F" }.into(), hint: if en { "Search" } else { "Поиск" }.into() },
         CmdPaletteItem { id: "daily_summary".into(), kind: "cmd".into(), label: if en { "Generate Daily Summary (Gemini)" } else { "Сформировать Итоги дня (Gemini)" }.into(), hint: "AI".into() },
         CmdPaletteItem { id: "open_settings".into(), kind: "cmd".into(), label: if en { "Open Settings" } else { "Открыть Настройки" }.into(), hint: if en { "View" } else { "Экран" }.into() },
         CmdPaletteItem { id: "sync".into(), kind: "cmd".into(), label: if en { "Run WebDAV Sync" } else { "Запустить синхронизацию WebDAV" }.into(), hint: if en { "Net" } else { "Сеть" }.into() },
@@ -285,8 +286,32 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
                 }
             }
         }
+        if let Ok(table_hits) = state.store.global_fts_search(
+            &state.cmd_palette_query,
+            voicenote_core::GlobalSearchScope::Tables,
+        ) {
+            for h in table_hits.into_iter().take(8) {
+                let target_id = if h.cell_ref.is_empty() {
+                    format!("{}/{}", h.item_id, h.sub_id)
+                } else {
+                    format!("{}/{}/{}", h.item_id, h.sub_id, h.cell_ref)
+                };
+                let snippet = h.snippet.replace("<b>", "").replace("</b>", "");
+                let label = if snippet.is_empty() {
+                    format!("{} · {}", h.title, h.subtitle)
+                } else {
+                    format!("{} ({}) — {}", h.title, h.cell_ref, snippet)
+                };
+                cmd_items.push(CmdPaletteItem {
+                    id: target_id.into(),
+                    kind: "table_cell".into(),
+                    label: label.into(),
+                    hint: if en { "Table" } else { "Таблица" }.into(),
+                });
+            }
+        }
     }
-    cmd_items.truncate(20);
+    cmd_items.truncate(24);
     ui.set_cmd_items(ModelRc::from(Rc::new(VecModel::from(cmd_items))));
 }
 

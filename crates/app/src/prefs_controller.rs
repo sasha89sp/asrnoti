@@ -188,6 +188,8 @@ pub fn bind_app_prefs_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         }
         refresh(&st, &w);
     });
+
+    crate::engine_popover_controller::bind_engine_popover_callbacks(ui, state);
 }
 
 /// Joplin-style version history snapshot: captures a full note snapshot every 10 minutes
@@ -431,4 +433,5 @@ pub fn project_engine_badges_to_ui(state: &AppState, ui: &MainWindow) {
     g.set_llm_badge_tone(llm_tone);
     g.set_llm_server_running(server_running);
     g.set_llm_server_tooltip(server_tt.into());
+    crate::engine_popover_controller::project_engine_popover_options(state, ui);
 }

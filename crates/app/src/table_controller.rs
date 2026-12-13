@@ -72,17 +72,92 @@ pub fn commit_cell_value(s: &mut AppState, row: u32, col: u16, raw_val: String, 
         return;
     }
     s.tables.pending_guard_value = None;
+    let has_newline = raw_val.contains('\n');
     let draft = raw_val.clone();
     let cref = voicenote_core::format_cell_ref(row, col);
     mutate_active_sheet_labeled(s, true, &format!("Ячейка {cref}"), |sheet| {
         let mut cell = sheet.get_cell(row, col).cloned().unwrap_or_default();
         cell.raw = raw_val;
+        if has_newline {
+            cell.style.wrap = true;
+        }
         cell.cached_value = None;
         cell.cached_num = None;
         cell.is_cached_excel_formula = false;
         sheet.set_cell(row, col, cell);
     });
     s.tables.formula_draft = draft;
+}
+
+/// Appends or inserts today's date (`DD.MM.YYYY`) into the active/selected table cell(s).
+/// - Empty cell -> inserts today's date with `DateRu` format.
+/// - Pure date in another format -> normalizes to `DD.MM.YYYY` with `DateRu` format.
+/// - Cell with existing text (or live typing draft) -> appends today's date with a smart space separator,
+///   preserving existing text and `Plain` format.
+pub fn smart_insert_or_append_today_date(s: &mut AppState, live_draft: &str) {
+    let today = chrono::Local::now().format("%d.%m.%Y").to_string();
+    let (ar, ac) = (s.tables.active_row, s.tables.active_col);
+    let coords = s.tables.selected_cells_vec();
+    let active_draft = if !live_draft.is_empty() {
+        Some(live_draft.to_string())
+    } else {
+        None
+    };
+
+    let merge_date = |base: &str| -> (String, bool) {
+        if base.trim().is_empty() {
+            return (today.clone(), true);
+        }
+        if let Some(norm) = voicenote_core::normalize_ru_date_text(base) {
+            return (norm, true);
+        }
+        let needs_space = base
+            .chars()
+            .last()
+            .map(|ch| !ch.is_whitespace() && !matches!(ch, '(' | '[' | '{' | '/' | '\\'))
+            .unwrap_or(false);
+        let merged = if needs_space {
+            format!("{base} {today}")
+        } else {
+            format!("{base}{today}")
+        };
+        (merged, false)
+    };
+
+    let mut active_result = String::new();
+    mutate_active_sheet_labeled(s, true, "Вставка даты", |sheet| {
+        for (r, c) in coords {
+            let mut cell = sheet.get_cell(r, c).cloned().unwrap_or_default();
+            let base = if r == ar && c == ac {
+                active_draft.as_deref().unwrap_or(cell.raw.as_str())
+            } else {
+                cell.raw.as_str()
+            };
+            let (new_val, is_pure_date) = merge_date(base);
+            cell.raw = new_val.clone();
+            if is_pure_date {
+                cell.style.format = voicenote_core::CellNumberFormat::DateRu;
+            } else if cell.style.format == voicenote_core::CellNumberFormat::DateRu {
+                cell.style.format = voicenote_core::CellNumberFormat::Plain;
+            }
+            if cell.raw.contains('\n') {
+                cell.style.wrap = true;
+            }
+            cell.cached_value = None;
+            cell.cached_num = None;
+            cell.is_cached_excel_formula = false;
+            sheet.set_cell(r, c, cell);
+            if r == ar && c == ac {
+                active_result = new_val;
+            }
+        }
+    });
+    if !active_result.is_empty() {
+        s.tables.formula_draft = active_result;
+    } else {
+        let app = &mut *s;
+        app.tables.sync_formula_draft(app.store.as_ref());
+    }
 }
 
 pub fn bind_table_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {

@@ -18,6 +18,8 @@ import { GlobalSearchState } from "../global_search_state.slint";
 import { GlobalSearchModal } from "global_search_modal.slint";
 import { ActionHistoryModal } from "action_history_modal.slint";
 import { DueDatePickerModal } from "due_picker_modal.slint";
+import { AppPrefsState } from "../app_prefs_state.slint";
+import { EngineSwitcherPopover } from "engine_switcher_popover.slint";
 
 export component WindowOverlaysHost inherits Rectangle {
     in property <bool> in-settings: false;
@@ -238,6 +240,10 @@ export component WindowOverlaysHost inherits Rectangle {
             if root.toast-undoable : FluentButton { label: I18n.btn-undo; accent: true; compact: true; clicked => { root.run-toast-undo(); } }
             FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { root.dismiss-toast(); } }
         }
+    }
+
+    if AppPrefsState.engine-popover-open && !Theme.is-mobile : EngineSwitcherPopover {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
     }
 
     ContextMenuOverlay {

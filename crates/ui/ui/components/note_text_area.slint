@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
+import { AppPrefsState } from "../app_prefs_state.slint";
 
 component TextCtxRow inherits Rectangle {
     in property <string> label;
@@ -106,7 +107,12 @@ export component NoteTextArea inherits Rectangle {
                 }
                 TextCtxRow {
                     label: I18n.clip-paste;
-                    clicked => { ctx-menu.close(); inp.focus(); inp.paste(); root.edited(inp.text); }
+                    clicked => {
+                        ctx-menu.close();
+                        if !AppPrefsState.try-paste-clipboard-image() {
+                            inp.focus(); inp.paste(); root.edited(inp.text);
+                        }
+                    }
                 }
                 Rectangle { height: 1px; background: Theme.border; }
                 TextCtxRow {
@@ -158,15 +164,25 @@ export component NoteTextArea inherits Rectangle {
                 width: max(80px, flick.width - 24px);
                 height: max(flick.height - 16px, inp.preferred-height + 8px);
 
+                capture-key-pressed(event) => {
+                    if event.modifiers.control && !event.modifiers.alt && (event.text == "v" || event.text == "V" || event.text == "м" || event.text == "М") {
+                        if AppPrefsState.try-paste-clipboard-image() { return accept; }
+                    }
+                    if event.modifiers.shift && event.text == Key.Insert {
+                        if AppPrefsState.try-paste-clipboard-image() { return accept; }
+                    }
+                    return reject;
+                }
+
                 key-pressed(event) => {
                     if event.modifiers.control && !event.modifiers.alt && event.modifiers.shift && (event.text == "z" || event.text == "Z" || event.text == "я" || event.text == "Я") { root.redo-edit(); return accept; }
                     if event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && (event.text == "z" || event.text == "Z" || event.text == "я" || event.text == "Я") { root.undo-edit(); return accept; }
                     if event.modifiers.control && !event.modifiers.alt && (event.text == "y" || event.text == "Y" || event.text == "н" || event.text == "Н") { root.redo-edit(); return accept; }
-                    if event.modifiers.control && (event.text == "м" || event.text == "М") { inp.paste(); return accept; }
+                    if event.modifiers.control && (event.text == "м" || event.text == "М") { inp.paste(); root.edited(inp.text); return accept; }
                     if event.modifiers.control && (event.text == "с" || event.text == "С") { inp.copy(); return accept; }
                     if event.modifiers.control && (event.text == "ч" || event.text == "Ч") { inp.cut(); return accept; }
                     if event.modifiers.control && (event.text == "ф" || event.text == "Ф") { inp.select-all(); return accept; }
-                    if event.modifiers.shift && event.text == Key.Insert { inp.paste(); return accept; }
+                    if event.modifiers.shift && event.text == Key.Insert { inp.paste(); root.edited(inp.text); return accept; }
                     if event.modifiers.control && event.text == Key.Insert { inp.copy(); return accept; }
                     if event.modifiers.shift && event.text == Key.Delete { inp.cut(); return accept; }
                     return reject;

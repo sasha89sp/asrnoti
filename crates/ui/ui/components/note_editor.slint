@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
+import { AppPrefsState } from "../app_prefs_state.slint";
 import {
     InternalLinkItem, NoteTagChipItem, PreviewBlockItem, ResourceItem, TocItem,
 } from "../types.slint";
@@ -338,11 +339,11 @@ export component NoteEditorPane inherits Rectangle {
             undo-edit => { root.undo-edit(); }
             redo-edit => { root.redo-edit(); }
             paste-text => {
-                if root.editor-view-mode == "preview" {
-                    root.set-view-mode("edit");
+                if !AppPrefsState.try-paste-clipboard-image() {
+                    if root.editor-view-mode == "preview" { root.set-view-mode("edit"); }
+                    editor-input.paste();
+                    root.body-edited(editor-input.text);
                 }
-                editor-input.paste();
-                root.body-edited(editor-input.text);
             }
             apply-md(a) => {
                 if root.editor-view-mode != "preview" && root.begin-md-selection-capture() {
@@ -446,6 +447,7 @@ export component NoteEditorPane inherits Rectangle {
             FluentButton { label: I18n.btn-share; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; flat: true; clicked => { root.share-note(); } }
             if !root.narrow-editor : FluentButton { label: I18n.btn-duplicate; compact: true; flat: true; clicked => { root.duplicate-note(); } }
             if !root.narrow-editor : FluentButton { label: I18n.btn-export-md; has-icon: true; icon: @image-url("../icons/download.svg"); compact: true; flat: true; clicked => { root.export-single-note-md(); } }
+            if !root.narrow-editor : FluentButton { label: "PDF"; has-icon: true; icon: @image-url("../icons/download.svg"); compact: true; flat: true; tooltip: "Экспорт заметки в PDF"; clicked => { AppPrefsState.export-note-pdf(); } }
             FluentButton {
                 label: root.selected-is-trashed ? I18n.btn-restore : I18n.btn-to-trash;
                 has-icon: true;

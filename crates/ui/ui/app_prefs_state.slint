@@ -1,5 +1,12 @@
-/// Dedicated global for workspace filtering preferences and note version retention,
-/// keeping MainWindow & SettingsWorkspace clean and modular.
+export struct EngineOptionUiItem {
+    id: string,
+    label: string,
+    is-active: bool,
+    badge: string,
+}
+
+/// Dedicated global for workspace filtering preferences, note version retention,
+/// status-bar engine quick-switcher popover, and editor export/paste actions.
 export global AppPrefsState {
     in-out property <bool> show-tasks-in-all-notes: false;
     in-out property <bool> show-tasks-in-notebooks: false;
@@ -18,6 +25,11 @@ export global AppPrefsState {
     in-out property <bool> llm-server-running: false;
     in-out property <string> llm-server-tooltip: "";
 
+    in-out property <bool> engine-popover-open: false;
+    in-out property <string> llm-usage-mode-key: "offline";
+    in-out property <[EngineOptionUiItem]> stt-quick-models;
+    in-out property <[EngineOptionUiItem]> llm-quick-models;
+
     callback set-show-tasks-in-all-notes(bool);
     callback set-show-tasks-in-notebooks(bool);
     callback set-revision-retention-days(int);
@@ -25,4 +37,13 @@ export global AppPrefsState {
     callback set-llm-gpu-backend(string);
     callback cycle-stt-route-mode();
     callback unload-local-llm-now();
+
+    callback quick-set-stt-mode(string);
+    callback quick-select-stt-model(string);
+    callback quick-set-llm-mode(string);
+    callback quick-select-llm-model(string);
+    callback open-settings-section(string);
+    callback settings-search-match(string, string) -> bool;
+    callback export-note-pdf();
+    callback try-paste-clipboard-image() -> bool;
 }

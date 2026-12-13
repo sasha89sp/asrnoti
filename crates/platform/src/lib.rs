@@ -1,4 +1,5 @@
 pub mod android;
+pub mod clipboard_image;
 pub mod diagnostics;
 pub mod fallback;
 pub mod unix_desktop;
@@ -37,6 +38,7 @@ pub use windows_drop::install_windows_drop_target;
 pub use windows_ducking::WindowsAutoDucker;
 pub use windows_hotkeys::{parse_hotkey_chord, start_windows_hotkeys};
 pub use windows_notifications::{show_windows_notification_with_options, show_windows_os_notification};
+pub use clipboard_image::read_clipboard_image_png;
 pub use windows_paste::{
     capture_foreground_window, copy_text_to_clipboard, paste_into_window,
     paste_into_window_with_options, read_table_clipboard_payload, read_text_from_clipboard,

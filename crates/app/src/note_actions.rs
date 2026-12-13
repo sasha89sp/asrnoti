@@ -482,11 +482,8 @@ pub fn handle_note_quick_action(
                     let lbl = if trashed { format!("В корзину: «{}»", before.title) } else { format!("Восстановлено: «{}»", before.title) };
                     record_notes_action(&mut s, lbl, vec![before], vec![after], vec![]);
                     s.mark_note_mutated();
-                    if trashed {
-                        s.set_toast("Заметка перенесена в корзину", Some(PendingUndo::RestoreTrash(vec![note_id.to_string()])));
-                    } else {
-                        s.set_toast("Заметка восстановлена", None);
-                    }
+                    if trashed { s.set_toast("Заметка перенесена в корзину", Some(PendingUndo::RestoreTrash(vec![note_id.to_string()]))); }
+                    else { s.set_toast("Заметка восстановлена", None); }
                 }
             }
             refresh(st, weak);

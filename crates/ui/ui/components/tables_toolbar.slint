@@ -273,7 +273,14 @@ export component TablesToolbar inherits Rectangle {
             FluentButton { label: "₽"; compact: true; active: TablesState.cur-format == "currency_rub"; tooltip: "Валюта (₽)"; clicked => { TablesState.set-number-format("currency_rub"); } }
             FluentButton { label: "%"; compact: true; active: TablesState.cur-format == "percent"; tooltip: "Проценты (%)"; clicked => { TablesState.set-number-format("percent"); } }
             FluentButton { label: ".00"; compact: true; active: TablesState.cur-format == "decimal2"; tooltip: "Десятичный (0,00)"; clicked => { TablesState.set-number-format("decimal2"); } }
-            FluentButton { label: "Дата"; compact: true; active: TablesState.cur-format == "date_ru"; tooltip: "Формат даты"; clicked => { TablesState.set-number-format("date_ru"); } }
+            FluentButton {
+                label: "Дата"; compact: true; active: TablesState.cur-format == "date_ru";
+                tooltip: "Вставить сегодняшнюю дату или дописать к тексту (Ctrl+;)";
+                clicked => {
+                    TablesState.insert-or-append-date(TablesState.inline-editing ? TablesState.inline-edit-text : TablesState.formula-input);
+                    if TablesState.inline-editing { TablesState.inline-edit-text = TablesState.formula-input; }
+                }
+            }
             FluentButton { has-icon: true; icon: @image-url("../icons/tasks.svg"); compact: true; active: TablesState.cur-format == "checkbox"; tooltip: "Чекбокс"; clicked => { TablesState.set-number-format("checkbox"); } }
             FluentButton { has-icon: true; icon: @image-url("../icons/wrap_text.svg"); compact: true; active: TablesState.cur-wrap; tooltip: "Перенос текста"; clicked => { TablesState.toggle-style("wrap"); } }
             FluentButton { has-icon: true; icon: @image-url("../icons/borders.svg"); compact: true; active: TablesState.cur-border != "none"; tooltip: "Границы ячеек"; clicked => { TablesState.set-border-style(TablesState.cur-border == "none" ? "all" : (TablesState.cur-border == "all" ? "bottom_total" : "none")); } }

@@ -38,7 +38,10 @@ export component TablesGridView inherits Rectangle {
             if ev.modifiers.control && (ev.text == "f" || ev.text == "F" || ev.text == "h" || ev.text == "H" || ev.text == "а" || ev.text == "А" || ev.text == "р" || ev.text == "Р") {
                 TablesState.find-replace-open = true; return accept;
             }
-            if ev.modifiers.control && ev.text == ";" { TablesState.insert-today-date(); return accept; }
+            if ev.modifiers.control && (ev.text == ";" || ev.text == "ж" || ev.text == "Ж") { TablesState.insert-or-append-date(""); return accept; }
+            if ev.modifiers.control && (ev.text == "b" || ev.text == "B" || ev.text == "и" || ev.text == "И") { TablesState.toggle-style("bold"); return accept; }
+            if ev.modifiers.control && (ev.text == "i" || ev.text == "I" || ev.text == "ш" || ev.text == "Ш") { TablesState.toggle-style("italic"); return accept; }
+            if ev.modifiers.control && (ev.text == "u" || ev.text == "U" || ev.text == "г" || ev.text == "Г") { TablesState.toggle-style("underline"); return accept; }
             if ev.modifiers.control && (ev.text == "=" || ev.text == "+") { TablesState.adjust-zoom(10); return accept; }
             if ev.modifiers.control && (ev.text == "-" || ev.text == "_") { TablesState.adjust-zoom(-10); return accept; }
             if ev.modifiers.control && ev.text == "0" { TablesState.reset-zoom(); return accept; }
@@ -420,22 +423,28 @@ export component TablesGridView inherits Rectangle {
                     visible: TablesState.inline-editing && TablesState.active-cell-visible;
                     x: TablesState.row-header-w-px * 1px + TablesState.active-cell-x-px * 1px;
                     y: TablesState.active-cell-y-px * 1px;
-                    width: TablesState.inline-editing
-                        ? min(max(TablesState.active-cell-w-px * 1px, 110px), max(60px, parent.width - (TablesState.row-header-w-px + TablesState.active-cell-x-px) * 1px))
-                        : 0px;
-                    height: TablesState.inline-editing ? max(TablesState.active-cell-h-px * 1px, 26px) : 0px;
-                    background: Theme.bg-input;
-                    border-width: 2px;
-                    border-color: Theme.accent;
-                    clip: true;
-
+                    width: TablesState.inline-editing ? min(max(TablesState.active-cell-w-px * 1px, 110px), max(60px, parent.width - (TablesState.row-header-w-px + TablesState.active-cell-x-px) * 1px)) : 0px;
+                    height: TablesState.inline-editing ? max(TablesState.active-cell-h-px * 1px, min(140px, inline-inp.preferred-height + 10px)) : 0px;
+                    background: Theme.bg-input; border-width: 2px; border-color: Theme.accent; clip: true;
                     FocusScope {
-                        x: 5px; y: 0px; width: max(0px, parent.width - 10px); height: parent.height;
-                        key-pressed(ev) => {
+                        x: 5px; y: 3px; width: max(0px, parent.width - 10px); height: max(0px, parent.height - 6px);
+                        capture-key-pressed(ev) => {
                             if ev.text == Key.Escape { TablesState.inline-editing = false; grid-focus.focus(); return accept; }
+                            if ev.text == Key.Return && ev.modifiers.alt {
+                                TablesState.inline-edit-text = TablesState.inline-edit-text + "\n";
+                                TablesState.formula-input = TablesState.inline-edit-text;
+                                TablesState.formula-bar-changed(TablesState.inline-edit-text);
+                                inline-inp.set-selection-offsets(999999, 999999);
+                                return accept;
+                            }
+                            if ev.text == Key.Return { TablesState.commit-inline-edit(TablesState.inline-edit-text, 1, 0); TablesState.inline-editing = false; grid-focus.focus(); return accept; }
                             if ev.text == Key.Tab { TablesState.commit-inline-edit(TablesState.inline-edit-text, 0, ev.modifiers.shift ? -1 : 1); TablesState.inline-editing = false; grid-focus.focus(); return accept; }
-                            if ev.text == Key.UpArrow { TablesState.commit-inline-edit(TablesState.inline-edit-text, -1, 0); TablesState.inline-editing = false; grid-focus.focus(); return accept; }
-                            if ev.text == Key.DownArrow { TablesState.commit-inline-edit(TablesState.inline-edit-text, 1, 0); TablesState.inline-editing = false; grid-focus.focus(); return accept; }
+                            if ev.modifiers.control && (ev.text == ";" || ev.text == "ж" || ev.text == "Ж") {
+                                TablesState.insert-or-append-date(TablesState.inline-edit-text);
+                                TablesState.inline-edit-text = TablesState.formula-input;
+                                inline-inp.set-selection-offsets(999999, 999999);
+                                return accept;
+                            }
                             if ev.modifiers.control && (ev.text == "м" || ev.text == "М") { inline-inp.paste(); return accept; }
                             if ev.modifiers.control && (ev.text == "с" || ev.text == "С") { inline-inp.copy(); return accept; }
                             if ev.modifiers.control && (ev.text == "ч" || ev.text == "Ч") { inline-inp.cut(); return accept; }
@@ -447,20 +456,9 @@ export component TablesGridView inherits Rectangle {
                             x: 0px; y: 0px; width: parent.width; height: parent.height;
                             text <=> TablesState.inline-edit-text;
                             font-size: max(9px, ((TablesState.cur-font-size > 0 ? TablesState.cur-font-size : 12) * TablesState.zoom-pct / 100) * 1px);
-                            color: Theme.text;
-                            single-line: true;
-                            vertical-alignment: center;
-                            selection-background-color: Theme.accent;
-                            selection-foreground-color: #ffffff;
-                            edited => {
-                                TablesState.formula-input = self.text;
-                                TablesState.formula-bar-changed(self.text);
-                            }
-                            accepted => {
-                                TablesState.commit-inline-edit(TablesState.inline-edit-text, 1, 0);
-                                TablesState.inline-editing = false;
-                                grid-focus.focus();
-                            }
+                            color: Theme.text; single-line: false; wrap: word-wrap; vertical-alignment: center;
+                            selection-background-color: Theme.accent; selection-foreground-color: #ffffff;
+                            edited => { TablesState.formula-input = self.text; TablesState.formula-bar-changed(self.text); }
                         }
                     }
                 }

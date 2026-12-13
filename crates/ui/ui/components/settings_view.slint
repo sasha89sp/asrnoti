@@ -1,13 +1,19 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
+import { AppPrefsState } from "../app_prefs_state.slint";
+import { AppUpdateState } from "../update_state.slint";
 import { BackupItem, LocalLlmModelUiItem, LocalLlmStatusUi, OfflineModelItem } from "../types.slint";
 import { DiagnosticsTabPane } from "diagnostics_view.slint";
 import { SettingsGeneralPane } from "settings_general.slint";
+import { SettingsRecordingPane } from "settings_recording_pane.slint";
+import { SettingsCloudPane } from "settings_cloud_pane.slint";
 import { SettingsSttPane } from "settings_stt.slint";
 import { SettingsSyncPane } from "settings_sync.slint";
+import { SettingsAboutCard } from "settings_about_card.slint";
+import { SettingsDivider, SettingsNavItem, SettingsSectionHeader } from "settings_ui_kit.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
-import { SegmentedBar, SegmentedBtn, ToggleSwitch } from "form_controls.slint";
+import { SegmentedBar, SegmentedBtn, StyledInput, ToggleSwitch } from "form_controls.slint";
 
 export component SettingsWorkspace inherits Rectangle {
     in-out property <string> active-tab: "general";
@@ -123,54 +129,32 @@ export component SettingsWorkspace inherits Rectangle {
     in property <string> integrity-local-hash: "";
     in property <string> integrity-remote-hash: "";
 
+    property <string> settings-search: "";
+    property <string> sec: root.active-tab == "general" ? "appearance"
+        : (root.active-tab == "stt" ? "local_ai"
+        : (root.active-tab == "diag" ? "updates" : root.active-tab));
+    property <bool> desktop-rail: !Theme.is-mobile && root.width >= 720px;
+
     callback close-settings();
-    callback set-theme-mode(string);
-    callback set-accent-choice(bool, string);
-    callback set-autostart-method(string);
-    callback set-backup-interval-hours(int);
-    callback set-font-size(length);
-    callback set-language(string);
-    callback set-voice-tasks-split(bool);
-    callback set-notifications-enabled(bool);
-    callback cycle-microphone();
-    callback toggle-mic-test();
-    callback apply-hotkeys();
-    callback reset-hotkeys();
-    callback open-data-dir();
-    callback set-mobile-statusbar-pos(string);
-    callback open-android-permissions();
-    callback set-quick-mode(string);
-    callback set-offline-mode(string);
-    callback set-max-duration-mins(int);
-    callback gemini-key-edited(string);
-    callback test-gemini-api();
-    callback download-offline-model(string);
-    callback download-offline-runtime(string);
-    callback select-offline-model(string);
-    callback delete-offline-model(string);
-    callback set-webdav-preset(string);
-    callback test-webdav();
-    callback trigger-sync();
-    callback open-vault-setup();
-    callback open-change-password();
-    callback open-lock-screen();
-    callback set-unlock-mode(string);
-    callback create-backup();
-    callback request-restore-backup(string);
-    callback set-joplin-strategy(string);
-    callback export-jex();
-    callback import-jex();
-    callback export-joplin-raw();
-    callback import-joplin-raw();
-    callback export-plain-md();
-    callback refresh-diagnostics();
-    callback copy-diagnostic-report();
-    callback clear-crash-log();
-    callback schedule-settings-autosave();
-    callback flush-settings-autosave();
-    callback test-notification();
-    callback check-and-resync-integrity();
-    callback set-clipboard-history-retention(int);
+    callback set-theme-mode(string); callback set-accent-choice(bool, string);
+    callback set-autostart-method(string); callback set-backup-interval-hours(int);
+    callback set-font-size(length); callback set-language(string);
+    callback set-voice-tasks-split(bool); callback set-notifications-enabled(bool);
+    callback cycle-microphone(); callback toggle-mic-test();
+    callback apply-hotkeys(); callback reset-hotkeys(); callback open-data-dir();
+    callback set-mobile-statusbar-pos(string); callback open-android-permissions();
+    callback set-quick-mode(string); callback set-offline-mode(string); callback set-max-duration-mins(int);
+    callback gemini-key-edited(string); callback test-gemini-api();
+    callback download-offline-model(string); callback download-offline-runtime(string);
+    callback select-offline-model(string); callback delete-offline-model(string);
+    callback set-webdav-preset(string); callback test-webdav(); callback trigger-sync();
+    callback open-vault-setup(); callback open-change-password(); callback open-lock-screen();
+    callback set-unlock-mode(string); callback create-backup(); callback request-restore-backup(string);
+    callback set-joplin-strategy(string); callback export-jex(); callback import-jex();
+    callback export-joplin-raw(); callback import-joplin-raw(); callback export-plain-md();
+    callback refresh-diagnostics(); callback copy-diagnostic-report(); callback clear-crash-log();
+    callback schedule-settings-autosave(); callback flush-settings-autosave();
+    callback test-notification(); callback check-and-resync-integrity(); callback set-clipboard-history-retention(int);
     callback test-local-llm(); callback set-local-llm-usage-mode(string); callback set-local-llm-provider(string);
     callback set-local-llm-idle-mins(int); callback install-local-llm-server(); callback stop-local-llm-server();
     callback download-local-llm-model(string); callback download-custom-gguf(string); callback select-local-llm-model(string);
@@ -182,9 +166,20 @@ export component SettingsWorkspace inherits Rectangle {
     VerticalLayout {
         spacing: 10px;
 
+        // Top Header with live Settings Search + Autosave pill + Close button
         HorizontalLayout {
-            spacing: 8px;
-            Text { horizontal-stretch: 1; text: I18n.nav-settings; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; overflow: elide; }
+            spacing: 10px;
+            Text { horizontal-stretch: 0; text: I18n.nav-settings; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+            StyledInput {
+                horizontal-stretch: 1;
+                max-width: 340px;
+                compact: true;
+                has-icon: true;
+                icon: @image-url("../icons/search.svg");
+                text <=> root.settings-search;
+                placeholder-text: I18n.en ? "Search settings (GPU, Whisper, WebDAV, theme…)" : "Поиск по настройкам (GPU, Whisper, WebDAV, тема…)";
+            }
+            Rectangle { horizontal-stretch: 1; background: Colors.transparent; }
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 6px;
@@ -193,250 +188,286 @@ export component SettingsWorkspace inherits Rectangle {
             }
         }
 
-        HorizontalLayout {
-            alignment: start;
-            SegmentedBar {
-                SegmentedBtn { label: I18n.tab-general; compact: false; active: root.active-tab == "general"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "general"; } }
-                SegmentedBtn { label: I18n.tab-stt; compact: false; active: root.active-tab == "stt"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "stt"; } }
-                SegmentedBtn { label: I18n.tab-sync; compact: false; active: root.active-tab == "sync"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "sync"; } }
-                SegmentedBtn { label: I18n.tab-joplin; compact: false; active: root.active-tab == "joplin"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "joplin"; } }
-                SegmentedBtn { label: I18n.tab-diag; compact: false; active: root.active-tab == "diag"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "diag"; root.refresh-diagnostics(); } }
+        // Mobile / narrow horizontal scrollable tab strip
+        if !root.desktop-rail : mob-tabs := Flickable {
+            height: 32px;
+            vertical-stretch: 0;
+            content-width: max(self.width, mob-bar.preferred-width);
+            content-height: self.height;
+            mob-bar := HorizontalLayout {
+                x: 0px; y: 0px;
+                width: mob-tabs.content-width;
+                height: 32px;
+                alignment: start;
+                SegmentedBar {
+                    SegmentedBtn { label: I18n.en ? "Appearance" : "Вид"; active: root.sec == "appearance"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "appearance"; } }
+                    SegmentedBtn { label: I18n.en ? "Recording" : "Запись"; active: root.sec == "recording"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "recording"; } }
+                    SegmentedBtn { label: "Gemini"; active: root.sec == "cloud"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "cloud"; } }
+                    SegmentedBtn { label: I18n.en ? "Local AI" : "Лок. ИИ"; active: root.sec == "local_ai"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "local_ai"; } }
+                    SegmentedBtn { label: I18n.en ? "Widget" : "Виджет"; active: root.sec == "notify"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "notify"; } }
+                    SegmentedBtn { label: "WebDAV"; active: root.sec == "sync"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "sync"; } }
+                    SegmentedBtn { label: "Joplin"; active: root.sec == "joplin"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "joplin"; } }
+                    SegmentedBtn { label: I18n.en ? "Updates" : "Обновления"; active: root.sec == "updates"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "updates"; root.refresh-diagnostics(); } }
+                }
             }
         }
 
-        sv := ScrollView {
+        // Main Body: Desktop 2-column (Vertical Nav Rail + Centered 860px Scroll Column)
+        HorizontalLayout {
             vertical-stretch: 1;
-            content-width: sv.visible-width;
+            spacing: 12px;
 
-            VerticalLayout {
-                width: sv.visible-width;
-                padding-right: 6px;
-                padding-bottom: 20px;
-                alignment: start;
-                spacing: 10px;
+            if root.desktop-rail : Rectangle {
+                width: 214px;
+                horizontal-stretch: 0;
+                background: Theme.bg-panel;
+                border-radius: Theme.radius-md;
+                border-width: 1px;
+                border-color: Theme.border;
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 3px;
+                    alignment: start;
 
-                if root.active-tab == "general" : SettingsGeneralPane {
-                    ui-language <=> root.ui-language;
-                    theme-mode <=> root.theme-mode;
-                    use-os-accent <=> root.use-os-accent;
-                    data-path-display: root.data-path-display;
-                    hotkey-status-text: root.hotkey-status-text;
-                    hotkey-ok: root.hotkey-ok;
-                    selected-mic-name: root.selected-mic-name;
-                    mic-testing: root.mic-testing;
-                    mic-test-level: root.mic-test-level;
-                    mic-test-pct: root.mic-test-pct;
-                    mic-test-status-text: root.mic-test-status-text;
-                    voice-tasks-split <=> root.voice-tasks-split;
-                    trash-originals-on-merge <=> root.trash-originals-on-merge;
-                    notifications-enabled <=> root.notifications-enabled;
-                    notif-tasks <=> root.notif-tasks;
-                    notif-transcription <=> root.notif-transcription;
-                    notif-errors <=> root.notif-errors;
-                    notif-delivery-mode <=> root.notif-delivery-mode;
-                    notif-sound <=> root.notif-sound;
-                    notif-duration-secs <=> root.notif-duration-secs;
-                    notif-sticky-tasks <=> root.notif-sticky-tasks;
-                    hotkey-primary <=> root.hotkey-primary;
-                    hotkey-secondary <=> root.hotkey-secondary;
-                    hotkey-paste-last <=> root.hotkey-paste-last;
-                    hotkey-cancel <=> root.hotkey-cancel;
-                    hotkey-dictate-clip <=> root.hotkey-dictate-clip;
-                    hotkey-push-to-talk <=> root.hotkey-push-to-talk;
-                    hotkey-clip-push-to-talk <=> root.hotkey-clip-push-to-talk;
-                    hotkey-capturing <=> root.hotkey-capturing;
-                    hotkey-capture-target <=> root.hotkey-capture-target;
-                    win-minimize-tray <=> root.win-minimize-tray;
-                    win-autostart <=> root.win-autostart;
-                    win-autostart-method <=> root.win-autostart-method;
-                    win-auto-ducking <=> root.win-auto-ducking;
-                    win-paste-active <=> root.win-paste-active;
-                    win-protect-clipboard <=> root.win-protect-clipboard;
-                    clipboard-dictation-auto-paste <=> root.clipboard-dictation-auto-paste;
-                    clipboard-history-retention-days <=> root.clipboard-history-retention-days;
-                    show-mobile-bottom-nav <=> root.show-mobile-bottom-nav;
-                    mobile-statusbar-pos <=> root.mobile-statusbar-pos;
-                    android-side-button <=> root.android-side-button;
-                    android-wakelock-bt <=> root.android-wakelock-bt;
-                    android-widget-tile <=> root.android-widget-tile;
-                    android-proximity-guard <=> root.android-proximity-guard;
-                    android-haptics <=> root.android-haptics;
-                    tasks-widget-open: root.tasks-widget-open;
-                    widget-open-on-startup <=> root.widget-open-on-startup;
-                    widget-placement-mode <=> root.widget-placement-mode;
-                    widget-opacity-pct <=> root.widget-opacity-pct;
+                    if AppPrefsState.settings-search-match(root.settings-search, "внешний вид тема акцент цвет шрифт язык рабочее пространство задачи блокноты версии appearance theme accent font language workspace") : SettingsNavItem {
+                        icon: @image-url("../icons/sun.svg");
+                        label: I18n.en ? "Appearance" : "Внешний вид";
+                        active: root.sec == "appearance";
+                        clicked => { root.flush-settings-autosave(); root.active-tab = "appearance"; }
+                    }
+                    if AppPrefsState.settings-search-match(root.settings-search, "запись хоткеи горячие клавиши микрофон проверка буфер диктовка автозапуск трей папка recording hotkeys mic microphone clipboard autostart tray") : SettingsNavItem {
+                        icon: @image-url("../icons/mic.svg");
+                        label: I18n.en ? "Recording & Hotkeys" : "Запись и хоткеи";
+                        active: root.sec == "recording";
+                        clicked => { root.flush-settings-autosave(); root.active-tab = "recording"; }
+                    }
+                    if AppPrefsState.settings-search-match(root.settings-search, "облако gemini ключ api прокси proxy словарь триггеры аудио стоп слово cloud dictionary triggers audio") : SettingsNavItem {
+                        icon: @image-url("../icons/globe.svg");
+                        label: I18n.en ? "Cloud (Gemini)" : "Облако (Gemini)";
+                        active: root.sec == "cloud";
+                        clicked => { root.flush-settings-autosave(); root.active-tab = "cloud"; }
+                    }
+                    if AppPrefsState.settings-search-match(root.settings-search, "локальный ии офлайн речь whisper gigaam parakeet vosk llm gguf llama cuda vulkan gpu ollama qwen gemma local ai offline stt") : SettingsNavItem {
+                        icon: @image-url("../icons/sparkles.svg");
+                        label: I18n.en ? "Local AI & Speech" : "Локальный ИИ и STT";
+                        active: root.sec == "local_ai";
+                        clicked => { root.flush-settings-autosave(); root.active-tab = "local_ai"; }
+                    }
+                    if AppPrefsState.settings-search-match(root.settings-search, "уведомления напоминания звук виджет задач прозрачность android мобильный notifications reminders widget opacity mobile") : SettingsNavItem {
+                        icon: @image-url("../icons/pin.svg");
+                        label: I18n.en ? "Notifications & Widget" : "Уведомления и виджет";
+                        active: root.sec == "notify";
+                        clicked => { root.flush-settings-autosave(); root.active-tab = "notify"; }
+                    }
 
-                    set-theme-mode(m) => { root.set-theme-mode(m); }
-                    set-accent-choice(os, h) => { root.set-accent-choice(os, h); }
-                    set-autostart-method(m) => { root.set-autostart-method(m); }
-                    set-font-size(sz) => { root.set-font-size(sz); }
-                    set-language(l) => { root.set-language(l); }
-                    set-voice-tasks-split(v) => { root.set-voice-tasks-split(v); }
-                    set-notifications-enabled(v) => { root.set-notifications-enabled(v); }
-                    cycle-microphone => { root.cycle-microphone(); }
-                    toggle-mic-test => { root.toggle-mic-test(); }
-                    apply-hotkeys => { root.apply-hotkeys(); }
-                    reset-hotkeys => { root.reset-hotkeys(); }
-                    open-data-dir => { root.open-data-dir(); }
-                    set-mobile-statusbar-pos(p) => { root.set-mobile-statusbar-pos(p); }
-                    open-android-permissions => { root.open-android-permissions(); }
-                    schedule-settings-autosave => { root.schedule-settings-autosave(); }
-                    flush-settings-autosave => { root.flush-settings-autosave(); }
-                    test-notification => { root.test-notification(); }
-                    set-clipboard-history-retention(d) => { root.set-clipboard-history-retention(d); }
-                    toggle-tasks-widget => { root.toggle-tasks-widget(); }
-                    set-widget-open-on-startup(v) => { root.set-widget-open-on-startup(v); }
-                    set-widget-placement(p) => { root.set-widget-placement(p); }
-                    set-widget-opacity(v) => { root.set-widget-opacity(v); }
-                }
+                    SettingsDivider {}
 
-                if root.active-tab == "stt" : SettingsSttPane {
-                    gemini-api-key <=> root.gemini-api-key;
-                    reveal-gemini-key <=> root.reveal-gemini-key;
-                    gemini-model <=> root.gemini-model;
-                    gemini-summary-model <=> root.gemini-summary-model;
-                    proxy-url <=> root.proxy-url;
-                    custom-base-url <=> root.custom-base-url;
-                    custom-dictionary <=> root.custom-dictionary;
-                    quick-mode: root.quick-mode;
-                    offline-stt-mode <=> root.offline-stt-mode;
-                    stop-by-codeword <=> root.stop-by-codeword;
-                    stream-audio-chunks <=> root.stream-audio-chunks;
-                    auto-stop-silence <=> root.auto-stop-silence;
-                    max-duration-mins <=> root.max-duration-mins;
-                    compress-audio <=> root.compress-audio;
-                    include-timestamps <=> root.include-timestamps;
-                    smart-task-triggers-enabled <=> root.smart-task-triggers-enabled;
-                    smart-task-triggers <=> root.smart-task-triggers;
-                    gemini-test-status: root.gemini-test-status;
-                    gemini-key-state: root.gemini-key-state;
-                    offline-models: root.offline-models;
-                    model-download-error: root.model-download-error;
-                    llm-usage-mode <=> root.llm-usage-mode; llm-provider <=> root.llm-provider;
-                    llm-endpoint-url <=> root.llm-endpoint-url; llm-external-model <=> root.llm-external-model;
-                    llm-api-key <=> root.llm-api-key; llm-custom-gguf-path <=> root.llm-custom-gguf-path;
-                    llm-custom-dl-url <=> root.llm-custom-dl-url; llm-idle-unload-mins <=> root.llm-idle-unload-mins;
-                    llm-postprocess-smart <=> root.llm-postprocess-smart; llm-extract-tasks <=> root.llm-extract-tasks;
-                    llm-clipboard-dictation <=> root.llm-clipboard-dictation; llm-ai-summary <=> root.llm-ai-summary;
-                    llm-models: root.llm-models; llm-status: root.llm-status;
-
-                    gemini-key-edited(val) => { root.gemini-key-edited(val); }
-                    test-gemini-api => { root.test-gemini-api(); }
-                    set-quick-mode(m) => { root.set-quick-mode(m); }
-                    set-offline-mode(m) => { root.set-offline-mode(m); }
-                    set-max-duration-mins(m) => { root.set-max-duration-mins(m); }
-                    download-offline-model(id) => { root.download-offline-model(id); }
-                    download-offline-runtime(id) => { root.download-offline-runtime(id); }
-                    select-offline-model(id) => { root.select-offline-model(id); }
-                    delete-offline-model(id) => { root.delete-offline-model(id); }
-                    test-local-llm => { root.test-local-llm(); }
-                    set-local-llm-usage-mode(m) => { root.set-local-llm-usage-mode(m); }
-                    set-local-llm-provider(p) => { root.set-local-llm-provider(p); }
-                    set-local-llm-idle-mins(m) => { root.set-local-llm-idle-mins(m); }
-                    install-local-llm-server => { root.install-local-llm-server(); }
-                    stop-local-llm-server => { root.stop-local-llm-server(); }
-                    download-local-llm-model(id) => { root.download-local-llm-model(id); }
-                    download-custom-gguf(u) => { root.download-custom-gguf(u); }
-                    select-local-llm-model(id) => { root.select-local-llm-model(id); }
-                    delete-local-llm-model(id) => { root.delete-local-llm-model(id); }
-                    browse-custom-gguf => { root.browse-custom-gguf(); }
-                    schedule-settings-autosave => { root.schedule-settings-autosave(); }
-                    flush-settings-autosave => { root.flush-settings-autosave(); }
-                }
-
-                if root.active-tab == "sync" : SettingsSyncPane {
-                    backups: root.backups;
-                    config-rev: root.config-rev;
-                    webdav-url <=> root.webdav-url;
-                    webdav-user <=> root.webdav-user;
-                    webdav-password <=> root.webdav-password;
-                    reveal-webdav-pass <=> root.reveal-webdav-pass;
-                    webdav-interval-mins <=> root.webdav-interval-mins;
-                    auto-sync-triggers <=> root.auto-sync-triggers;
-                    webdav-test-status: root.webdav-test-status;
-                    e2ee-enabled <=> root.e2ee-enabled;
-                    vault-initialized: root.vault-initialized;
-                    unlock-mode: root.unlock-mode;
-                    backup-auto-upload <=> root.backup-auto-upload;
-                    backup-interval-hours <=> root.backup-interval-hours;
-                    integrity-status-tone: root.integrity-status-tone;
-                    integrity-local-summary: root.integrity-local-summary;
-                    integrity-remote-summary: root.integrity-remote-summary;
-                    integrity-local-hash: root.integrity-local-hash;
-                    integrity-remote-hash: root.integrity-remote-hash;
-
-                    set-webdav-preset(u) => { root.set-webdav-preset(u); }
-                    test-webdav => { root.test-webdav(); }
-                    trigger-sync => { root.trigger-sync(); }
-                    check-and-resync-integrity => { root.check-and-resync-integrity(); }
-                    open-vault-setup => { root.open-vault-setup(); }
-                    open-change-password => { root.open-change-password(); }
-                    open-lock-screen => { root.open-lock-screen(); }
-                    set-unlock-mode(m) => { root.set-unlock-mode(m); }
-                    create-backup => { root.create-backup(); }
-                    request-restore-backup(f) => { root.request-restore-backup(f); }
-                    set-backup-interval-hours(h) => { root.set-backup-interval-hours(h); }
-                    schedule-settings-autosave => { root.schedule-settings-autosave(); }
-                    flush-settings-autosave => { root.flush-settings-autosave(); }
-                }
-
-                if root.active-tab == "joplin" : Rectangle {
-                    background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
-                    VerticalLayout {
-                        padding: 12px; spacing: 9px;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text { horizontal-stretch: 1; text: I18n.jpl-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                            VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: I18n.jpl-badge; tone: 1; } }
-                        }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text { horizontal-stretch: 1; text: I18n.jpl-strategy; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                            SegmentedBar {
-                                SegmentedBtn { label: I18n.jpl-skip; active: root.joplin-import-strategy == "skip"; accent-active: true; clicked => { root.set-joplin-strategy("skip"); } }
-                                SegmentedBtn { label: I18n.jpl-update; active: root.joplin-import-strategy == "update"; accent-active: true; clicked => { root.set-joplin-strategy("update"); } }
-                                SegmentedBtn { label: I18n.jpl-folder; active: root.joplin-import-strategy == "folder"; accent-active: true; clicked => { root.set-joplin-strategy("folder"); } }
-                            }
-                        }
-                        HorizontalLayout {
-                            alignment: start; spacing: 6px;
-                            FluentButton { label: I18n.jpl-exp-jex; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true; clicked => { root.export-jex(); } }
-                            FluentButton { label: I18n.jpl-imp-jex; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; clicked => { root.import-jex(); } }
-                            FluentButton { label: I18n.jpl-exp-md; has-icon: true; icon: @image-url("../icons/notes.svg"); compact: true; clicked => { root.export-plain-md(); } }
-                        }
-                        HorizontalLayout {
-                            alignment: start; spacing: 6px;
-                            FluentButton { label: I18n.jpl-exp-raw; has-icon: true; icon: @image-url("../icons/folder.svg"); compact: true; clicked => { root.export-joplin-raw(); } }
-                            FluentButton { label: I18n.jpl-imp-raw; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; clicked => { root.import-joplin-raw(); } }
-                        }
-                        if root.joplin-report-text != "" : Text { text: root.joplin-report-text; font-size: 11.5px; color: Theme.accent; wrap: word-wrap; }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text { horizontal-stretch: 1; text: I18n.jpl-plain-md; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
-                            ToggleSwitch { checked <=> root.plain-md-export; toggled => { root.flush-settings-autosave(); } }
-                        }
-                        if root.plain-md-export && root.e2ee-enabled : Rectangle {
-                            border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.warning; background: Theme.warning-bg;
-                            HorizontalLayout { padding: 8px; Text { text: I18n.jpl-plain-warn; font-size: 11.5px; color: Theme.warning; wrap: word-wrap; } }
-                        }
+                    if AppPrefsState.settings-search-match(root.settings-search, "синхронизация webdav яндекс mail e2ee шифрование пароль мастер ключ хранилище бэкап резервная копия целостность sync encryption vault backup integrity") : SettingsNavItem {
+                        icon: @image-url("../icons/sync.svg");
+                        label: I18n.en ? "Sync, E2EE & Backups" : "Синхронизация и E2EE";
+                        active: root.sec == "sync";
+                        clicked => { root.flush-settings-autosave(); root.active-tab = "sync"; }
+                    }
+                    if AppPrefsState.settings-search-match(root.settings-search, "joplin экспорт импорт jex raw markdown данные export import") : SettingsNavItem {
+                        icon: @image-url("../icons/folder.svg");
+                        label: I18n.en ? "Joplin & Data" : "Joplin и данные";
+                        active: root.sec == "joplin";
+                        clicked => { root.flush-settings-autosave(); root.active-tab = "joplin"; }
+                    }
+                    if AppPrefsState.settings-search-match(root.settings-search, "обновления версия программа github dev диагностика логи краш производительность память updates version about diagnostics logs crash ram cpu") : SettingsNavItem {
+                        icon: @image-url("../icons/settings.svg");
+                        label: I18n.en ? "Updates & Diagnostics" : "Обновления и диагностика";
+                        active: root.sec == "updates";
+                        badge-text: AppUpdateState.has-update ? "↑" : "";
+                        clicked => { root.flush-settings-autosave(); root.active-tab = "updates"; root.refresh-diagnostics(); }
                     }
                 }
+            }
 
-                if root.active-tab == "diag" : DiagnosticsTabPane {
-                    diag-os-label: root.diag-os-label;
-                    diag-ram-label: root.diag-ram-label;
-                    diag-cpu-label: root.diag-cpu-label;
-                    diag-uptime-label: root.diag-uptime-label;
-                    diag-error-count: root.diag-error-count;
-                    hotkey-status-text: root.hotkey-status-text;
-                    hotkey-ok: root.hotkey-ok;
-                    data-dir-writable: root.data-dir-writable;
-                    event-log-text: root.event-log-text;
-                    crash-log-text: root.crash-log-text;
-                    changelog-text: root.changelog-text;
-                    refresh-diagnostics => { root.refresh-diagnostics(); }
-                    copy-diagnostic-report => { root.copy-diagnostic-report(); }
-                    clear-crash-log => { root.clear-crash-log(); }
+            sv := ScrollView {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                content-width: sv.visible-width;
+
+                HorizontalLayout {
+                    width: sv.visible-width;
+                    alignment: center;
+                    padding-top: 2px;
+                    padding-bottom: 24px;
+                    padding-left: 4px;
+                    padding-right: 10px;
+
+                    VerticalLayout {
+                        width: min(max(260px, sv.visible-width - 14px), 860px);
+                        alignment: start;
+                        spacing: 12px;
+
+                        if root.sec == "appearance" || root.sec == "notify" : SettingsGeneralPane {
+                            section: root.sec;
+                            ui-language <=> root.ui-language; theme-mode <=> root.theme-mode; use-os-accent <=> root.use-os-accent;
+                            voice-tasks-split <=> root.voice-tasks-split; trash-originals-on-merge <=> root.trash-originals-on-merge;
+                            notifications-enabled <=> root.notifications-enabled; notif-tasks <=> root.notif-tasks;
+                            notif-transcription <=> root.notif-transcription; notif-errors <=> root.notif-errors;
+                            notif-delivery-mode <=> root.notif-delivery-mode; notif-sound <=> root.notif-sound;
+                            notif-duration-secs <=> root.notif-duration-secs; notif-sticky-tasks <=> root.notif-sticky-tasks;
+                            show-mobile-bottom-nav <=> root.show-mobile-bottom-nav; mobile-statusbar-pos <=> root.mobile-statusbar-pos;
+                            android-side-button <=> root.android-side-button; android-wakelock-bt <=> root.android-wakelock-bt;
+                            android-widget-tile <=> root.android-widget-tile; android-proximity-guard <=> root.android-proximity-guard;
+                            android-haptics <=> root.android-haptics; tasks-widget-open: root.tasks-widget-open;
+                            widget-open-on-startup <=> root.widget-open-on-startup; widget-placement-mode <=> root.widget-placement-mode;
+                            widget-opacity-pct <=> root.widget-opacity-pct;
+                            set-theme-mode(m) => { root.set-theme-mode(m); } set-accent-choice(os, h) => { root.set-accent-choice(os, h); }
+                            set-font-size(sz) => { root.set-font-size(sz); } set-language(l) => { root.set-language(l); }
+                            set-voice-tasks-split(v) => { root.set-voice-tasks-split(v); } set-notifications-enabled(v) => { root.set-notifications-enabled(v); }
+                            set-mobile-statusbar-pos(p) => { root.set-mobile-statusbar-pos(p); } open-android-permissions => { root.open-android-permissions(); }
+                            flush-settings-autosave => { root.flush-settings-autosave(); } test-notification => { root.test-notification(); }
+                            toggle-tasks-widget => { root.toggle-tasks-widget(); } set-widget-open-on-startup(v) => { root.set-widget-open-on-startup(v); }
+                            set-widget-placement(p) => { root.set-widget-placement(p); } set-widget-opacity(v) => { root.set-widget-opacity(v); }
+                        }
+
+                        if root.sec == "recording" : SettingsRecordingPane {
+                            data-path-display: root.data-path-display; hotkey-status-text: root.hotkey-status-text; hotkey-ok: root.hotkey-ok;
+                            selected-mic-name: root.selected-mic-name; mic-testing: root.mic-testing; mic-test-level: root.mic-test-level;
+                            mic-test-pct: root.mic-test-pct; mic-test-status-text: root.mic-test-status-text;
+                            hotkey-primary <=> root.hotkey-primary; hotkey-secondary <=> root.hotkey-secondary;
+                            hotkey-paste-last <=> root.hotkey-paste-last; hotkey-cancel <=> root.hotkey-cancel; hotkey-dictate-clip <=> root.hotkey-dictate-clip;
+                            hotkey-push-to-talk <=> root.hotkey-push-to-talk; hotkey-clip-push-to-talk <=> root.hotkey-clip-push-to-talk;
+                            hotkey-capturing <=> root.hotkey-capturing; hotkey-capture-target <=> root.hotkey-capture-target;
+                            win-minimize-tray <=> root.win-minimize-tray; win-autostart <=> root.win-autostart; win-autostart-method <=> root.win-autostart-method;
+                            win-auto-ducking <=> root.win-auto-ducking; win-paste-active <=> root.win-paste-active; win-protect-clipboard <=> root.win-protect-clipboard;
+                            clipboard-dictation-auto-paste <=> root.clipboard-dictation-auto-paste; clipboard-history-retention-days <=> root.clipboard-history-retention-days;
+                            cycle-microphone => { root.cycle-microphone(); } toggle-mic-test => { root.toggle-mic-test(); }
+                            apply-hotkeys => { root.apply-hotkeys(); } reset-hotkeys => { root.reset-hotkeys(); }
+                            set-autostart-method(m) => { root.set-autostart-method(m); } open-data-dir => { root.open-data-dir(); }
+                            schedule-settings-autosave => { root.schedule-settings-autosave(); } flush-settings-autosave => { root.flush-settings-autosave(); }
+                            set-clipboard-history-retention(d) => { root.set-clipboard-history-retention(d); }
+                        }
+
+                        if root.sec == "cloud" : SettingsCloudPane {
+                            gemini-api-key <=> root.gemini-api-key; reveal-gemini-key <=> root.reveal-gemini-key;
+                            gemini-model <=> root.gemini-model; gemini-summary-model <=> root.gemini-summary-model;
+                            proxy-url <=> root.proxy-url; custom-base-url <=> root.custom-base-url; custom-dictionary <=> root.custom-dictionary;
+                            quick-mode: root.quick-mode; stop-by-codeword <=> root.stop-by-codeword; stream-audio-chunks <=> root.stream-audio-chunks;
+                            auto-stop-silence <=> root.auto-stop-silence; max-duration-mins <=> root.max-duration-mins;
+                            compress-audio <=> root.compress-audio; include-timestamps <=> root.include-timestamps;
+                            smart-task-triggers-enabled <=> root.smart-task-triggers-enabled; smart-task-triggers <=> root.smart-task-triggers;
+                            gemini-test-status: root.gemini-test-status; gemini-key-state: root.gemini-key-state;
+                            gemini-key-edited(val) => { root.gemini-key-edited(val); } test-gemini-api => { root.test-gemini-api(); }
+                            set-quick-mode(m) => { root.set-quick-mode(m); } set-max-duration-mins(m) => { root.set-max-duration-mins(m); }
+                            schedule-settings-autosave => { root.schedule-settings-autosave(); } flush-settings-autosave => { root.flush-settings-autosave(); }
+                        }
+
+                        if root.sec == "local_ai" : SettingsSttPane {
+                            offline-stt-mode <=> root.offline-stt-mode; offline-models: root.offline-models; model-download-error: root.model-download-error;
+                            llm-usage-mode <=> root.llm-usage-mode; llm-provider <=> root.llm-provider;
+                            llm-endpoint-url <=> root.llm-endpoint-url; llm-external-model <=> root.llm-external-model;
+                            llm-api-key <=> root.llm-api-key; llm-custom-gguf-path <=> root.llm-custom-gguf-path;
+                            llm-custom-dl-url <=> root.llm-custom-dl-url; llm-idle-unload-mins <=> root.llm-idle-unload-mins;
+                            llm-postprocess-smart <=> root.llm-postprocess-smart; llm-extract-tasks <=> root.llm-extract-tasks;
+                            llm-clipboard-dictation <=> root.llm-clipboard-dictation; llm-ai-summary <=> root.llm-ai-summary;
+                            llm-models: root.llm-models; llm-status: root.llm-status;
+                            set-offline-mode(m) => { root.set-offline-mode(m); } download-offline-model(id) => { root.download-offline-model(id); }
+                            download-offline-runtime(id) => { root.download-offline-runtime(id); } select-offline-model(id) => { root.select-offline-model(id); }
+                            delete-offline-model(id) => { root.delete-offline-model(id); } test-local-llm => { root.test-local-llm(); }
+                            set-local-llm-usage-mode(m) => { root.set-local-llm-usage-mode(m); } set-local-llm-provider(p) => { root.set-local-llm-provider(p); }
+                            set-local-llm-idle-mins(m) => { root.set-local-llm-idle-mins(m); } install-local-llm-server => { root.install-local-llm-server(); }
+                            stop-local-llm-server => { root.stop-local-llm-server(); } download-local-llm-model(id) => { root.download-local-llm-model(id); }
+                            download-custom-gguf(u) => { root.download-custom-gguf(u); } select-local-llm-model(id) => { root.select-local-llm-model(id); }
+                            delete-local-llm-model(id) => { root.delete-local-llm-model(id); } browse-custom-gguf => { root.browse-custom-gguf(); }
+                            schedule-settings-autosave => { root.schedule-settings-autosave(); } flush-settings-autosave => { root.flush-settings-autosave(); }
+                        }
+
+                        if root.sec == "sync" : VerticalLayout {
+                            spacing: 12px;
+                            SettingsSectionHeader {
+                                title: I18n.en ? "Sync, E2EE & Backups" : "Синхронизация, E2EE и резервные копии";
+                                subtitle: I18n.en ? "WebDAV cloud sync, end-to-end encryption vault, integrity checks, and .vnbak snapshots" : "Облачная синхронизация WebDAV, шифрование AES-256-GCM, проверка целостности и архивы .vnbak";
+                            }
+                            SettingsSyncPane {
+                                backups: root.backups; config-rev: root.config-rev;
+                                webdav-url <=> root.webdav-url; webdav-user <=> root.webdav-user; webdav-password <=> root.webdav-password;
+                                reveal-webdav-pass <=> root.reveal-webdav-pass; webdav-interval-mins <=> root.webdav-interval-mins;
+                                auto-sync-triggers <=> root.auto-sync-triggers; webdav-test-status: root.webdav-test-status;
+                                e2ee-enabled <=> root.e2ee-enabled; vault-initialized: root.vault-initialized; unlock-mode: root.unlock-mode;
+                                backup-auto-upload <=> root.backup-auto-upload; backup-interval-hours <=> root.backup-interval-hours;
+                                integrity-status-tone: root.integrity-status-tone; integrity-local-summary: root.integrity-local-summary;
+                                integrity-remote-summary: root.integrity-remote-summary; integrity-local-hash: root.integrity-local-hash; integrity-remote-hash: root.integrity-remote-hash;
+                                set-webdav-preset(u) => { root.set-webdav-preset(u); } test-webdav => { root.test-webdav(); } trigger-sync => { root.trigger-sync(); }
+                                check-and-resync-integrity => { root.check-and-resync-integrity(); } open-vault-setup => { root.open-vault-setup(); }
+                                open-change-password => { root.open-change-password(); } open-lock-screen => { root.open-lock-screen(); }
+                                set-unlock-mode(m) => { root.set-unlock-mode(m); } create-backup => { root.create-backup(); }
+                                request-restore-backup(f) => { root.request-restore-backup(f); } set-backup-interval-hours(h) => { root.set-backup-interval-hours(h); }
+                                schedule-settings-autosave => { root.schedule-settings-autosave(); } flush-settings-autosave => { root.flush-settings-autosave(); }
+                            }
+                        }
+
+                        if root.sec == "joplin" : VerticalLayout {
+                            spacing: 12px;
+                            SettingsSectionHeader {
+                                title: I18n.en ? "Joplin & Data Export" : "Joplin и перенос данных";
+                                subtitle: I18n.en ? "Lossless .jex archives, Joplin RAW directories, and plain Markdown export" : "Импорт и экспорт заметок в форматах .jex, Joplin RAW и обычного Markdown";
+                            }
+                            Rectangle {
+                                background: Theme.bg-card; border-radius: Theme.radius-md; border-width: 1px; border-color: Theme.border;
+                                VerticalLayout {
+                                    padding: 14px; spacing: 10px;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { horizontal-stretch: 1; text: I18n.jpl-title; font-size: 13px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                                        VerticalLayout { horizontal-stretch: 0; alignment: center; StatusBadge { text: I18n.jpl-badge; tone: 1; } }
+                                    }
+                                    SettingsDivider {}
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { horizontal-stretch: 1; text: I18n.jpl-strategy; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                                        SegmentedBar {
+                                            SegmentedBtn { label: I18n.jpl-skip; active: root.joplin-import-strategy == "skip"; accent-active: true; clicked => { root.set-joplin-strategy("skip"); } }
+                                            SegmentedBtn { label: I18n.jpl-update; active: root.joplin-import-strategy == "update"; accent-active: true; clicked => { root.set-joplin-strategy("update"); } }
+                                            SegmentedBtn { label: I18n.jpl-folder; active: root.joplin-import-strategy == "folder"; accent-active: true; clicked => { root.set-joplin-strategy("folder"); } }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        alignment: start; spacing: 6px;
+                                        FluentButton { label: I18n.jpl-exp-jex; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true; clicked => { root.export-jex(); } }
+                                        FluentButton { label: I18n.jpl-imp-jex; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; clicked => { root.import-jex(); } }
+                                        FluentButton { label: I18n.jpl-exp-md; has-icon: true; icon: @image-url("../icons/notes.svg"); compact: true; clicked => { root.export-plain-md(); } }
+                                    }
+                                    HorizontalLayout {
+                                        alignment: start; spacing: 6px;
+                                        FluentButton { label: I18n.jpl-exp-raw; has-icon: true; icon: @image-url("../icons/folder.svg"); compact: true; clicked => { root.export-joplin-raw(); } }
+                                        FluentButton { label: I18n.jpl-imp-raw; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; clicked => { root.import-joplin-raw(); } }
+                                    }
+                                    if root.joplin-report-text != "" : Text { text: root.joplin-report-text; font-size: 11.5px; color: Theme.accent; wrap: word-wrap; }
+                                    SettingsDivider {}
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { horizontal-stretch: 1; text: I18n.jpl-plain-md; font-size: 12px; color: Theme.text-muted; vertical-alignment: center; overflow: elide; }
+                                        ToggleSwitch { checked <=> root.plain-md-export; toggled => { root.flush-settings-autosave(); } }
+                                    }
+                                    if root.plain-md-export && root.e2ee-enabled : Rectangle {
+                                        border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.warning; background: Theme.warning-bg;
+                                        HorizontalLayout { padding: 8px; Text { text: I18n.jpl-plain-warn; font-size: 11.5px; color: Theme.warning; wrap: word-wrap; } }
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.sec == "updates" : VerticalLayout {
+                            spacing: 12px;
+                            SettingsSectionHeader {
+                                title: I18n.en ? "Updates & Diagnostics" : "Обновления и диагностика";
+                                subtitle: I18n.en ? "GitHub Releases / Dev self-updater, system health, performance analyzer, and changelog" : "Самообновление с GitHub (релизы и Dev), состояние системы, анализатор и история изменений";
+                            }
+                            SettingsAboutCard {}
+                            DiagnosticsTabPane {
+                                diag-os-label: root.diag-os-label; diag-ram-label: root.diag-ram-label; diag-cpu-label: root.diag-cpu-label;
+                                diag-uptime-label: root.diag-uptime-label; diag-error-count: root.diag-error-count;
+                                hotkey-status-text: root.hotkey-status-text; hotkey-ok: root.hotkey-ok; data-dir-writable: root.data-dir-writable;
+                                event-log-text: root.event-log-text; crash-log-text: root.crash-log-text; changelog-text: root.changelog-text;
+                                refresh-diagnostics => { root.refresh-diagnostics(); } copy-diagnostic-report => { root.copy-diagnostic-report(); } clear-crash-log => { root.clear-crash-log(); }
+                            }
+                        }
+                    }
                 }
             }
         }
