@@ -2,10 +2,6 @@ name: Build AsrQ (Windows, Android, macOS)
 
 on:
   push:
-    branches:
-      - "**"
-    tags:
-      - "v*"
   pull_request:
   workflow_dispatch:
     inputs:
@@ -57,6 +53,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist-win/UserData | Out-Null
           Copy-Item target/x86_64-pc-windows-msvc/release/voicenote.exe dist-win/AsrQ-windows-x64.exe
+          Copy-Item dist-win/AsrQ-windows-x64.exe AsrQ-windows-x64.exe
           Copy-Item CHANGELOG.md dist-win/CHANGELOG.md
           Compress-Archive -Path dist-win/* -DestinationPath AsrQ-windows-x64-portable.zip -Force
 
@@ -65,7 +62,7 @@ jobs:
         with:
           name: asrq-windows-x64
           path: |
-            dist-win/AsrQ-windows-x64.exe
+            AsrQ-windows-x64.exe
             AsrQ-windows-x64-portable.zip
           if-no-files-found: error
 
@@ -178,20 +175,7 @@ jobs:
           readelf --dyn-syms -W "${SO_PATH}" | grep -q 'ANativeActivity_onCreate'
           readelf --dyn-syms -W "${SO_PATH}" | grep -q 'android_main'
           readelf --dyn-syms -W "${SO_PATH}" | grep -q 'Java_app_voicenote_NativeBridge_nativeInitHost'
-          python3 - "${LLVM_NM}" "${SO_PATH}" "${LIBCXX_DST}" <<'PY'
-import subprocess, sys
-nm, so_path, cxx_path = sys.argv[1:4]
-def syms(args):
-    out = subprocess.check_output([nm] + args, text=True)
-    return {line.strip().split()[-1].split("@")[0] for line in out.splitlines() if line.strip()}
-undef_cxx = {s for s in syms(["--undefined-only", "--dynamic", so_path]) if s.startswith("_Z")}
-defined_cxx = syms(["--defined-only", "--dynamic", cxx_path])
-missing = sorted(undef_cxx - defined_cxx)
-print(f"Verified {len(undef_cxx)} undefined C++ symbols against {cxx_path}")
-if missing:
-    print("ERROR: Unresolved C++ symbols in libvoicenote_app.so:", missing)
-    sys.exit(1)
-PY
+          python3 -c 'import subprocess, sys; nm, so, cxx = sys.argv[1:4]; syms = lambda a: {l.strip().split()[-1].split("@")[0] for l in subprocess.check_output([nm]+a, text=True).splitlines() if l.strip()}; u = {s for s in syms(["--undefined-only","--dynamic",so]) if s.startswith("_Z")}; d = syms(["--defined-only","--dynamic",cxx]); m = sorted(u-d); print(f"Verified {len(u)} undefined C++ symbols against {cxx}"); m and print("ERROR unresolved C++ symbols:", m); sys.exit(1 if m else 0)' "${LLVM_NM}" "${SO_PATH}" "${LIBCXX_DST}"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -276,25 +260,7 @@ PY
           cp target/release/voicenote dist-macos/AsrQ.app/Contents/MacOS/AsrQ
           chmod +x dist-macos/AsrQ.app/Contents/MacOS/AsrQ
           iconutil -c icns crates/app/assets/AppIcon.iconset -o dist-macos/AsrQ.app/Contents/Resources/AppIcon.icns
-          python3 - "${VER}" > dist-macos/AsrQ.app/Contents/Info.plist <<'PY'
-import plistlib, sys
-plist = {
-    "CFBundleDevelopmentRegion": "ru",
-    "CFBundleDisplayName": "AsrQ",
-    "CFBundleExecutable": "AsrQ",
-    "CFBundleIconFile": "AppIcon",
-    "CFBundleIdentifier": "app.asrq",
-    "CFBundleInfoDictionaryVersion": "6.0",
-    "CFBundleName": "AsrQ",
-    "CFBundlePackageType": "APPL",
-    "CFBundleShortVersionString": sys.argv[1],
-    "CFBundleVersion": "10",
-    "LSMinimumSystemVersion": "12.0",
-    "NSHighResolutionCapable": True,
-    "NSMicrophoneUsageDescription": "AsrQ requires microphone access for voice notes and dictation.",
-}
-sys.stdout.buffer.write(plistlib.dumps(plist))
-PY
+          python3 -c 'import plistlib, sys; plistlib.dump({"CFBundleDevelopmentRegion":"ru","CFBundleDisplayName":"AsrQ","CFBundleExecutable":"AsrQ","CFBundleIconFile":"AppIcon","CFBundleIdentifier":"app.asrq","CFBundleInfoDictionaryVersion":"6.0","CFBundleName":"AsrQ","CFBundlePackageType":"APPL","CFBundleShortVersionString":sys.argv[1],"CFBundleVersion":"10","LSMinimumSystemVersion":"12.0","NSHighResolutionCapable":True,"NSMicrophoneUsageDescription":"AsrQ requires microphone access for voice notes and dictation."}, open("dist-macos/AsrQ.app/Contents/Info.plist","wb"))' "${VER}"
           codesign --force --deep --sign - dist-macos/AsrQ.app
           (cd dist-macos && ditto -c -k --sequesterRsrc --keepParent AsrQ.app AsrQ-macos.zip)
 
@@ -326,9 +292,7 @@ PY
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          cp release-staging/asrq-windows-x64/AsrQ-windows-x64.exe release-assets/
-          cp release-staging/asrq-android-apk/AsrQ-android.apk release-assets/
-          cp release-staging/asrq-macos-zip/AsrQ-macos.zip release-assets/
+          find release-staging -type f \( -name 'AsrQ-windows-x64.exe' -o -name 'AsrQ-android.apk' -o -name 'AsrQ-macos.zip' \) -exec cp -f {} release-assets/ \;
           (cd release-assets && sha256sum AsrQ-windows-x64.exe AsrQ-android.apk AsrQ-macos.zip > checksums.txt)
           cat release-assets/checksums.txt
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
