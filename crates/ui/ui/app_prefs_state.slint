@@ -43,7 +43,7 @@ export global AppPrefsState {
     callback quick-set-llm-mode(string);
     callback quick-select-llm-model(string);
     callback open-settings-section(string);
-    callback settings-search-match(string, string) -> bool;
+    pure callback settings-search-match(string, string) -> bool;
     callback export-note-pdf();
     callback try-paste-clipboard-image() -> bool;
 }
