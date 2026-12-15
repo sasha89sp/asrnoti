@@ -31,6 +31,7 @@ rust_xlsxwriter.workspace = true
 umya-spreadsheet.workspace = true
 ironcalc_base.workspace = true
 comrak.workspace = true
+pulldown-cmark.workspace = true
 sha2.workspace = true
 image.workspace = true
 

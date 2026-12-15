@@ -19,6 +19,7 @@
   - Добавлен сворачиваемый блок рассуждений `ThinkingBlock` (автовыделение `<think>...</think>` / `<thought>...</thought>` у Qwen 3.5 и думающих моделей с таймером в секундах, по умолчанию свёрнут).
   - Добавлена карточка действия `ToolCallCard` прямо в ленте сообщений (`Выполнить` / `Предпросмотр` / `Отмена` + статусы `Ожидает` / `Выполнено` / `Отменено`).
   - Добавлен переключатель режимов агента в поле ввода (**`Чат | Спрашивать | Авто`**) и боковая панель справа (**«Сбоку» ↔ «Во весь экран»**) на десктопе рядом с Заметками/Задачами/Таблицами (`ai_agent.rs`, `ai_agent_controller.rs`, `ai_agent_blocks.slint`, `ai_panel_drawer.slint`, `ai_studio_left.slint`, `ai_studio_composer.slint`, `app_window.slint`).
+- **Опциональный движок `pulldown-cmark` и исправление сборки `umya-spreadsheet`**: в **«Настройки → Внешний вид → Движки разбора и таблиц»** добавлен третий вариант парсера предпросмотра Markdown (**`Встроенный | Comrak | pulldown-cmark`**) на базе быстрого потокового pull-парсера `pulldown-cmark 0.12` (`markdown_pulldown.rs`, `engine_config.rs`, `settings_engines_card.slint`); исправлено создание `Workbook` при стилизованном импорте Excel в `table_excel_umya.rs`.
 
 ## [0.8.3] - 2026-12-15
 ### Добавлено (Опциональные движки Comrak, IronCalc и umya-spreadsheet с переключением в Настройках)

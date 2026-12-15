@@ -5,7 +5,7 @@ use voicenote_core::{
 };
 
 /// Dispatches Markdown preview parsing between the lightweight built-in parser
-/// (default) and the full CommonMark + GFM `comrak` AST parser.
+/// (default), `comrak` (AST), and `pulldown-cmark` (streaming pull parser).
 pub fn parse_preview_blocks_with_engine(
     raw: &str,
     is_html: bool,
@@ -17,6 +17,9 @@ pub fn parse_preview_blocks_with_engine(
     match engine {
         MarkdownPreviewEngine::BuiltIn => parse_preview_blocks(raw, false),
         MarkdownPreviewEngine::Comrak => parse_preview_blocks_comrak(raw),
+        MarkdownPreviewEngine::PulldownCmark => {
+            crate::markdown_pulldown::parse_preview_blocks_pulldown(raw)
+        }
     }
 }
 

@@ -9,6 +9,8 @@ pub enum MarkdownPreviewEngine {
     BuiltIn,
     /// Full CommonMark + GitHub Flavored Markdown AST parser (`comrak`).
     Comrak,
+    /// Fast streaming CommonMark + GFM pull parser (`pulldown-cmark`).
+    PulldownCmark,
 }
 
 impl MarkdownPreviewEngine {
@@ -16,12 +18,14 @@ impl MarkdownPreviewEngine {
         match self {
             Self::BuiltIn => "builtin",
             Self::Comrak => "comrak",
+            Self::PulldownCmark => "pulldown",
         }
     }
 
     pub fn from_key(key: &str) -> Self {
         match key.trim().to_ascii_lowercase().as_str() {
             "comrak" => Self::Comrak,
+            "pulldown" | "pulldown-cmark" | "pulldown_cmark" => Self::PulldownCmark,
             _ => Self::BuiltIn,
         }
     }
@@ -105,6 +109,7 @@ mod tests {
         assert_eq!(def.excel_import, ExcelImportEngine::FastCalamine);
 
         assert_eq!(MarkdownPreviewEngine::from_key("comrak"), MarkdownPreviewEngine::Comrak);
+        assert_eq!(MarkdownPreviewEngine::from_key("pulldown"), MarkdownPreviewEngine::PulldownCmark);
         assert_eq!(MarkdownPreviewEngine::from_key("other"), MarkdownPreviewEngine::BuiltIn);
         assert_eq!(TableFormulaEngine::from_key("ironcalc"), TableFormulaEngine::IronCalc);
         assert_eq!(TableFormulaEngine::from_key(""), TableFormulaEngine::BuiltIn);

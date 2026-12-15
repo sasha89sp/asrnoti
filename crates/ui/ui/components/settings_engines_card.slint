@@ -57,7 +57,7 @@ export component SettingsEnginesCard inherits Rectangle {
                 SegmentedBar {
                     SegmentedBtn {
                         label: I18n.en ? "Built-in" : "Встроенный";
-                        active: AppPrefsState.markdown-engine-key != "comrak";
+                        active: AppPrefsState.markdown-engine-key != "comrak" && AppPrefsState.markdown-engine-key != "pulldown";
                         accent-active: true;
                         clicked => {
                             AppPrefsState.markdown-engine-key = "builtin";
@@ -65,7 +65,7 @@ export component SettingsEnginesCard inherits Rectangle {
                         }
                     }
                     SegmentedBtn {
-                        label: "Comrak (GFM)";
+                        label: "Comrak";
                         active: AppPrefsState.markdown-engine-key == "comrak";
                         accent-active: true;
                         clicked => {
@@ -73,12 +73,21 @@ export component SettingsEnginesCard inherits Rectangle {
                             AppPrefsState.set-markdown-engine("comrak");
                         }
                     }
+                    SegmentedBtn {
+                        label: "pulldown-cmark";
+                        active: AppPrefsState.markdown-engine-key == "pulldown";
+                        accent-active: true;
+                        clicked => {
+                            AppPrefsState.markdown-engine-key = "pulldown";
+                            AppPrefsState.set-markdown-engine("pulldown");
+                        }
+                    }
                 }
             }
             Text {
                 text: I18n.en
-                    ? "Built-in is lightweight (default). Comrak adds full CommonMark + GFM tables, fenced code blocks, and nested lists."
-                    : "Встроенный — лёгкий и быстрый (по умолчанию). Comrak добавляет полный CommonMark + GFM: таблицы, блоки кода и вложенные списки.";
+                    ? "Built-in is lightweight (default). Comrak (AST) and pulldown-cmark (fast streaming pull parser) add full CommonMark + GFM tables, code blocks, and nested lists."
+                    : "Встроенный — лёгкий (по умолчанию). Comrak (AST) и pulldown-cmark (быстрый потоковый парсер) добавляют полный CommonMark + GFM: таблицы, блоки кода и списки.";
                 font-size: 11px;
                 color: Theme.text-dim;
                 wrap: word-wrap;

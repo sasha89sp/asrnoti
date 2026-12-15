@@ -36,6 +36,7 @@ rust_xlsxwriter = "0.79"
 umya-spreadsheet = "2.3"
 ironcalc_base = "0.9"
 comrak = { version = "0.49", default-features = false }
+pulldown-cmark = { version = "0.12", default-features = false }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 cpal = "0.15"
 slint = { version = "1.9", default-features = false, features = ["compat-1-2", "std"] }

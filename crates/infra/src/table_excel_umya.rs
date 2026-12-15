@@ -156,8 +156,17 @@ pub fn import_excel_styled_umya(
         report.sheets_imported = 1;
     }
 
-    let mut wb = Workbook::new(&wb_id, title, &now);
-    wb.active_sheet_id = sheets.first().map(|s| s.id.clone());
+    let wb = Workbook {
+        id: wb_id.clone(),
+        title: title.clone(),
+        created_at: now.clone(),
+        updated_at: now,
+        deleted_at: None,
+        active_sheet_id: sheets.first().map(|s| s.id.clone()),
+        rev: 1,
+    };
+    report.workbook_id = wb_id;
+    report.workbook_title = title;
     Ok((wb, sheets, report))
 }
 

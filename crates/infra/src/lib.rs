@@ -23,6 +23,7 @@ pub mod local_llm_server;
 pub mod local_stt;
 pub mod local_stt_install;
 pub mod markdown_comrak;
+pub mod markdown_pulldown;
 pub mod note_pdf;
 pub mod os_stt;
 pub mod self_update;
@@ -116,6 +117,7 @@ pub use local_llm_server::{
 pub use local_stt::{has_runtime_binary_for_engine, run_local_offline_stt, LocalTranscript};
 pub use local_stt_install::install_windows_runtime_binary;
 pub use markdown_comrak::{parse_preview_blocks_comrak, parse_preview_blocks_with_engine};
+pub use markdown_pulldown::parse_preview_blocks_pulldown;
 pub use note_pdf::{export_note_to_pdf, render_note_pdf_bytes};
 pub use os_stt::{has_os_system_stt, register_external_os_stt_hook, run_os_system_stt};
 pub use self_update::{check_latest_github_release, download_and_verify_update, UpdateError};

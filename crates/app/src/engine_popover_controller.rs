@@ -140,6 +140,9 @@ pub fn bind_engine_popover_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState
                 MarkdownPreviewEngine::Comrak => {
                     if en { "Markdown preview: Comrak (GFM)" } else { "Предпросмотр Markdown: Comrak (GFM)" }
                 }
+                MarkdownPreviewEngine::PulldownCmark => {
+                    if en { "Markdown preview: pulldown-cmark" } else { "Предпросмотр Markdown: pulldown-cmark" }
+                }
             };
             s.set_toast(msg, None);
         }
