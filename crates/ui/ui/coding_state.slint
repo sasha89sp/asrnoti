@@ -1,0 +1,120 @@
+export struct CodingTreeFileUiItem {
+    path: string,
+    meta: string,
+    is-checked: bool,
+}
+
+export struct CodingRepoUiItem {
+    full-name: string,
+    default-branch: string,
+    is-private: bool,
+    is-active: bool,
+}
+
+export struct CodingRunUiItem {
+    id: string,
+    name: string,
+    branch: string,
+    conclusion: string,
+    is-failure: bool,
+}
+
+export struct CodingProposedFileUiItem {
+    index: int,
+    path: string,
+    action: string, // "create" | "modify" | "delete"
+    badge: string,
+    summary: string,
+    selected: bool,
+    is-active: bool,
+}
+
+export struct CodingCommandUiItem {
+    command: string,
+    reason: string,
+}
+
+export global CodingState {
+    in-out property <bool> modal-open: false;
+    in-out property <string> modal-tab: "local"; // "local" | "github"
+    in-out property <bool> busy-op: false;
+    in-out property <string> status-text: "";
+    in-out property <string> error-text: "";
+
+    in-out property <string> workspace-path: "";
+    in-out property <string> workspace-path-input: "";
+    in-out property <bool> has-local-workspace: false;
+
+    in-out property <string> github-repo: "";
+    in-out property <string> github-repo-input: "";
+    in-out property <string> github-branch: "main";
+    in-out property <string> github-branch-input: "main";
+    in-out property <string> github-token-input: "";
+    in-out property <bool> has-github-repo: false;
+    in-out property <bool> has-github-token: false;
+    in-out property <string> github-user: "";
+    in-out property <string> github-auth-status: "";
+
+    in-out property <bool> allow-command-exec: false;
+    in-out property <bool> auto-include-tree: true;
+    in-out property <string> file-filter-input: "";
+
+    in-out property <[CodingTreeFileUiItem]> local-files;
+    in-out property <[CodingTreeFileUiItem]> github-files;
+    in-out property <[CodingRepoUiItem]> github-repos;
+    in-out property <[string]> github-branches;
+    in-out property <[CodingRunUiItem]> actions-runs;
+
+    in-out property <bool> has-code-preview: false;
+    in-out property <string> preview-reply: "";
+    in-out property <string> commit-message: "";
+    in-out property <[CodingProposedFileUiItem]> proposed-files;
+    in-out property <[CodingCommandUiItem]> proposed-commands;
+    in-out property <string> active-file-path: "";
+    in-out property <string> active-file-after: "";
+    in-out property <string> active-file-before: "";
+    in-out property <bool> active-file-is-delete: false;
+    in-out property <string> preview-diff-tab: "after"; // "after" | "before"
+    in-out property <bool> can-undo-local: false;
+
+    in-out property <bool> terminal-busy: false;
+    in-out property <string> terminal-command-input: "";
+    in-out property <string> terminal-output: "";
+    in-out property <bool> terminal-has-error: false;
+
+    callback open-coding-modal();
+    callback close-coding-modal();
+    callback set-modal-tab(string);
+    callback activate-coding-mode();
+
+    callback pick-local-folder();
+    callback apply-local-path(string);
+    callback clear-local-folder();
+    callback open-local-folder();
+    callback refresh-local-tree();
+    callback set-file-filter(string);
+    callback toggle-context-file(bool, string);
+
+    callback save-and-test-github-token(string);
+    callback select-github-repo(string, string);
+    callback select-github-branch(string);
+    callback refresh-github-tree();
+    callback attach-actions-run-log(string, string);
+
+    callback toggle-allow-command-exec();
+    callback toggle-auto-include-tree();
+
+    callback select-preview-file(int);
+    callback toggle-proposed-file(int);
+    callback set-preview-diff-tab(string);
+    callback copy-active-code-file();
+    callback apply-code-local();
+    callback undo-code-local();
+    callback set-commit-message(string);
+    callback commit-github-files(string);
+    callback clear-code-preview();
+
+    callback run-terminal-command(string);
+    callback stop-terminal-command();
+    callback send-terminal-to-ai();
+}

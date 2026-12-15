@@ -1,0 +1,436 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { CodingState } from "../coding_state.slint";
+import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+import { MiniCheckBox, SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
+
+/// Local Workspace, GitHub PAT/Repo/Branches, GitHub Actions Logs & Sandboxed Terminal Modal (strictly inside AI Studio).
+export component AiCodingSetupModal inherits Rectangle {
+    property <bool> show-token: false;
+    background: #00000077;
+    TouchArea { clicked => { CodingState.close-coding-modal(); } }
+
+    Rectangle {
+        width: min(parent.width - 28px, 760px);
+        height: min(parent.height - 24px, 660px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.radius-md;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        background: Theme.bg-panel;
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+
+            // Header
+            HorizontalLayout {
+                vertical-stretch: 0;
+                alignment: space-between;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 7px;
+                    VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon { source: @image-url("../icons/folder.svg"); size: 15px; tint: Theme.accent; } }
+                    Text { text: "Проект и GitHub (Код-агент)"; font-size: 13.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                    if CodingState.busy-op : StatusBadge { text: "Выполняется…"; tone: 1; }
+                }
+                HorizontalLayout {
+                    spacing: 5px;
+                    FluentButton {
+                        label: "Включить режим кода";
+                        has-icon: true;
+                        icon: @image-url("../icons/sparkles.svg");
+                        compact: true;
+                        accent: true;
+                        clicked => { CodingState.activate-coding-mode(); }
+                    }
+                    FluentButton { has-icon: true; icon: @image-url("../icons/close.svg"); compact: true; flat: true; clicked => { CodingState.close-coding-modal(); } }
+                }
+            }
+
+            // Tab Switcher + Agent Safety Flags
+            HorizontalLayout {
+                vertical-stretch: 0;
+                alignment: space-between;
+                spacing: 8px;
+                SegmentedBar {
+                    SegmentedBtn {
+                        label: "Локальная папка";
+                        has-icon: true;
+                        icon: @image-url("../icons/folder.svg");
+                        active: CodingState.modal-tab == "local";
+                        accent-active: true;
+                        clicked => { CodingState.set-modal-tab("local"); }
+                    }
+                    SegmentedBtn {
+                        label: "GitHub и Actions";
+                        has-icon: true;
+                        icon: @image-url("../icons/globe.svg");
+                        active: CodingState.modal-tab != "local";
+                        accent-active: true;
+                        clicked => { CodingState.set-modal-tab("github"); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    MiniCheckBox {
+                        checked: CodingState.auto-include-tree;
+                        label: "Дерево в контекст";
+                        toggled => { CodingState.toggle-auto-include-tree(); }
+                    }
+                    if !Theme.is-mobile : MiniCheckBox {
+                        checked: CodingState.allow-command-exec;
+                        label: "Авто-команды ИИ";
+                        toggled => { CodingState.toggle-allow-command-exec(); }
+                    }
+                }
+            }
+
+            if CodingState.error-text != "" : Rectangle {
+                vertical-stretch: 0;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.danger;
+                background: Theme.danger-bg;
+                HorizontalLayout { padding: 7px; Text { horizontal-stretch: 1; text: CodingState.error-text; font-size: 11px; font-weight: 600; color: Theme.danger; wrap: word-wrap; } }
+            }
+
+            if CodingState.status-text != "" : Rectangle {
+                vertical-stretch: 0;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.accent;
+                background: Theme.accent-soft;
+                HorizontalLayout { padding: 6px; Text { horizontal-stretch: 1; text: CodingState.status-text; font-size: 11px; font-weight: 600; color: Theme.text; wrap: word-wrap; } }
+            }
+
+            // TAB 1: LOCAL FOLDER & SANDBOX RUNNER
+            if CodingState.modal-tab == "local" : VerticalLayout {
+                vertical-stretch: 1;
+                spacing: 8px;
+
+                Rectangle {
+                    vertical-stretch: 0;
+                    border-radius: Theme.radius-sm;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.bg-card;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 5px;
+                            StyledInput {
+                                horizontal-stretch: 1;
+                                compact: true;
+                                text <=> CodingState.workspace-path-input;
+                                placeholder-text: "Путь к локальной папке проекта";
+                                accepted(p) => { CodingState.apply-local-path(p); }
+                            }
+                            FluentButton { label: "Применить"; compact: true; accent: true; clicked => { CodingState.apply-local-path(CodingState.workspace-path-input); } }
+                            if !Theme.is-mobile : FluentButton { label: "Выбрать…"; has-icon: true; icon: @image-url("../icons/folder.svg"); compact: true; clicked => { CodingState.pick-local-folder(); } }
+                            if CodingState.has-local-workspace : FluentButton { has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; tooltip: "Обновить дерево файлов"; clicked => { CodingState.refresh-local-tree(); } }
+                            if CodingState.has-local-workspace && !Theme.is-mobile : FluentButton { has-icon: true; icon: @image-url("../icons/external_window.svg"); compact: true; tooltip: "Открыть в проводнике"; clicked => { CodingState.open-local-folder(); } }
+                            if CodingState.has-local-workspace : FluentButton { has-icon: true; icon: @image-url("../icons/trash.svg"); compact: true; danger: true; tooltip: "Отключить папку"; clicked => { CodingState.clear-local-folder(); } }
+                        }
+                        StyledInput {
+                            compact: true;
+                            has-icon: true;
+                            icon: @image-url("../icons/search.svg");
+                            text <=> CodingState.file-filter-input;
+                            placeholder-text: "Фильтр файлов проекта…";
+                            edited(q) => { CodingState.set-file-filter(q); }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: Theme.radius-sm;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: Theme.bg-app;
+                    clip: true;
+
+                    loc-sv := ScrollView {
+                        x: 0px; y: 0px; width: parent.width; height: parent.height;
+                        content-width: self.visible-width;
+                        VerticalLayout {
+                            width: loc-sv.visible-width;
+                            alignment: start;
+                            padding: 6px;
+                            spacing: 4px;
+                            if CodingState.local-files.length == 0 : Text {
+                                text: CodingState.has-local-workspace ? "Файлы не найдены или отфильтрованы." : "Выберите локальную папку проекта, чтобы ИИ мог читать, создавать и патчить код.";
+                                font-size: 11.5px; color: Theme.text-dim; wrap: word-wrap;
+                            }
+                            for lf in CodingState.local-files : Rectangle {
+                                height: 30px;
+                                border-radius: Theme.radius-sm;
+                                border-width: 1px;
+                                border-color: lf.is-checked ? Theme.accent : Theme.border;
+                                background: lf.is-checked ? Theme.accent-soft : Theme.bg-card;
+                                HorizontalLayout {
+                                    padding-left: 7px; padding-right: 7px; spacing: 7px;
+                                    MiniCheckBox { checked: lf.is-checked; toggled => { CodingState.toggle-context-file(false, lf.path); } }
+                                    Text { horizontal-stretch: 1; text: lf.path; font-size: 11.5px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                                    Text { horizontal-stretch: 0; text: lf.meta; font-size: 10px; color: Theme.text-muted; vertical-alignment: center; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Desktop Sandbox Command Runner
+                if !Theme.is-mobile : Rectangle {
+                    vertical-stretch: 0;
+                    border-radius: Theme.radius-sm;
+                    border-width: 1px;
+                    border-color: CodingState.terminal-has-error ? Theme.danger : Theme.border;
+                    background: Theme.bg-card;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 5px;
+                            StyledInput {
+                                horizontal-stretch: 1;
+                                compact: true;
+                                text <=> CodingState.terminal-command-input;
+                                placeholder-text: "Команда в папке проекта (напр. cargo test, npm run build, python main.py)";
+                                accepted(cmd) => { CodingState.run-terminal-command(cmd); }
+                            }
+                            if !CodingState.terminal-busy : FluentButton {
+                                label: "Запустить";
+                                has-icon: true;
+                                icon: @image-url("../icons/play.svg");
+                                compact: true;
+                                accent: true;
+                                clicked => { CodingState.run-terminal-command(CodingState.terminal-command-input); }
+                            }
+                            if CodingState.terminal-busy : FluentButton {
+                                label: "Стоп";
+                                has-icon: true;
+                                icon: @image-url("../icons/stop.svg");
+                                compact: true;
+                                danger: true;
+                                clicked => { CodingState.stop-terminal-command(); }
+                            }
+                            if CodingState.terminal-output != "" : FluentButton {
+                                label: "Починить с ИИ";
+                                has-icon: true;
+                                icon: @image-url("../icons/sparkles.svg");
+                                compact: true;
+                                clicked => { CodingState.send-terminal-to-ai(); }
+                            }
+                        }
+                        if CodingState.terminal-output != "" : Rectangle {
+                            height: 110px;
+                            border-radius: 5px;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            background: Theme.bg-input;
+                            clip: true;
+                            term-sv := ScrollView {
+                                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                                content-width: self.visible-width;
+                                TextInput {
+                                    width: term-sv.visible-width - 10px;
+                                    text: CodingState.terminal-output;
+                                    read-only: true;
+                                    font-size: 11px;
+                                    color: CodingState.terminal-has-error ? Theme.danger : Theme.text;
+                                    single-line: false;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // TAB 2: GITHUB PAT, REPO, BRANCH, FILES & ACTIONS RUNS
+            if CodingState.modal-tab != "local" : gh-sv := ScrollView {
+                vertical-stretch: 1;
+                content-width: self.visible-width;
+                VerticalLayout {
+                    width: gh-sv.visible-width;
+                    alignment: start;
+                    padding-right: 4px;
+                    spacing: 8px;
+
+                    // PAT Token Box (DPAPI / Keystore)
+                    Rectangle {
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: CodingState.has-github-token ? Theme.success : Theme.border;
+                        background: Theme.bg-card;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    VerticalLayout { horizontal-stretch: 0; alignment: center; UiIcon { source: @image-url("../icons/key.svg"); size: 13px; tint: Theme.accent; } }
+                                    Text { text: "GitHub PAT (хранится в Windows DPAPI / Android Keystore)"; font-size: 11.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                                }
+                                if CodingState.github-auth-status != "" : StatusBadge { text: CodingState.github-auth-status; tone: CodingState.github-user != "" ? 2 : 1; }
+                            }
+                            HorizontalLayout {
+                                spacing: 5px;
+                                StyledInput {
+                                    horizontal-stretch: 1;
+                                    compact: true;
+                                    input-type: root.show-token ? InputType.text : InputType.password;
+                                    text <=> CodingState.github-token-input;
+                                    placeholder-text: "Токен GitHub (ghp_... или github_pat_...)";
+                                    accepted(tok) => { CodingState.save-and-test-github-token(tok); }
+                                }
+                                FluentButton {
+                                    label: root.show-token ? "Скрыть" : "Показать";
+                                    compact: true;
+                                    flat: true;
+                                    clicked => { root.show-token = !root.show-token; }
+                                }
+                                FluentButton {
+                                    label: "Проверить и сохранить";
+                                    has-icon: true;
+                                    icon: @image-url("../icons/check.svg");
+                                    compact: true;
+                                    accent: true;
+                                    clicked => { CodingState.save-and-test-github-token(CodingState.github-token-input); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Repo + Branch Selection
+                    Rectangle {
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        background: Theme.bg-card;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 5px;
+                                StyledInput {
+                                    horizontal-stretch: 1;
+                                    compact: true;
+                                    text <=> CodingState.github-repo-input;
+                                    placeholder-text: "owner/repo или ссылка GitHub";
+                                    accepted(r) => { CodingState.select-github-repo(r, CodingState.github-branch-input); }
+                                }
+                                StyledInput {
+                                    width: 130px;
+                                    compact: true;
+                                    text <=> CodingState.github-branch-input;
+                                    placeholder-text: "Ветка (main)";
+                                    accepted(b) => { CodingState.select-github-branch(b); }
+                                }
+                                FluentButton { label: "Открыть"; compact: true; accent: true; clicked => { CodingState.select-github-repo(CodingState.github-repo-input, CodingState.github-branch-input); } }
+                                if CodingState.has-github-repo : FluentButton { has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; tooltip: "Обновить дерево и Actions"; clicked => { CodingState.refresh-github-tree(); } }
+                            }
+
+                            if CodingState.github-repos.length > 0 : gh-repo-flick := Flickable {
+                                height: 28px;
+                                content-width: max(self.width, gh-repo-row.preferred-width);
+                                content-height: self.height;
+                                gh-repo-row := HorizontalLayout {
+                                    x: 0px; y: 0px; width: gh-repo-flick.content-width; height: gh-repo-flick.height;
+                                    spacing: 5px; alignment: start;
+                                    for r in CodingState.github-repos : FluentButton {
+                                        label: r.full-name + (r.is-private ? " 🔒" : "");
+                                        compact: true;
+                                        active: r.is-active;
+                                        clicked => { CodingState.select-github-repo(r.full-name, r.default-branch); }
+                                    }
+                                }
+                            }
+
+                            if CodingState.github-branches.length > 0 : gh-br-flick := Flickable {
+                                height: 26px;
+                                content-width: max(self.width, gh-br-row.preferred-width);
+                                content-height: self.height;
+                                gh-br-row := HorizontalLayout {
+                                    x: 0px; y: 0px; width: gh-br-flick.content-width; height: gh-br-flick.height;
+                                    spacing: 4px; alignment: start;
+                                    for br in CodingState.github-branches : FluentButton {
+                                        label: br;
+                                        compact: true;
+                                        active: br == CodingState.github-branch;
+                                        clicked => { CodingState.select-github-branch(br); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // GitHub Actions Runs + One-Click Log Attach
+                    if CodingState.actions-runs.length > 0 : VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Последние запуски GitHub Actions"; font-size: 11.5px; font-weight: 700; color: Theme.text-muted; }
+                        for run in CodingState.actions-runs : Rectangle {
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: run.is-failure ? Theme.danger : Theme.border;
+                            background: run.is-failure ? Theme.danger-bg : Theme.bg-card;
+                            HorizontalLayout {
+                                padding: 7px; spacing: 6px; alignment: space-between;
+                                HorizontalLayout {
+                                    horizontal-stretch: 1; spacing: 6px;
+                                    StatusBadge { text: run.conclusion; tone: run.is-failure ? 4 : 2; }
+                                    Text { horizontal-stretch: 1; text: run.name + " (" + run.branch + ")"; font-size: 11.5px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                                }
+                                FluentButton {
+                                    label: "Логи в ИИ";
+                                    has-icon: true;
+                                    icon: @image-url("../icons/sparkles.svg");
+                                    compact: true;
+                                    accent: run.is-failure;
+                                    clicked => { CodingState.attach-actions-run-log(run.id, run.name); }
+                                }
+                            }
+                        }
+                    }
+
+                    // GitHub Files Filter & Picker
+                    if CodingState.github-files.length > 0 : VerticalLayout {
+                        spacing: 5px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            spacing: 8px;
+                            Text { text: "Файлы ветки «\{CodingState.github-branch}»"; font-size: 11.5px; font-weight: 700; color: Theme.text-muted; vertical-alignment: center; }
+                            StyledInput {
+                                width: 220px;
+                                compact: true;
+                                has-icon: true;
+                                icon: @image-url("../icons/search.svg");
+                                text <=> CodingState.file-filter-input;
+                                placeholder-text: "Фильтр файлов…";
+                                edited(q) => { CodingState.set-file-filter(q); }
+                            }
+                        }
+                        for gf in CodingState.github-files : Rectangle {
+                            height: 29px;
+                            border-radius: Theme.radius-sm;
+                            border-width: 1px;
+                            border-color: gf.is-checked ? Theme.accent : Theme.border;
+                            background: gf.is-checked ? Theme.accent-soft : Theme.bg-card;
+                            HorizontalLayout {
+                                padding-left: 7px; padding-right: 7px; spacing: 7px;
+                                MiniCheckBox { checked: gf.is-checked; toggled => { CodingState.toggle-context-file(true, gf.path); } }
+                                Text { horizontal-stretch: 1; text: gf.path; font-size: 11.5px; font-weight: 600; color: Theme.text; vertical-alignment: center; overflow: elide; }
+                                Text { horizontal-stretch: 0; text: gf.meta; font-size: 10px; color: Theme.text-muted; vertical-alignment: center; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

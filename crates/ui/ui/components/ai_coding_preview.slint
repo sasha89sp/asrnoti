@@ -1,0 +1,213 @@
+import { Theme } from "../theme.slint";
+import { CodingState } from "../coding_state.slint";
+import { FluentButton, StatusBadge } from "widgets.slint";
+import { MiniCheckBox, SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
+
+/// Right-column Coding Patch Preview: multi-file create/modify/delete diff, command runner,
+/// atomic local apply + 1-click undo, and atomic GitHub Commit & Push.
+export component AiCodingPreviewBody inherits VerticalLayout {
+    spacing: 8px;
+
+    if CodingState.preview-reply != "" : Rectangle {
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.bg-panel;
+        VerticalLayout {
+            padding: 8px;
+            Text { text: CodingState.preview-reply; font-size: 11.5px; color: Theme.text; wrap: word-wrap; }
+        }
+    }
+
+    // Proposed files selector
+    if CodingState.proposed-files.length > 0 : VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: "Изменения файлов (\{CodingState.proposed-files.length})";
+                font-size: 11.5px; font-weight: 700; color: Theme.text-muted; vertical-alignment: center;
+            }
+            FluentButton {
+                label: "Очистить";
+                compact: true;
+                flat: true;
+                clicked => { CodingState.clear-code-preview(); }
+            }
+        }
+
+        for pf in CodingState.proposed-files : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: pf.is-active ? Theme.accent : Theme.border;
+            background: pf.is-active ? Theme.accent-soft : Theme.bg-panel;
+            HorizontalLayout {
+                padding: 6px; spacing: 6px;
+                MiniCheckBox {
+                    checked: pf.selected;
+                    toggled => { CodingState.toggle-proposed-file(pf.index); }
+                }
+                StatusBadge {
+                    text: pf.badge;
+                    tone: pf.action == "delete" ? 4 : (pf.action == "modify" ? 3 : 2);
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: Colors.transparent;
+                    VerticalLayout {
+                        spacing: 1px;
+                        Text { text: pf.path; font-size: 11.5px; font-weight: 600; color: Theme.text; overflow: elide; }
+                        if pf.summary != "" : Text { text: pf.summary; font-size: 10px; color: Theme.text-muted; overflow: elide; }
+                    }
+                    TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { CodingState.select-preview-file(pf.index); } }
+                }
+            }
+        }
+    }
+
+    // Active file content / before snippet
+    if CodingState.active-file-path != "" : Rectangle {
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: CodingState.active-file-is-delete ? Theme.danger : Theme.border-strong;
+        background: Theme.bg-input;
+        VerticalLayout {
+            padding: 8px;
+            spacing: 6px;
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 6px;
+                Text { horizontal-stretch: 1; text: CodingState.active-file-path; font-size: 11.5px; font-weight: 700; color: Theme.accent; vertical-alignment: center; overflow: elide; }
+                HorizontalLayout {
+                    spacing: 4px;
+                    SegmentedBar {
+                        SegmentedBtn { label: "Стало"; active: CodingState.preview-diff-tab != "before"; accent-active: true; clicked => { CodingState.set-preview-diff-tab("after"); } }
+                        if CodingState.active-file-before != "" : SegmentedBtn { label: "Было"; active: CodingState.preview-diff-tab == "before"; accent-active: true; clicked => { CodingState.set-preview-diff-tab("before"); } }
+                    }
+                    FluentButton { has-icon: true; icon: @image-url("../icons/copy.svg"); compact: true; tooltip: "Копировать код файла"; clicked => { CodingState.copy-active-code-file(); } }
+                }
+            }
+            TextInput {
+                text: CodingState.preview-diff-tab == "before" && CodingState.active-file-before != ""
+                    ? CodingState.active-file-before
+                    : (CodingState.active-file-is-delete ? "(файл будет удалён)" : CodingState.active-file-after);
+                read-only: true;
+                font-size: 11px;
+                color: CodingState.active-file-is-delete ? Theme.danger : Theme.text;
+                single-line: false;
+                wrap: word-wrap;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: #ffffff;
+            }
+        }
+    }
+
+    // Proposed Shell Commands + One-Click Run (Desktop)
+    if CodingState.proposed-commands.length > 0 && !Theme.is-mobile : VerticalLayout {
+        spacing: 4px;
+        Text { text: "Команды проверки / запуска"; font-size: 11px; font-weight: 700; color: Theme.text-muted; }
+        for cmd in CodingState.proposed-commands : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: Theme.bg-panel;
+            HorizontalLayout {
+                padding: 6px; spacing: 6px; alignment: space-between;
+                VerticalLayout {
+                    horizontal-stretch: 1; spacing: 1px;
+                    Text { text: cmd.command; font-size: 11.5px; font-weight: 600; color: Theme.text; overflow: elide; }
+                    if cmd.reason != "" : Text { text: cmd.reason; font-size: 10px; color: Theme.text-muted; overflow: elide; }
+                }
+                FluentButton {
+                    label: "Запустить";
+                    has-icon: true;
+                    icon: @image-url("../icons/play.svg");
+                    compact: true;
+                    accent: true;
+                    clicked => { CodingState.run-terminal-command(cmd.command); }
+                }
+            }
+        }
+    }
+
+    // Live Terminal Output + Fix with AI button
+    if CodingState.terminal-output != "" && !Theme.is-mobile : Rectangle {
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: CodingState.terminal-has-error ? Theme.danger : Theme.border;
+        background: Theme.bg-input;
+        VerticalLayout {
+            padding: 7px; spacing: 5px;
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: CodingState.terminal-busy ? "Выполняется команда…" : "Вывод терминала"; font-size: 10.5px; font-weight: 700; color: CodingState.terminal-has-error ? Theme.danger : Theme.text-muted; vertical-alignment: center; }
+                HorizontalLayout {
+                    spacing: 4px;
+                    if CodingState.terminal-busy : FluentButton { label: "Стоп"; compact: true; danger: true; clicked => { CodingState.stop-terminal-command(); } }
+                    if CodingState.terminal-has-error : FluentButton { label: "Починить с ИИ"; has-icon: true; icon: @image-url("../icons/sparkles.svg"); compact: true; accent: true; clicked => { CodingState.send-terminal-to-ai(); } }
+                }
+            }
+            TextInput {
+                text: CodingState.terminal-output;
+                read-only: true;
+                font-size: 10.5px;
+                color: CodingState.terminal-has-error ? Theme.danger : Theme.text;
+                single-line: false;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    // Apply Locally / Undo / Commit & Push to GitHub
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.bg-panel;
+        VerticalLayout {
+            padding: 8px;
+            spacing: 6px;
+            if CodingState.has-github-repo : StyledInput {
+                compact: true;
+                text <=> CodingState.commit-message;
+                placeholder-text: "Сообщение коммита (GitHub)";
+                edited(m) => { CodingState.set-commit-message(m); }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                if CodingState.has-local-workspace : FluentButton {
+                    label: "Применить локально";
+                    has-icon: true;
+                    icon: @image-url("../icons/check.svg");
+                    compact: true;
+                    accent: true;
+                    clicked => { CodingState.apply-code-local(); }
+                }
+                if CodingState.can-undo-local : FluentButton {
+                    label: "Отменить";
+                    has-icon: true;
+                    icon: @image-url("../icons/undo.svg");
+                    compact: true;
+                    clicked => { CodingState.undo-code-local(); }
+                }
+                if CodingState.has-github-repo : FluentButton {
+                    label: "Commit & Push в GitHub";
+                    has-icon: true;
+                    icon: @image-url("../icons/upload.svg");
+                    compact: true;
+                    accent: !CodingState.has-local-workspace;
+                    clicked => { CodingState.commit-github-files(CodingState.commit-message); }
+                }
+                if !CodingState.has-local-workspace && !CodingState.has-github-repo : FluentButton {
+                    label: "Подключить папку или GitHub";
+                    has-icon: true;
+                    icon: @image-url("../icons/folder.svg");
+                    compact: true;
+                    accent: true;
+                    clicked => { CodingState.open-coding-modal(); }
+                }
+            }
+        }
+    }
+}

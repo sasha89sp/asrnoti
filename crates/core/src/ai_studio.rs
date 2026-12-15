@@ -40,6 +40,9 @@ pub enum AiContextItemKind {
     NoteFragment,
     Task,
     Attachment,
+    ProjectFile,
+    GitHubFile,
+    GitHubLog,
 }
 
 impl AiContextItemKind {
@@ -52,6 +55,9 @@ impl AiContextItemKind {
             Self::NoteFragment => "fragment",
             Self::Task => "task",
             Self::Attachment => "attachment",
+            Self::ProjectFile => "project_file",
+            Self::GitHubFile => "github_file",
+            Self::GitHubLog => "github_log",
         }
     }
 }
@@ -79,6 +85,7 @@ pub enum AiTargetKind {
     ActiveNoteFragment,
     ActiveNoteAppend,
     NewNote,
+    CodingWorkspace,
 }
 
 impl Default for AiTargetKind {
@@ -97,6 +104,7 @@ impl AiTargetKind {
             Self::ActiveNoteFragment => "note_fragment",
             Self::ActiveNoteAppend => "note_append",
             Self::NewNote => "new_note",
+            Self::CodingWorkspace => "coding_workspace",
         }
     }
 
@@ -108,6 +116,7 @@ impl AiTargetKind {
             "note_replace" => Self::ActiveNoteReplace,
             "note_fragment" => Self::ActiveNoteFragment,
             "note_append" => Self::ActiveNoteAppend,
+            "coding_workspace" => Self::CodingWorkspace,
             _ => Self::NewNote,
         }
     }
@@ -193,52 +202,16 @@ pub struct LocalVisionModelEntry {
 }
 
 pub fn default_offline_vision_catalog() -> Vec<LocalVisionModelEntry> {
+    let e = |id: &str, name: &str, vis: bool, sz: &str, bdg: &str, note: &str| LocalVisionModelEntry {
+        id: id.into(), display_name: name.into(), supports_vision: vis,
+        size_label: sz.into(), badge: bdg.into(), note: note.into(), ctx_tokens: 8192,
+    };
     vec![
-        LocalVisionModelEntry {
-            id: "qwen2.5-vl:7b".into(),
-            display_name: "Qwen 2.5 VL 7B".into(),
-            supports_vision: true,
-            size_label: "~5.5 ГБ".into(),
-            badge: "Рекомендуемая".into(),
-            note: "Фото + Текст · чеки, таблицы, заметки".into(),
-            ctx_tokens: 8192,
-        },
-        LocalVisionModelEntry {
-            id: "gemma3:4b".into(),
-            display_name: "Gemma 3 4B".into(),
-            supports_vision: true,
-            size_label: "~3.3 ГБ".into(),
-            badge: "Компактная".into(),
-            note: "Фото + Текст · быстрая на 8 ГБ ОЗУ".into(),
-            ctx_tokens: 8192,
-        },
-        LocalVisionModelEntry {
-            id: "minicpm-v:8b".into(),
-            display_name: "MiniCPM-V 8B".into(),
-            supports_vision: true,
-            size_label: "~5.5 ГБ".into(),
-            badge: "Точный OCR".into(),
-            note: "Фото + Текст · мелкие чеки и PDF".into(),
-            ctx_tokens: 8192,
-        },
-        LocalVisionModelEntry {
-            id: "qwen2.5:7b".into(),
-            display_name: "Qwen 2.5 7B".into(),
-            supports_vision: false,
-            size_label: "~4.7 ГБ".into(),
-            badge: "Текст".into(),
-            note: "Только текст · без распознавания фото".into(),
-            ctx_tokens: 8192,
-        },
-        LocalVisionModelEntry {
-            id: "qwen2.5:3b".into(),
-            display_name: "Qwen 2.5 3B".into(),
-            supports_vision: false,
-            size_label: "~1.9 ГБ".into(),
-            badge: "Лёгкая".into(),
-            note: "Только текст · минимальная нагрузка".into(),
-            ctx_tokens: 8192,
-        },
+        e("qwen2.5-vl:7b", "Qwen 2.5 VL 7B", true, "~5.5 ГБ", "Рекомендуемая", "Фото + Текст · чеки, таблицы, заметки"),
+        e("gemma3:4b", "Gemma 3 4B", true, "~3.3 ГБ", "Компактная", "Фото + Текст · быстрая на 8 ГБ ОЗУ"),
+        e("minicpm-v:8b", "MiniCPM-V 8B", true, "~5.5 ГБ", "Точный OCR", "Фото + Текст · мелкие чеки и PDF"),
+        e("qwen2.5:7b", "Qwen 2.5 7B", false, "~4.7 ГБ", "Текст", "Только текст · без распознавания фото"),
+        e("qwen2.5:3b", "Qwen 2.5 3B", false, "~1.9 ГБ", "Лёгкая", "Только текст · минимальная нагрузка"),
     ]
 }
 

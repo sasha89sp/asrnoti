@@ -44,6 +44,7 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     crate::table_presenter::project_tables_to_global(state, &ui.global::<TablesState>());
     crate::table_window_controller::sync_detached_if_open(state);
     crate::ai_panel_controller::project_ai_panel_to_ui(state, ui);
+    crate::coding_presenter::project_coding_to_ui(state, ui);
     let prefs = ui.global::<AppPrefsState>();
     prefs.set_show_tasks_in_all_notes(state.config.show_tasks_in_all_notes);
     prefs.set_show_tasks_in_notebooks(state.config.show_tasks_in_notebooks);

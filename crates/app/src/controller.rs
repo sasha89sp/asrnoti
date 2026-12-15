@@ -64,6 +64,7 @@ pub fn bind_callbacks(
     crate::widget_controller::bind_widget_main_callbacks(ui, &state, &widget_handle);
     crate::table_controller::bind_table_callbacks(ui, &state);
     crate::ai_panel_controller::bind_ai_panel_callbacks(ui, &state);
+    crate::coding_controller::bind_coding_callbacks(ui, &state);
     crate::global_search_controller::bind_global_search_callbacks(ui, &state);
     crate::update_controller::bind_update_callbacks(ui, state, capture, recorder, widget_handle);
 }

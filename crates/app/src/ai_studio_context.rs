@@ -210,10 +210,18 @@ pub fn sync_context_mode_and_default_target(s: &mut AppState) {
     let has_note = s.ai_panel.context_items.iter().any(|c| c.kind == AiContextItemKind::Note);
     let has_task = s.ai_panel.context_items.iter().any(|c| c.kind == AiContextItemKind::Task);
 
+    let has_coding = s.ai_panel.context_items.iter().any(|c| {
+        matches!(c.kind, AiContextItemKind::ProjectFile | AiContextItemKind::GitHubFile | AiContextItemKind::GitHubLog)
+    });
+    let coding_configured = !s.config.ai_coding.workspace_path.trim().is_empty() || !s.config.ai_coding.github_repo.trim().is_empty();
+
     if !has_frag && !has_note {
         s.ai_panel.preview_note_before.clear();
     }
-    if s.ai_panel.context_items.is_empty() {
+    if has_coding || (s.ai_panel.context_mode == AiPanelContextMode::Coding && coding_configured && s.ai_panel.context_items.is_empty()) {
+        s.ai_panel.context_mode = AiPanelContextMode::Coding;
+        s.ai_panel.active_target = AiTargetKind::CodingWorkspace;
+    } else if s.ai_panel.context_items.is_empty() {
         s.ai_panel.context_mode = AiPanelContextMode::Free;
         if s.ai_panel.attachments.is_empty()
             || matches!(
@@ -221,6 +229,7 @@ pub fn sync_context_mode_and_default_target(s: &mut AppState) {
                 AiTargetKind::ActiveNoteReplace
                     | AiTargetKind::ActiveNoteAppend
                     | AiTargetKind::ActiveNoteFragment
+                    | AiTargetKind::CodingWorkspace
             )
         {
             s.ai_panel.active_target = AiTargetKind::NewNote;
@@ -280,10 +289,21 @@ pub fn build_picker_items(s: &AppState) -> Vec<AiPickerUiItem> {
             });
         }
     }
+    if tab == "project" {
+        items.extend(crate::coding_context::build_coding_picker_items(s, &q));
+    }
     items
 }
 
 pub fn toggle_picker_item(s: &mut AppState, raw_id: &str) {
+    if let Some(rel) = raw_id.strip_prefix("proj:") {
+        crate::coding_context::toggle_coding_context_file(s, false, rel);
+        return;
+    }
+    if let Some(rel) = raw_id.strip_prefix("ghfile:") {
+        crate::coding_context::toggle_coding_context_file(s, true, rel);
+        return;
+    }
     let entity_id = raw_id.split_once(':').map(|(_, r)| r).unwrap_or(raw_id);
     if let Some(pos) = s.ai_panel.context_items.iter().position(|c| c.entity_id == entity_id) {
         s.ai_panel.context_items.remove(pos);
@@ -353,6 +373,7 @@ pub fn compute_target_options(s: &AppState) -> Vec<AiTargetOptionUiItem> {
         push_opt(AiTargetKind::ActiveNoteAppend, "+ В конец активной заметки".into());
     }
     push_opt(AiTargetKind::NewNote, "+ Новая заметка".into());
+    push_opt(AiTargetKind::CodingWorkspace, "Проект / GitHub (код)".into());
     opts
 }
 
@@ -391,6 +412,9 @@ pub fn assemble_multi_context_block(s: &AppState) -> (String, String, usize, usi
                 }
             }
             AiContextItemKind::Attachment => {}
+            AiContextItemKind::ProjectFile | AiContextItemKind::GitHubFile | AiContextItemKind::GitHubLog => {
+                crate::coding_context::append_coding_context_item(s, item, &mut block);
+            }
         }
     }
     let (mut img_count, mut pdf_count) = (0usize, 0usize);

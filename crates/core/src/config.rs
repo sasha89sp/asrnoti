@@ -1,3 +1,4 @@
+pub use crate::coding_workspace::CodingWorkspaceConfig;
 pub use crate::config_sync::{merge_portable_configs, ConfigMergeOutcome, PortableSyncConfig};
 pub use crate::local_llm_config::{
     LocalLlmConfig, LocalLlmGpuBackend, LocalLlmProvider, LocalLlmUsageMode,
@@ -443,6 +444,8 @@ pub struct AppConfig {
     pub last_installed_update_id: String,
     #[serde(default)]
     pub engines: crate::engine_config::EnginesConfig,
+    #[serde(default)]
+    pub ai_coding: CodingWorkspaceConfig,
 }
 
 impl Default for AppConfig {
@@ -479,6 +482,7 @@ impl Default for AppConfig {
             github_update_include_prereleases: true,
             last_installed_update_id: String::new(),
             engines: crate::engine_config::EnginesConfig::default(),
+            ai_coding: CodingWorkspaceConfig::default(),
         }
     }
 }

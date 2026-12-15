@@ -36,6 +36,21 @@ pub fn select_preview_by_message_id(s: &mut AppState, msg_id: &str) -> bool {
     };
 
     let inferred_target = infer_target_from_raw_json(&msg.raw_json, s.ai_panel.active_target, !s.tables.active_sheet_id.is_empty());
+    if inferred_target == AiTargetKind::CodingWorkspace {
+        let ws = (!s.config.ai_coding.workspace_path.trim().is_empty())
+            .then(|| std::path::PathBuf::from(s.config.ai_coding.workspace_path.trim()));
+        let cache = crate::coding_context::build_remote_rel_cache(s);
+        let parsed_code = voicenote_infra::parse_coding_ai_response(&msg.raw_json, ws.as_deref(), &cache);
+        s.ai_panel.context_mode = voicenote_infra::AiPanelContextMode::Coding;
+        s.ai_panel.active_target = AiTargetKind::CodingWorkspace;
+        s.ai_panel.active_preview_msg_id = msg.id;
+        s.coding.pending_plan = Some(parsed_code.plan);
+        s.coding.selected_preview_idx = 0;
+        s.ai_panel.right_pane_mode = "preview".into();
+        if s.platform.is_mobile() { s.ai_panel.mobile_tab = "preview".into(); }
+        s.ai_panel.status_text = format!("Открыт предпросмотр кода ({})", msg.time_label);
+        return true;
+    }
     let active_sheet = s
         .store
         .list_sheets(Some(&s.tables.active_workbook_id))
@@ -99,6 +114,9 @@ pub fn restore_latest_session_preview(s: &mut AppState) {
 }
 
 fn infer_target_from_raw_json(raw: &str, current: AiTargetKind, has_active_sheet: bool) -> AiTargetKind {
+    if raw.contains("\"files\"") && (raw.contains("\"action\"") || raw.contains("\"commit_message\"") || raw.contains("\"commands\"")) {
+        return AiTargetKind::CodingWorkspace;
+    }
     if raw.contains("\"tasks\"") && (raw.contains("\"tasks\":[") || raw.contains("\"tasks\": [")) {
         return AiTargetKind::Tasks;
     }

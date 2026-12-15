@@ -10,8 +10,11 @@ pub mod audio_playback;
 pub mod audio_stream;
 pub mod backup;
 pub mod batch_tasks;
+pub mod coding_agent;
 pub mod crypto;
 pub mod gemini_client;
+pub mod github_actions;
+pub mod github_client;
 pub mod joplin_format;
 pub mod joplin_io;
 pub mod joplin_raw;
@@ -47,6 +50,7 @@ pub mod vault_manager;
 pub mod webdav_blobs;
 pub mod webdav_client;
 pub mod webdav_sync;
+pub mod workspace_fs;
 
 pub use atomic_fs::{
     check_schema_compatibility, load_json_or_default, resolve_confined_path, save_json_atomic,
@@ -84,8 +88,19 @@ pub use ai_studio_stream::{
     stream_local_llm_multimodal, DiscoveredLocalModel,
 };
 pub use batch_tasks::{parse_flexible_due_string, parse_offline_task_list, DraftTaskItem};
+pub use coding_agent::{
+    build_coding_prompts, coding_quick_action_prompt, parse_coding_ai_response,
+    run_coding_llm_turn, CodingParsedResponse,
+};
 pub use crypto::{derive_master_key, generate_recovery_key, CryptoError, CryptoVault};
 pub use gemini_client::{is_stt_specialized_model, GeminiClient};
+pub use github_actions::{
+    github_fetch_run_failure_summary, github_list_workflow_runs, GitHubWorkflowRun,
+};
+pub use github_client::{
+    github_commit_files, github_fetch_tree, github_list_branches, github_read_file,
+    github_verify_and_list_repos, GitHubCommitOutcome, GitHubRepoInfo, GitHubTreeEntry,
+};
 pub use joplin_format::{
     parse_joplin_raw, serialize_note_raw, serialize_notebook_raw, JoplinItem,
 };
@@ -154,4 +169,9 @@ pub use webdav_client::{WebDavClient, WebDavError};
 pub use webdav_sync::{
     fetch_remote_integrity, run_bidirectional_sync, ConflictRecord, SyncError, SyncOutcome,
     TableSyncPayload,
+};
+pub use workspace_fs::{
+    apply_proposed_code_files, read_workspace_file_text, resolve_workspace_child,
+    rollback_code_files, run_sandboxed_command, scan_workspace_files, CodingRollbackBatch,
+    CodingRollbackEntry, CommandExecResult, WorkspaceFileEntry,
 };

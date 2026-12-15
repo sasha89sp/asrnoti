@@ -33,6 +33,12 @@ pub fn sanitize_log_text(input: &str) -> String {
             "Bearer ",
             "password=",
             "passwd=",
+            "ghp_",
+            "github_pat_",
+            "gho_",
+            "ghu_",
+            "ghs_",
+            "x-access-token",
         ] {
             if let Some(pos) = clean.find(marker) {
                 let prefix = &clean[..pos];
@@ -343,12 +349,14 @@ mod tests {
 
     #[test]
     fn redacts_all_sensitive_tokens_and_urls() {
-        let dirty = "key=AIzaSySecret12345\nAuthorization: Basic dXNlcjpwYXNz\nhttps://alice:topsecret@webdav.yandex.ru/dav\nRecovery: VN26-ABCD-EFGH-1234";
+        let dirty = "key=AIzaSySecret12345\nAuthorization: Basic dXNlcjpwYXNz\nhttps://alice:topsecret@webdav.yandex.ru/dav\nRecovery: VN26-ABCD-EFGH-1234\ntoken=ghp_SecretGitHubToken99\npat=github_pat_11ABCDEFG";
         let clean = sanitize_log_text(dirty);
         assert!(!clean.contains("AIzaSySecret12345"));
         assert!(!clean.contains("dXNlcjpwYXNz"));
         assert!(!clean.contains("topsecret"));
         assert!(!clean.contains("VN26-ABCD"));
+        assert!(!clean.contains("SecretGitHubToken99"));
+        assert!(!clean.contains("11ABCDEFG"));
         assert!(clean.contains("[REDACTED]"));
     }
 }

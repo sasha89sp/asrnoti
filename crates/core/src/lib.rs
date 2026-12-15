@@ -2,6 +2,7 @@ pub mod action_history;
 pub mod ai_agent;
 pub mod ai_studio;
 pub mod audio_policy;
+pub mod coding_workspace;
 pub mod config;
 pub mod config_sync;
 pub mod dictation_history;
@@ -37,6 +38,11 @@ pub use ai_studio::{
 pub use audio_policy::{
     detect_silence_rms, evaluate_recording_duration, strip_codeword_suffix, RecordingEvaluation,
     StreamingSessionMeta,
+};
+pub use coding_workspace::{
+    is_ignored_workspace_rel_path, is_safe_auto_command, sanitize_rel_project_path,
+    summarize_coding_tool_call, CodingAgentToolKind, CodingAgentToolRequest, CodingAiPlan,
+    CodingFileAction, CodingWorkspaceConfig, ProposedCodeFile, ProposedShellCommand,
 };
 pub use config::{
     AndroidConfig, AppConfig, AudioPolicyConfig, AutostartMethod, DesktopWidgetConfig,

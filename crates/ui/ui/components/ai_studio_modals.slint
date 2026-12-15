@@ -40,6 +40,7 @@ export component AiContextPickerModal inherits Rectangle {
                     SegmentedBtn { label: "Таблицы"; active: AiPanelState.picker-tab == "tables"; accent-active: true; clicked => { AiPanelState.set-picker-tab("tables"); } }
                     SegmentedBtn { label: "Заметки"; active: AiPanelState.picker-tab == "notes"; accent-active: true; clicked => { AiPanelState.set-picker-tab("notes"); } }
                     SegmentedBtn { label: "Задачи"; active: AiPanelState.picker-tab == "tasks"; accent-active: true; clicked => { AiPanelState.set-picker-tab("tasks"); } }
+                    SegmentedBtn { label: "Проект"; active: AiPanelState.picker-tab == "project"; accent-active: true; clicked => { AiPanelState.set-picker-tab("project"); } }
                 }
                 StyledInput {
                     horizontal-stretch: 1;

@@ -5,6 +5,7 @@ import { I18nWidget } from "i18n_widget.slint";
 import { I18nTables } from "i18n_tables.slint";
 import { ColorSwatchItem, SheetTabUiItem, TableCellUiItem, TableColHeaderItem, TableRowUiItem, TablesState, WorkbookUiItem } from "tables_state.slint";
 import { AiActionChipUiItem, AiChatBlockUiItem, AiChatMsgUiItem, AiContextChipUiItem, AiCustomCmdUiItem, AiLocalModelUiItem, AiOverviewUiItem, AiPanelState, AiPickerUiItem, AiPreviewRowUiItem, AiProfileUiItem, AiQueuedReceiptUiItem, AiSessionUiItem, AiTargetOptionUiItem } from "ai_panel_state.slint";
+import { CodingCommandUiItem, CodingProposedFileUiItem, CodingRepoUiItem, CodingRunUiItem, CodingState, CodingTreeFileUiItem } from "coding_state.slint";
 import { GlobalSearchHitUiItem, GlobalSearchState } from "global_search_state.slint"; import { AppPrefsState, EngineOptionUiItem } from "app_prefs_state.slint"; import { AppUpdateState } from "update_state.slint"; import { DiagnosticsState, SlowOpUiItem } from "diagnostics_state.slint";
 import { ActionHistoryItem, AiChatItem, BackupItem, CalendarDayItem, CalendarWeekItem, CmdPaletteItem, ConflictItem, DictationHistoryItem, DraftTaskUiItem, FolderItem, InternalLinkItem, LocalLlmModelUiItem, LocalLlmStatusUi, NoteCardItem, NoteTagChipItem, OfflineModelItem, PreviewBlockItem, PreviewSpanItem, ResourceItem, RevisionItem, TagItem, TagRowItem, TaskWidgetItem, TocItem } from "types.slint";
 import { TasksWidgetWindow } from "tasks_widget_window.slint"; import { DetachedTableWindow } from "detached_table_window.slint";
@@ -14,8 +15,9 @@ import { AiPanelDrawer } from "components/ai_panel_drawer.slint"; import { Windo
 import { MobileAppStatusBar, MobileBottomNav, MobileDrawerOverlay, MobileSwipeEdge, MobileTopHeader } from "components/mobile_chrome.slint";
 
 export {
-    I18n, I18nLlm, I18nWidget, I18nTables, Theme, TablesState, AiPanelState, GlobalSearchState, AppPrefsState, AppUpdateState, DiagnosticsState, TasksWidgetWindow, DetachedTableWindow,
+    I18n, I18nLlm, I18nWidget, I18nTables, Theme, TablesState, AiPanelState, CodingState, GlobalSearchState, AppPrefsState, AppUpdateState, DiagnosticsState, TasksWidgetWindow, DetachedTableWindow,
     WorkbookUiItem, SheetTabUiItem, TableColHeaderItem, TableCellUiItem, TableRowUiItem, ColorSwatchItem, SlowOpUiItem, EngineOptionUiItem,
+    CodingTreeFileUiItem, CodingRepoUiItem, CodingRunUiItem, CodingProposedFileUiItem, CodingCommandUiItem,
     AiActionChipUiItem, AiChatBlockUiItem, AiChatMsgUiItem, AiContextChipUiItem, AiCustomCmdUiItem, AiLocalModelUiItem, AiOverviewUiItem, AiPickerUiItem, AiProfileUiItem, AiPreviewRowUiItem, AiQueuedReceiptUiItem, AiSessionUiItem, AiTargetOptionUiItem, GlobalSearchHitUiItem,
     FolderItem, TagItem, TagRowItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem, PreviewSpanItem, OfflineModelItem, LocalLlmModelUiItem, LocalLlmStatusUi, RevisionItem, CmdPaletteItem, TocItem, TaskWidgetItem, ConflictItem, BackupItem, ResourceItem, InternalLinkItem, ActionHistoryItem, AiChatItem, DraftTaskUiItem, DictationHistoryItem, CalendarDayItem, CalendarWeekItem
 }
@@ -201,6 +203,7 @@ export component MainWindow inherits Window {
             if event.text == Key.Escape {
                 if root.hotkey-capturing { root.hotkey-capturing = false; root.hotkey-capture-target = ""; return accept; }
                 if AppPrefsState.engine-popover-open { AppPrefsState.engine-popover-open = false; return accept; } if GlobalSearchState.open { GlobalSearchState.open = false; return accept; }
+                if CodingState.modal-open { CodingState.close-coding-modal(); return accept; }
                 if AiPanelState.open { AiPanelState.close-panel(); return accept; } if root.ai-assistant-open { root.ai-assistant-open = false; return accept; }
                 if root.due-picker-open { root.due-picker-open = false; return accept; }
                 if root.action-history-open { root.action-history-open = false; return accept; }

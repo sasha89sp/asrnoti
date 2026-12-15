@@ -83,11 +83,11 @@ export component AiStudioLeft inherits Rectangle {
                                     horizontal-stretch: 0;
                                     alignment: center;
                                     UiIcon {
-                                        source: (chip.kind == "table" || chip.kind == "sheet" || chip.kind == "range")
-                                            ? @image-url("../icons/table.svg")
+                                        source: (chip.kind == "table" || chip.kind == "sheet" || chip.kind == "range") ? @image-url("../icons/table.svg")
                                             : (chip.kind == "task" ? @image-url("../icons/tasks.svg")
                                             : (chip.kind == "attachment" ? @image-url("../icons/attach.svg")
-                                            : @image-url("../icons/notes.svg")));
+                                            : (chip.kind == "project_file" ? @image-url("../icons/folder.svg")
+                                            : ((chip.kind == "github_file" || chip.kind == "github_log") ? @image-url("../icons/globe.svg") : @image-url("../icons/notes.svg")))));
                                         size: 11px;
                                         tint: Theme.accent;
                                     }

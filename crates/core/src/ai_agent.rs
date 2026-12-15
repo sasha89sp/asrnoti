@@ -79,6 +79,7 @@ pub fn summarize_tool_call(
             AiTargetKind::Tasks => "Создать задачи".into(),
             AiTargetKind::ActiveSheet => "Обновить активный лист".into(),
             AiTargetKind::NewSheet => "Создать новый лист".into(),
+            AiTargetKind::CodingWorkspace => "Правки кода в проекте".into(),
         };
     }
     if tasks_count > 0 {

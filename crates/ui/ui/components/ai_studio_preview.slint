@@ -1,7 +1,9 @@
 import { Theme } from "../theme.slint";
 import { AiPanelState } from "../ai_panel_state.slint";
+import { CodingState } from "../coding_state.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
 import { MiniCheckBox, SegmentedBar, SegmentedBtn } from "form_controls.slint";
+import { AiCodingPreviewBody } from "ai_coding_preview.slint";
 
 /// Read-only selectable multiline text block with RU/EN Ctrl+C/Ctrl+A and right-click copy menu.
 component SelectablePreviewText inherits Rectangle {
@@ -57,7 +59,9 @@ export component AiStudioPreviewBody inherits VerticalLayout {
     spacing: 8px;
     property <bool> edit-menu-open: false;
 
-    if !AiPanelState.has-preview : Rectangle {
+    if CodingState.has-code-preview : AiCodingPreviewBody {}
+
+    if !AiPanelState.has-preview && !CodingState.has-code-preview : Rectangle {
         border-radius: Theme.radius-sm;
         border-width: 1px;
         border-color: Theme.border;

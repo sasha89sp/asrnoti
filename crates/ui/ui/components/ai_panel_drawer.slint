@@ -1,10 +1,12 @@
 import { Theme } from "../theme.slint";
 import { AiPanelState } from "../ai_panel_state.slint";
+import { CodingState } from "../coding_state.slint";
 import { FluentButton, PanelSplitter, StatusBadge, UiIcon } from "widgets.slint";
 import { SegmentedBar, SegmentedBtn } from "form_controls.slint";
 import { AiStudioLeft } from "ai_studio_left.slint";
 import { AiStudioRight } from "ai_studio_right.slint";
 import { AiContextPickerModal, AiHistoryModal, AiStyleModelsModal } from "ai_studio_modals.slint";
+import { AiCodingSetupModal } from "ai_coding_modal.slint";
 
 /// Adaptive «✦ ИИ-Студия» workspace: Desktop docked right drawer OR 2-column fullscreen / Mobile tabbed.
 export component AiPanelDrawer inherits Rectangle {
@@ -118,10 +120,23 @@ export component AiPanelDrawer inherits Rectangle {
                         }
                     }
 
-                    // Utility Actions: History, Style/Models, + Chat, Close
+                    // Utility Actions: Coding/GitHub, History, Style/Models, + Chat, Close
                     HorizontalLayout {
                         spacing: 4px;
                         alignment: end;
+                        VerticalLayout {
+                            horizontal-stretch: 0;
+                            alignment: center;
+                            FluentButton {
+                                label: Theme.is-mobile ? "" : "Код / GitHub";
+                                has-icon: true;
+                                icon: @image-url("../icons/folder.svg");
+                                compact: true;
+                                active: CodingState.has-local-workspace || CodingState.has-github-repo || AiPanelState.context-mode == "coding";
+                                tooltip: "Подключить локальную папку или GitHub-репозиторий для режима разработки";
+                                clicked => { CodingState.open-coding-modal(); }
+                            }
+                        }
                         VerticalLayout {
                             horizontal-stretch: 0;
                             alignment: center;
@@ -206,8 +221,8 @@ export component AiPanelDrawer inherits Rectangle {
                             clicked => { AiPanelState.mobile-tab = "chat"; }
                         }
                         SegmentedBtn {
-                            label: AiPanelState.preview-badge-count > 0
-                                ? "Предпросмотр (\{AiPanelState.preview-badge-count})"
+                            label: (CodingState.has-code-preview ? CodingState.proposed-files.length : AiPanelState.preview-badge-count) > 0
+                                ? "Предпросмотр (\{CodingState.has-code-preview ? CodingState.proposed-files.length : AiPanelState.preview-badge-count})"
                                 : "Предпросмотр";
                             active: AiPanelState.mobile-tab == "preview";
                             accent-active: true;
@@ -340,6 +355,9 @@ export component AiPanelDrawer inherits Rectangle {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
         }
         if AiPanelState.style-open : AiStyleModelsModal {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+        }
+        if CodingState.modal-open : AiCodingSetupModal {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
         }
     }

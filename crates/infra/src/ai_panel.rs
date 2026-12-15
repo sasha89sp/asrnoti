@@ -27,6 +27,7 @@ pub enum AiPanelContextMode {
     Tasks,
     Tables,
     Free,
+    Coding,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,15 +137,13 @@ pub fn quick_action_prompt(mode: AiPanelContextMode, action_id: &str) -> &'stati
         (AiPanelContextMode::Free, "make_plan") => "Составь пошаговый план действий по запросу пользователя.",
         (AiPanelContextMode::Free, "extract_tasks") => "Вытащи список конкретных задач с датами и приоритетами.",
         (AiPanelContextMode::Free, "parse_receipt") => "Разбери прикреплённый чек/документ в структурированные строки таблицы.",
+        (AiPanelContextMode::Coding, id) => crate::coding_agent::coding_quick_action_prompt(id),
         _ => "Помоги с текущим запросом и выбранным контекстом пользователя.",
     }
 }
 
 pub fn build_sheet_ai_context(
-    sheets: &[Sheet],
-    active_sheet_id: &str,
-    scope: AiTableScope,
-    selection: (u32, u16, u32, u16),
+    sheets: &[Sheet], active_sheet_id: &str, scope: AiTableScope, selection: (u32, u16, u32, u16),
 ) -> (String, String) {
     let Some(sheet) = sheets.iter().find(|s| s.id == active_sheet_id) else {
         return (String::new(), String::new());
@@ -152,15 +151,12 @@ pub fn build_sheet_ai_context(
     let eval = evaluate_sheet(sheets, active_sheet_id);
     let max_c = sheet.max_used_col().min(14);
     let max_r = sheet.max_used_row().min(200);
-
     let mut ctx = format!("Лист: «{}» (rev #{})\n", sheet.name, sheet.rev);
     let rows_to_emit: Vec<u32> = match scope {
         AiTableScope::Selection => {
             let mut v = vec![0];
             for r in selection.0..=selection.2.min(selection.0 + 40) {
-                if !v.contains(&r) {
-                    v.push(r);
-                }
+                if !v.contains(&r) { v.push(r); }
             }
             v
         }
@@ -168,9 +164,7 @@ pub fn build_sheet_ai_context(
             let mut v = vec![0];
             let start = max_r.saturating_sub(19).max(1);
             for r in start..=max_r {
-                if !v.contains(&r) {
-                    v.push(r);
-                }
+                if !v.contains(&r) { v.push(r); }
             }
             v
         }
@@ -186,19 +180,12 @@ pub fn build_sheet_ai_context(
             ctx.push_str(&format!("R{}: {}\n", r + 1, line));
         }
     }
-
     let mut few_shot = String::new();
     if let Some(hdr) = format_sheet_row_tsv(sheet, &eval, 0, 0, max_c) {
         few_shot.push_str(&format!("Шапка (строка 1): {hdr}\n"));
     }
     let filled_data_rows: Vec<u32> = (1..=max_r)
-        .filter(|&r| {
-            sheet
-                .cells
-                .get(&r)
-                .map(|m| m.values().any(|c| !c.raw.trim().is_empty()))
-                .unwrap_or(false)
-        })
+        .filter(|&r| sheet.cells.get(&r).map(|m| m.values().any(|c| !c.raw.trim().is_empty())).unwrap_or(false))
         .collect();
     let sample_start = filled_data_rows.len().saturating_sub(5);
     if !filled_data_rows[sample_start..].is_empty() {
@@ -324,7 +311,7 @@ fn assemble_studio_prompts(req: &AiPanelRequest) -> (String, String) {
                      В \"note_markdown\" верни только переписанный выделенный фрагмент (не всю заметку).\n",
                 );
             }
-            AiTargetKind::ActiveNoteReplace | AiTargetKind::ActiveNoteAppend | AiTargetKind::NewNote => {
+            AiTargetKind::ActiveNoteReplace | AiTargetKind::ActiveNoteAppend | AiTargetKind::NewNote | AiTargetKind::CodingWorkspace => {
                 sys.push_str(
                     "Схема JSON: {\"reply\":\"<краткий ответ>\",\"summary\":\"\",\"note_markdown\":\"<готовый Markdown-текст заметки>\"}\n\
                      Правила: в \"note_markdown\" пиши реальный текст заметки (никогда не копируй подсказки шаблона). Сохраняй все ссылки Joplin [имя](:/id) и ![фото](:/id) без изменений.\n",

@@ -14,6 +14,12 @@ use voicenote_infra::{AiPanelResult, DraftTaskItem};
 /// `NewSheet`, `Tasks`, `ActiveNoteFragment`, `ActiveNoteReplace`, `ActiveNoteAppend`, `NewNote`).
 /// Enforces `rev`-conflict guard, Joplin `:/id` link shield, 1-step Undo, and auto-resets checkboxes.
 pub fn apply_ai_studio_preview(s: &mut AppState) {
+    if s.ai_panel.active_target == AiTargetKind::CodingWorkspace && s.coding.pending_plan.is_some() {
+        if crate::coding_context::apply_pending_code_plan_local(s) {
+            crate::ai_panel_worker::persist_current_session(s);
+        }
+        return;
+    }
     let Some(prev) = s.ai_panel.preview.clone() else {
         return;
     };
@@ -32,6 +38,7 @@ pub fn apply_ai_studio_preview(s: &mut AppState) {
         AiTargetKind::ActiveNoteReplace => apply_to_note_replace(s, &prev),
         AiTargetKind::ActiveNoteAppend => apply_to_note_append(s, &prev),
         AiTargetKind::NewNote => apply_to_new_note(s, &prev),
+        AiTargetKind::CodingWorkspace => crate::coding_context::apply_pending_code_plan_local(s),
     };
 
     if applied {

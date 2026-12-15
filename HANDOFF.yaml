@@ -1,6 +1,6 @@
 project: AsrQ
 version: 0.8.4
-current_step: 45
+current_step: 46
 step_status: completed
 last_updated: "2026-12-15"
 
@@ -353,14 +353,21 @@ completed_milestones:
       - "Агентский UI ИИ-Студии (ai_agent.rs, ai_studio.rs, ai_agent_controller.rs, ai_panel_state.rs, ai_panel_worker.rs, ai_panel_controller.rs, ai_panel_presenter.rs, ai_studio_apply.rs, ai_panel_state.slint, ai_agent_blocks.slint, ai_studio_left.slint, ai_studio_composer.slint, ai_panel_drawer.slint, app_window.slint): рендер блоков comrak с копированием кода, сворачиваемый ThinkingBlock (<think>), карточки ToolCallCard (Выполнить/Предпросмотр/Отмена), переключатель режимов Чат | Спрашивать | Авто и боковая панель справа (Сбоку ↔ Во весь экран)"
       - "Опция pulldown-cmark и фикс umya (Cargo.toml, crates/infra/Cargo.toml, engine_config.rs, markdown_pulldown.rs, markdown_comrak.rs, engine_popover_controller.rs, settings_engines_card.slint, settings_view.slint, table_excel_umya.rs): добавлен третий парсер Markdown pulldown-cmark 0.12 (Встроенный | Comrak | pulldown-cmark) и исправлено создание Workbook в table_excel_umya.rs"
 
+  - id: step_46_ai_studio_coding_and_github_agent
+    title: "Режим разработки (локальная папка + GitHub + Actions + терминал) строго внутри «✦ ИИ-Студии»"
+    deliverables:
+      - "Core & Platform (coding_workspace.rs, ai_studio.rs, ai_agent.rs, config.rs, windows_secrets.rs, diagnostics.rs): модели CodingWorkspaceConfig, ProposedCodeFile, CodingAiPlan, санитайзер относительных путей, безопасное хранение github_token в DPAPI/Android Keystore и маскирование PAT в логах диагностики"
+      - "Infra (workspace_fs.rs, github_client.rs, coding_agent.rs, ai_panel.rs): локальный сканер/атомарный патчер с CodingRollbackBatch и десктопным раннером команд (CREATE_NO_WINDOW, 45с таймаут, 16 КБ), клиент GitHub REST/Git Data API (PAT, репозитории, ветки, файлы, Commit & Push, логи GitHub Actions через zip) и итеративный ИИ-агент до 4 шагов инструментов"
+      - "App & Slint UI (coding_state/context/worker/presenter/controller.rs, coding_state.slint, ai_coding_modal.slint, ai_coding_preview.slint, ai_panel_drawer/left/right/preview/modals.slint, app_window.slint): кнопка «Код / GitHub» строго внутри ИИ-Студии, выбор локальной папки/GitHub, вкладка «Проект» в Пикере, multi-file патч-дифф «Стало/Было», 1-клик откат, Commit & Push и «Починить с ИИ» по выводу терминала и логам Actions"
+
 next_step:
   id: ci_build_and_release_084
   title: "Сборка и проверка AsrQ v0.8.4 через GitHub Actions"
   tasks:
-    - "Запушить изменения v0.8.4 и проверить сборку Windows .exe, Android .apk и macOS .zip в GitHub Actions (включая частичную публикацию при сбое одной платформы)"
-    - "Проверить восстановление .vnbak с мгновенным обновлением счётчика целостности, верхнюю панель Настроек, кнопки выравнивания + Автосумму Σ в Таблицах и агентские блоки/боковую панель ИИ-Студии"
+    - "Запушить изменения v0.8.4 и проверить сборку Windows .exe, Android .apk и macOS .zip в GitHub Actions"
+    - "Проверить работу режима «Код / GitHub» внутри ИИ-Студии (локальная папка, PAT/GitHub Commit & Push, Actions-логи и терминал), а также функции v0.8.4"
 
 verification_notes:
-  - "Все этапы по Шаг 45 (v0.8.4) реализованы и синхронизированы между Core, Infra, Platform, App, Android Gradle, CI, документацией и Slint UI."
-  - "Все изменённые и новые файлы .rs и .slint проверены на лимит <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, баланс скобок, валидный YAML CI, наличие SVG-иконок и точное соответствие Slint-экспортов, свойств и колбэков с Rust."
+  - "Все этапы по Шаг 46 (v0.8.4) реализованы и синхронизированы между Core, Infra, Platform, App, документацией и Slint UI."
+  - "Все изменённые и новые файлы .rs и .slint проверены на лимит <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, баланс скобок, наличие SVG-иконок и точное соответствие Slint-экспортов, свойств и колбэков с Rust."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc, Android NDK и macOS SDK; финальная компиляция и прогон Rust-тестов выполняются в GitHub Actions ([ENV-001])."

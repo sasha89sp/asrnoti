@@ -33,6 +33,7 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
             AiPanelContextMode::Tasks => "tasks",
             AiPanelContextMode::Tables => "tables",
             AiPanelContextMode::Free => "free",
+            AiPanelContextMode::Coding => "coding",
         }
         .into(),
     );
@@ -42,6 +43,7 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
             AiPanelContextMode::Tasks => "Задачи",
             AiPanelContextMode::Tables => "Таблицы",
             AiPanelContextMode::Free => "Свободный чат",
+            AiPanelContextMode::Coding => "Код и GitHub",
         }
         .into(),
     );
@@ -154,6 +156,9 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
                 AiContextItemKind::NoteFragment => "fragment",
                 AiContextItemKind::Task => "task",
                 AiContextItemKind::Attachment => "attachment",
+                AiContextItemKind::ProjectFile => "project_file",
+                AiContextItemKind::GitHubFile => "github_file",
+                AiContextItemKind::GitHubLog => "github_log",
             }
             .into(),
             label: c.label.clone().into(),

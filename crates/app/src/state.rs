@@ -37,6 +37,7 @@ pub struct AppState {
     pub editor_memory: EditorViewMemory,
     pub ai_assistant: AiAssistantState,
     pub ai_panel: crate::ai_panel_state::UniversalAiPanelState,
+    pub coding: crate::coding_state::CodingRuntimeState,
     pub tables: crate::table_state::TableAppState,
     pub local_integrity: IntegritySummary,
     pub remote_integrity: Option<IntegritySummary>,
@@ -82,6 +83,7 @@ pub struct AppState {
     pub local_llm_api_key: String,
     pub local_llm_ui: LocalLlmUiState,
     pub webdav_password: String,
+    pub github_token: String,
     pub webdav_test_status: String,
     pub sqlcipher_key_hex: String,
     pub vault_master_hex: String,
@@ -224,6 +226,7 @@ impl AppState {
             editor_memory,
             ai_assistant: AiAssistantState::default(),
             ai_panel,
+            coding: crate::coding_state::CodingRuntimeState::new(),
             tables,
             local_integrity,
             remote_integrity,
@@ -268,6 +271,7 @@ impl AppState {
             local_llm_api_key: secrets.local_llm_api_key.clone(),
             local_llm_ui: LocalLlmUiState::default(),
             webdav_password: secrets.webdav_password.clone(),
+            github_token: secrets.github_token.clone(),
             webdav_test_status: String::new(),
             sqlcipher_key_hex,
             vault_master_hex,
@@ -364,6 +368,7 @@ impl AppState {
             local_llm_api_key: self.local_llm_api_key.clone(),
             sqlcipher_key_hex: self.sqlcipher_key_hex.clone(),
             vault_master_hex: master,
+            github_token: self.github_token.clone(),
         };
         let _ = save_dpapi_secrets(&self.platform.paths().secrets_path, &secrets);
     }

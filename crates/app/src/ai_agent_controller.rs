@@ -89,14 +89,18 @@ pub fn bind_ai_agent_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     g.on_execute_message_tool(move |msg_id| {
         if let Ok(mut s) = st.lock() {
             let id = msg_id.to_string();
-            if s.ai_panel.active_preview_msg_id != id || s.ai_panel.preview.is_none() {
+            if s.ai_panel.active_preview_msg_id != id
+                || (s.ai_panel.preview.is_none() && s.coding.pending_plan.is_none())
+            {
                 let _ = select_preview_by_message_id(&mut s, &id);
             }
             apply_ai_studio_preview(&mut s);
-            if s.ai_panel.preview.is_none() {
+            if s.ai_panel.active_target != voicenote_core::AiTargetKind::CodingWorkspace && s.ai_panel.preview.is_none() {
                 if let Some(m) = s.ai_panel.messages.iter_mut().find(|x| x.id == id) {
                     m.tool_status = "applied".into();
                 }
+                persist_current_session(&mut s);
+            } else if s.ai_panel.active_target == voicenote_core::AiTargetKind::CodingWorkspace {
                 persist_current_session(&mut s);
             }
         }
@@ -112,6 +116,7 @@ pub fn bind_ai_agent_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             }
             if s.ai_panel.active_preview_msg_id == id {
                 s.ai_panel.preview = None;
+                s.coding.pending_plan = None;
                 s.ai_panel.active_preview_msg_id.clear();
                 s.ai_panel.rev_conflict_text.clear();
                 s.ai_panel.json_fallback_visible = false;

@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { AiPanelState } from "../ai_panel_state.slint";
+import { CodingState } from "../coding_state.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 import { SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
 import { AiStudioPreviewBody } from "ai_studio_preview.slint";
@@ -30,8 +31,8 @@ export component AiStudioRight inherits Rectangle {
                         clicked => { AiPanelState.right-pane-mode = "overview"; }
                     }
                     SegmentedBtn {
-                        label: AiPanelState.preview-badge-count > 0
-                            ? "Предпросмотр (\{AiPanelState.preview-badge-count})"
+                        label: (CodingState.has-code-preview ? CodingState.proposed-files.length : AiPanelState.preview-badge-count) > 0
+                            ? "Предпросмотр (\{CodingState.has-code-preview ? CodingState.proposed-files.length : AiPanelState.preview-badge-count})"
                             : "Предпросмотр";
                         active: AiPanelState.right-pane-mode == "preview";
                         accent-active: true;
@@ -232,7 +233,9 @@ export component AiStudioRight inherits Rectangle {
                                                 ? @image-url("../icons/table.svg")
                                                 : (item.kind == "task" ? @image-url("../icons/tasks.svg")
                                                 : (item.kind == "attachment" ? @image-url("../icons/attach.svg")
-                                                : @image-url("../icons/notes.svg")));
+                                                : (item.kind == "project_file" ? @image-url("../icons/folder.svg")
+                                                : ((item.kind == "github_file" || item.kind == "github_log") ? @image-url("../icons/globe.svg")
+                                                : @image-url("../icons/notes.svg")))));
                                             size: 13px;
                                             tint: Theme.accent;
                                         }
@@ -282,29 +285,31 @@ export component AiStudioRight inherits Rectangle {
                     }
                     HorizontalLayout {
                         spacing: 5px;
-                        if AiPanelState.has-preview : FluentButton {
+                        if AiPanelState.has-preview || CodingState.has-code-preview : FluentButton {
                             label: "Копировать";
                             has-icon: true;
                             icon: @image-url("../icons/copy.svg");
                             compact: true;
-                            clicked => { AiPanelState.copy-preview-reply(); }
+                            clicked => { if CodingState.has-code-preview { CodingState.copy-active-code-file(); } else { AiPanelState.copy-preview-reply(); } }
                         }
-                        if AiPanelState.has-preview : FluentButton {
+                        if AiPanelState.has-preview || CodingState.has-code-preview : FluentButton {
                             label: "Отмена";
                             compact: true;
                             flat: true;
-                            clicked => { AiPanelState.clear-preview(); }
+                            clicked => { if CodingState.has-code-preview { CodingState.clear-code-preview(); } else { AiPanelState.clear-preview(); } }
                         }
                         FluentButton {
                             label: "Применить";
                             has-icon: true;
                             icon: @image-url("../icons/check.svg");
                             compact: true;
-                            accent: AiPanelState.has-preview && AiPanelState.rev-conflict-text == "";
-                            flat: !AiPanelState.has-preview || AiPanelState.rev-conflict-text != "";
-                            tooltip: AiPanelState.has-preview ? "Применить изменения (1 шаг отмены)" : "Сначала сформируйте правки или предпросмотр";
+                            accent: (AiPanelState.has-preview || CodingState.has-code-preview) && AiPanelState.rev-conflict-text == "";
+                            flat: (!AiPanelState.has-preview && !CodingState.has-code-preview) || AiPanelState.rev-conflict-text != "";
+                            tooltip: (AiPanelState.has-preview || CodingState.has-code-preview) ? "Применить изменения (1 шаг отмены)" : "Сначала сформируйте правки или предпросмотр";
                             clicked => {
-                                if AiPanelState.has-preview && AiPanelState.rev-conflict-text == "" {
+                                if CodingState.has-code-preview {
+                                    if CodingState.has-local-workspace { CodingState.apply-code-local(); } else { CodingState.open-coding-modal(); }
+                                } else if AiPanelState.has-preview && AiPanelState.rev-conflict-text == "" {
                                     AiPanelState.apply-preview();
                                 }
                             }

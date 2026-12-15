@@ -16,6 +16,8 @@ pub struct StoredSecrets {
     pub sqlcipher_key_hex: String,
     #[serde(default)]
     pub vault_master_hex: String,
+    #[serde(default)]
+    pub github_token: String,
 }
 
 #[derive(Clone, Copy)]
@@ -58,6 +60,7 @@ pub fn save_dpapi_secrets(path: &Path, secrets: &StoredSecrets) -> Result<(), St
         (hooks.put)("local_llm_api_key", &secrets.local_llm_api_key)?;
         (hooks.put)("sqlcipher_key_hex", &secrets.sqlcipher_key_hex)?;
         (hooks.put)("vault_master_hex", &secrets.vault_master_hex)?;
+        (hooks.put)("github_token", &secrets.github_token)?;
         Ok(())
     }
     #[cfg(not(any(target_os = "windows", target_os = "android")))]
@@ -68,6 +71,7 @@ pub fn save_dpapi_secrets(path: &Path, secrets: &StoredSecrets) -> Result<(), St
             (hooks.put)("local_llm_api_key", &secrets.local_llm_api_key)?;
             (hooks.put)("sqlcipher_key_hex", &secrets.sqlcipher_key_hex)?;
             (hooks.put)("vault_master_hex", &secrets.vault_master_hex)?;
+            (hooks.put)("github_token", &secrets.github_token)?;
         }
         let _ = path;
         Ok(())
@@ -98,6 +102,7 @@ pub fn load_dpapi_secrets(path: &Path) -> StoredSecrets {
                 local_llm_api_key: (hooks.get)("local_llm_api_key"),
                 sqlcipher_key_hex: (hooks.get)("sqlcipher_key_hex"),
                 vault_master_hex: (hooks.get)("vault_master_hex"),
+                github_token: (hooks.get)("github_token"),
             };
         }
         StoredSecrets::default()

@@ -237,6 +237,14 @@ impl UniversalAiPanelState {
                 ("offline_parse_list", "Список → задачи (без ИИ)"),
                 ("parse_receipt", "Разобрать чек"),
             ],
+            AiPanelContextMode::Coding => &[
+                ("plan_app", "Создать программу"),
+                ("fix_errors", "Исправить ошибки"),
+                ("write_tests", "Написать тесты"),
+                ("explain_repo", "Объяснить проект"),
+                ("review_diff", "Ревью кода"),
+                ("fix_ci", "Починить GitHub CI"),
+            ],
         };
         let mut out: Vec<(String, String, bool)> = builtin
             .iter()

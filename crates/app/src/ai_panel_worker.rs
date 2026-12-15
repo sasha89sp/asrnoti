@@ -45,6 +45,13 @@ pub fn dispatch_ai_studio_request(
 
         let clean_prompt = user_prompt.trim().to_string();
         let (resolved_action, resolved_prompt) = resolve_custom_or_builtin_action(&s, &clean_prompt, action_id);
+        let is_coding = s.ai_panel.context_mode == voicenote_infra::AiPanelContextMode::Coding
+            || s.ai_panel.active_target == AiTargetKind::CodingWorkspace;
+        if is_coding && (!resolved_prompt.is_empty() || resolved_action.is_some()) {
+            drop(s);
+            crate::coding_worker::dispatch_coding_agent_request(state, weak, resolved_prompt, resolved_action, force_structured, force_strict_json);
+            return None;
+        }
         if resolved_prompt.is_empty() && resolved_action.is_none() && s.ai_panel.attachments.is_empty() {
             return None;
         }
