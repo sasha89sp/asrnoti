@@ -11,7 +11,7 @@ import { SettingsCloudPane } from "settings_cloud_pane.slint";
 import { SettingsSttPane } from "settings_stt.slint";
 import { SettingsSyncPane } from "settings_sync.slint";
 import { SettingsAboutCard } from "settings_about_card.slint";
-import { SettingsDivider, SettingsNavItem, SettingsSectionHeader } from "settings_ui_kit.slint";
+import { SettingsDivider, SettingsSectionHeader } from "settings_ui_kit.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
 import { SegmentedBar, SegmentedBtn, StyledInput, ToggleSwitch } from "form_controls.slint";
 
@@ -133,7 +133,6 @@ export component SettingsWorkspace inherits Rectangle {
     property <string> sec: root.active-tab == "general" ? "appearance"
         : (root.active-tab == "stt" ? "local_ai"
         : (root.active-tab == "diag" ? "updates" : root.active-tab));
-    property <bool> desktop-rail: !Theme.is-mobile && root.width >= 720px;
 
     callback close-settings();
     callback set-theme-mode(string); callback set-accent-choice(bool, string);
@@ -188,119 +187,104 @@ export component SettingsWorkspace inherits Rectangle {
             }
         }
 
-        // Mobile / narrow horizontal scrollable tab strip
-        if !root.desktop-rail : mob-tabs := Flickable {
-            height: 32px;
+        // Unified Horizontal Top Tab Strip (Desktop & Mobile) with live search filtering
+        top-tabs := Flickable {
+            height: 36px;
             vertical-stretch: 0;
-            content-width: max(self.width, mob-bar.preferred-width);
+            content-width: max(self.width, top-bar.preferred-width);
             content-height: self.height;
-            mob-bar := HorizontalLayout {
+            top-bar := HorizontalLayout {
                 x: 0px; y: 0px;
-                width: mob-tabs.content-width;
-                height: 32px;
+                width: top-tabs.content-width;
+                height: 36px;
                 alignment: start;
                 SegmentedBar {
-                    SegmentedBtn { label: I18n.en ? "Appearance" : "Вид"; active: root.sec == "appearance"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "appearance"; } }
-                    SegmentedBtn { label: I18n.en ? "Recording" : "Запись"; active: root.sec == "recording"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "recording"; } }
-                    SegmentedBtn { label: "Gemini"; active: root.sec == "cloud"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "cloud"; } }
-                    SegmentedBtn { label: I18n.en ? "Local AI" : "Лок. ИИ"; active: root.sec == "local_ai"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "local_ai"; } }
-                    SegmentedBtn { label: I18n.en ? "Widget" : "Виджет"; active: root.sec == "notify"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "notify"; } }
-                    SegmentedBtn { label: "WebDAV"; active: root.sec == "sync"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "sync"; } }
-                    SegmentedBtn { label: "Joplin"; active: root.sec == "joplin"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "joplin"; } }
-                    SegmentedBtn { label: I18n.en ? "Updates" : "Обновления"; active: root.sec == "updates"; accent-active: true; clicked => { root.flush-settings-autosave(); root.active-tab = "updates"; root.refresh-diagnostics(); } }
-                }
-            }
-        }
-
-        // Main Body: Desktop 2-column (Vertical Nav Rail + Centered 860px Scroll Column)
-        HorizontalLayout {
-            vertical-stretch: 1;
-            spacing: 12px;
-
-            if root.desktop-rail : Rectangle {
-                width: 214px;
-                horizontal-stretch: 0;
-                background: Theme.bg-panel;
-                border-radius: Theme.radius-md;
-                border-width: 1px;
-                border-color: Theme.border;
-                VerticalLayout {
-                    padding: 8px;
-                    spacing: 3px;
-                    alignment: start;
-
-                    if AppPrefsState.settings-search-match(root.settings-search, "внешний вид тема акцент цвет шрифт язык рабочее пространство задачи блокноты версии движки comrak ironcalc umya markdown формулы таблицы excel стили gfm appearance theme accent font language workspace engines formulas") : SettingsNavItem {
-                        icon: @image-url("../icons/sun.svg");
+                    if AppPrefsState.settings-search-match(root.settings-search, "внешний вид тема акцент цвет шрифт язык рабочее пространство задачи блокноты версии движки comrak ironcalc umya markdown формулы таблицы excel стили gfm appearance theme accent font language workspace engines formulas") : SegmentedBtn {
                         label: I18n.en ? "Appearance" : "Внешний вид";
+                        has-icon: !Theme.is-mobile;
+                        icon: @image-url("../icons/sun.svg");
                         active: root.sec == "appearance";
+                        accent-active: true;
                         clicked => { root.flush-settings-autosave(); root.active-tab = "appearance"; }
                     }
-                    if AppPrefsState.settings-search-match(root.settings-search, "запись хоткеи горячие клавиши микрофон проверка буфер диктовка автозапуск трей папка recording hotkeys mic microphone clipboard autostart tray") : SettingsNavItem {
+                    if AppPrefsState.settings-search-match(root.settings-search, "запись хоткеи горячие клавиши микрофон проверка буфер диктовка автозапуск трей папка recording hotkeys mic microphone clipboard autostart tray") : SegmentedBtn {
+                        label: I18n.en ? "Recording" : "Запись и хоткеи";
+                        has-icon: !Theme.is-mobile;
                         icon: @image-url("../icons/mic.svg");
-                        label: I18n.en ? "Recording & Hotkeys" : "Запись и хоткеи";
                         active: root.sec == "recording";
+                        accent-active: true;
                         clicked => { root.flush-settings-autosave(); root.active-tab = "recording"; }
                     }
-                    if AppPrefsState.settings-search-match(root.settings-search, "облако gemini ключ api прокси proxy словарь триггеры аудио стоп слово cloud dictionary triggers audio") : SettingsNavItem {
+                    if AppPrefsState.settings-search-match(root.settings-search, "облако gemini ключ api прокси proxy словарь триггеры аудио стоп слово cloud dictionary triggers audio") : SegmentedBtn {
+                        label: I18n.en ? "Gemini" : "Облако (Gemini)";
+                        has-icon: !Theme.is-mobile;
                         icon: @image-url("../icons/globe.svg");
-                        label: I18n.en ? "Cloud (Gemini)" : "Облако (Gemini)";
                         active: root.sec == "cloud";
+                        accent-active: true;
                         clicked => { root.flush-settings-autosave(); root.active-tab = "cloud"; }
                     }
-                    if AppPrefsState.settings-search-match(root.settings-search, "локальный ии офлайн речь whisper gigaam parakeet vosk llm gguf llama cuda vulkan gpu ollama qwen gemma local ai offline stt") : SettingsNavItem {
+                    if AppPrefsState.settings-search-match(root.settings-search, "локальный ии офлайн речь whisper gigaam parakeet vosk llm gguf llama cuda vulkan gpu ollama qwen gemma local ai offline stt") : SegmentedBtn {
+                        label: I18n.en ? "Local AI & STT" : "Локальный ИИ и STT";
+                        has-icon: !Theme.is-mobile;
                         icon: @image-url("../icons/sparkles.svg");
-                        label: I18n.en ? "Local AI & Speech" : "Локальный ИИ и STT";
                         active: root.sec == "local_ai";
+                        accent-active: true;
                         clicked => { root.flush-settings-autosave(); root.active-tab = "local_ai"; }
                     }
-                    if AppPrefsState.settings-search-match(root.settings-search, "уведомления напоминания звук виджет задач прозрачность android мобильный notifications reminders widget opacity mobile") : SettingsNavItem {
+                    if AppPrefsState.settings-search-match(root.settings-search, "уведомления напоминания звук виджет задач прозрачность android мобильный notifications reminders widget opacity mobile") : SegmentedBtn {
+                        label: I18n.en ? "Widget & Alerts" : "Уведомления и виджет";
+                        has-icon: !Theme.is-mobile;
                         icon: @image-url("../icons/pin.svg");
-                        label: I18n.en ? "Notifications & Widget" : "Уведомления и виджет";
                         active: root.sec == "notify";
+                        accent-active: true;
                         clicked => { root.flush-settings-autosave(); root.active-tab = "notify"; }
                     }
-
-                    SettingsDivider {}
-
-                    if AppPrefsState.settings-search-match(root.settings-search, "синхронизация webdav яндекс mail e2ee шифрование пароль мастер ключ хранилище бэкап резервная копия целостность sync encryption vault backup integrity") : SettingsNavItem {
+                    if AppPrefsState.settings-search-match(root.settings-search, "синхронизация webdav яндекс mail e2ee шифрование пароль мастер ключ хранилище бэкап резервная копия целостность sync encryption vault backup integrity") : SegmentedBtn {
+                        label: I18n.en ? "Sync & E2EE" : "Синхронизация и E2EE";
+                        has-icon: !Theme.is-mobile;
                         icon: @image-url("../icons/sync.svg");
-                        label: I18n.en ? "Sync, E2EE & Backups" : "Синхронизация и E2EE";
                         active: root.sec == "sync";
+                        accent-active: true;
                         clicked => { root.flush-settings-autosave(); root.active-tab = "sync"; }
                     }
-                    if AppPrefsState.settings-search-match(root.settings-search, "joplin экспорт импорт jex raw markdown данные export import") : SettingsNavItem {
-                        icon: @image-url("../icons/folder.svg");
+                    if AppPrefsState.settings-search-match(root.settings-search, "joplin экспорт импорт jex raw markdown данные export import") : SegmentedBtn {
                         label: I18n.en ? "Joplin & Data" : "Joplin и данные";
+                        has-icon: !Theme.is-mobile;
+                        icon: @image-url("../icons/folder.svg");
                         active: root.sec == "joplin";
+                        accent-active: true;
                         clicked => { root.flush-settings-autosave(); root.active-tab = "joplin"; }
                     }
-                    if AppPrefsState.settings-search-match(root.settings-search, "обновления версия программа github dev диагностика логи краш производительность память updates version about diagnostics logs crash ram cpu") : SettingsNavItem {
+                    if AppPrefsState.settings-search-match(root.settings-search, "обновления версия программа github dev диагностика логи краш производительность память updates version about diagnostics logs crash ram cpu") : SegmentedBtn {
+                        label: (I18n.en ? "Updates & Diag" : "Обновления и диагностика") + (AppUpdateState.has-update ? " ↑" : "");
+                        has-icon: !Theme.is-mobile;
                         icon: @image-url("../icons/settings.svg");
-                        label: I18n.en ? "Updates & Diagnostics" : "Обновления и диагностика";
                         active: root.sec == "updates";
-                        badge-text: AppUpdateState.has-update ? "↑" : "";
+                        accent-active: true;
                         clicked => { root.flush-settings-autosave(); root.active-tab = "updates"; root.refresh-diagnostics(); }
                     }
                 }
             }
+        }
 
-            sv := ScrollView {
-                horizontal-stretch: 1;
-                vertical-stretch: 1;
-                content-width: sv.visible-width;
+        // Full-width scrollable settings body (clean centered cards up to 960px)
+        sv := ScrollView {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            content-width: sv.visible-width;
 
-                HorizontalLayout {
-                    width: sv.visible-width;
-                    alignment: center;
-                    padding-top: 2px;
-                    padding-bottom: 24px;
-                    padding-left: 4px;
-                    padding-right: 10px;
+            HorizontalLayout {
+                width: sv.visible-width;
+                alignment: center;
+                padding-top: 2px;
+                padding-bottom: 24px;
+                padding-left: 4px;
+                padding-right: 10px;
 
-                    VerticalLayout {
-                        width: min(max(260px, sv.visible-width - 14px), 860px);
-                        alignment: start;
-                        spacing: 12px;
+                VerticalLayout {
+                    width: min(max(260px, sv.visible-width - 14px), 960px);
+                    alignment: start;
+                    spacing: 12px;
 
                         if root.sec == "appearance" || root.sec == "notify" : SettingsGeneralPane {
                             section: root.sec;
@@ -472,4 +456,3 @@ export component SettingsWorkspace inherits Rectangle {
             }
         }
     }
-}

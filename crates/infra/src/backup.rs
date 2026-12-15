@@ -160,7 +160,9 @@ pub fn restore_vnbak_backup(
         return Err(BackupError::InvalidArchive);
     }
 
+    remove_sqlite_sidecars(db_path);
     write_atomic(db_path, &payload.db_snapshot_bytes)?;
+    remove_sqlite_sidecars(db_path);
     if let Some(cfg) = &payload.config_json {
         write_atomic(config_path, cfg)?;
     }
@@ -168,6 +170,17 @@ pub fn restore_vnbak_backup(
         write_atomic(vault_meta_path, meta)?;
     }
     Ok(payload.schema_version)
+}
+
+fn remove_sqlite_sidecars(db_path: &Path) {
+    for suffix in ["-wal", "-shm"] {
+        let mut os = db_path.as_os_str().to_os_string();
+        os.push(suffix);
+        let sidecar = PathBuf::from(os);
+        if sidecar.exists() {
+            let _ = fs::remove_file(&sidecar);
+        }
+    }
 }
 
 /// Uploads a `.vnbak` file to WebDAV (`backups/<file_name>`) and rotates remote backups.

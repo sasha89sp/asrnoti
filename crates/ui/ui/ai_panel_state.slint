@@ -31,12 +31,23 @@ export struct AiContextChipUiItem {
     label: string,
 }
 
+export struct AiChatBlockUiItem {
+    kind: string, // "h1"|"h2"|"h3"|"p"|"quote"|"bullet"|"todo"|"todo_done"|"hr"|"code"|"table_header"|"table_row"
+    text: string,
+}
+
 export struct AiChatMsgUiItem {
     id: string,
     role: string, // "user" | "assistant" | "system"
     text: string,
     time-label: string,
     has-preview-badge: bool,
+    thinking-text: string,
+    thinking-secs: int,
+    thinking-expanded: bool,
+    tool-summary: string,
+    tool-status: string, // "" | "pending" | "applied" | "cancelled"
+    blocks: [AiChatBlockUiItem],
 }
 
 export struct AiOverviewUiItem {
@@ -92,11 +103,13 @@ export global AiPanelState {
     in-out property <string> engine: "flash"; // "flash" | "pro" | "local"
     in-out property <string> table-scope: "header20"; // "selection" | "header20" | "full"
 
-    // Layout & mobile navigation
+    // Layout, agent mode & mobile navigation
     in-out property <float> split-ratio: 0.48;
     in-out property <string> mobile-tab: "chat"; // "chat" | "preview"
     in-out property <string> right-pane-mode: "overview"; // "overview" | "preview"
     in-out property <string> note-preview-mode: "result"; // "result" | "diff" | "edit"
+    in-out property <string> agent-mode: "ask"; // "chat" | "ask" | "auto"
+    in-out property <string> dock-mode: "dock"; // "dock" | "full"
 
     // Engine status, Vision & Overflow guards
     in-out property <int> engine-status-tone: 0; // 0=ok green, 1=warn amber, 2=offline/err red
@@ -256,4 +269,12 @@ export global AiPanelState {
     // Unified Notes/Tasks multi-select checkbox mode (synced with Rust & auto-reset on Apply)
     in-out property <bool> notes-selection-mode: false;
     callback toggle-notes-selection-mode();
+
+    // Agent UX callbacks (mode switcher, right-drawer dock toggle, ThinkingBlock, code copy & inline ToolCallCard)
+    callback set-agent-mode(string);
+    callback set-dock-mode(string);
+    callback toggle-thinking(string);
+    callback copy-code-block(string);
+    callback execute-message-tool(string);
+    callback cancel-message-tool(string);
 }

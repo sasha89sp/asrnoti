@@ -9,7 +9,7 @@ use crate::table_state::VIEWPORT_VISIBLE_ROWS;
 use slint::{ComponentHandle, Weak};
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
-    clamp_table_zoom, col_to_letters, fill_range_from_anchor, format_cell_ref,
+    clamp_table_zoom, fill_range_from_anchor, format_cell_ref,
     format_clipboard_tsv, parse_clipboard_html_table, parse_clipboard_table_grid, CellNumberFormat,
     MAX_TABLE_COLS, MAX_TABLE_ROWS,
 };
@@ -125,6 +125,13 @@ fn clear_selected_cells(s: &mut AppState) {
 }
 
 fn apply_cell_click(s: &mut AppState, r: u32, c: u16, shift: bool, ctrl: bool, allow_checkbox_toggle: bool) {
+    if let Some(formula) = s.tables.pending_autosum_formula.take() {
+        s.tables.extra_selected_cells.clear();
+        (s.tables.active_row, s.tables.active_col, s.tables.range_end_row, s.tables.range_end_col) = (r, c, r, c);
+        commit_cell_value(s, r, c, formula, true);
+        s.set_toast(format!("Сумма вставлена в {}", format_cell_ref(r, c)), None);
+        return;
+    }
     if s.tables.formula_draft.trim_start().starts_with('=')
         && (r != s.tables.active_row || c != s.tables.active_col)
     {
@@ -137,7 +144,7 @@ fn apply_cell_click(s: &mut AppState, r: u32, c: u16, shift: bool, ctrl: bool, a
             .map(|ch| matches!(ch, '=' | '(' | '+' | '-' | '*' | '/' | ';' | ',' | ':'))
             .unwrap_or(false);
         if !ends_op {
-            s.tables.formula_draft.push(':');
+            s.tables.formula_draft.push(if shift { ':' } else { ';' });
         }
         s.tables.formula_draft.push_str(&cref);
         return;
@@ -324,11 +331,12 @@ pub fn bind_cell_and_nav_cbs(
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_insert_autosum(move || {
-        if let Ok(mut s) = st.lock() {
-            let (r, c) = (s.tables.active_row, s.tables.active_col);
-            let (col_l, start_row) = (col_to_letters(c), if r > 1 { 2 } else { 1 });
-            commit_cell_value(&mut s, r, c, format!("=СУММ({col_l}{start_row}:{col_l}{})", r.max(start_row)), true);
-        }
+        if let Ok(mut s) = st.lock() { crate::table_controller::handle_smart_autosum(&mut s); }
+        refresh(&st, &w);
+    });
+    let (st, w) = (state.clone(), weak.clone());
+    ts.on_cancel_autosum_pick(move || {
+        if let Ok(mut s) = st.lock() { s.tables.pending_autosum_formula = None; }
         refresh(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());

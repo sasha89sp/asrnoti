@@ -9,14 +9,14 @@ use std::rc::Rc;
 use voicenote_core::{
     default_offline_vision_catalog, estimate_context_tokens, format_token_count_short,
     is_local_context_overflow, token_badge_tone, AiChatRole, AiContextItemKind, AiEngineKind,
-    AiTargetKind, LocalLlmProvider,
+    AiTargetKind, LocalLlmProvider, PreviewBlockKind,
 };
 use voicenote_infra::{
     find_llama_server_binary, list_local_llm_models, local_llm_server_running_info,
-    AiPanelContextMode, AiTableScope,
+    parse_preview_blocks_comrak, AiPanelContextMode, AiTableScope,
 };
 use voicenote_ui::{
-    AiActionChipUiItem, AiChatMsgUiItem, AiContextChipUiItem, AiCustomCmdUiItem,
+    AiActionChipUiItem, AiChatBlockUiItem, AiChatMsgUiItem, AiContextChipUiItem, AiCustomCmdUiItem,
     AiLocalModelUiItem, AiPanelState, AiPreviewRowUiItem, AiProfileUiItem, AiQueuedReceiptUiItem,
     AiSessionUiItem, DraftTaskUiItem, MainWindow,
 };
@@ -58,6 +58,8 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
     g.set_mobile_tab(ap.mobile_tab.clone().into());
     g.set_right_pane_mode(ap.right_pane_mode.clone().into());
     g.set_note_preview_mode(ap.note_preview_mode.clone().into());
+    g.set_agent_mode(ap.agent_mode.clone().into());
+    g.set_dock_mode(ap.dock_mode.clone().into());
 
     let is_local = ap.engine == AiEngineKind::Local;
     let (local_id, local_label, local_vision, max_ctx, is_local_ready) =
@@ -162,17 +164,49 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
     let msgs: Vec<AiChatMsgUiItem> = ap
         .messages
         .iter()
-        .map(|m| AiChatMsgUiItem {
-            id: m.id.clone().into(),
-            role: match m.role {
-                AiChatRole::User => "user",
-                AiChatRole::Assistant => "assistant",
-                AiChatRole::System => "system",
+        .map(|m| {
+            let blocks_vec: Vec<AiChatBlockUiItem> = if m.role == AiChatRole::Assistant {
+                parse_preview_blocks_comrak(&m.text)
+                    .into_iter()
+                    .take(60)
+                    .map(|b| {
+                        let kind = match b.kind {
+                            PreviewBlockKind::H1 => "h1",
+                            PreviewBlockKind::H2 => "h2",
+                            PreviewBlockKind::H3 => "h3",
+                            PreviewBlockKind::Quote => "quote",
+                            PreviewBlockKind::BulletItem => "bullet",
+                            PreviewBlockKind::TodoItem => if b.checked { "todo_done" } else { "todo" },
+                            PreviewBlockKind::HorizontalRule => "hr",
+                            PreviewBlockKind::CodeBlock => "code",
+                            PreviewBlockKind::TableHeader => "table_header",
+                            PreviewBlockKind::TableRow => "table_row",
+                            PreviewBlockKind::Paragraph | PreviewBlockKind::InternalLink => "p",
+                        };
+                        AiChatBlockUiItem { kind: kind.into(), text: b.text.into() }
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            AiChatMsgUiItem {
+                id: m.id.clone().into(),
+                role: match m.role {
+                    AiChatRole::User => "user",
+                    AiChatRole::Assistant => "assistant",
+                    AiChatRole::System => "system",
+                }
+                .into(),
+                text: m.text.clone().into(),
+                time_label: m.time_label.clone().into(),
+                has_preview_badge: m.has_preview_badge,
+                thinking_text: m.thinking.clone().into(),
+                thinking_secs: i32::from(m.thinking_secs),
+                thinking_expanded: ap.expanded_thinking_ids.contains(&m.id),
+                tool_summary: m.tool_summary.clone().into(),
+                tool_status: m.tool_status.clone().into(),
+                blocks: ModelRc::from(Rc::new(VecModel::from(blocks_vec))),
             }
-            .into(),
-            text: m.text.clone().into(),
-            time_label: m.time_label.clone().into(),
-            has_preview_badge: m.has_preview_badge,
         })
         .collect();
     g.set_chat_messages(ModelRc::from(Rc::new(VecModel::from(msgs))));

@@ -36,6 +36,13 @@ pub fn apply_ai_studio_preview(s: &mut AppState) {
 
     if applied {
         // Auto-reset selection checkboxes across notes/tasks & tables after successful Apply
+        let active_mid = s.ai_panel.active_preview_msg_id.clone();
+        if !active_mid.is_empty() {
+            if let Some(m) = s.ai_panel.messages.iter_mut().find(|x| x.id == active_mid) {
+                m.tool_status = "applied".into();
+            }
+            crate::ai_panel_worker::persist_current_session(s);
+        }
         s.checked_ids.clear();
         s.ai_panel.notes_selection_mode = false;
         s.tables.clear_selection_checks();

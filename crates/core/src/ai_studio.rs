@@ -128,6 +128,10 @@ pub struct AiStudioMessage {
     pub time_label: String,
     pub has_preview_badge: bool,
     pub raw_json: String,
+    #[serde(default)] pub thinking: String,
+    #[serde(default)] pub thinking_secs: u16,
+    #[serde(default)] pub tool_summary: String,
+    #[serde(default)] pub tool_status: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,6 +162,8 @@ pub struct AiStudioPrefs {
     pub local_model_name: String,
     pub local_max_ctx_tokens: u32,
     pub split_ratio_pct: u8,
+    #[serde(default)] pub agent_mode: String,
+    #[serde(default)] pub dock_mode: String,
 }
 
 impl Default for AiStudioPrefs {
@@ -169,6 +175,8 @@ impl Default for AiStudioPrefs {
             local_model_name: "qwen2.5-vl:7b".into(),
             local_max_ctx_tokens: 8192,
             split_ratio_pct: 42,
+            agent_mode: "ask".into(),
+            dock_mode: "dock".into(),
         }
     }
 }

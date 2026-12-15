@@ -269,6 +269,10 @@ export component TablesToolbar inherits Rectangle {
                 }
             }
             ToolbarDivider {}
+            FluentButton { has-icon: true; icon: @image-url("../icons/align_left.svg"); compact: true; active: TablesState.cur-align == "left"; tooltip: "Выровнять по левому краю"; clicked => { TablesState.set-align("left"); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/align_center.svg"); compact: true; active: TablesState.cur-align == "center"; tooltip: "Выровнять по центру"; clicked => { TablesState.set-align("center"); } }
+            FluentButton { has-icon: true; icon: @image-url("../icons/align_right.svg"); compact: true; active: TablesState.cur-align == "right"; tooltip: "Выровнять по правому краю"; clicked => { TablesState.set-align("right"); } }
+            ToolbarDivider {}
 
             FluentButton { label: "₽"; compact: true; active: TablesState.cur-format == "currency_rub"; tooltip: "Валюта (₽)"; clicked => { TablesState.set-number-format("currency_rub"); } }
             FluentButton { label: "%"; compact: true; active: TablesState.cur-format == "percent"; tooltip: "Проценты (%)"; clicked => { TablesState.set-number-format("percent"); } }
@@ -336,7 +340,9 @@ export component TablesToolbar inherits Rectangle {
                 FluentButton {
                     label: "Σ";
                     compact: true;
-                    tooltip: I18nTables.autosum-tt;
+                    active: TablesState.autosum-pick-mode;
+                    accent: TablesState.autosum-pick-mode;
+                    tooltip: "Автосумма (Σ): выделите ячейки (или Ctrl+клик в любом порядке) → Σ → кликните, куда вставить сумму";
                     clicked => { TablesState.insert-autosum(); }
                 }
             }
@@ -378,6 +384,28 @@ export component TablesToolbar inherits Rectangle {
                             vertical-alignment: center;
                         }
                     }
+                }
+            }
+        }
+
+        if TablesState.autosum-pick-mode : Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.accent;
+            background: Theme.accent-soft;
+            HorizontalLayout {
+                padding-left: 8px; padding-right: 6px; padding-top: 4px; padding-bottom: 4px;
+                spacing: 8px; alignment: space-between;
+                Text {
+                    horizontal-stretch: 1;
+                    text: "Σ Кликните по любой ячейке, куда вставить " + TablesState.autosum-pick-formula;
+                    font-size: 11.5px; font-weight: 600; color: Theme.accent;
+                    vertical-alignment: center; overflow: elide;
+                }
+                FluentButton {
+                    label: "Отмена"; compact: true; flat: true;
+                    clicked => { TablesState.cancel-autosum-pick(); }
                 }
             }
         }

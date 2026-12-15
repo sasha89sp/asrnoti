@@ -1,6 +1,6 @@
 project: AsrQ
-version: 0.8.3
-current_step: 44
+version: 0.8.4
+current_step: 45
 step_status: completed
 last_updated: "2026-12-15"
 
@@ -342,14 +342,24 @@ completed_milestones:
       - "Infra (crates/infra/src/markdown_comrak.rs, table_ironcalc.rs, table_excel_umya.rs): реализованы GFM-парсер comrak (0.49, default-features = false), формульный движок ironcalc_base (0.9) с RU→EN трансляцией функций и разделителей и стилизованный импорт .xlsx через umya-spreadsheet (2.3) с безопасными фоллбэками"
       - "UI & App (settings_engines_card.slint, settings_general.slint, settings_view.slint, note_preview.slint, app_prefs_state.slint, engine_popover_controller.rs, presenter_editor.rs, table_presenter.rs, table_*_controller.rs): добавлена карточка «Движки разбора и таблиц» в «Настройки → Внешний вид» с поиском, отрисовка блоков кода и Markdown-таблиц в предпросмотре и сквозная маршрутизация всех точек расчёта/импорта/предпросмотра"
 
+  - id: step_45_db_safety_settings_top_tables_autosum_partial_ci_agent_ui
+    title: "AsrQ v0.8.4: защита БД (WAL/бэкапы), Настройки сверху, выравнивание и умная Автосумма в Таблицах, независимые CI-релизы и агентский UI ИИ-Студии"
+    deliverables:
+      - "Версия 0.8.4 синхронизирована в Cargo.toml, android/app/build.gradle.kts (804), Slint UI, DECISIONS.md (ADR-029), CHANGELOG.md, ATLAS.md и HANDOFF.yaml"
+      - "Защита БД и бэкапов (storage.rs, sqlite_store.rs, backup.rs, vault_controller.rs, update_worker.rs, state.rs): PRAGMA wal_checkpoint(TRUNCATE) + освобождение БД перед обновлением и восстановлением .vnbak, удаление -wal/-shm sidecar-файлов, open_with_retry с явным баннером ошибки вместо тихой пустой БД и мгновенный recompute_local_integrity() в reopen_store()"
+      - "Настройки сверху (settings_view.slint): убрана вертикальная левая колонка, 8 разделов с иконками, живым поиском и бейджем ↑ возвращены в верхнюю горизонтальную панель вкладок, карточки расширены до 960px"
+      - "Таблицы (align_left/center/right.svg, tables_state.slint, tables_toolbar.slint, table_state.rs, table_presenter.rs, table_controller.rs, table_edit_controller.rs): 3 отдельные кнопки выравнивания на Row 2, умная Автосумма Σ с Ctrl+Клик + режимом выбора целевой ячейки, разделитель ; по клику (Shift — :) и автозакрытие )"
+      - "Частичные релизы CI (.github/workflows/build-android.yml): release-джоба запускается при успехе хотя бы одной ОС (Windows/Android/macOS), объединяет существующий checksums.txt для остальных платформ и указывает статус сборок в заметках релиза"
+      - "Агентский UI ИИ-Студии (ai_agent.rs, ai_studio.rs, ai_agent_controller.rs, ai_panel_state.rs, ai_panel_worker.rs, ai_panel_controller.rs, ai_panel_presenter.rs, ai_studio_apply.rs, ai_panel_state.slint, ai_agent_blocks.slint, ai_studio_left.slint, ai_studio_composer.slint, ai_panel_drawer.slint, app_window.slint): рендер блоков comrak с копированием кода, сворачиваемый ThinkingBlock (<think>), карточки ToolCallCard (Выполнить/Предпросмотр/Отмена), переключатель режимов Чат | Спрашивать | Авто и боковая панель справа (Сбоку ↔ Во весь экран)"
+
 next_step:
-  id: ci_build_and_release_083
-  title: "Сборка и проверка AsrQ v0.8.3 через GitHub Actions"
+  id: ci_build_and_release_084
+  title: "Сборка и проверка AsrQ v0.8.4 через GitHub Actions"
   tasks:
-    - "Запушить изменения v0.8.3 и проверить сборку Windows .exe, Android .apk и macOS .zip в GitHub Actions (включая comrak, ironcalc_base, umya-spreadsheet)"
-    - "Проверить переключение движков в «Настройки → Внешний вид → Движки разбора и таблиц» на реальных Markdown-таблицах, Excel-формулах и стилизованных .xlsx файлах"
+    - "Запушить изменения v0.8.4 и проверить сборку Windows .exe, Android .apk и macOS .zip в GitHub Actions (включая частичную публикацию при сбое одной платформы)"
+    - "Проверить восстановление .vnbak с мгновенным обновлением счётчика целостности, верхнюю панель Настроек, кнопки выравнивания + Автосумму Σ в Таблицах и агентские блоки/боковую панель ИИ-Студии"
 
 verification_notes:
-  - "Все этапы по Шаг 44 (v0.8.3) реализованы и синхронизированы между Core, Infra, Platform, App, Android Gradle, документацией и Slint UI."
-  - "Все файлы .rs, .slint и .kt проверены на соответствие лимиту <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, баланс скобок, pure callback и согласованные колбэки."
+  - "Все этапы по Шаг 45 (v0.8.4) реализованы и синхронизированы между Core, Infra, Platform, App, Android Gradle, CI, документацией и Slint UI."
+  - "Все изменённые и новые файлы .rs и .slint проверены на лимит <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, баланс скобок, валидный YAML CI, наличие SVG-иконок и точное соответствие Slint-экспортов, свойств и колбэков с Rust."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc, Android NDK и macOS SDK; финальная компиляция и прогон Rust-тестов выполняются в GitHub Actions ([ENV-001])."

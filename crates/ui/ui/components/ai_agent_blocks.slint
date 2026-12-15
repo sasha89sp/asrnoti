@@ -1,0 +1,277 @@
+import { Theme } from "../theme.slint";
+import { AiChatBlockUiItem, AiPanelState } from "../ai_panel_state.slint";
+import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
+
+/// Collapsible reasoning block (`<think>...</think>`) — collapsed by default to keep chat clean.
+export component ThinkingBlock inherits Rectangle {
+    in property <string> msg-id: "";
+    in property <string> thinking-text: "";
+    in property <int> thinking-secs: 0;
+    in property <bool> expanded: false;
+
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.bg-input;
+
+    VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 5px;
+        padding-bottom: 5px;
+        spacing: 5px;
+
+        Rectangle {
+            height: 20px;
+            background: Colors.transparent;
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: space-between;
+                HorizontalLayout {
+                    spacing: 5px;
+                    VerticalLayout {
+                        horizontal-stretch: 0;
+                        alignment: center;
+                        UiIcon {
+                            source: root.expanded ? @image-url("../icons/chevron_down.svg") : @image-url("../icons/chevron_right.svg");
+                            size: 11px;
+                            tint: Theme.text-muted;
+                        }
+                    }
+                    Text {
+                        text: root.thinking-secs > 0
+                            ? "Рассуждения · \{root.thinking-secs} сек"
+                            : "Ход рассуждений модели";
+                        font-size: 10.5px;
+                        font-weight: 600;
+                        color: Theme.text-muted;
+                        vertical-alignment: center;
+                    }
+                }
+                Text {
+                    text: root.expanded ? "Свернуть" : "Показать";
+                    font-size: 10px;
+                    color: Theme.text-dim;
+                    vertical-alignment: center;
+                }
+            }
+            TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { AiPanelState.toggle-thinking(root.msg-id); }
+            }
+        }
+
+        if root.expanded : Rectangle {
+            height: 1px;
+            background: Theme.border;
+            opacity: 0.7;
+        }
+
+        if root.expanded : Text {
+            text: root.thinking-text;
+            font-size: 11px;
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+    }
+}
+
+/// Claude Code-style inline action card right inside the chat feed (`Выполнить` / `Отмена` + status).
+export component ToolCallCard inherits Rectangle {
+    in property <string> msg-id: "";
+    in property <string> summary: "";
+    in property <string> status: "pending"; // "pending" | "applied" | "cancelled"
+
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: root.status == "applied" ? Theme.success
+        : (root.status == "cancelled" ? Theme.border : Theme.accent);
+    background: root.status == "applied" ? Theme.bg-panel : Theme.bg-input;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: space-between;
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: 6px;
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    UiIcon {
+                        source: root.status == "applied"
+                            ? @image-url("../icons/check.svg")
+                            : @image-url("../icons/sparkles.svg");
+                        size: 13px;
+                        tint: root.status == "applied" ? Theme.success
+                            : (root.status == "cancelled" ? Theme.text-dim : Theme.accent);
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.summary;
+                    font-size: 11.5px;
+                    font-weight: 700;
+                    color: root.status == "cancelled" ? Theme.text-muted : Theme.text;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+            }
+            StatusBadge {
+                text: root.status == "applied" ? "Выполнено"
+                    : (root.status == "cancelled" ? "Отменено" : "Ожидает");
+                tone: root.status == "applied" ? 2 : (root.status == "cancelled" ? 0 : 1);
+            }
+        }
+
+        if root.status == "pending" : HorizontalLayout {
+            spacing: 5px;
+            alignment: start;
+            FluentButton {
+                label: "Выполнить";
+                has-icon: true;
+                icon: @image-url("../icons/check.svg");
+                compact: true;
+                accent: true;
+                tooltip: "Применить изменения (можно откатить через Ctrl+Alt+Z)";
+                clicked => { AiPanelState.execute-message-tool(root.msg-id); }
+            }
+            if AiPanelState.dock-mode == "dock" : FluentButton {
+                label: "Предпросмотр";
+                compact: true;
+                tooltip: "Открыть подробный предпросмотр во весь экран";
+                clicked => {
+                    AiPanelState.select-message-preview(root.msg-id);
+                    AiPanelState.set-dock-mode("full");
+                }
+            }
+            FluentButton {
+                label: "Отмена";
+                compact: true;
+                flat: true;
+                clicked => { AiPanelState.cancel-message-tool(root.msg-id); }
+            }
+        }
+    }
+}
+
+/// Renders comrak-parsed Markdown blocks inside an AI assistant message (headings, lists, code with Copy, tables).
+export component AiMarkdownBlocks inherits VerticalLayout {
+    in property <[AiChatBlockUiItem]> blocks;
+    spacing: 5px;
+
+    for blk in root.blocks : VerticalLayout {
+        spacing: 2px;
+
+        if blk.kind == "h1" : Text {
+            text: blk.text;
+            font-size: 14px;
+            font-weight: 800;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        if blk.kind == "h2" : Text {
+            text: blk.text;
+            font-size: 13px;
+            font-weight: 700;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        if blk.kind == "h3" : Text {
+            text: blk.text;
+            font-size: 12px;
+            font-weight: 700;
+            color: Theme.accent;
+            wrap: word-wrap;
+        }
+        if blk.kind == "p" : Text {
+            text: blk.text;
+            font-size: 12px;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+        if blk.kind == "bullet" : HorizontalLayout {
+            spacing: 6px;
+            Text { text: "•"; font-size: 12px; font-weight: 700; color: Theme.accent; horizontal-stretch: 0; }
+            Text { horizontal-stretch: 1; text: blk.text; font-size: 12px; color: Theme.text; wrap: word-wrap; }
+        }
+        if blk.kind == "todo" || blk.kind == "todo_done" : HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: blk.kind == "todo_done" ? "☑" : "☐";
+                font-size: 12px;
+                color: blk.kind == "todo_done" ? Theme.success : Theme.accent;
+                horizontal-stretch: 0;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: blk.text;
+                font-size: 12px;
+                color: blk.kind == "todo_done" ? Theme.text-muted : Theme.text;
+                wrap: word-wrap;
+            }
+        }
+        if blk.kind == "quote" : Rectangle {
+            border-radius: 4px;
+            background: Theme.bg-input;
+            HorizontalLayout {
+                spacing: 0px;
+                Rectangle { width: 3px; background: Theme.accent; horizontal-stretch: 0; }
+                HorizontalLayout {
+                    padding: 6px;
+                    Text { horizontal-stretch: 1; text: blk.text; font-size: 11.5px; font-italic: true; color: Theme.text-muted; wrap: word-wrap; }
+                }
+            }
+        }
+        if blk.kind == "hr" : Rectangle { height: 1px; background: Theme.border; opacity: 0.7; }
+        if blk.kind == "table_header" || blk.kind == "table_row" : Rectangle {
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: blk.kind == "table_header" ? Theme.bg-panel : Theme.bg-input;
+            HorizontalLayout {
+                padding-left: 7px; padding-right: 7px; padding-top: 4px; padding-bottom: 4px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: blk.text;
+                    font-size: 11px;
+                    font-weight: blk.kind == "table_header" ? 700 : 400;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        if blk.kind == "code" : Rectangle {
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            background: Theme.bg-app;
+            VerticalLayout {
+                padding: 7px;
+                spacing: 4px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Код"; font-size: 9.5px; font-weight: 700; color: Theme.text-dim; vertical-alignment: center; }
+                    FluentButton {
+                        label: "Копировать";
+                        has-icon: true;
+                        icon: @image-url("../icons/copy.svg");
+                        compact: true;
+                        flat: true;
+                        clicked => { AiPanelState.copy-code-block(blk.text); }
+                    }
+                }
+                Text {
+                    text: blk.text;
+                    font-size: 11.5px;
+                    font-family: "Consolas";
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

@@ -6,8 +6,9 @@ import { AiStudioLeft } from "ai_studio_left.slint";
 import { AiStudioRight } from "ai_studio_right.slint";
 import { AiContextPickerModal, AiHistoryModal, AiStyleModelsModal } from "ai_studio_modals.slint";
 
-/// Full-area 2-column «✦ ИИ-Студия» embedded workspace (Desktop split / Mobile tabbed).
+/// Adaptive «✦ ИИ-Студия» workspace: Desktop docked right drawer OR 2-column fullscreen / Mobile tabbed.
 export component AiPanelDrawer inherits Rectangle {
+    in property <bool> docked: false;
     background: Theme.bg-panel;
     border-width: Theme.is-mobile ? 0px : 1px;
     border-color: Theme.border;
@@ -157,6 +158,19 @@ export component AiPanelDrawer inherits Rectangle {
                                 clicked => { AiPanelState.start-new-chat(); }
                             }
                         }
+                        if !Theme.is-mobile : VerticalLayout {
+                            horizontal-stretch: 0;
+                            alignment: center;
+                            FluentButton {
+                                label: root.docked ? "" : "Сбоку";
+                                has-icon: true;
+                                icon: @image-url("../icons/external_window.svg");
+                                compact: true;
+                                flat: root.docked;
+                                tooltip: root.docked ? "Развернуть ИИ-Студию во весь экран (2 колонки)" : "Переключить в боковую панель справа от заметок/таблиц";
+                                clicked => { AiPanelState.set-dock-mode(root.docked ? "full" : "dock"); }
+                            }
+                        }
                         VerticalLayout {
                             horizontal-stretch: 0;
                             alignment: center;
@@ -203,13 +217,20 @@ export component AiPanelDrawer inherits Rectangle {
                 }
             }
 
-            // MAIN BODY (Desktop 2-Column with Movable Splitter / Mobile Single Active Tab)
+            // MAIN BODY (Desktop Docked 1-Column / Desktop Full 2-Column with Splitter / Mobile Tabbed)
             body-stage := Rectangle {
                 vertical-stretch: 1;
                 background: Theme.bg-app;
                 clip: true;
 
-                if !Theme.is-mobile : HorizontalLayout {
+                if !Theme.is-mobile && root.docked : AiStudioLeft {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                }
+
+                if !Theme.is-mobile && !root.docked : HorizontalLayout {
                     x: 0px;
                     y: 0px;
                     width: parent.width;

@@ -38,6 +38,23 @@ impl SqliteNoteStore {
         Self::initialize(conn, encryption_key_hex)
     }
 
+    pub fn open_with_retry(db_path: &Path, encryption_key_hex: Option<&str>, attempts: usize) -> Result<Self, StorageError> {
+        let max_try = attempts.max(1);
+        let mut last_err = None;
+        for idx in 0..max_try {
+            match Self::open(db_path, encryption_key_hex) {
+                Ok(store) => return Ok(store),
+                Err(err) => {
+                    last_err = Some(err);
+                    if idx + 1 < max_try {
+                        std::thread::sleep(std::time::Duration::from_millis(150));
+                    }
+                }
+            }
+        }
+        Err(last_err.unwrap_or_else(|| StorageError::Backend("SQLite open failed".into())))
+    }
+
     pub fn open_in_memory() -> Result<Self, StorageError> {
         let conn = Connection::open_in_memory()?;
         Self::initialize(conn, None)
@@ -455,6 +472,12 @@ impl NoteStore for SqliteNoteStore {
     fn delete_ai_custom_command(&mut self, cmd_id: &str) -> Result<(), StorageError> { let c = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?; crate::sqlite_ai_studio::delete_ai_custom_command_sql(&c, cmd_id) }
     fn load_ai_studio_prefs(&self) -> voicenote_core::AiStudioPrefs { self.conn.lock().map(|c| crate::sqlite_ai_studio::load_ai_studio_prefs_sql(&c)).unwrap_or_default() }
     fn save_ai_studio_prefs(&mut self, prefs: &voicenote_core::AiStudioPrefs) -> Result<(), StorageError> { let c = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?; crate::sqlite_ai_studio::save_ai_studio_prefs_sql(&c, prefs) }
+
+    fn checkpoint_and_flush(&self) -> Result<(), StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        Ok(())
+    }
 
     fn snapshot_to(&self, destination: &Path) -> Result<(), StorageError> {
         if let Some(parent) = destination.parent() {

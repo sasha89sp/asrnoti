@@ -72,6 +72,7 @@ pub fn commit_cell_value(s: &mut AppState, row: u32, col: u16, raw_val: String, 
         return;
     }
     s.tables.pending_guard_value = None;
+    let raw_val = auto_close_formula_parens(raw_val);
     let has_newline = raw_val.contains('\n');
     let draft = raw_val.clone();
     let cref = voicenote_core::format_cell_ref(row, col);
@@ -87,6 +88,88 @@ pub fn commit_cell_value(s: &mut AppState, row: u32, col: u16, raw_val: String, 
         sheet.set_cell(row, col, cell);
     });
     s.tables.formula_draft = draft;
+}
+
+fn auto_close_formula_parens(mut raw: String) -> String {
+    let trimmed = raw.trim_start();
+    if trimmed.starts_with('=') {
+        let opens = trimmed.chars().filter(|&c| c == '(').count();
+        let closes = trimmed.chars().filter(|&c| c == ')').count();
+        if opens > closes {
+            for _ in 0..(opens - closes) {
+                raw.push(')');
+            }
+        }
+    }
+    raw
+}
+
+/// Smart AutoSum (`Σ`):
+/// 1. Non-contiguous `Ctrl+Click` cells -> enters pick-target mode (`=СУММ(A1;C4;B2)`), next click places the sum.
+/// 2. Contiguous range -> places `=СУММ(range)` directly below (for column) or right (for row) if empty, otherwise enters pick-target mode.
+/// 3. Single cell -> scans contiguous numbers above, then left; if empty everywhere, opens `=СУММ(` in formula bar for point-and-click cell picking.
+pub fn handle_smart_autosum(s: &mut AppState) {
+    if s.tables.pending_autosum_formula.is_some() {
+        s.tables.pending_autosum_formula = None;
+        s.set_toast("Выбор ячейки для автосуммы отменён", None);
+        return;
+    }
+    let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
+    let Some(sheet) = sheets.iter().find(|sh| sh.id == s.tables.active_sheet_id) else { return; };
+    let eval_map = voicenote_infra::evaluate_sheet_with_engine(&sheets, &sheet.id, s.config.engines.table_formula);
+    let is_empty_cell = |r: u32, c: u16| -> bool {
+        sheet.get_cell(r, c).map(|x| x.raw.trim().is_empty()).unwrap_or(true)
+    };
+    let is_num_cell = |r: u32, c: u16| -> bool {
+        eval_map.get(&(r, c)).and_then(|e| e.numeric).is_some()
+    };
+
+    if !s.tables.extra_selected_cells.is_empty() {
+        let refs: Vec<String> = s.tables.selected_cells_vec().into_iter().map(|(r, c)| voicenote_core::format_cell_ref(r, c)).collect();
+        let formula = format!("=СУММ({})", refs.join(";"));
+        s.tables.pending_autosum_formula = Some(formula.clone());
+        s.set_toast(format!("Кликните по ячейке, куда вставить {formula}"), None);
+        return;
+    }
+
+    let (r1, c1, r2, c2) = s.tables.selection_bounds();
+    if r1 != r2 || c1 != c2 {
+        let range_ref = format!("{}:{}", voicenote_core::format_cell_ref(r1, c1), voicenote_core::format_cell_ref(r2, c2));
+        let formula = format!("=СУММ({range_ref})");
+        if c1 == c2 && r2 + 1 < voicenote_core::MAX_TABLE_ROWS && is_empty_cell(r2 + 1, c1) {
+            let (tr, tc) = (r2 + 1, c1);
+            (s.tables.active_row, s.tables.active_col, s.tables.range_end_row, s.tables.range_end_col) = (tr, tc, tr, tc);
+            commit_cell_value(s, tr, tc, formula, true);
+            s.set_toast(format!("Сумма вставлена в {}", voicenote_core::format_cell_ref(tr, tc)), None);
+        } else if r1 == r2 && c2 + 1 < voicenote_core::MAX_TABLE_COLS && is_empty_cell(r1, c2 + 1) {
+            let (tr, tc) = (r1, c2 + 1);
+            (s.tables.active_row, s.tables.active_col, s.tables.range_end_row, s.tables.range_end_col) = (tr, tc, tr, tc);
+            commit_cell_value(s, tr, tc, formula, true);
+            s.set_toast(format!("Сумма вставлена в {}", voicenote_core::format_cell_ref(tr, tc)), None);
+        } else {
+            s.tables.pending_autosum_formula = Some(formula.clone());
+            s.set_toast(format!("Кликните по ячейке, куда вставить {formula}"), None);
+        }
+        return;
+    }
+
+    let (r, c) = (s.tables.active_row, s.tables.active_col);
+    if r > 0 && is_num_cell(r - 1, c) {
+        let mut top = r - 1;
+        while top > 0 && is_num_cell(top - 1, c) { top -= 1; }
+        let formula = format!("=СУММ({}:{})", voicenote_core::format_cell_ref(top, c), voicenote_core::format_cell_ref(r - 1, c));
+        commit_cell_value(s, r, c, formula, true);
+        return;
+    }
+    if c > 0 && is_num_cell(r, c - 1) {
+        let mut left = c - 1;
+        while left > 0 && is_num_cell(r, left - 1) { left -= 1; }
+        let formula = format!("=СУММ({}:{})", voicenote_core::format_cell_ref(r, left), voicenote_core::format_cell_ref(r, c - 1));
+        commit_cell_value(s, r, c, formula, true);
+        return;
+    }
+    s.tables.formula_draft = "=СУММ(".into();
+    s.set_toast("Кликайте по нужным ячейкам (Shift — диапазон), затем нажмите Enter", None);
 }
 
 /// Appends or inserts today's date (`DD.MM.YYYY`) into the active/selected table cell(s).

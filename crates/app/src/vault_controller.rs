@@ -385,6 +385,10 @@ pub fn bind_vault_and_sync_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState
         if let Ok(mut s) = st.lock() {
             let paths = s.platform.paths().clone();
             let db_path = paths.db_dir.join("voicenote.db");
+            let _ = s.store.checkpoint_and_flush();
+            if let Ok(mem) = voicenote_infra::SqliteNoteStore::open_in_memory() {
+                s.store = Box::new(mem);
+            }
             let res = restore_vnbak_backup(
                 &paths.backups_dir,
                 file_name.as_str(),
@@ -393,10 +397,13 @@ pub fn bind_vault_and_sync_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState
                 s.vault_manager.meta_path(),
                 s.vault_manager.vault(),
             );
+            s.reopen_store();
             match res {
                 Ok(ver) => {
-                    s.reopen_store();
-                    let msg = format!("Восстановлен бэкап {file_name} (схема v{ver})");
+                    let msg = format!(
+                        "Восстановлен бэкап {file_name} (схема v{ver}): {} зам., {} симв.",
+                        s.local_integrity.notes_count, s.local_integrity.total_chars
+                    );
                     s.push_log(msg.clone());
                     s.set_toast(msg, None);
                 }

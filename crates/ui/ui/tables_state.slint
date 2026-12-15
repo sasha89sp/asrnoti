@@ -177,6 +177,9 @@ export global TablesState {
     // Unified multi-select checkbox mode for workbooks & sheets (AI Studio)
     in-out property <bool> selection-mode: false;
     in-out property <int> checked-tables-count: 0;
+    // Smart AutoSum pick-target-cell mode
+    in-out property <bool> autosum-pick-mode: false;
+    in-out property <string> autosum-pick-formula: "";
 
     callback toggle-selection-mode();
     callback toggle-workbook-checked(string);
@@ -212,6 +215,7 @@ export global TablesState {
     callback is-printable-key(string) -> bool;
     callback formula-bar-changed(string);
     callback insert-autosum();
+    callback cancel-autosum-pick();
     callback insert-android-token(string);
     callback confirm-formula-guard-edit();
     callback cancel-formula-guard();

@@ -9,10 +9,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use voicenote_core::{
-    estimate_context_tokens, generate_joplin_id, is_informational_question,
-    is_local_context_overflow, preserve_joplin_links, wants_note_target, wants_table_target,
-    wants_tasks_target, AiChatRole, AiContextItemKind, AiEngineKind, AiStudioMessage,
-    AiStudioSession, AiTargetKind,
+    estimate_context_tokens, extract_thinking_segments, generate_joplin_id,
+    is_informational_question, is_local_context_overflow, preserve_joplin_links,
+    summarize_tool_call, wants_note_target, wants_table_target, wants_tasks_target, AiChatRole,
+    AiContextItemKind, AiEngineKind, AiStudioMessage, AiStudioSession, AiTargetKind,
 };
 use voicenote_infra::{
     attachment_sha256_hex, decrypt_queued_payload_e2ee, encrypt_queued_payload_e2ee,
@@ -67,12 +67,10 @@ pub fn dispatch_ai_studio_request(
             }
             if !resolved_prompt.is_empty() {
                 s.ai_panel.messages.push(AiStudioMessage {
-                    id: generate_joplin_id(),
-                    role: AiChatRole::User,
-                    text: resolved_prompt,
+                    id: generate_joplin_id(), role: AiChatRole::User, text: resolved_prompt,
                     time_label: Local::now().format("%H:%M").to_string(),
-                    has_preview_badge: false,
-                    raw_json: String::new(),
+                    has_preview_badge: false, raw_json: String::new(),
+                    thinking: String::new(), thinking_secs: 0, tool_summary: String::new(), tool_status: String::new(),
                 });
                 if let Some(ui) = weak.upgrade() {
                     ui.global::<AiPanelState>().set_prompt_input("".into());
@@ -87,15 +85,14 @@ pub fn dispatch_ai_studio_request(
                     "tags": t.tags, "notebook": t.notebook_name,
                 })).collect::<Vec<_>>()
             }).to_string();
-            let reply_txt = format!("Мгновенно разобрано задач (без ИИ): {count}. Проверьте карточки справа и нажмите «Применить».");
+            let reply_txt = format!("Мгновенно разобрано задач (без ИИ): {count}. Нажмите «Выполнить» ниже или проверьте справа.");
             let msg_id = generate_joplin_id();
             s.ai_panel.messages.push(AiStudioMessage {
-                id: msg_id.clone(),
-                role: AiChatRole::Assistant,
-                text: reply_txt.clone(),
+                id: msg_id.clone(), role: AiChatRole::Assistant, text: reply_txt.clone(),
                 time_label: Local::now().format("%H:%M").to_string(),
-                has_preview_badge: true,
-                raw_json: raw_tasks_json.clone(),
+                has_preview_badge: true, raw_json: raw_tasks_json.clone(),
+                thinking: String::new(), thinking_secs: 0,
+                tool_summary: format!("Создать задач: {count}"), tool_status: "pending".into(),
             });
             s.ai_panel.active_target = AiTargetKind::Tasks;
             s.ai_panel.active_preview_msg_id = msg_id;
@@ -138,7 +135,7 @@ pub fn dispatch_ai_studio_request(
             && !force_strict_json
             && resolved_action.is_none()
             && s.ai_panel.attachments.is_empty()
-            && is_informational_question(&resolved_prompt);
+            && (s.ai_panel.agent_mode == "chat" || is_informational_question(&resolved_prompt));
 
         let has_sheet_ctx = s.ai_panel.context_items.iter().any(|c| {
             matches!(c.kind, AiContextItemKind::Workbook | AiContextItemKind::Sheet | AiContextItemKind::SheetRange)
@@ -186,12 +183,10 @@ pub fn dispatch_ai_studio_request(
             format!("Разобрать вложения ({})", s.ai_panel.attachments.len())
         };
         s.ai_panel.messages.push(AiStudioMessage {
-            id: generate_joplin_id(),
-            role: AiChatRole::User,
-            text: display_user_text,
+            id: generate_joplin_id(), role: AiChatRole::User, text: display_user_text,
             time_label: Local::now().format("%H:%M").to_string(),
-            has_preview_badge: false,
-            raw_json: String::new(),
+            has_preview_badge: false, raw_json: String::new(),
+            thinking: String::new(), thinking_secs: 0, tool_summary: String::new(), tool_status: String::new(),
         });
         if let Some(ui) = weak.upgrade() {
             ui.global::<AiPanelState>().set_prompt_input("".into());
@@ -293,11 +288,12 @@ pub fn dispatch_ai_studio_request(
                 streamed_acc.push_str(delta);
                 if last_ui_push.elapsed().as_millis() >= 60 {
                     last_ui_push = Instant::now();
-                    let snapshot = streamed_acc.clone();
+                    let (th, vis) = extract_thinking_segments(&streamed_acc);
+                    let display_stream = if vis.is_empty() && !th.is_empty() { "Рассуждает…".to_string() } else { vis };
                     let w_ui = w_stream.clone();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(ui) = w_ui.upgrade() {
-                            ui.global::<AiPanelState>().set_streaming_text(snapshot.into());
+                            ui.global::<AiPanelState>().set_streaming_text(display_stream.into());
                         }
                     });
                 }
@@ -337,14 +333,17 @@ pub fn dispatch_ai_studio_request(
                         s.ai_panel.restored_links_count = 0;
                     }
 
-                    let reply_txt = if !res.reply.trim().is_empty() {
-                        res.reply.clone()
+                    let (th_raw, clean_raw_reply) = extract_thinking_segments(&res.reply);
+                    let (th_full, _) = if th_raw.is_empty() { extract_thinking_segments(&res.raw_response) } else { (th_raw, String::new()) };
+                    let thinking_secs = if th_full.is_empty() { 0 } else { ((elapsed_ms + 500) / 1000).clamp(1, 999) as u16 };
+                    let reply_txt = if !clean_raw_reply.trim().is_empty() {
+                        clean_raw_reply
                     } else if res.note_markdown.is_some() {
-                        "Подготовлен обновлённый текст в предпросмотре справа.".into()
+                        "Подготовлен обновлённый текст заметки.".into()
                     } else if !res.table_rows.is_empty() {
-                        format!("Подготовлено строк таблицы: {} (проверьте справа).", res.table_rows.len())
+                        format!("Подготовлено строк таблицы: {}.", res.table_rows.len())
                     } else if !res.draft_tasks.is_empty() {
-                        format!("Подготовлено задач: {} (проверьте справа).", res.draft_tasks.len())
+                        format!("Подготовлено задач: {}.", res.draft_tasks.len())
                     } else {
                         "Ответ получен.".into()
                     };
@@ -354,15 +353,20 @@ pub fn dispatch_ai_studio_request(
                             || !res.table_rows.is_empty()
                             || !res.draft_tasks.is_empty()
                             || res.table_formula.is_some());
+                    let tool_summary = if has_structured {
+                        summarize_tool_call(
+                            res.note_markdown.is_some(), res.table_rows.len(),
+                            res.draft_tasks.len(), res.table_formula.is_some(), s.ai_panel.active_target,
+                        )
+                    } else { String::new() };
 
                     let asst_msg_id = generate_joplin_id();
                     s.ai_panel.messages.push(AiStudioMessage {
-                        id: asst_msg_id.clone(),
-                        role: AiChatRole::Assistant,
-                        text: reply_txt,
+                        id: asst_msg_id.clone(), role: AiChatRole::Assistant, text: reply_txt,
                         time_label: Local::now().format("%H:%M").to_string(),
-                        has_preview_badge: has_structured,
-                        raw_json: res.raw_response.clone(),
+                        has_preview_badge: has_structured, raw_json: res.raw_response.clone(),
+                        thinking: th_full, thinking_secs, tool_summary,
+                        tool_status: if has_structured { "pending".into() } else { String::new() },
                     });
 
                     if res.is_ask_only_reply {
@@ -372,19 +376,19 @@ pub fn dispatch_ai_studio_request(
                         s.ai_panel.active_preview_msg_id = asst_msg_id;
                         s.ai_panel.preview = Some(res);
                         s.ai_panel.right_pane_mode = "preview".into();
-                        if s.platform.is_mobile() {
-                            s.ai_panel.mobile_tab = "preview".into();
-                        }
+                        if s.platform.is_mobile() { s.ai_panel.mobile_tab = "preview".into(); }
                         s.ai_panel.status_text = "Модель вернула свободный текст — выберите действие ниже.".into();
                     } else {
                         s.ai_panel.json_fallback_visible = false;
                         s.ai_panel.active_preview_msg_id = asst_msg_id;
                         s.ai_panel.preview = Some(res);
                         s.ai_panel.right_pane_mode = "preview".into();
-                        if s.platform.is_mobile() && has_structured {
-                            s.ai_panel.mobile_tab = "preview".into();
+                        if s.platform.is_mobile() && has_structured { s.ai_panel.mobile_tab = "preview".into(); }
+                        if has_structured && s.ai_panel.agent_mode == "auto" {
+                            crate::ai_studio_apply::apply_ai_studio_preview(&mut s);
+                        } else {
+                            s.ai_panel.status_text = "Готово — нажмите «Выполнить» в карточке или проверьте предпросмотр.".into();
                         }
-                        s.ai_panel.status_text = "Готово — проверьте предпросмотр справа и нажмите «Применить».".into();
                     }
 
                     persist_current_session(&mut s);

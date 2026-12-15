@@ -486,4 +486,6 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
         )
     };
     ts.set_selection_stats_text(stats_text.into());
+    ts.set_autosum_pick_mode(tbl.pending_autosum_formula.is_some());
+    ts.set_autosum_pick_formula(tbl.pending_autosum_formula.clone().unwrap_or_default().into());
 }

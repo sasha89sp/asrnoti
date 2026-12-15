@@ -147,10 +147,11 @@ impl AppState {
         }
         let sync_rev = vault_manager.header().rev.max(1);
         let db_path = paths.db_dir.join("voicenote.db");
-        let mut store: Box<dyn voicenote_infra::NoteStore> = if !boot_guard.downgrade_warning.is_empty() {
+        let mut startup_warning = boot_guard.downgrade_warning.clone();
+        let mut store: Box<dyn voicenote_infra::NoteStore> = if !startup_warning.is_empty() {
             Box::new(SqliteNoteStore::open_in_memory().expect("SQLite fallback failed"))
         } else {
-            match SqliteNoteStore::open(&db_path, Some(&sqlcipher_key_hex)) {
+            match SqliteNoteStore::open_with_retry(&db_path, Some(&sqlcipher_key_hex), 5) {
                 Ok(sql) => {
                     finalize_upgrade_backup(&boot_guard, &sql, &paths, &vault_manager, usize::from(config.webdav.backup_retention_count), &mut event_log);
                     event_log.push(format!("[db] SQLite + FTS5 открыт: {}", db_path.display()));
@@ -158,6 +159,9 @@ impl AppState {
                 }
                 Err(err) => {
                     event_log.push(format!("[db][ERR] {err}; fallback in-memory"));
+                    startup_warning = format!(
+                        "Не удалось открыть базу данных ({err}). Включён безопасный временный режим (файлы на диске не изменены). Перезапустите AsrQ или восстановите бэкап в «Настройки → Синхронизация и E2EE»."
+                    );
                     Box::new(SqliteNoteStore::open_in_memory().expect("SQLite fallback failed"))
                 }
             }
@@ -281,7 +285,7 @@ impl AppState {
             bottleneck: crate::bottleneck_monitor::BottleneckMonitor::new(diagnostics.ram_mb),
             diagnostics,
             crash_log_tail, event_log, error_count,
-            downgrade_warning: boot_guard.downgrade_warning,
+            downgrade_warning: startup_warning,
             pending_undo: None, toast_message: String::new(), toast_expires_at: None,
             update: crate::update_controller::UpdateRuntimeState::default(),
         };
@@ -381,18 +385,22 @@ impl AppState {
     }
 
     pub fn reopen_store(&mut self) {
-        let db_path = self.platform.paths().db_dir.join("voicenote.db");
-        if let Ok(sql) = SqliteNoteStore::open(&db_path, Some(&self.sqlcipher_key_hex)) {
+        let paths = self.platform.paths().clone();
+        let db_path = paths.db_dir.join("voicenote.db");
+        if let Ok(sql) = SqliteNoteStore::open_with_retry(&db_path, Some(&self.sqlcipher_key_hex), 4) {
             self.store = Box::new(sql);
+            self.downgrade_warning.clear();
+            if let Ok(cfg) = load_json_or_default::<AppConfig>(&paths.config_path) { self.config = cfg; }
             self.selected_note_id = self.store.list_notes().first().map(|n| n.id.clone());
             self.action_history = self.store.load_action_history();
             self.undo_history = UndoRedoHistory::new(voicenote_core::MAX_NOTE_UNDO_STEPS);
-            if let Some(nid) = self.selected_note_id.clone() {
-                crate::history_sync::ensure_note_undo_loaded(self, &nid);
-            }
+            if let Some(nid) = self.selected_note_id.clone() { crate::history_sync::ensure_note_undo_loaded(self, &nid); }
+            self.tables = crate::table_state::TableAppState::bootstrap(self.store.as_mut(), &paths.data_root, self.platform.is_mobile());
+            self.ai_panel.sessions = self.store.list_ai_sessions();
             let sid = self.tables.active_sheet_id.clone();
-            self.tables.undo_stacks.clear();
             crate::history_sync::ensure_sheet_undo_loaded(self, &sid);
+            self.recompute_local_integrity();
+            self.refresh_diagnostics();
         }
     }
 
@@ -446,9 +454,7 @@ impl AppState {
 
     pub fn urgent_todos_count(&self) -> usize {
         let soon_ms = Utc::now().timestamp_millis() + 86_400_000;
-        self.store
-            .list_notes()
-            .into_iter()
+        self.store.list_notes().into_iter()
             .filter(|n| !n.is_trashed && n.is_todo && n.todo_completed.is_none())
             .filter(|n| n.todo_priority >= 2 || n.todo_due.map(|d| d <= soon_ms).unwrap_or(false))
             .count()
@@ -456,27 +462,14 @@ impl AppState {
 
     pub fn create_note(&mut self, is_todo: bool, from_template: bool) {
         let folder_id = self.active_folder.clone().unwrap_or_else(|| {
-            if is_todo {
-                self.default_tasks_folder_id()
-            } else {
-                self.default_folder_id()
-            }
+            if is_todo { self.default_tasks_folder_id() } else { self.default_folder_id() }
         });
         let title = if from_template {
             format!("План на {}", Local::now().format("%Y-%m-%d"))
-        } else if is_todo {
-            "Новая задача".to_string()
-        } else {
-            "Новая заметка".to_string()
-        };
+        } else if is_todo { "Новая задача".to_string() } else { "Новая заметка".to_string() };
         let mut note = Note::new_text(folder_id, title, is_todo);
         if from_template {
-            if let Some(tpl) = self
-                .store
-                .list_notes()
-                .into_iter()
-                .find(|n| !n.is_trashed && n.tags.iter().any(|t| t == "шаблон"))
-            {
+            if let Some(tpl) = self.store.list_notes().into_iter().find(|n| !n.is_trashed && n.tags.iter().any(|t| t == "шаблон")) {
                 note.body_smart = tpl.body_smart;
             } else {
                 note.body_smart = "## Главные задачи\n- [ ] \n\n## Заметки дня\n- ".into();

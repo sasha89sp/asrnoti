@@ -45,6 +45,7 @@ pub struct TableAppState {
     pub selection_mode: bool,
     pub checked_workbook_ids: BTreeSet<String>,
     pub checked_sheet_ids: BTreeSet<String>,
+    pub pending_autosum_formula: Option<String>,
 }
 
 impl TableAppState {
@@ -140,6 +141,7 @@ impl TableAppState {
             selection_mode: false,
             checked_workbook_ids: BTreeSet::new(),
             checked_sheet_ids: BTreeSet::new(),
+            pending_autosum_formula: None,
         }
     }
 

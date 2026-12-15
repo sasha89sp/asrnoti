@@ -101,6 +101,7 @@ pub trait NoteStore: Send + Sync {
     fn delete_ai_custom_command(&mut self, cmd_id: &str) -> Result<(), StorageError>;
     fn load_ai_studio_prefs(&self) -> voicenote_core::AiStudioPrefs;
     fn save_ai_studio_prefs(&mut self, prefs: &voicenote_core::AiStudioPrefs) -> Result<(), StorageError>;
+    fn checkpoint_and_flush(&self) -> Result<(), StorageError> { Ok(()) }
     fn snapshot_to(&self, destination: &Path) -> Result<(), StorageError>;
 }
 

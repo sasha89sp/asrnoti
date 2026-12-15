@@ -31,8 +31,10 @@ pub fn open_ai_panel_for_active_scope(s: &mut AppState) {
         s.ai_panel.previous_scope = s.active_scope;
         capture_context_for_open(s);
     }
-    s.active_folder = None;
-    s.active_scope = voicenote_core::ScopeFilter::AiStudio;
+    if s.platform.is_mobile() || s.ai_panel.dock_mode == "full" {
+        s.active_folder = None;
+        s.active_scope = voicenote_core::ScopeFilter::AiStudio;
+    }
     s.ai_panel.open = true;
 }
 
@@ -56,6 +58,7 @@ pub fn open_ai_studio_from_sidebar(s: &mut AppState) {
     }
     s.active_folder = None;
     s.active_scope = voicenote_core::ScopeFilter::AiStudio;
+    s.ai_panel.dock_mode = "full".into();
     s.ai_panel.open = true;
     if !cfg!(target_os = "android") && s.config.local_llm.provider == LocalLlmProvider::EmbeddedLlamaServer {
         sync_embedded_local_readiness(s);
@@ -483,6 +486,7 @@ fn bind_models_and_preview_callbacks(g: &AiPanelState<'_>, state: &Arc<Mutex<App
         }
         refresh(&st, &w);
     });
+    crate::ai_agent_controller::bind_ai_agent_callbacks(ui, state);
 }
 
 fn guess_mime(name: &str) -> &'static str {

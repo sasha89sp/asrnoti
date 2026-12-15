@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -71,6 +71,9 @@ pub struct UniversalAiPanelState {
     pub notes_selection_mode: bool,
     pub previous_scope: ScopeFilter,
     pub active_preview_msg_id: String,
+    pub agent_mode: String,
+    pub dock_mode: String,
+    pub expanded_thinking_ids: HashSet<String>,
 }
 
 impl UniversalAiPanelState {
@@ -82,6 +85,8 @@ impl UniversalAiPanelState {
         let custom_commands = store.list_ai_custom_commands();
         let engine = AiEngineKind::from_key(&prefs.engine_key);
         let split_ratio = (f32::from(prefs.split_ratio_pct) / 100.0).clamp(0.32, 0.68);
+        let prefs_agent = prefs.agent_mode.clone();
+        let prefs_dock = prefs.dock_mode.clone();
         Self {
             open: false,
             context_mode: AiPanelContextMode::Notes,
@@ -132,6 +137,9 @@ impl UniversalAiPanelState {
             notes_selection_mode: false,
             previous_scope: ScopeFilter::All,
             active_preview_msg_id: String::new(),
+            agent_mode: if prefs_agent.is_empty() { "ask".into() } else { prefs_agent },
+            dock_mode: if prefs_dock.is_empty() { "dock".into() } else { prefs_dock },
+            expanded_thinking_ids: HashSet::new(),
         }
     }
 

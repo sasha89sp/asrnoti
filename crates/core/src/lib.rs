@@ -1,4 +1,5 @@
 pub mod action_history;
+pub mod ai_agent;
 pub mod ai_studio;
 pub mod audio_policy;
 pub mod config;
@@ -24,6 +25,7 @@ pub mod update;
 pub mod widget;
 
 pub use action_history::{ActionHistory, ActionRecord, MAX_ACTION_HISTORY};
+pub use ai_agent::{extract_thinking_segments, summarize_tool_call};
 pub use ai_studio::{
     default_offline_vision_catalog, estimate_context_tokens, extract_joplin_links,
     format_token_count_short, is_informational_question, is_local_context_overflow,

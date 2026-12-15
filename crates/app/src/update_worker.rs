@@ -257,6 +257,12 @@ pub(crate) fn finish_apply_verified_update(
             s.config.last_installed_update_id = rel.release_identity.clone();
         }
         let _ = save_json_atomic(&paths.config_path, &s.config);
+        let _ = s.store.checkpoint_and_flush();
+        if !cfg!(target_os = "android") {
+            if let Ok(mem) = voicenote_infra::SqliteNoteStore::open_in_memory() {
+                s.store = Box::new(mem);
+            }
+        }
         Some((
             paths.data_root.join("updates"),
             s.config.windows.autostart_enabled,
@@ -284,6 +290,7 @@ pub(crate) fn finish_apply_verified_update(
         }
         Ok(ApplyUpdateOutcome::PermissionRequired(msg)) => {
             if let Ok(mut s) = state.lock() {
+                if !cfg!(target_os = "android") { s.reopen_store(); }
                 s.update.install_in_flight = false;
                 s.update.phase = UpdatePhase::Available;
                 s.update.progress_pct = 0;
@@ -296,6 +303,7 @@ pub(crate) fn finish_apply_verified_update(
         }
         Ok(ApplyUpdateOutcome::HandedOffToSystemInstaller(msg)) => {
             if let Ok(mut s) = state.lock() {
+                if !cfg!(target_os = "android") { s.reopen_store(); }
                 s.update.install_in_flight = false;
                 s.update.phase = UpdatePhase::UpToDate;
                 s.update.progress_pct = 100;
@@ -310,6 +318,7 @@ pub(crate) fn finish_apply_verified_update(
         }
         Err(err) => {
             if let Ok(mut s) = state.lock() {
+                if !cfg!(target_os = "android") { s.reopen_store(); }
                 s.update.install_in_flight = false;
                 s.update.phase = UpdatePhase::Error;
                 s.update.progress_pct = 0;

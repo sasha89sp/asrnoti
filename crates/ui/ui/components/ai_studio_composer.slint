@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { AiPanelState } from "../ai_panel_state.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn } from "form_controls.slint";
 
 /// Bottom composer of AI Studio left column: attached files strip, multiline input
 /// (Enter send / Shift+Enter newline), right-click context menu, inline Voice dictation,
@@ -225,7 +226,7 @@ export component AiStudioComposer inherits Rectangle {
                     }
                 }
 
-                // Dedicated compact privacy route footer (no overlap at any splitter width)
+                // Dedicated compact privacy route + Agent Mode (Чат / Спрашивать / Авто) footer
                 HorizontalLayout {
                     alignment: space-between;
                     spacing: 6px;
@@ -235,12 +236,25 @@ export component AiStudioComposer inherits Rectangle {
                         icon: AiPanelState.privacy-is-local ? @image-url("../icons/lock.svg") : @image-url("../icons/globe.svg");
                         tone: AiPanelState.privacy-tone;
                     }
-                    Text {
-                        text: "ПКМ — вырезать / вставить";
-                        font-size: 10px;
-                        color: Theme.text-dim;
-                        vertical-alignment: center;
-                        overflow: elide;
+                    SegmentedBar {
+                        SegmentedBtn {
+                            label: "Чат";
+                            active: AiPanelState.agent-mode == "chat";
+                            accent-active: true;
+                            clicked => { AiPanelState.set-agent-mode("chat"); }
+                        }
+                        SegmentedBtn {
+                            label: "Спрашивать";
+                            active: AiPanelState.agent-mode == "ask";
+                            accent-active: true;
+                            clicked => { AiPanelState.set-agent-mode("ask"); }
+                        }
+                        SegmentedBtn {
+                            label: "Авто";
+                            active: AiPanelState.agent-mode == "auto";
+                            accent-active: true;
+                            clicked => { AiPanelState.set-agent-mode("auto"); }
+                        }
                     }
                 }
             }

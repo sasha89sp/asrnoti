@@ -3,6 +3,7 @@ import { Theme } from "../theme.slint";
 import { AiPanelState } from "../ai_panel_state.slint";
 import { FluentButton, StatusBadge, UiIcon } from "widgets.slint";
 import { SegmentedBar, SegmentedBtn, StyledInput } from "form_controls.slint";
+import { AiMarkdownBlocks, ThinkingBlock, ToolCallCard } from "ai_agent_blocks.slint";
 import { AiStudioComposer } from "ai_studio_composer.slint";
 
 /// Left column of 2-column AI Studio: Context Chips, Token Budget, Vision/Overflow Guards,
@@ -345,7 +346,26 @@ export component AiStudioLeft inherits Rectangle {
                                     }
                                 }
                             }
-                            Text { text: msg.text; font-size: 12px; color: Theme.text; wrap: word-wrap; }
+                            if msg.role == "assistant" && msg.thinking-text != "" : ThinkingBlock {
+                                msg-id: msg.id;
+                                thinking-text: msg.thinking-text;
+                                thinking-secs: msg.thinking-secs;
+                                expanded: msg.thinking-expanded;
+                            }
+                            if msg.role == "assistant" && msg.blocks.length > 0 : AiMarkdownBlocks {
+                                blocks: msg.blocks;
+                            }
+                            if msg.role != "assistant" || msg.blocks.length == 0 : Text {
+                                text: msg.text;
+                                font-size: 12px;
+                                color: Theme.text;
+                                wrap: word-wrap;
+                            }
+                            if msg.role == "assistant" && msg.tool-summary != "" : ToolCallCard {
+                                msg-id: msg.id;
+                                summary: msg.tool-summary;
+                                status: msg.tool-status;
+                            }
                         }
                     }
 

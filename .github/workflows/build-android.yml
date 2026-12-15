@@ -299,10 +299,13 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Publish GitHub Release (raw APK/EXE/macOS)
+    name: Publish GitHub Release (partial-safe APK/EXE/macOS)
     needs: [build-windows, build-android, build-macos]
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+    if: >-
+      always() &&
+      (needs.build-windows.result == 'success' || needs.build-android.result == 'success' || needs.build-macos.result == 'success') &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true))
     permissions:
       contents: write
     steps:
@@ -313,45 +316,92 @@ jobs:
 
       - name: Download built artifacts
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           path: release-staging
 
-      - name: Prepare release assets and checksums.txt
+      - name: Prepare release assets and merged checksums.txt
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WIN_RES: ${{ needs.build-windows.result }}
+          AND_RES: ${{ needs.build-android.result }}
+          MAC_RES: ${{ needs.build-macos.result }}
         run: |
           set -euo pipefail
-          mkdir -p release-assets
-          find release-staging -type f \( -name 'AsrQ-windows-x64.exe' -o -name 'AsrQ-android.apk' -o -name 'AsrQ-macos.zip' \) -exec cp -f {} release-assets/ \;
-          (cd release-assets && sha256sum AsrQ-windows-x64.exe AsrQ-android.apk AsrQ-macos.zip > checksums.txt)
-          cat release-assets/checksums.txt
+          mkdir -p release-assets prev-checksums
+          if [ -d release-staging ]; then
+            find release-staging -type f \( -name 'AsrQ-windows-x64.exe' -o -name 'AsrQ-android.apk' -o -name 'AsrQ-macos.zip' \) -exec cp -f {} release-assets/ \;
+          fi
+
+          BUILT_FILES=()
+          for f in AsrQ-windows-x64.exe AsrQ-android.apk AsrQ-macos.zip; do
+            if [ -f "release-assets/$f" ]; then
+              BUILT_FILES+=("$f")
+            fi
+          done
+          if [ "${#BUILT_FILES[@]}" -eq 0 ]; then
+            echo "No platform artifacts available to publish."
+            exit 1
+          fi
+
           VER=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
           SHORT_SHA="${GITHUB_SHA:0:7}"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            echo "RELEASE_TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
-            echo "RELEASE_NAME=AsrQ ${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
-            echo "IS_PRERELEASE=false" >> "$GITHUB_ENV"
-            echo "MAKE_LATEST=true" >> "$GITHUB_ENV"
-            echo "USE_AUTO_NOTES=true" >> "$GITHUB_ENV"
-            : > release-assets/notes.md
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+            RELEASE_NAME="AsrQ ${GITHUB_REF_NAME}"
+            IS_PRERELEASE="false"
+            MAKE_LATEST="true"
+            USE_AUTO_NOTES="true"
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.publish_release }}" = "true" ]; then
-            echo "RELEASE_TAG=v${VER}" >> "$GITHUB_ENV"
-            echo "RELEASE_NAME=AsrQ v${VER}" >> "$GITHUB_ENV"
-            echo "IS_PRERELEASE=false" >> "$GITHUB_ENV"
-            echo "MAKE_LATEST=true" >> "$GITHUB_ENV"
-            echo "USE_AUTO_NOTES=true" >> "$GITHUB_ENV"
-            : > release-assets/notes.md
+            RELEASE_TAG="v${VER}"
+            RELEASE_NAME="AsrQ v${VER}"
+            IS_PRERELEASE="false"
+            MAKE_LATEST="true"
+            USE_AUTO_NOTES="true"
           else
-            echo "RELEASE_TAG=dev-latest" >> "$GITHUB_ENV"
-            echo "RELEASE_NAME=AsrQ v${VER}-dev.${GITHUB_RUN_NUMBER} (${SHORT_SHA})" >> "$GITHUB_ENV"
-            echo "IS_PRERELEASE=true" >> "$GITHUB_ENV"
-            echo "MAKE_LATEST=false" >> "$GITHUB_ENV"
-            echo "USE_AUTO_NOTES=false" >> "$GITHUB_ENV"
+            RELEASE_TAG="dev-latest"
+            RELEASE_NAME="AsrQ v${VER}-dev.${GITHUB_RUN_NUMBER} (${SHORT_SHA})"
+            IS_PRERELEASE="true"
+            MAKE_LATEST="false"
+            USE_AUTO_NOTES="false"
+          fi
+
+          echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
+          echo "RELEASE_NAME=${RELEASE_NAME}" >> "$GITHUB_ENV"
+          echo "IS_PRERELEASE=${IS_PRERELEASE}" >> "$GITHUB_ENV"
+          echo "MAKE_LATEST=${MAKE_LATEST}" >> "$GITHUB_ENV"
+          echo "USE_AUTO_NOTES=${USE_AUTO_NOTES}" >> "$GITHUB_ENV"
+
+          # Preserve checksums of untouched platform binaries already hosted in this release tag
+          gh release download "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" -p checksums.txt -D prev-checksums 2>/dev/null || true
+          : > release-assets/checksums.txt
+          if [ -f prev-checksums/checksums.txt ]; then
+            while IFS= read -r line; do
+              [ -z "$line" ] && continue
+              fname=$(echo "$line" | awk '{print $2}')
+              if [ ! -f "release-assets/${fname}" ]; then
+                echo "$line" >> release-assets/checksums.txt
+              fi
+            done < prev-checksums/checksums.txt
+          fi
+          (cd release-assets && sha256sum "${BUILT_FILES[@]}" >> checksums.txt)
+          sort -k2 -u release-assets/checksums.txt -o release-assets/checksums.txt
+          cat release-assets/checksums.txt
+
+          if [ "${IS_PRERELEASE}" = "true" ]; then
             {
               echo "Промежуточная сборка **v${VER}-dev.${GITHUB_RUN_NUMBER}** (\`${SHORT_SHA}\`)"
               echo ""
+              echo "Платформы в этой сборке: **Windows**: \`${WIN_RES}\` · **Android**: \`${AND_RES}\` · **macOS**: \`${MAC_RES}\`"
+              echo ""
               echo "Последние изменения:"
               git log -n 5 --pretty=format:"- %h %s" || true
-            } > release-assets/notes.md
+            } > release-notes.md
+          else
+            {
+              echo "Платформы в релизе: **Windows**: \`${WIN_RES}\` · **Android**: \`${AND_RES}\` · **macOS**: \`${MAC_RES}\`"
+            } > release-notes.md
           fi
 
       - name: Create or update GitHub Release
@@ -362,9 +412,8 @@ jobs:
           prerelease: ${{ env.IS_PRERELEASE == 'true' }}
           make_latest: ${{ env.MAKE_LATEST }}
           generate_release_notes: ${{ env.USE_AUTO_NOTES == 'true' }}
-          body_path: release-assets/notes.md
+          body_path: release-notes.md
+          fail_on_unmatched_files: false
           files: |
-            release-assets/AsrQ-windows-x64.exe
-            release-assets/AsrQ-android.apk
-            release-assets/AsrQ-macos.zip
-            release-assets/checksums.txt
+            release-assets/*
+

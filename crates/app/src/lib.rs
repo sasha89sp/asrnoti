@@ -1,4 +1,5 @@
 pub mod action_history_controller;
+pub mod ai_agent_controller;
 pub mod ai_assistant_controller;
 pub mod ai_local_bridge;
 pub mod ai_panel_controller;
