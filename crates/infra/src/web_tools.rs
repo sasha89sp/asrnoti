@@ -37,7 +37,6 @@ fn build_web_client(proxy_url: &str) -> Result<Client, String> {
     let mut b = Client::builder()
         .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(8))
-        .read_timeout(Duration::from_secs(WEB_TIMEOUT_SECS))
         .timeout(Duration::from_secs(WEB_TIMEOUT_SECS + 5));
     let p = proxy_url.trim();
     if !p.is_empty() {
@@ -420,8 +419,11 @@ pub fn parse_web_tool_call(raw: &str) -> Option<WebToolCall> {
     if end <= start {
         return None;
     }
-    let dto = serde_json::from_str::<WebToolDto>(&cleaned[start..=end]).ok()?;
-    let inner = dto.tool_call.map(|b| *b).unwrap_or(dto);
+    let mut dto = serde_json::from_str::<WebToolDto>(&cleaned[start..=end]).ok()?;
+    let inner = match dto.tool_call.take() {
+        Some(b) => *b,
+        None => dto,
+    };
     match inner.tool.trim().to_ascii_lowercase().as_str() {
         "get_weather" | "weather" if !inner.city.trim().is_empty() => Some(WebToolCall::GetWeather {
             city: inner.city.trim().to_string(),

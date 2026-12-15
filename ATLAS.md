@@ -81,7 +81,7 @@
 - `crates/infra/src/table_excel_umya.rs` — опциональный импорт `.xlsx` через `umya-spreadsheet` с переносом цветов, шрифтов, выравнивания, переноса, границ, объединений и ширины столбцов (`import_excel_or_csv_with_engine`).
 - `crates/infra/src/note_pdf.rs` — чистый Rust-экспорт заметки в многостраничный A4 Portrait PDF 1.4 (заголовок, метаданные/теги, Markdown-заголовки, чекбоксы, списки, цитаты и нумерация страниц).
 - `crates/infra/src/workspace_fs.rs`, `github_client.rs`, `github_actions.rs`, `coding_agent.rs` — движок режима разработки внутри «✦ ИИ-Студии»: локальный сканер/патчер файлов с `CodingRollbackBatch` и десктопным раннером команд (`CREATE_NO_WINDOW`), клиент GitHub REST + Git Data API (PAT, ветки, дерево, файлы, `Commit & Push`), загрузка логов упавших GitHub Actions и итеративный ИИ-агент.
-- `crates/infra/src/self_update.rs` — HTTP-проверка GitHub Releases (`/releases?per_page=15`, стабильные + `dev-latest`), загрузка артефактов обновления с таймаутами чтения (`25с/30с`), прогрессом и обязательной проверкой `SHA-256` по `checksums.txt`.
+- `crates/infra/src/self_update.rs` — HTTP-проверка GitHub Releases (`/releases?per_page=15`, стабильные + `dev-latest`), загрузка артефактов обновления с `tcp_keepalive`/`timeout`, прогрессом и обязательной проверкой `SHA-256` по `checksums.txt`.
 
 ## `crates/platform` — Адаптеры ОС и диагностика
 - `crates/platform/Cargo.toml` — манифест крейта `voicenote-platform` (с `windows-sys` для Windows).

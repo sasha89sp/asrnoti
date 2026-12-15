@@ -72,7 +72,6 @@ fn build_http_client(proxy_url: &str, timeout_secs: u64) -> Result<Client, Updat
     let mut builder = Client::builder()
         .user_agent("AsrQ/0.8 (SelfUpdater)")
         .connect_timeout(Duration::from_secs(12))
-        .read_timeout(Duration::from_secs(25))
         .timeout(Duration::from_secs(timeout_secs));
     let trimmed = proxy_url.trim();
     if !trimmed.is_empty() {
@@ -88,8 +87,8 @@ fn build_download_client(proxy_url: &str) -> Result<Client, UpdateError> {
     let mut builder = Client::builder()
         .user_agent("AsrQ/0.8 (SelfUpdater)")
         .connect_timeout(Duration::from_secs(15))
-        .read_timeout(Duration::from_secs(30))
-        .timeout(Duration::from_secs(900));
+        .tcp_keepalive(Some(Duration::from_secs(15)))
+        .timeout(Duration::from_secs(480));
     let trimmed = proxy_url.trim();
     if !trimmed.is_empty() {
         let proxy = Proxy::all(trimmed).map_err(|e| UpdateError::InvalidProxy(e.to_string()))?;
