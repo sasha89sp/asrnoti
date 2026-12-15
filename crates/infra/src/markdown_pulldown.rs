@@ -21,7 +21,7 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
     let mut block_line: usize = 0;
 
     let mut list_stack: Vec<ListCtx> = Vec::new();
-    let mut in_item = false;
+    let mut item_depth: usize = 0;
     let mut item_line: usize = 0;
     let mut item_task_checked: Option<bool> = None;
     let mut item_emitted_top = false;
@@ -52,7 +52,7 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
                     block_link = None;
                 }
                 Tag::Paragraph => {
-                    if !in_item {
+                    if item_depth == 0 {
                         in_paragraph = true;
                         block_line = ev_line;
                         cur_spans.clear();
@@ -74,7 +74,7 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
                     };
                 }
                 Tag::List(start_num) => {
-                    if in_item && !cur_spans.is_empty() && !item_emitted_top {
+                    if item_depth > 0 && !cur_spans.is_empty() && !item_emitted_top {
                         emit_list_item(
                             &mut out,
                             &list_stack,
@@ -91,7 +91,7 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
                     });
                 }
                 Tag::Item => {
-                    in_item = true;
+                    item_depth = item_depth.saturating_add(1);
                     item_line = ev_line;
                     item_task_checked = None;
                     item_emitted_top = false;
@@ -185,7 +185,7 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
                     if let Some(top) = list_stack.last_mut() {
                         top.next_num = top.next_num.saturating_add(1);
                     }
-                    in_item = !list_stack.is_empty();
+                    item_depth = item_depth.saturating_sub(1);
                     item_task_checked = None;
                     item_emitted_top = false;
                 }
