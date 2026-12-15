@@ -258,6 +258,7 @@ pub fn dispatch_ai_studio_request(
             local_api_key: s.local_llm_api_key.clone(),
             models_dir: s.platform.paths().models_dir.clone(),
             local_cfg: s.config.local_llm.clone(),
+            web_enabled: s.ai_panel.prefs.web_enabled,
         };
 
         Some((

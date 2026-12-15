@@ -127,4 +127,23 @@ pub fn bind_ai_agent_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         }
         refresh(&st, &w);
     });
+
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_toggle_web_search(move || {
+        if let Ok(mut s) = st.lock() {
+            s.ai_panel.prefs.web_enabled = !s.ai_panel.prefs.web_enabled;
+            let on = s.ai_panel.prefs.web_enabled;
+            let prefs = s.ai_panel.prefs.clone();
+            let _ = s.store.save_ai_studio_prefs(&prefs);
+            s.set_toast(
+                if on {
+                    "Доступ ИИ к интернету включён"
+                } else {
+                    "Доступ ИИ к интернету отключён (офлайн)"
+                },
+                None,
+            );
+        }
+        refresh(&st, &w);
+    });
 }

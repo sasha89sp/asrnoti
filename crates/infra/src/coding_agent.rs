@@ -1,6 +1,7 @@
 use crate::ai_assistant::{is_schema_placeholder, strip_markdown_code_fences};
+use crate::ai_local_stream::stream_local_llm_multimodal;
 use crate::ai_panel::AiPanelRequest;
-use crate::ai_studio_stream::{stream_gemini_multimodal, stream_local_llm_multimodal};
+use crate::ai_studio_stream::stream_gemini_multimodal_with_search;
 use crate::local_llm_client::resolve_llm_target;
 use crate::stt::SttError;
 use crate::workspace_fs::read_workspace_file_text;
@@ -120,21 +121,23 @@ where
     F: FnMut(&str),
 {
     match req.engine {
-        AiEngineKind::Flash => stream_gemini_multimodal(
+        AiEngineKind::Flash => stream_gemini_multimodal_with_search(
             api_key,
             gemini_cfg,
             "",
             &format!("{system_prompt}\n\n{user_prompt}"),
             &req.attachments,
+            req.web_enabled,
             cancel,
             on_delta,
         ),
-        AiEngineKind::Pro => stream_gemini_multimodal(
+        AiEngineKind::Pro => stream_gemini_multimodal_with_search(
             api_key,
             gemini_cfg,
             "gemini-3.5-pro",
             &format!("{system_prompt}\n\n{user_prompt}"),
             &req.attachments,
+            req.web_enabled,
             cancel,
             on_delta,
         ),

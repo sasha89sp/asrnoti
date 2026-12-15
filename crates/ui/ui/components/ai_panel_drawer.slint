@@ -120,10 +120,25 @@ export component AiPanelDrawer inherits Rectangle {
                         }
                     }
 
-                    // Utility Actions: Coding/GitHub, History, Style/Models, + Chat, Close
+                    // Utility Actions: Internet, Coding/GitHub, History, Style/Models, + Chat, Close
                     HorizontalLayout {
                         spacing: 4px;
                         alignment: end;
+                        VerticalLayout {
+                            horizontal-stretch: 0;
+                            alignment: center;
+                            FluentButton {
+                                label: Theme.is-mobile ? "" : "Интернет";
+                                has-icon: true;
+                                icon: @image-url("../icons/globe.svg");
+                                compact: true;
+                                active: AiPanelState.web-enabled;
+                                tooltip: AiPanelState.web-enabled
+                                    ? "Поиск в интернете (погода, веб, ссылки) включён"
+                                    : "Выход в интернет отключён (строго офлайн)";
+                                clicked => { AiPanelState.toggle-web-search(); }
+                            }
+                        }
                         VerticalLayout {
                             horizontal-stretch: 0;
                             alignment: center;

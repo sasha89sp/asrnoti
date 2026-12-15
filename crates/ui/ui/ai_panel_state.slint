@@ -110,6 +110,7 @@ export global AiPanelState {
     in-out property <string> note-preview-mode: "result"; // "result" | "diff" | "edit"
     in-out property <string> agent-mode: "ask"; // "chat" | "ask" | "auto"
     in-out property <string> dock-mode: "dock"; // "dock" | "full"
+    in-out property <bool> web-enabled: true;
 
     // Engine status, Vision & Overflow guards
     in-out property <int> engine-status-tone: 0; // 0=ok green, 1=warn amber, 2=offline/err red
@@ -277,4 +278,5 @@ export global AiPanelState {
     callback copy-code-block(string);
     callback execute-message-tool(string);
     callback cancel-message-tool(string);
+    callback toggle-web-search();
 }

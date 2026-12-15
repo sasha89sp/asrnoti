@@ -32,7 +32,7 @@ fn parse_wait_exit_pid() -> Option<u32> {
 }
 
 fn acquire_instance_with_retry(after_update: bool) -> Result<SingleInstanceGuard, PlatformError> {
-    let max_attempts = if after_update { 25 } else { 1 };
+    let max_attempts = if after_update { 80 } else { 1 };
     for attempt in 0..max_attempts {
         match SingleInstanceGuard::acquire() {
             Ok(guard) => return Ok(guard),
@@ -52,7 +52,7 @@ fn main() {
 
     let wait_pid = parse_wait_exit_pid();
     if let Some(pid) = wait_pid {
-        wait_for_process_exit(pid, 8_000);
+        wait_for_process_exit(pid, 15_000);
     }
     cleanup_old_update_artifacts(&data_dir.join("updates"));
 

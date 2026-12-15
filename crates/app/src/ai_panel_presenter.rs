@@ -62,6 +62,7 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
     g.set_note_preview_mode(ap.note_preview_mode.clone().into());
     g.set_agent_mode(ap.agent_mode.clone().into());
     g.set_dock_mode(ap.dock_mode.clone().into());
+    g.set_web_enabled(ap.prefs.web_enabled);
 
     let is_local = ap.engine == AiEngineKind::Local;
     let (local_id, local_label, local_vision, max_ctx, is_local_ready) =
@@ -87,7 +88,11 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
     g.set_privacy_tone(privacy_tone);
     g.set_privacy_route_label(
         if is_local {
-            format!("Локально: {local_label}")
+            if ap.prefs.web_enabled {
+                format!("Локально + Сеть: {local_label}")
+            } else {
+                format!("Локально: {local_label}")
+            }
         } else if ap.engine == AiEngineKind::Pro {
             "Облако: Gemini Pro".into()
         } else {

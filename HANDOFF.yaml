@@ -360,14 +360,21 @@ completed_milestones:
       - "Infra (workspace_fs.rs, github_client.rs, coding_agent.rs, ai_panel.rs): локальный сканер/атомарный патчер с CodingRollbackBatch и десктопным раннером команд (CREATE_NO_WINDOW, 45с таймаут, 16 КБ), клиент GitHub REST/Git Data API (PAT, репозитории, ветки, файлы, Commit & Push, логи GitHub Actions через zip) и итеративный ИИ-агент до 4 шагов инструментов"
       - "App & Slint UI (coding_state/context/worker/presenter/controller.rs, coding_state.slint, ai_coding_modal.slint, ai_coding_preview.slint, ai_panel_drawer/left/right/preview/modals.slint, app_window.slint): кнопка «Код / GitHub» строго внутри ИИ-Студии, выбор локальной папки/GitHub, вкладка «Проект» в Пикере, multi-file патч-дифф «Стало/Было», 1-клик откат, Commit & Push и «Починить с ИИ» по выводу терминала и логам Actions"
 
+  - id: step_47_updater_qwen_fix_and_live_internet
+    title: "Фикс зависания обновлений Windows, пустых ответов Qwen 3.5 и реальный выход в Интернет из «✦ ИИ-Студии»"
+    deliverables:
+      - "Самообновление Windows (self_update.rs, updater.rs, main.rs, update_worker.rs): добавлены read_timeout (25с/30с) против вечного зависания reqwest, фоновый поток asrq-update-apply для .vnbak + wal_checkpoint + shutdown_local_llm_server + apply_verified_update без блокировки UI, увеличение ожидания выхода процесса до 15с / 80 попыток, резервный перенос {stem}.{pid}.old.exe при блокировке файла, current_dir при перезапуске и фиксация last_installed_update_id строго после успешного старта"
+      - "Фикс пустых ответов Qwen 3.5 и думающих моделей (ai_local_stream.rs, local_llm_discover.rs, local_llm_client.rs): стриминг OpenAI reasoning_content/reasoning и Ollama /message/thinking в <think>...</think>, поднятие max_tokens/num_predict до 4096 и автоматический быстрый повтор с отключённым thinking при пустом видимом ответе (плюс фоллбэк на рассуждения)"
+      - "Выход в Интернет внутри «✦ ИИ-Студии» (ai_studio_stream.rs, web_tools.rs, ai_web_agent.rs, ai_panel.rs, coding_agent.rs, ai_studio.rs, ai_panel_state.slint, ai_panel_drawer.slint, ai_panel_presenter.rs, ai_agent_controller.rs, ai_panel_worker.rs, coding_worker.rs): переключатель «Интернет» (web_enabled, по умолчанию вкл.), Google Search Grounding с источниками для Gemini Flash/Pro и SSRF-безопасные веб-инструменты для локальных моделей (погода Open-Meteo, поиск DuckDuckGo/Wikipedia, чтение публичных ссылок без новых Cargo-крейтов)"
+
 next_step:
   id: ci_build_and_release_084
   title: "Сборка и проверка AsrQ v0.8.4 через GitHub Actions"
   tasks:
     - "Запушить изменения v0.8.4 и проверить сборку Windows .exe, Android .apk и macOS .zip в GitHub Actions"
-    - "Проверить работу режима «Код / GitHub» внутри ИИ-Студии (локальная папка, PAT/GitHub Commit & Push, Actions-логи и терминал), а также функции v0.8.4"
+    - "Проверить самообновление на Windows, работу Qwen 3.5 с think/no-think и режим «Интернет» (погода и поиск) в «✦ ИИ-Студии»"
 
 verification_notes:
-  - "Все этапы по Шаг 46 (v0.8.4) реализованы и синхронизированы между Core, Infra, Platform, App, документацией и Slint UI."
-  - "Все изменённые и новые файлы .rs и .slint проверены на лимит <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, баланс скобок, наличие SVG-иконок и точное соответствие Slint-экспортов, свойств и колбэков с Rust."
+  - "Все этапы по Шаг 47 (v0.8.4) реализованы и синхронизированы между Core, Infra, Platform, App, документацией и Slint UI."
+  - "Все 272 исходных файла (.rs, .slint, .kt) проверены на лимит <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, точный баланс скобок и соответствие Slint-экспортов, свойств и колбэков с Rust."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc, Android NDK и macOS SDK; финальная компиляция и прогон Rust-тестов выполняются в GitHub Actions ([ENV-001])."

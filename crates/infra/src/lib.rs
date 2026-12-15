@@ -1,8 +1,10 @@
 pub mod ai_assistant;
+pub mod ai_local_stream;
 pub mod ai_panel;
 pub mod ai_response_clean;
 pub mod ai_studio_media;
 pub mod ai_studio_stream;
+pub mod ai_web_agent;
 pub mod archive_unpack;
 pub mod atomic_fs;
 pub mod audio_capture;
@@ -20,6 +22,7 @@ pub mod joplin_io;
 pub mod joplin_raw;
 pub mod local_llm_catalog;
 pub mod local_llm_client;
+pub mod local_llm_discover;
 pub mod local_llm_gpu;
 pub mod local_llm_install;
 pub mod local_llm_server;
@@ -47,6 +50,7 @@ pub mod table_pdf;
 pub mod table_sync;
 pub mod task_extractor;
 pub mod vault_manager;
+pub mod web_tools;
 pub mod webdav_blobs;
 pub mod webdav_client;
 pub mod webdav_sync;
@@ -79,14 +83,14 @@ pub use ai_panel::{
     run_ai_studio_streaming_request, AiAttachmentInput, AiModelTier, AiPanelContextMode,
     AiPanelRequest, AiPanelResult, AiTableProposedRow, AiTableScope, QueuedReceiptItem,
 };
+pub use ai_local_stream::stream_local_llm_multimodal;
 pub use ai_studio_media::{
     attachment_sha256_hex, compress_image_for_ai, decrypt_queued_payload_e2ee,
     encrypt_queued_payload_e2ee,
 };
-pub use ai_studio_stream::{
-    discover_local_models, pull_ollama_model, stream_gemini_multimodal,
-    stream_local_llm_multimodal, DiscoveredLocalModel,
-};
+pub use ai_studio_stream::{stream_gemini_multimodal, stream_gemini_multimodal_with_search};
+pub use ai_web_agent::run_local_llm_with_web_tools;
+pub use local_llm_discover::{discover_local_models, pull_ollama_model, DiscoveredLocalModel};
 pub use batch_tasks::{parse_flexible_due_string, parse_offline_task_list, DraftTaskItem};
 pub use coding_agent::{
     build_coding_prompts, coding_quick_action_prompt, parse_coding_ai_response,
@@ -164,6 +168,10 @@ pub use task_extractor::{
 pub use vault_manager::{
     decode_integrity_from_header, encode_integrity_into_header, VaultError, VaultHeader,
     VaultManager,
+};
+pub use web_tools::{
+    execute_web_tool_call, fetch_weather_open_meteo, fetch_webpage_text, parse_web_tool_call,
+    search_web_free, validate_public_http_url, web_tools_system_hint, WebToolCall,
 };
 pub use webdav_client::{WebDavClient, WebDavError};
 pub use webdav_sync::{

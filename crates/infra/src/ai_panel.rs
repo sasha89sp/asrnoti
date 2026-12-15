@@ -6,9 +6,9 @@ use crate::ai_response_clean::{
     deduplicate_draft_tasks, extract_partial_json_tasks, parse_markdown_table_rows,
     strip_think_blocks,
 };
-use crate::ai_studio_stream::{stream_gemini_multimodal, stream_local_llm_multimodal};
+use crate::ai_studio_stream::stream_gemini_multimodal_with_search;
+use crate::ai_web_agent::run_local_llm_with_web_tools;
 use crate::batch_tasks::DraftTaskItem;
-use crate::local_llm_client::resolve_llm_target;
 use crate::stt::SttError;
 use chrono::Local;
 use serde::{Deserialize, Serialize};
@@ -18,7 +18,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use voicenote_core::{
     col_to_letters, evaluate_sheet, parse_localized_number, AiEngineKind, AiParsingProfile,
-    AiTargetKind, EvaluatedCell, GeminiConfig, LocalLlmConfig, LocalLlmProvider, Sheet,
+    AiTargetKind, EvaluatedCell, GeminiConfig, LocalLlmConfig, Sheet,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +108,7 @@ pub struct AiPanelRequest {
     pub local_api_key: String,
     pub models_dir: PathBuf,
     pub local_cfg: LocalLlmConfig,
+    pub web_enabled: bool,
 }
 
 pub fn quick_action_prompt(mode: AiPanelContextMode, action_id: &str) -> &'static str {
@@ -237,31 +238,17 @@ where
 {
     let (system_prompt, user_prompt) = assemble_studio_prompts(req);
     let raw = match req.engine {
-        AiEngineKind::Flash => stream_gemini_multimodal(
+        AiEngineKind::Flash => stream_gemini_multimodal_with_search(
             api_key, gemini_cfg, "", &format!("{system_prompt}\n\n{user_prompt}"),
-            &req.attachments, cancel, on_delta,
+            &req.attachments, req.web_enabled, cancel, on_delta,
         )?,
-        AiEngineKind::Pro => stream_gemini_multimodal(
+        AiEngineKind::Pro => stream_gemini_multimodal_with_search(
             api_key, gemini_cfg, "gemini-3.5-pro", &format!("{system_prompt}\n\n{user_prompt}"),
-            &req.attachments, cancel, on_delta,
+            &req.attachments, req.web_enabled, cancel, on_delta,
         )?,
-        AiEngineKind::Local => {
-            let force_json = !req.ask_only;
-            if !cfg!(target_os = "android") && req.local_cfg.provider == LocalLlmProvider::EmbeddedLlamaServer {
-                let (base_v1, model_name, _) = resolve_llm_target(&req.models_dir, &req.local_cfg)?;
-                stream_local_llm_multimodal(
-                    &base_v1, "", "", &model_name, &system_prompt, &user_prompt,
-                    &req.attachments, force_json, cancel, on_delta,
-                )?
-            } else {
-                let ep = if req.local_endpoint_url.trim().is_empty() { &req.local_cfg.endpoint_url } else { &req.local_endpoint_url };
-                let mdl = if req.local_model_name.trim().is_empty() { &req.local_cfg.external_model_name } else { &req.local_model_name };
-                stream_local_llm_multimodal(
-                    ep, &req.local_api_key, &gemini_cfg.proxy_url, mdl, &system_prompt, &user_prompt,
-                    &req.attachments, force_json, cancel, on_delta,
-                )?
-            }
-        }
+        AiEngineKind::Local => run_local_llm_with_web_tools(
+            gemini_cfg, req, &system_prompt, &user_prompt, cancel, on_delta,
+        )?,
     };
     if req.ask_only {
         let clean = strip_think_blocks(&raw);
@@ -270,11 +257,14 @@ where
     Ok(parse_universal_ai_response(req.mode, req.target_kind, &raw, &req.default_notebook, existing_sheet_for_dup_check))
 }
 
-fn assemble_studio_prompts(req: &AiPanelRequest) -> (String, String) {
+pub fn assemble_studio_prompts(req: &AiPanelRequest) -> (String, String) {
     let now_str = Local::now().format("%d.%m.%Y %H:%M").to_string();
     let mut sys = format!("Ты встроенная ИИ-Студия приложения AsrQ (дата: {now_str}).\n");
     if !req.style_prompt.trim().is_empty() {
         sys.push_str(&format!("Личный стиль пользователя: {}\n", req.style_prompt.trim()));
+    }
+    if req.web_enabled && req.engine == AiEngineKind::Local {
+        sys.push_str(crate::web_tools::web_tools_system_hint());
     }
 
     if req.ask_only {

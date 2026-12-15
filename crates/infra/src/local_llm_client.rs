@@ -351,60 +351,43 @@ pub fn refine_local_stt_with_llm(
 
 #[allow(clippy::too_many_arguments)]
 fn call_chat_completions(
-    client: &Client,
-    base_v1: &str,
-    model: &str,
-    api_key: &str,
-    system_prompt: &str,
-    user_prompt: &str,
-    temperature: f64,
-    max_tokens: u32,
+    client: &Client, base_v1: &str, model: &str, api_key: &str,
+    system_prompt: &str, user_prompt: &str, temperature: f64, max_tokens: u32,
 ) -> Result<String, SttError> {
     let url = format!("{base_v1}/chat/completions");
-    let payload = json!({
-        "model": model,
-        "messages": [
-            { "role": "system", "content": system_prompt },
-            { "role": "user", "content": user_prompt }
-        ],
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-        "stream": false
+    let mut payload = json!({
+        "model": model, "temperature": temperature, "max_tokens": max_tokens.max(64),
+        "stream": false, "chat_template_kwargs": { "enable_thinking": false },
+        "messages": [ { "role": "system", "content": system_prompt }, { "role": "user", "content": user_prompt } ]
     });
-    let mut req = client.post(&url).header("Content-Type", "application/json");
-    if !api_key.trim().is_empty() {
-        req = req.bearer_auth(api_key.trim());
+    let send_once = |body: &Value| {
+        let mut req = client.post(&url).header("Content-Type", "application/json");
+        if !api_key.trim().is_empty() { req = req.bearer_auth(api_key.trim()); }
+        req.json(body).send().map_err(|e| SttError::EngineFailure(format!("Нет связи с локальной LLM ({base_v1}): {e}")))
+    };
+    let mut resp = send_once(&payload)?;
+    if matches!(resp.status().as_u16(), 400 | 422) {
+        if let Some(obj) = payload.as_object_mut() { obj.remove("chat_template_kwargs"); }
+        resp = send_once(&payload)?;
     }
-    let resp = req
-        .json(&payload)
-        .send()
-        .map_err(|e| SttError::EngineFailure(format!("Нет связи с локальной LLM ({base_v1}): {e}")))?;
-
-    let status = resp.status();
-    let body = resp.text().unwrap_or_default();
+    let (status, body) = (resp.status(), resp.text().unwrap_or_default());
     if !status.is_success() {
-        let preview: String = body.chars().take(160).collect();
-        return Err(SttError::EngineFailure(format!(
-            "Локальная LLM вернула HTTP {}: {}",
-            status.as_u16(),
-            preview
-        )));
+        return Err(SttError::EngineFailure(format!("Локальный LLM HTTP {}: {}", status.as_u16(), body.chars().take(160).collect::<String>())));
     }
     let parsed: Value = serde_json::from_str(&body)
         .map_err(|e| SttError::EngineFailure(format!("Некорректный JSON от локальной LLM: {e}")))?;
-    let content = parsed
-        .get("choices")
-        .and_then(|c| c.get(0))
-        .and_then(|c| c.get("message"))
-        .and_then(|m| m.get("content"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .trim()
-        .to_string();
+    let msg_obj = parsed.pointer("/choices/0/message");
+    let raw = msg_obj.and_then(|m| m.get("content")).and_then(|v| v.as_str()).unwrap_or("").trim();
+    let cleaned = crate::ai_response_clean::strip_think_blocks(raw);
+    let content = if !cleaned.is_empty() {
+        cleaned
+    } else if !raw.is_empty() {
+        raw.to_string()
+    } else {
+        msg_obj.and_then(|m| m.get("reasoning_content").or_else(|| m.get("reasoning"))).and_then(|v| v.as_str()).unwrap_or("").trim().to_string()
+    };
     if content.is_empty() {
-        return Err(SttError::EngineFailure(
-            "Локальная LLM вернула пустой ответ.".into(),
-        ));
+        return Err(SttError::EngineFailure("Локальная LLM вернула пустой ответ.".into()));
     }
     Ok(content)
 }

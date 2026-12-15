@@ -163,6 +163,8 @@ pub struct AiCustomCommand {
     pub updated_at: String,
 }
 
+fn default_web_enabled() -> bool { true }
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AiStudioPrefs {
     pub style_prompt: String,
@@ -173,6 +175,7 @@ pub struct AiStudioPrefs {
     pub split_ratio_pct: u8,
     #[serde(default)] pub agent_mode: String,
     #[serde(default)] pub dock_mode: String,
+    #[serde(default = "default_web_enabled")] pub web_enabled: bool,
 }
 
 impl Default for AiStudioPrefs {
@@ -186,6 +189,7 @@ impl Default for AiStudioPrefs {
             split_ratio_pct: 42,
             agent_mode: "ask".into(),
             dock_mode: "dock".into(),
+            web_enabled: true,
         }
     }
 }

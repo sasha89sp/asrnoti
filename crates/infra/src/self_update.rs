@@ -72,7 +72,24 @@ fn build_http_client(proxy_url: &str, timeout_secs: u64) -> Result<Client, Updat
     let mut builder = Client::builder()
         .user_agent("AsrQ/0.8 (SelfUpdater)")
         .connect_timeout(Duration::from_secs(12))
+        .read_timeout(Duration::from_secs(25))
         .timeout(Duration::from_secs(timeout_secs));
+    let trimmed = proxy_url.trim();
+    if !trimmed.is_empty() {
+        let proxy = Proxy::all(trimmed).map_err(|e| UpdateError::InvalidProxy(e.to_string()))?;
+        builder = builder.proxy(proxy);
+    }
+    builder
+        .build()
+        .map_err(|e| UpdateError::Http(e.to_string()))
+}
+
+fn build_download_client(proxy_url: &str) -> Result<Client, UpdateError> {
+    let mut builder = Client::builder()
+        .user_agent("AsrQ/0.8 (SelfUpdater)")
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(900));
     let trimmed = proxy_url.trim();
     if !trimmed.is_empty() {
         let proxy = Proxy::all(trimmed).map_err(|e| UpdateError::InvalidProxy(e.to_string()))?;
@@ -250,7 +267,7 @@ where
     }
 
     fs::create_dir_all(staging_dir)?;
-    let client = build_http_client(proxy_url, 600)?;
+    let client = build_download_client(proxy_url)?;
 
     // 1. Fetch & parse checksums.txt first.
     let cs_resp = client
@@ -309,7 +326,17 @@ where
             let _ = fs::remove_file(&part_path);
             return Err(UpdateError::Cancelled);
         }
-        let n = resp.read(&mut buf)?;
+        let n = match resp.read(&mut buf) {
+            Ok(n) => n,
+            Err(e) => {
+                drop(file);
+                let _ = fs::remove_file(&part_path);
+                return Err(UpdateError::Http(format!(
+                    "Таймаут или обрыв загрузки после {} КБ: {e}",
+                    downloaded / 1024
+                )));
+            }
+        };
         if n == 0 {
             break;
         }

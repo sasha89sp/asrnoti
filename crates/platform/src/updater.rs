@@ -101,7 +101,7 @@ fn apply_windows_update(
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("AsrQ");
-    let backup_exe = exe_dir.join(format!("{stem}.old.exe"));
+    let mut backup_exe = exe_dir.join(format!("{stem}.old.exe"));
 
     if !crate::verify_dir_writable(exe_dir) {
         return Err(format!(
@@ -109,8 +109,8 @@ fn apply_windows_update(
             exe_dir.display()
         ));
     }
-    if backup_exe.exists() {
-        let _ = fs::remove_file(&backup_exe);
+    if backup_exe.exists() && fs::remove_file(&backup_exe).is_err() {
+        backup_exe = exe_dir.join(format!("{stem}.{}.old.exe", std::process::id()));
     }
 
     fs::rename(&current_exe, &backup_exe)
@@ -130,6 +130,7 @@ fn apply_windows_update(
 
     let pid_str = std::process::id().to_string();
     let mut cmd = std::process::Command::new(&current_exe);
+    cmd.current_dir(exe_dir);
     cmd.args(["--wait-exit-pid", &pid_str]);
     if autostart_minimized && std::env::args().any(|a| a == "--minimized") {
         cmd.arg("--minimized");

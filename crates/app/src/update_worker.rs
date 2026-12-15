@@ -139,8 +139,11 @@ pub(crate) fn spawn_download_and_apply(
                     if cancel_prog.load(Ordering::Relaxed) {
                         return;
                     }
-                    let pct = if total > 0 {
-                        ((dl.saturating_mul(95)) / total).clamp(1, 95) as u8
+                    let is_finished_dl = total > 0 && dl >= total;
+                    let pct = if is_finished_dl {
+                        96
+                    } else if total > 0 {
+                        ((dl.saturating_mul(94)) / total).clamp(1, 94) as u8
                     } else {
                         15
                     };
@@ -149,13 +152,13 @@ pub(crate) fn spawn_download_and_apply(
                     let name_inner = asset_name.clone();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let (Ok(mut s), Some(win)) = (st_inner.lock(), w_inner.upgrade()) {
-                            s.update.phase = if pct >= 95 {
+                            s.update.phase = if is_finished_dl {
                                 UpdatePhase::Verifying
                             } else {
                                 UpdatePhase::Downloading
                             };
                             s.update.progress_pct = pct;
-                            let lbl = if s.update.phase == UpdatePhase::Verifying {
+                            let lbl = if is_finished_dl {
                                 format!("SHA-256 проверка {name_inner}…")
                             } else {
                                 format!("Загрузка {name_inner}: {pct}%")
@@ -218,7 +221,7 @@ pub(crate) fn finish_apply_verified_update(
     state: &Arc<Mutex<AppState>>,
     weak: &Weak<MainWindow>,
 ) {
-    let prep = if let Ok(mut s) = state.lock() {
+    let ok_ui_prep = if let Ok(mut s) = state.lock() {
         s.update.cancel_flag = None;
         s.update.phase = UpdatePhase::Applying;
         s.update.progress_pct = 98;
@@ -237,99 +240,137 @@ pub(crate) fn finish_apply_verified_update(
         }
         s.persist_editor_memory();
         crate::widget_controller::capture_widget_geometry(&mut s);
-
-        let paths = s.platform.paths().clone();
-        let max_keep = usize::from(s.config.webdav.backup_retention_count);
-        match create_vnbak_backup(
-            s.store.as_ref(),
-            &paths.backups_dir,
-            &paths.config_path,
-            s.vault_manager.meta_path(),
-            s.vault_manager.vault(),
-            max_keep,
-        ) {
-            Ok(b) => s.push_log(format!("[update] Бэкап перед обновлением: {}", b.file_name)),
-            Err(err) => s.push_log(format!(
-                "[update] Предупреждение: бэкап перед обновлением не создан ({err})"
-            )),
-        }
-        if let Some(ref rel) = s.update.latest_release {
-            s.config.last_installed_update_id = rel.release_identity.clone();
-        }
-        let _ = save_json_atomic(&paths.config_path, &s.config);
-        let _ = s.store.checkpoint_and_flush();
-        if !cfg!(target_os = "android") {
-            if let Ok(mem) = voicenote_infra::SqliteNoteStore::open_in_memory() {
-                s.store = Box::new(mem);
-            }
-        }
-        Some((
-            paths.data_root.join("updates"),
-            s.config.windows.autostart_enabled,
-            s.config.windows.autostart_minimized,
-            s.config.windows.autostart_method == AutostartMethod::Shortcut,
-        ))
+        true
     } else {
-        None
+        false
     };
-
-    let Some((updates_dir, auto_en, auto_min, auto_lnk)) = prep else {
+    if !ok_ui_prep {
         return;
-    };
+    }
 
     if !cfg!(target_os = "android") {
         close_tasks_widget_on_ui_thread();
         crate::table_window_controller::close_detached_table_window();
-        shutdown_local_llm_server();
     }
 
-    match apply_verified_update(&verified_path, &updates_dir, auto_en, auto_min, auto_lnk) {
-        Ok(ApplyUpdateOutcome::RestartLaunched) => {
-            let _ = slint::quit_event_loop();
-            std::process::exit(0);
-        }
-        Ok(ApplyUpdateOutcome::PermissionRequired(msg)) => {
-            if let Ok(mut s) = state.lock() {
-                if !cfg!(target_os = "android") { s.reopen_store(); }
-                s.update.install_in_flight = false;
-                s.update.phase = UpdatePhase::Available;
-                s.update.progress_pct = 0;
-                s.update.status_text = msg.clone();
-                s.set_toast(msg, None);
-                if let Some(w) = weak.upgrade() {
-                    project_to_ui(&s, &w);
+    let st_bg = state.clone();
+    let w_bg = weak.clone();
+    let _ = std::thread::Builder::new()
+        .name("asrq-update-apply".into())
+        .spawn(move || {
+            let prep = if let Ok(mut s) = st_bg.lock() {
+                let paths = s.platform.paths().clone();
+                let max_keep = usize::from(s.config.webdav.backup_retention_count);
+                match create_vnbak_backup(
+                    s.store.as_ref(),
+                    &paths.backups_dir,
+                    &paths.config_path,
+                    s.vault_manager.meta_path(),
+                    s.vault_manager.vault(),
+                    max_keep,
+                ) {
+                    Ok(b) => s.push_log(format!("[update] Бэкап перед обновлением: {}", b.file_name)),
+                    Err(err) => s.push_log(format!(
+                        "[update] Предупреждение: бэкап перед обновлением не создан ({err})"
+                    )),
                 }
-            }
-        }
-        Ok(ApplyUpdateOutcome::HandedOffToSystemInstaller(msg)) => {
-            if let Ok(mut s) = state.lock() {
-                if !cfg!(target_os = "android") { s.reopen_store(); }
-                s.update.install_in_flight = false;
-                s.update.phase = UpdatePhase::UpToDate;
-                s.update.progress_pct = 100;
-                s.update.verified_artifact = None;
-                s.update.status_text = msg.clone();
-                s.push_log(format!("[update] {msg}"));
-                s.set_toast(msg, None);
-                if let Some(w) = weak.upgrade() {
-                    project_to_ui(&s, &w);
+                let _ = save_json_atomic(&paths.config_path, &s.config);
+                let _ = s.store.checkpoint_and_flush();
+                if !cfg!(target_os = "android") {
+                    if let Ok(mem) = voicenote_infra::SqliteNoteStore::open_in_memory() {
+                        s.store = Box::new(mem);
+                    }
                 }
-            }
-        }
-        Err(err) => {
-            if let Ok(mut s) = state.lock() {
-                if !cfg!(target_os = "android") { s.reopen_store(); }
-                s.update.install_in_flight = false;
-                s.update.phase = UpdatePhase::Error;
-                s.update.progress_pct = 0;
-                s.update.error_text = err.clone();
-                s.update.status_text = "Ошибка установки обновления".into();
-                s.record_error(format!("[update] {err}"));
-                s.set_toast(err, None);
-                if let Some(w) = weak.upgrade() {
-                    project_to_ui(&s, &w);
+                let rel_id = s
+                    .update
+                    .latest_release
+                    .as_ref()
+                    .map(|r| r.release_identity.clone())
+                    .unwrap_or_default();
+                let mut cfg_after = s.config.clone();
+                if !rel_id.is_empty() {
+                    cfg_after.last_installed_update_id = rel_id.clone();
                 }
+                Some((
+                    paths.config_path.clone(),
+                    paths.data_root.join("updates"),
+                    s.config.windows.autostart_enabled,
+                    s.config.windows.autostart_minimized,
+                    s.config.windows.autostart_method == AutostartMethod::Shortcut,
+                    cfg_after,
+                    rel_id,
+                ))
+            } else {
+                None
+            };
+
+            let Some((cfg_path, updates_dir, auto_en, auto_min, auto_lnk, cfg_after, rel_id)) = prep else {
+                return;
+            };
+
+            if !cfg!(target_os = "android") {
+                shutdown_local_llm_server();
             }
-        }
-    }
+
+            let apply_res =
+                apply_verified_update(&verified_path, &updates_dir, auto_en, auto_min, auto_lnk);
+
+            if matches!(apply_res, Ok(ApplyUpdateOutcome::RestartLaunched)) {
+                if !rel_id.is_empty() {
+                    let _ = save_json_atomic(&cfg_path, &cfg_after);
+                }
+                let _ = slint::invoke_from_event_loop(|| {
+                    let _ = slint::quit_event_loop();
+                });
+                std::thread::sleep(std::time::Duration::from_millis(80));
+                std::process::exit(0);
+            }
+
+            let _ = slint::invoke_from_event_loop(move || {
+                match apply_res {
+                    Ok(ApplyUpdateOutcome::RestartLaunched) => {}
+                    Ok(ApplyUpdateOutcome::PermissionRequired(msg)) => {
+                        if let Ok(mut s) = st_bg.lock() {
+                            if !cfg!(target_os = "android") { s.reopen_store(); }
+                            s.update.install_in_flight = false;
+                            s.update.phase = UpdatePhase::Available;
+                            s.update.progress_pct = 0;
+                            s.update.status_text = msg.clone();
+                            s.set_toast(msg, None);
+                            if let Some(w) = w_bg.upgrade() { project_to_ui(&s, &w); }
+                        }
+                    }
+                    Ok(ApplyUpdateOutcome::HandedOffToSystemInstaller(msg)) => {
+                        let _ = save_json_atomic(&cfg_path, &cfg_after);
+                        if let Ok(mut s) = st_bg.lock() {
+                            if !cfg!(target_os = "android") { s.reopen_store(); }
+                            if !rel_id.is_empty() {
+                                s.config.last_installed_update_id = rel_id;
+                            }
+                            s.update.install_in_flight = false;
+                            s.update.phase = UpdatePhase::UpToDate;
+                            s.update.progress_pct = 100;
+                            s.update.verified_artifact = None;
+                            s.update.status_text = msg.clone();
+                            s.push_log(format!("[update] {msg}"));
+                            s.set_toast(msg, None);
+                            if let Some(w) = w_bg.upgrade() { project_to_ui(&s, &w); }
+                        }
+                    }
+                    Err(err) => {
+                        if let Ok(mut s) = st_bg.lock() {
+                            if !cfg!(target_os = "android") { s.reopen_store(); }
+                            s.update.install_in_flight = false;
+                            s.update.phase = UpdatePhase::Error;
+                            s.update.progress_pct = 0;
+                            s.update.error_text = err.clone();
+                            s.update.status_text = "Ошибка установки обновления".into();
+                            s.record_error(format!("[update] {err}"));
+                            s.set_toast(err, None);
+                            if let Some(w) = w_bg.upgrade() { project_to_ui(&s, &w); }
+                        }
+                    }
+                }
+            });
+        });
 }
