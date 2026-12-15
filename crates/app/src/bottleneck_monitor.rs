@@ -3,7 +3,7 @@ use chrono::Local;
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::collections::VecDeque;
 use std::rc::Rc;
-use voicenote_infra::local_llm_server_pid;
+use voicenote_infra::{local_llm_active_offload_label, local_llm_server_pid};
 use voicenote_platform::{get_pid_ram_mb, get_process_handle_count};
 use voicenote_ui::{DiagnosticsState, MainWindow, SlowOpUiItem};
 
@@ -112,9 +112,15 @@ impl BottleneckMonitor {
     pub fn format_report(&self) -> String {
         let delta = self.ram_delta_mb();
         let sign = if delta >= 0.0 { "+" } else { "" };
+        let offload = local_llm_active_offload_label();
+        let off_sfx = if offload.is_empty() {
+            String::new()
+        } else {
+            format!(" · {offload}")
+        };
         let llama_line = match (self.llama_pid, self.llama_ram_mb) {
-            (Some(pid), Some(mb)) => format!("PID {pid} · {mb:.1} MB RAM"),
-            (Some(pid), None) => format!("PID {pid} (RAM н/д)"),
+            (Some(pid), Some(mb)) => format!("PID {pid} · {mb:.1} MB RAM{off_sfx}"),
+            (Some(pid), None) => format!("PID {pid} (RAM н/д){off_sfx}"),
             (None, _) => "Остановлен".to_string(),
         };
         let mut out = format!(
@@ -156,9 +162,15 @@ pub fn project_diagnostics_state(state: &AppState, ui: &MainWindow) {
     g.set_handles_peak_text(format!("{peak_lbl}: {}", b.handles_peak).into());
     g.set_handles_tone(b.handles_tone());
     g.set_llama_running(b.llama_pid.is_some());
+    let offload = local_llm_active_offload_label();
+    let off_sfx = if offload.is_empty() {
+        String::new()
+    } else {
+        format!(" · {offload}")
+    };
     let llama_txt = match (b.llama_pid, b.llama_ram_mb) {
-        (Some(pid), Some(mb)) => format!("PID {pid} · {mb:.1} {unit}"),
-        (Some(pid), None) => format!("PID {pid}"),
+        (Some(pid), Some(mb)) => format!("PID {pid} · {mb:.1} {unit}{off_sfx}"),
+        (Some(pid), None) => format!("PID {pid}{off_sfx}"),
         (None, _) => if en { "Stopped".into() } else { "Остановлен".into() },
     };
     g.set_llama_status_text(llama_txt.into());

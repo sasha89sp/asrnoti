@@ -135,7 +135,11 @@ pub fn project_local_llm_to_ui(state: &AppState, ui: &MainWindow) {
         server_info: running
             .map(|(port, name)| {
                 let off = voicenote_infra::local_llm_active_offload_label();
-                if off.is_empty() { format!(":{port} · {name}") } else { format!(":{port} · {name} · {off}") }
+                if off.is_empty() || name.contains(&off) {
+                    format!(":{port} · {name}")
+                } else {
+                    format!(":{port} · {name} · {off}")
+                }
             })
             .unwrap_or_default()
             .into(),

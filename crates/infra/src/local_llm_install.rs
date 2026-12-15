@@ -12,8 +12,10 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::local_llm_devices::{probe_llama_devices, select_best_llama_device};
 use crate::local_llm_gpu::{
-    cleanup_old_llama_files, save_installed_backend_meta, select_install_plans_for_release,
+    cache_llama_devices_in_memory, cleanup_old_llama_files, has_cuda_runtime_dlls,
+    invalidate_gpu_probe_cache, save_installed_backend_meta, select_install_plans_for_release,
     LlamaInstallPlan,
 };
 use voicenote_core::LocalLlmGpuBackend;
@@ -73,6 +75,8 @@ where
     let stage_dir = bin_dir.join("_stage_llama_server");
     let mut seen_urls = HashSet::new();
 
+    let mut last_probe_err: Option<String> = None;
+
     for plan in candidates.into_iter().take(4) {
         if !seen_urls.insert(plan.main_url.clone()) {
             continue;
@@ -105,18 +109,38 @@ where
         on_progress(94);
         fs::create_dir_all(&bin_dir).map_err(|e| SttError::EngineFailure(e.to_string()))?;
         cleanup_old_llama_files(&bin_dir);
+        invalidate_gpu_probe_cache();
         if copy_llama_server_flat(&stage_dir, &bin_dir)? {
-            save_installed_backend_meta(&bin_dir, &plan);
             let _ = fs::remove_dir_all(&stage_dir);
             let final_exe = bin_dir.join("llama-server.exe");
             if final_exe.is_file() {
-                on_progress(100);
-                return Ok((final_exe, plan.backend_tag.to_string()));
+                if plan.backend_tag == "cuda" && !has_cuda_runtime_dlls(&bin_dir) {
+                    last_probe_err = Some(
+                        "В CUDA-сборке не обнаружены cudart/cublas DLL.".into(),
+                    );
+                    continue;
+                }
+                match probe_llama_devices(models_dir) {
+                    Ok(devs) => {
+                        let best = select_best_llama_device(&devs, plan.backend_tag, backend);
+                        save_installed_backend_meta(&bin_dir, &plan, &devs, best.as_ref());
+                        cache_llama_devices_in_memory(models_dir, devs);
+                        on_progress(100);
+                        return Ok((final_exe, plan.backend_tag.to_string()));
+                    }
+                    Err(e) => {
+                        last_probe_err = Some(e);
+                        continue;
+                    }
+                }
             }
         }
         let _ = fs::remove_dir_all(&stage_dir);
     }
 
+    if let Some(err) = last_probe_err {
+        return Err(SttError::EngineFailure(err));
+    }
     Err(SttError::EngineFailure(
         "В архивах llama.cpp не найден llama-server.exe. Положите его вручную в UserData/models/bin/."
             .into(),

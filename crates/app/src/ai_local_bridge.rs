@@ -3,7 +3,7 @@ use crate::model_download_workers::{spawn_gguf_download, spawn_llama_server_inst
 use crate::presenter::project_to_ui;
 use crate::state::AppState;
 use slint::{ComponentHandle, Weak};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use voicenote_core::{is_vision_capable_model, LocalLlmProvider};
@@ -84,7 +84,11 @@ pub fn sync_embedded_local_readiness(s: &mut AppState) {
             "Нет скачанных GGUF-моделей — скачайте любую модель ниже.".into();
     } else if let Some((port, running_name)) = local_llm_server_running_info() {
         let offload = voicenote_infra::local_llm_active_offload_label();
-        let suffix = if offload.is_empty() { String::new() } else { format!(" · {offload}") };
+        let suffix = if offload.is_empty() || running_name.contains(&offload) {
+            String::new()
+        } else {
+            format!(" · {offload}")
+        };
         s.ai_panel.local_status_tone = 0;
         s.ai_panel.local_status_text =
             format!("Встроенный llama-server запущен (:{port}) · {running_name}{suffix}");
@@ -96,13 +100,23 @@ pub fn sync_embedded_local_readiness(s: &mut AppState) {
     }
 }
 
+static GPU_BG_PROBE_STARTED: AtomicBool = AtomicBool::new(false);
+
 /// Checks readiness of the active local LLM backend (embedded `llama-server` + GGUF, or external Ollama/OpenAI).
 pub fn spawn_discover_local_models(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>) {
+    let mut probe_models_dir = None;
     let external_params = state.lock().ok().and_then(|mut s| {
         if !cfg!(target_os = "android")
             && s.config.local_llm.provider == LocalLlmProvider::EmbeddedLlamaServer
         {
             sync_embedded_local_readiness(&mut s);
+            let md = s.platform.paths().models_dir.clone();
+            if find_llama_server_binary(&md).is_some()
+                && !voicenote_infra::has_cached_device_probe(&md)
+                && !GPU_BG_PROBE_STARTED.swap(true, Ordering::Relaxed)
+            {
+                probe_models_dir = Some(md);
+            }
             return None;
         }
         s.ai_panel.local_status_tone = 1;
@@ -115,6 +129,22 @@ pub fn spawn_discover_local_models(state: &Arc<Mutex<AppState>>, weak: &Weak<Mai
         Some((ep, s.local_llm_api_key.clone(), s.config.gemini.proxy_url.clone()))
     });
     refresh(state, weak);
+    if let Some(md) = probe_models_dir {
+        let (st_p, w_p) = (state.clone(), weak.clone());
+        std::thread::spawn(move || {
+            let devs = voicenote_infra::probe_and_cache_llama_devices(&md);
+            if !devs.is_empty() {
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Ok(mut s) = st_p.lock() {
+                        sync_embedded_local_readiness(&mut s);
+                        if let Some(ui) = w_p.upgrade() {
+                            project_to_ui(&s, &ui);
+                        }
+                    }
+                });
+            }
+        });
+    }
     let Some((endpoint, api_key, proxy)) = external_params else {
         return;
     };

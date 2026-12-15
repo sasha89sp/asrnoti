@@ -89,14 +89,19 @@ pub fn bind_app_prefs_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     g.on_set_llm_gpu_backend(move |backend_key| {
         let backend = LocalLlmGpuBackend::from_key(backend_key.as_str());
         shutdown_local_llm_server();
+        let mut bg_probe_dir = None;
         if let Ok(mut s) = st.lock() {
             s.config.local_llm.gpu_backend = backend;
             let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
             if !cfg!(target_os = "android") && s.config.local_llm.provider == LocalLlmProvider::EmbeddedLlamaServer {
                 crate::ai_local_bridge::sync_embedded_local_readiness(&mut s);
             }
-            let installed = voicenote_infra::detect_installed_llama_backend(&s.platform.paths().models_dir);
-            let needs = voicenote_infra::needs_backend_reinstall(&s.platform.paths().models_dir, backend);
+            let md = s.platform.paths().models_dir.clone();
+            let installed = voicenote_infra::detect_installed_llama_backend(&md);
+            let needs = voicenote_infra::needs_backend_reinstall(&md, backend);
+            if installed != "none" && !voicenote_infra::has_cached_device_probe(&md) {
+                bg_probe_dir = Some(md);
+            }
             let msg = if needs {
                 format!("Режим {}: нажмите «Поставить под GPU» для загрузки CUDA/Vulkan-движка", backend.label_ru())
             } else if installed == "none" {
@@ -107,6 +112,25 @@ pub fn bind_app_prefs_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
             s.set_toast(msg, None);
         }
         refresh(&st, &w);
+        if let Some(md) = bg_probe_dir {
+            let (st_p, w_p) = (st.clone(), w.clone());
+            std::thread::spawn(move || {
+                if !voicenote_infra::probe_and_cache_llama_devices(&md).is_empty() {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Ok(mut s) = st_p.lock() {
+                            if !cfg!(target_os = "android")
+                                && s.config.local_llm.provider == LocalLlmProvider::EmbeddedLlamaServer
+                            {
+                                crate::ai_local_bridge::sync_embedded_local_readiness(&mut s);
+                            }
+                            if let Some(ui) = w_p.upgrade() {
+                                crate::presenter::project_to_ui(&s, &ui);
+                            }
+                        }
+                    });
+                }
+            });
+        }
     });
 
     let (st, w) = (state.clone(), weak.clone());
@@ -392,13 +416,19 @@ pub fn project_engine_badges_to_ui(state: &AppState, ui: &MainWindow) {
         LocalLlmUsageMode::Always => {
             let hw = if state.config.local_llm.provider == LocalLlmProvider::EmbeddedLlamaServer {
                 if server_running {
-                    let off = local_llm_active_offload_label();
-                    if off.contains("GPU") { " · GPU" } else { " · CPU" }
+                    let gpu = voicenote_infra::local_llm_active_gpu_short_name();
+                    if !gpu.is_empty() {
+                        format!(" · {gpu}")
+                    } else if local_llm_active_offload_label().contains("GPU") {
+                        " · GPU".to_string()
+                    } else {
+                        " · CPU".to_string()
+                    }
                 } else {
-                    ""
+                    String::new()
                 }
             } else {
-                " · API"
+                " · API".to_string()
             };
             (format!("{ai_pfx}: {short_llm}{hw}"), 1)
         }

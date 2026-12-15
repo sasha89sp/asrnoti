@@ -1,7 +1,13 @@
 use crate::local_llm_catalog::find_llama_server_binary;
-use crate::local_llm_gpu::detect_installed_llama_backend;
+use crate::local_llm_devices::{
+    last_nonempty_line, read_log_head, resolve_actual_offload_label,
+};
+use crate::local_llm_gpu::{
+    cached_or_saved_llama_devices, detect_installed_llama_backend, resolve_preferred_device_for_run,
+};
 use crate::stt::SttError;
 use reqwest::blocking::Client;
+use std::fs;
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -20,6 +26,7 @@ struct LlamaServerState {
     loaded_model_name: String,
     loaded_gpu_backend: LocalLlmGpuBackend,
     active_offload_label: String,
+    active_gpu_short: String,
     last_used: Instant,
 }
 
@@ -33,6 +40,7 @@ impl Default for LlamaServerState {
             loaded_model_name: String::new(),
             loaded_gpu_backend: LocalLlmGpuBackend::Auto,
             active_offload_label: String::new(),
+            active_gpu_short: String::new(),
             last_used: Instant::now(),
         }
     }
@@ -105,11 +113,23 @@ pub fn ensure_llama_server_running_with_mmproj(
     })?;
 
     let installed = detect_installed_llama_backend(models_dir);
-    let attempts: Vec<(&'static str, &'static str)> = match (gpu_backend, installed) {
-        (LocalLlmGpuBackend::Cpu, _) | (_, "cpu") => vec![("0", "CPU")],
-        (_, "cuda") => vec![("99", "GPU CUDA"), ("24", "GPU CUDA (24 сл.)"), ("0", "CPU (откат)")],
-        (_, "vulkan") => vec![("99", "GPU Vulkan"), ("24", "GPU Vulkan (24 сл.)"), ("0", "CPU (откат)")],
-        _ => vec![("0", "CPU")],
+    let preferred_dev = resolve_preferred_device_for_run(models_dir, gpu_backend);
+    let known_devs = cached_or_saved_llama_devices(models_dir);
+    let dev_id = preferred_dev.as_ref().map(|d| d.id.as_str());
+
+    let attempts: Vec<(&'static str, Option<&str>, &'static str)> = match (gpu_backend, installed) {
+        (LocalLlmGpuBackend::Cpu, _) | (_, "cpu") => vec![("0", None, "CPU")],
+        (_, "cuda") => vec![
+            ("99", dev_id, "GPU CUDA"),
+            ("24", dev_id, "GPU CUDA"),
+            ("0", None, "CPU (откат)"),
+        ],
+        (_, "vulkan") => vec![
+            ("99", dev_id, "GPU Vulkan"),
+            ("24", dev_id, "GPU Vulkan"),
+            ("0", None, "CPU (откат)"),
+        ],
+        _ => vec![("0", None, "CPU")],
     };
 
     let ctx_arg = ctx_tokens.clamp(1024, 16384).to_string();
@@ -117,11 +137,48 @@ pub fn ensure_llama_server_running_with_mmproj(
         .map(|n| (n.get() / 2).clamp(2, 8))
         .unwrap_or(4)
         .to_string();
+    let log_path = binary
+        .parent()
+        .unwrap_or(models_dir)
+        .join("llama-server.log");
 
     let mut last_err = SttError::EngineFailure("Не удалось запустить llama-server.".into());
-    for (ngl, label) in attempts {
-        match try_spawn_llama_attempt(&binary, gguf_path, mmproj_path, &ctx_arg, &threads, ngl) {
+    for (ngl, req_dev, base_label) in attempts {
+        let spawn_res = try_spawn_llama_attempt(
+            &binary,
+            gguf_path,
+            mmproj_path,
+            &ctx_arg,
+            &threads,
+            ngl,
+            req_dev,
+            &log_path,
+        );
+        let spawn_res = match spawn_res {
+            Err(LlamaAttemptError::UnknownDeviceFlag) if req_dev.is_some() => {
+                try_spawn_llama_attempt(
+                    &binary,
+                    gguf_path,
+                    mmproj_path,
+                    &ctx_arg,
+                    &threads,
+                    ngl,
+                    None,
+                    &log_path,
+                )
+            }
+            other => other,
+        };
+
+        match spawn_res {
             Ok((child, port)) => {
+                let (actual_label, actual_gpu_short) = resolve_actual_offload_label(
+                    &log_path,
+                    ngl,
+                    base_label,
+                    preferred_dev.as_ref(),
+                    &known_devs,
+                );
                 let mut guard = server_lock().lock().unwrap_or_else(|p| p.into_inner());
                 stop_child_locked(&mut guard);
                 guard.child = Some(child);
@@ -130,11 +187,15 @@ pub fn ensure_llama_server_running_with_mmproj(
                 guard.loaded_mmproj_path = mmproj_path_str;
                 guard.loaded_model_name = model_name.clone();
                 guard.loaded_gpu_backend = gpu_backend;
-                guard.active_offload_label = label.to_string();
+                guard.active_offload_label = actual_label;
+                guard.active_gpu_short = actual_gpu_short;
                 guard.last_used = Instant::now();
                 return Ok((format!("http://127.0.0.1:{port}/v1"), model_name));
             }
-            Err(err) => {
+            Err(LlamaAttemptError::UnknownDeviceFlag) => {
+                last_err = SttError::EngineFailure("llama-server не распознал флаг --device.".into());
+            }
+            Err(LlamaAttemptError::Fatal(err)) => {
                 last_err = err;
             }
         }
@@ -142,6 +203,12 @@ pub fn ensure_llama_server_running_with_mmproj(
     Err(last_err)
 }
 
+enum LlamaAttemptError {
+    UnknownDeviceFlag,
+    Fatal(SttError),
+}
+
+#[allow(clippy::too_many_arguments)]
 fn try_spawn_llama_attempt(
     binary: &Path,
     gguf_path: &Path,
@@ -149,12 +216,17 @@ fn try_spawn_llama_attempt(
     ctx_arg: &str,
     threads: &str,
     ngl_arg: &str,
-) -> Result<(Child, u16), SttError> {
-    let listener = TcpListener::bind("127.0.0.1:0")
-        .map_err(|e| SttError::EngineFailure(format!("Не удалось выделить локальный порт: {e}")))?;
+    device_id: Option<&str>,
+    log_path: &Path,
+) -> Result<(Child, u16), LlamaAttemptError> {
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| {
+        LlamaAttemptError::Fatal(SttError::EngineFailure(format!(
+            "Не удалось выделить локальный порт: {e}"
+        )))
+    })?;
     let port = listener
         .local_addr()
-        .map_err(|e| SttError::EngineFailure(e.to_string()))?
+        .map_err(|e| LlamaAttemptError::Fatal(SttError::EngineFailure(e.to_string())))?
         .port();
     drop(listener);
 
@@ -166,6 +238,11 @@ fn try_spawn_llama_attempt(
     if let Some(mp) = mmproj_path {
         cmd.arg("--mmproj").arg(mp);
     }
+    if let Some(dev) = device_id {
+        if ngl_arg != "0" {
+            cmd.arg("--device").arg(dev);
+        }
+    }
     cmd.arg("-ngl")
         .arg(ngl_arg)
         .arg("--host")
@@ -176,12 +253,24 @@ fn try_spawn_llama_attempt(
         .arg(ctx_arg)
         .arg("-t")
         .arg(threads)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stdin(Stdio::null());
+
+    if let Ok(log_file) = fs::File::create(log_path) {
+        if let Ok(err_file) = log_file.try_clone() {
+            cmd.stdout(Stdio::from(log_file));
+            cmd.stderr(Stdio::from(err_file));
+        } else {
+            cmd.stdout(Stdio::null()).stderr(Stdio::from(log_file));
+        }
+    } else {
+        cmd.stdout(Stdio::null()).stderr(Stdio::null());
+    }
 
     let mut child = cmd.spawn().map_err(|e| {
-        SttError::EngineFailure(format!("Ошибка запуска {}: {e}", binary.display()))
+        LlamaAttemptError::Fatal(SttError::EngineFailure(format!(
+            "Ошибка запуска {}: {e}",
+            binary.display()
+        )))
     })?;
 
     let health_client = Client::builder()
@@ -189,7 +278,7 @@ fn try_spawn_llama_attempt(
         .timeout(Duration::from_secs(3))
         .no_proxy()
         .build()
-        .map_err(|e| SttError::EngineFailure(e.to_string()))?;
+        .map_err(|e| LlamaAttemptError::Fatal(SttError::EngineFailure(e.to_string())))?;
 
     let health_url = format!("http://127.0.0.1:{port}/health");
     let models_url = format!("http://127.0.0.1:{port}/v1/models");
@@ -198,16 +287,32 @@ fn try_spawn_llama_attempt(
     while Instant::now() < deadline {
         match child.try_wait() {
             Ok(Some(status)) => {
-                return Err(SttError::EngineFailure(format!(
-                    "llama-server завершился при запуске (код {:?}, -ngl {ngl_arg}). Проверьте файл GGUF, VRAM и ОЗУ.",
+                let log_text = read_log_head(log_path);
+                let low = log_text.to_ascii_lowercase();
+                if device_id.is_some()
+                    && (low.contains("unknown argument") || low.contains("invalid argument"))
+                    && low.contains("device")
+                {
+                    return Err(LlamaAttemptError::UnknownDeviceFlag);
+                }
+                let detail = last_nonempty_line(&log_text).unwrap_or_default();
+                let suffix = if detail.is_empty() {
+                    String::new()
+                } else {
+                    format!(" Детали: {detail}")
+                };
+                return Err(LlamaAttemptError::Fatal(SttError::EngineFailure(format!(
+                    "llama-server завершился при запуске (код {:?}, -ngl {ngl_arg}). Проверьте файл GGUF, VRAM и ОЗУ.{suffix}",
                     status.code()
-                )));
+                ))));
             }
             Ok(None) => {}
             Err(e) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(SttError::EngineFailure(e.to_string()));
+                return Err(LlamaAttemptError::Fatal(SttError::EngineFailure(
+                    e.to_string(),
+                )));
             }
         }
         let health_ok = health_client
@@ -229,9 +334,9 @@ fn try_spawn_llama_attempt(
 
     let _ = child.kill();
     let _ = child.wait();
-    Err(SttError::EngineFailure(
+    Err(LlamaAttemptError::Fatal(SttError::EngineFailure(
         "Таймаут запуска llama-server (модель не ответила за 40 с).".into(),
-    ))
+    )))
 }
 
 /// Stops idle `llama-server` process after `idle_unload_secs` inactivity to free RAM/VRAM.
@@ -288,6 +393,20 @@ pub fn local_llm_active_offload_label() -> String {
     guard.active_offload_label.clone()
 }
 
+pub fn local_llm_active_gpu_short_name() -> String {
+    let mut guard = server_lock().lock().unwrap_or_else(|p| p.into_inner());
+    let alive = guard
+        .child
+        .as_mut()
+        .map(|c| matches!(c.try_wait(), Ok(None)))
+        .unwrap_or(false);
+    if !alive {
+        clear_server_meta_locked(&mut guard);
+        return String::new();
+    }
+    guard.active_gpu_short.clone()
+}
+
 /// Returns the OS process ID of the embedded `llama-server` child if currently alive.
 pub fn local_llm_server_pid() -> Option<u32> {
     let mut guard = server_lock().lock().unwrap_or_else(|p| p.into_inner());
@@ -307,6 +426,7 @@ fn clear_server_meta_locked(state: &mut LlamaServerState) {
     state.loaded_mmproj_path.clear();
     state.loaded_model_name.clear();
     state.active_offload_label.clear();
+    state.active_gpu_short.clear();
 }
 
 /// Cleanly stops any active embedded `llama-server` process.
@@ -324,6 +444,8 @@ fn stop_child_locked(state: &mut LlamaServerState) {
     state.loaded_model_path.clear();
     state.loaded_mmproj_path.clear();
     state.loaded_model_name.clear();
+    state.active_offload_label.clear();
+    state.active_gpu_short.clear();
 }
 
 fn new_silent_llama_cmd(binary: &Path) -> Command {

@@ -194,10 +194,18 @@ pub fn spawn_llama_server_install(
                         s.local_llm_ui.state = 0;
                         s.local_llm_ui.test_status.clear();
                     }
-                    let tag_lbl = match tag.as_str() {
-                        "cuda" => "NVIDIA CUDA GPU",
-                        "vulkan" => "Vulkan GPU",
-                        _ => "CPU",
+                    let badge = voicenote_infra::describe_installed_backend_badge(
+                        &s.platform.paths().models_dir,
+                        s.config.local_llm.gpu_backend,
+                    );
+                    let tag_lbl = if !badge.is_empty() && !badge.starts_with("Не ") {
+                        badge
+                    } else {
+                        match tag.as_str() {
+                            "cuda" => "NVIDIA CUDA GPU".into(),
+                            "vulkan" => "Vulkan GPU".into(),
+                            _ => "CPU".into(),
+                        }
                     };
                     let msg = format!("llama-server.exe установлен ({tag_lbl}) в UserData/models/bin/");
                     crate::ai_local_bridge::sync_embedded_local_readiness(&mut s);

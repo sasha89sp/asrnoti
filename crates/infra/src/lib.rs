@@ -22,9 +22,11 @@ pub mod joplin_io;
 pub mod joplin_raw;
 pub mod local_llm_catalog;
 pub mod local_llm_client;
+pub mod local_llm_devices;
 pub mod local_llm_discover;
 pub mod local_llm_gpu;
 pub mod local_llm_install;
+pub mod local_llm_plans;
 pub mod local_llm_server;
 pub mod local_stt;
 pub mod local_stt_install;
@@ -121,17 +123,19 @@ pub use local_llm_client::{
     resolve_llm_target, run_local_llm_assistant_turn, summarize_notes_local_llm,
     test_local_llm_connection,
 };
+pub use local_llm_devices::LlamaGpuDevice;
 pub use local_llm_gpu::{
-    describe_installed_backend_badge, detect_installed_llama_backend, has_nvidia_gpu_windows,
-    needs_backend_reinstall,
+    cached_or_saved_llama_devices, describe_installed_backend_badge, detect_installed_llama_backend,
+    has_cached_device_probe, has_nvidia_gpu_windows, needs_backend_reinstall,
+    probe_and_cache_llama_devices,
 };
 pub use local_llm_install::{
     delete_gguf_model, download_gguf_model, download_gguf_with_mmproj,
     install_windows_llama_server, install_windows_llama_server_for_backend,
 };
 pub use local_llm_server::{
-    local_llm_active_offload_label, local_llm_server_pid, local_llm_server_running_info,
-    shutdown_local_llm_server, tick_local_llm_idle_unload,
+    local_llm_active_gpu_short_name, local_llm_active_offload_label, local_llm_server_pid,
+    local_llm_server_running_info, shutdown_local_llm_server, tick_local_llm_idle_unload,
 };
 pub use local_stt::{has_runtime_binary_for_engine, run_local_offline_stt, LocalTranscript};
 pub use local_stt_install::install_windows_runtime_binary;

@@ -1,11 +1,17 @@
 use crate::local_llm_catalog::find_llama_server_binary;
+use crate::local_llm_devices::{
+    probe_llama_devices, select_best_llama_device, LlamaGpuDevice,
+};
+pub use crate::local_llm_plans::{select_install_plans_for_release, LlamaInstallPlan};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use voicenote_core::LocalLlmGpuBackend;
 
 const BACKEND_META_FILE: &str = "llama_backend.json";
+
+static GPU_PROBE_CACHE: OnceLock<Mutex<Option<(PathBuf, Vec<LlamaGpuDevice>)>>> = OnceLock::new();
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LlamaBackendMeta {
@@ -13,15 +19,12 @@ pub struct LlamaBackendMeta {
     pub asset_name: String,
     #[serde(default)]
     pub extra_asset_name: String,
-}
-
-#[derive(Debug, Clone)]
-pub struct LlamaInstallPlan {
-    pub backend_tag: &'static str,
-    pub main_name: String,
-    pub main_url: String,
-    pub extra_name: Option<String>,
-    pub extra_url: Option<String>,
+    #[serde(default)]
+    pub devices: Vec<LlamaGpuDevice>,
+    #[serde(default)]
+    pub preferred_device_id: String,
+    #[serde(default)]
+    pub preferred_gpu_name: String,
 }
 
 /// Fast zero-subprocess check on Windows for NVIDIA CUDA driver (`nvcuda.dll`).
@@ -109,11 +112,148 @@ pub fn detect_installed_llama_backend(models_dir: &Path) -> &'static str {
     "cpu"
 }
 
-pub fn save_installed_backend_meta(bin_dir: &Path, plan: &LlamaInstallPlan) {
+/// Checks whether CUDA runtime DLLs (`cudart64_*.dll` / `cublas64_*.dll`) exist in `bin_dir`
+/// or via system `CUDA_PATH`. Prevents false-positive CUDA readiness when `cudart` was missing.
+pub fn has_cuda_runtime_dlls(bin_dir: &Path) -> bool {
+    if let Ok(entries) = fs::read_dir(bin_dir) {
+        let mut has_cudart = false;
+        let mut has_cublas = false;
+        for entry in entries.flatten() {
+            let low = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if low.starts_with("cudart") && low.ends_with(".dll") {
+                has_cudart = true;
+            } else if low.starts_with("cublas") && low.ends_with(".dll") {
+                has_cublas = true;
+            }
+        }
+        if has_cudart && has_cublas {
+            return true;
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(cuda_path) = std::env::var_os("CUDA_PATH") {
+            if Path::new(&cuda_path).join("bin").is_dir() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub fn is_cuda_runtime_complete(models_dir: &Path) -> bool {
+    let Some(exe) = find_llama_server_binary(models_dir) else {
+        return false;
+    };
+    let bin_dir = exe.parent().unwrap_or(models_dir);
+    has_cuda_runtime_dlls(bin_dir)
+}
+
+pub fn invalidate_gpu_probe_cache() {
+    if let Some(lock) = GPU_PROBE_CACHE.get() {
+        if let Ok(mut guard) = lock.lock() {
+            *guard = None;
+        }
+    }
+}
+
+pub fn cache_llama_devices_in_memory(models_dir: &Path, devs: Vec<LlamaGpuDevice>) {
+    let bin_dir = models_dir.join("bin");
+    let cache = GPU_PROBE_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((bin_dir, devs));
+    }
+}
+
+pub fn cached_or_saved_llama_devices(models_dir: &Path) -> Vec<LlamaGpuDevice> {
+    let bin_dir = models_dir.join("bin");
+    let cache = GPU_PROBE_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(guard) = cache.lock() {
+        if let Some((ref dir, ref devs)) = *guard {
+            if dir == &bin_dir {
+                return devs.clone();
+            }
+        }
+    }
+    let meta_path = bin_dir.join(BACKEND_META_FILE);
+    if let Ok(raw) = fs::read_to_string(meta_path) {
+        if let Ok(meta) = serde_json::from_str::<LlamaBackendMeta>(&raw) {
+            if !meta.devices.is_empty() {
+                return meta.devices;
+            }
+        }
+    }
+    Vec::new()
+}
+
+pub fn has_cached_device_probe(models_dir: &Path) -> bool {
+    !cached_or_saved_llama_devices(models_dir).is_empty()
+}
+
+pub fn probe_and_cache_llama_devices(models_dir: &Path) -> Vec<LlamaGpuDevice> {
+    let devs = probe_llama_devices(models_dir).unwrap_or_default();
+    if devs.is_empty() {
+        return devs;
+    }
+    let bin_dir = models_dir.join("bin");
+    let cache = GPU_PROBE_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((bin_dir.clone(), devs.clone()));
+    }
+    let installed = detect_installed_llama_backend(models_dir);
+    let best = select_best_llama_device(&devs, installed, LocalLlmGpuBackend::Auto);
+    save_devices_into_meta(&bin_dir, &devs, best.as_ref());
+    devs
+}
+
+pub fn resolve_preferred_device_for_run(
+    models_dir: &Path,
+    pref: LocalLlmGpuBackend,
+) -> Option<LlamaGpuDevice> {
+    let installed = detect_installed_llama_backend(models_dir);
+    if pref == LocalLlmGpuBackend::Cpu || installed == "cpu" || installed == "none" {
+        return None;
+    }
+    let mut devs = cached_or_saved_llama_devices(models_dir);
+    if devs.is_empty() {
+        devs = probe_and_cache_llama_devices(models_dir);
+    }
+    select_best_llama_device(&devs, installed, pref)
+}
+
+fn save_devices_into_meta(
+    bin_dir: &Path,
+    devices: &[LlamaGpuDevice],
+    best: Option<&LlamaGpuDevice>,
+) {
+    let meta_path = bin_dir.join(BACKEND_META_FILE);
+    let mut meta = fs::read_to_string(&meta_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<LlamaBackendMeta>(&raw).ok())
+        .unwrap_or_default();
+    meta.devices = devices.to_vec();
+    if let Some(d) = best {
+        meta.preferred_device_id = d.id.clone();
+        meta.preferred_gpu_name = d.short_name.clone();
+    }
+    if let Ok(json) = serde_json::to_string_pretty(&meta) {
+        let _ = fs::write(meta_path, json);
+    }
+}
+
+pub fn save_installed_backend_meta(
+    bin_dir: &Path,
+    plan: &LlamaInstallPlan,
+    devices: &[LlamaGpuDevice],
+    best: Option<&LlamaGpuDevice>,
+) {
     let meta = LlamaBackendMeta {
         installed_backend: plan.backend_tag.to_string(),
         asset_name: plan.main_name.clone(),
         extra_asset_name: plan.extra_name.clone().unwrap_or_default(),
+        devices: devices.to_vec(),
+        preferred_device_id: best.map(|d| d.id.clone()).unwrap_or_default(),
+        preferred_gpu_name: best.map(|d| d.short_name.clone()).unwrap_or_default(),
     };
     if let Ok(json) = serde_json::to_string_pretty(&meta) {
         let _ = fs::write(bin_dir.join(BACKEND_META_FILE), json);
@@ -159,12 +299,14 @@ pub fn needs_backend_reinstall(models_dir: &Path, pref: LocalLlmGpuBackend) -> b
     if installed == "none" {
         return false;
     }
+    let broken_cuda = installed == "cuda" && !is_cuda_runtime_complete(models_dir);
     match pref {
-        LocalLlmGpuBackend::Cuda => installed != "cuda",
+        LocalLlmGpuBackend::Cuda => installed != "cuda" || broken_cuda,
         LocalLlmGpuBackend::Vulkan => installed != "vulkan",
         LocalLlmGpuBackend::Cpu => false, // CPU mode runs with -ngl 0 on any build
         LocalLlmGpuBackend::Auto => {
-            (has_nvidia_gpu_windows() && installed == "cpu")
+            broken_cuda
+                || (has_nvidia_gpu_windows() && installed == "cpu")
                 || (!has_nvidia_gpu_windows() && has_vulkan_windows() && installed == "cpu")
         }
     }
@@ -179,185 +321,41 @@ pub fn describe_installed_backend_badge(models_dir: &Path, pref: LocalLlmGpuBack
             _ => "Не установлен".into(),
         };
     }
+    if installed == "cuda" && pref != LocalLlmGpuBackend::Cpu && !is_cuda_runtime_complete(models_dir) {
+        return "CUDA DLL неполные (нет cudart/cublas) — нажмите «Поставить под GPU»".into();
+    }
+    let devs = cached_or_saved_llama_devices(models_dir);
+    let chosen = select_best_llama_device(&devs, installed, pref);
+    let gpu_suffix = chosen
+        .as_ref()
+        .map(|d| {
+            if d.is_integrated {
+                format!(" · {} (встройка)", d.short_name)
+            } else {
+                format!(" · {}", d.short_name)
+            }
+        })
+        .unwrap_or_default();
+
     match (pref, installed) {
         (LocalLlmGpuBackend::Cpu, _) => "Режим CPU (-ngl 0)".into(),
-        (LocalLlmGpuBackend::Cuda, "cuda") => "GPU · NVIDIA CUDA готов".into(),
+        (LocalLlmGpuBackend::Cuda, "cuda") => format!("GPU · NVIDIA CUDA готов{gpu_suffix}"),
         (LocalLlmGpuBackend::Cuda, other) => {
-            format!("На диске: {} — нажмите «Переустановить под CUDA»", other.to_uppercase())
+            format!("На диске: {} — нажмите «Поставить под GPU» для CUDA", other.to_uppercase())
         }
-        (LocalLlmGpuBackend::Vulkan, "vulkan") => "GPU · Vulkan готов".into(),
+        (LocalLlmGpuBackend::Vulkan, "vulkan") => format!("GPU · Vulkan готов{gpu_suffix}"),
         (LocalLlmGpuBackend::Vulkan, other) => {
-            format!("На диске: {} — нажмите «Переустановить под Vulkan»", other.to_uppercase())
+            format!("На диске: {} — нажмите «Поставить под GPU» для Vulkan", other.to_uppercase())
         }
-        (LocalLlmGpuBackend::Auto, "cuda") => "Авто: GPU NVIDIA CUDA".into(),
-        (LocalLlmGpuBackend::Auto, "vulkan") => "Авто: GPU Vulkan".into(),
+        (LocalLlmGpuBackend::Auto, "cuda") => format!("Авто: GPU NVIDIA CUDA{gpu_suffix}"),
+        (LocalLlmGpuBackend::Auto, "vulkan") => format!("Авто: GPU Vulkan{gpu_suffix}"),
         (LocalLlmGpuBackend::Auto, "cpu") => {
             if has_nvidia_gpu_windows() {
-                "Установлен CPU · нажмите «Обновить для GPU»".into()
+                "Установлен CPU · нажмите «Поставить под GPU»".into()
             } else {
                 "Режим CPU".into()
             }
         }
-        _ => format!("Бэкенд: {installed}"),
+        _ => format!("Бэкенд: {installed}{gpu_suffix}"),
     }
-}
-
-pub fn select_install_plans_for_release(
-    release: &Value,
-    pref: LocalLlmGpuBackend,
-) -> Vec<LlamaInstallPlan> {
-    let mut plans = Vec::new();
-    match pref {
-        LocalLlmGpuBackend::Cuda => {
-            if let Some(p) = find_cuda_plan(release) {
-                plans.push(p);
-            }
-        }
-        LocalLlmGpuBackend::Vulkan => {
-            if let Some(p) = find_vulkan_plan(release) {
-                plans.push(p);
-            }
-        }
-        LocalLlmGpuBackend::Cpu => {
-            if let Some(p) = find_cpu_plan(release) {
-                plans.push(p);
-            }
-        }
-        LocalLlmGpuBackend::Auto => {
-            if has_nvidia_gpu_windows() {
-                if let Some(p) = find_cuda_plan(release) {
-                    plans.push(p);
-                }
-            }
-            if let Some(p) = find_vulkan_plan(release) {
-                plans.push(p);
-            }
-            if let Some(p) = find_cpu_plan(release) {
-                plans.push(p);
-            }
-        }
-    }
-    plans
-}
-
-fn find_cuda_plan(release: &Value) -> Option<LlamaInstallPlan> {
-    let assets = release.get("assets")?.as_array()?;
-    let mut best_main: Option<(i32, String, String)> = None;
-    let mut cudarts: Vec<(String, String)> = Vec::new();
-
-    for asset in assets {
-        let orig = asset.get("name")?.as_str()?;
-        let url = asset.get("browser_download_url")?.as_str()?;
-        let low = orig.to_ascii_lowercase();
-        if !low.ends_with(".zip") || !low.contains("win") || !low.contains("x64") || low.contains("arm64") {
-            continue;
-        }
-        if !low.contains("cuda") {
-            continue;
-        }
-        if low.starts_with("cudart-") || low.contains("cudart-llama") {
-            cudarts.push((orig.to_string(), url.to_string()));
-            continue;
-        }
-        let score = if low.contains("cu12.4") || low.contains("cuda-12.4") {
-            100
-        } else if low.contains("cu12") || low.contains("cuda-12") {
-            90
-        } else {
-            75
-        };
-        if best_main.as_ref().map(|b| score > b.0).unwrap_or(true) {
-            best_main = Some((score, orig.to_string(), url.to_string()));
-        }
-    }
-
-    let (_, main_name, main_url) = best_main?;
-    let main_low = main_name.to_ascii_lowercase();
-    let paired = cudarts
-        .iter()
-        .find(|(n, _)| {
-            let nl = n.to_ascii_lowercase();
-            (main_low.contains("12.4") && nl.contains("12.4"))
-                || (main_low.contains("cu12") && nl.contains("cu12"))
-        })
-        .or_else(|| cudarts.first())
-        .cloned();
-
-    Some(LlamaInstallPlan {
-        backend_tag: "cuda",
-        main_name,
-        main_url,
-        extra_name: paired.as_ref().map(|(n, _)| n.clone()),
-        extra_url: paired.map(|(_, u)| u),
-    })
-}
-
-fn find_vulkan_plan(release: &Value) -> Option<LlamaInstallPlan> {
-    let assets = release.get("assets")?.as_array()?;
-    let mut best: Option<(i32, String, String)> = None;
-    for asset in assets {
-        let orig = asset.get("name")?.as_str()?;
-        let url = asset.get("browser_download_url")?.as_str()?;
-        let low = orig.to_ascii_lowercase();
-        if !low.ends_with(".zip") || !low.contains("win") || !low.contains("x64") || low.contains("arm64") {
-            continue;
-        }
-        if !low.contains("vulkan") {
-            continue;
-        }
-        let score = if low.contains("bin-win-vulkan-x64") { 100 } else { 80 };
-        if best.as_ref().map(|b| score > b.0).unwrap_or(true) {
-            best = Some((score, orig.to_string(), url.to_string()));
-        }
-    }
-    let (_, main_name, main_url) = best?;
-    Some(LlamaInstallPlan {
-        backend_tag: "vulkan",
-        main_name,
-        main_url,
-        extra_name: None,
-        extra_url: None,
-    })
-}
-
-fn find_cpu_plan(release: &Value) -> Option<LlamaInstallPlan> {
-    let assets = release.get("assets")?.as_array()?;
-    let mut best: Option<(i32, String, String)> = None;
-    for asset in assets {
-        let orig = asset.get("name")?.as_str()?;
-        let url = asset.get("browser_download_url")?.as_str()?;
-        let low = orig.to_ascii_lowercase();
-        if !low.ends_with(".zip") || !low.contains("win") || !low.contains("x64") {
-            continue;
-        }
-        if low.contains("arm64")
-            || low.contains("cuda")
-            || low.contains("vulkan")
-            || low.contains("sycl")
-            || low.contains("hip")
-            || low.starts_with("cudart-")
-        {
-            continue;
-        }
-        let score = if low.contains("bin-win-cpu-x64") {
-            100
-        } else if low.contains("bin-win-avx2-x64") {
-            95
-        } else if low.contains("bin-win") {
-            60
-        } else {
-            20
-        };
-        if best.as_ref().map(|b| score > b.0).unwrap_or(true) {
-            best = Some((score, orig.to_string(), url.to_string()));
-        }
-    }
-    let (_, main_name, main_url) = best?;
-    Some(LlamaInstallPlan {
-        backend_tag: "cpu",
-        main_name,
-        main_url,
-        extra_name: None,
-        extra_url: None,
-    })
 }
