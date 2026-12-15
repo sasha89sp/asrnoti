@@ -43,9 +43,9 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
             Event::Start(tag) => match tag {
                 Tag::Heading { level, .. } => {
                     heading_kind = Some(match level {
-                        HeadingLevel::H1 => PreviewBlockKind::Heading1,
-                        HeadingLevel::H2 => PreviewBlockKind::Heading2,
-                        _ => PreviewBlockKind::Heading3,
+                        HeadingLevel::H1 => PreviewBlockKind::H1,
+                        HeadingLevel::H2 => PreviewBlockKind::H2,
+                        _ => PreviewBlockKind::H3,
                     });
                     block_line = ev_line;
                     cur_spans.clear();
@@ -131,7 +131,7 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
             },
             Event::End(tag_end) => match tag_end {
                 TagEnd::Heading(_) => {
-                    let kind = heading_kind.take().unwrap_or(PreviewBlockKind::Heading3);
+                    let kind = heading_kind.take().unwrap_or(PreviewBlockKind::H3);
                     let spans = std::mem::take(&mut cur_spans);
                     if !spans_plain(&spans).trim().is_empty() {
                         out.push(make_block(kind, spans, false, block_line, String::new()));
@@ -444,7 +444,7 @@ fn emit_list_item(
             spans.insert(0, PreviewSpan { text: prefix, bold: false, italic: false, underline: false, strike: false });
         }
         if !spans_plain(&spans).trim().is_empty() {
-            out.push(make_block(PreviewBlockKind::Bullet, spans, false, line_index, String::new()));
+            out.push(make_block(PreviewBlockKind::BulletItem, spans, false, line_index, String::new()));
         }
     }
 }
@@ -485,7 +485,7 @@ mod tests {
     fn pulldown_parses_headings_tasks_code_tables_and_links() {
         let md = "# Заголовок\n\n- [x] Готово\n- [ ] Сделать\n\n| Товар | Сумма |\n| --- | --- |\n| Кофе | 250 |\n\n```rust\nlet x = 1;\n```\n\n[Ссылка](:/abc123)\n";
         let blocks = parse_preview_blocks_pulldown(md);
-        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::Heading1 && b.text == "Заголовок"));
+        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::H1 && b.text == "Заголовок"));
         assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TodoItem && b.checked && b.line_index == 2));
         assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TodoItem && !b.checked && b.line_index == 3));
         assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TableHeader && b.text.contains("Товар")));
