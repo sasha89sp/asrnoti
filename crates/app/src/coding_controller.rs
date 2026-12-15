@@ -259,8 +259,9 @@ pub fn bind_coding_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                     match res {
                         Ok(summary) => {
                             attach_github_log_to_context(&mut s, run_id, &run_title, summary);
-                            s.coding.status_text = format!("Лог Actions #{run_id} добавлен в контекст ИИ");
-                            s.set_toast(s.coding.status_text.clone(), None);
+                            let msg = format!("Лог Actions #{run_id} добавлен в контекст ИИ");
+                            s.coding.status_text = msg.clone();
+                            s.set_toast(msg, None);
                         }
                         Err(e) => {
                             s.coding.error_text = e;
@@ -327,9 +328,15 @@ fn bind_coding_preview_and_terminal_callbacks(
     let (st, w) = (state.clone(), weak.clone());
     g.on_copy_active_code_file(move || {
         if let Ok(mut s) = st.lock() {
-            if let Some(f) = s.coding.pending_plan.as_ref().and_then(|p| p.files.get(s.coding.selected_preview_idx)) {
-                let _ = copy_text_to_clipboard(&f.content);
-                s.set_toast(format!("Код {} скопирован", f.path), None);
+            if let Some((content, path)) = s
+                .coding
+                .pending_plan
+                .as_ref()
+                .and_then(|p| p.files.get(s.coding.selected_preview_idx))
+                .map(|f| (f.content.clone(), f.path.clone()))
+            {
+                let _ = copy_text_to_clipboard(&content);
+                s.set_toast(format!("Код {path} скопирован"), None);
             }
         }
         refresh(&st, &w);

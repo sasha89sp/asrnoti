@@ -1,14 +1,18 @@
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
+#[cfg(not(target_os = "android"))]
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
+#[cfg(not(target_os = "android"))]
 use std::time::{Duration, Instant};
 use voicenote_core::{
     is_ignored_workspace_rel_path, sanitize_rel_project_path, CodingFileAction, ProposedCodeFile,
 };
 
 const MAX_READ_BYTES: usize = 96 * 1024;
+#[cfg(not(target_os = "android"))]
 const MAX_CMD_OUTPUT_BYTES: usize = 16 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -211,7 +211,7 @@ pub fn build_coding_picker_items(s: &AppState, q: &str) -> Vec<AiPickerUiItem> {
             kind: "project".into(),
             title: format!("GH: {}", f.path).into(),
             subtitle: format!("GitHub {} · {} Б", s.config.ai_coding.github_repo, f.size).into(),
-            is_checked,
+            is_checked: checked,
         });
     }
     items
