@@ -1,8 +1,8 @@
 project: AsrQ
-version: 0.8.2
-current_step: 43
+version: 0.8.3
+current_step: 44
 step_status: completed
-last_updated: "2026-12-13"
+last_updated: "2026-12-15"
 
 completed_milestones:
   - id: step_1_foundation
@@ -334,14 +334,22 @@ completed_milestones:
       - "Статус-бар и Настройки: всплывающий EngineSwitcherPopover (engine_switcher_popover.slint, engine_popover_controller.rs) для смены STT/LLM и моделей в 1 клик; редизайн Настроек с 8-раздельной левой навигацией, живым поиском (settings-search-match), колонкой 860px, QuietDeleteButton, сворачиваемыми каталогами моделей и кнопкой «Установить (Python)» для Vosk"
       - "Ежедневные функции: вставка изображений из буфера обмена Ctrl+V как E2EE Joplin Resource res_<id>.enc (clipboard_image.rs, note_export_paste.rs, note_text_area.slint), чистый Rust-экспорт заметки в A4 PDF (note_pdf.rs, кнопка PDF в note_editor.slint) и живые результаты по ячейкам Таблиц в Ctrl+K (presenter_lists.rs, modal_controller.rs)"
 
+  - id: step_44_optional_engines_comrak_ironcalc_umya
+    title: "AsrQ v0.8.3: опциональные переключаемые движки Comrak (GFM), IronCalc (Excel-формулы) и umya-spreadsheet (импорт .xlsx со стилями)"
+    deliverables:
+      - "Версия 0.8.3 синхронизирована в Cargo.toml, android/app/build.gradle.kts (803), Slint UI, DECISIONS.md (ADR-028), CHANGELOG.md, ATLAS.md и HANDOFF.yaml"
+      - "Core (crates/core/src/engine_config.rs, config.rs, config_sync.rs, markdown_preview.rs): добавлены EnginesConfig (MarkdownPreviewEngine, TableFormulaEngine, ExcelImportEngine — все со встроенными/быстрыми движками по умолчанию и синхронизацией в PortableSyncConfig) и варианты PreviewBlockKind::{CodeBlock, TableHeader, TableRow}"
+      - "Infra (crates/infra/src/markdown_comrak.rs, table_ironcalc.rs, table_excel_umya.rs): реализованы GFM-парсер comrak (0.49, default-features = false), формульный движок ironcalc_base (0.9) с RU→EN трансляцией функций и разделителей и стилизованный импорт .xlsx через umya-spreadsheet (2.3) с безопасными фоллбэками"
+      - "UI & App (settings_engines_card.slint, settings_general.slint, settings_view.slint, note_preview.slint, app_prefs_state.slint, engine_popover_controller.rs, presenter_editor.rs, table_presenter.rs, table_*_controller.rs): добавлена карточка «Движки разбора и таблиц» в «Настройки → Внешний вид» с поиском, отрисовка блоков кода и Markdown-таблиц в предпросмотре и сквозная маршрутизация всех точек расчёта/импорта/предпросмотра"
+
 next_step:
-  id: ci_build_and_release_082
-  title: "Сборка и проверка AsrQ v0.8.2 через GitHub Actions"
+  id: ci_build_and_release_083
+  title: "Сборка и проверка AsrQ v0.8.3 через GitHub Actions"
   tasks:
-    - "Запушить изменения v0.8.2 и проверить сборку Windows .exe, Android .apk и macOS .zip в GitHub Actions"
-    - "Проверить новый экран Настроек, поповер STT/ИИ, умную дату/Alt+Enter в Таблицах, Ctrl+V изображений и экспорт заметки в PDF"
+    - "Запушить изменения v0.8.3 и проверить сборку Windows .exe, Android .apk и macOS .zip в GitHub Actions (включая comrak, ironcalc_base, umya-spreadsheet)"
+    - "Проверить переключение движков в «Настройки → Внешний вид → Движки разбора и таблиц» на реальных Markdown-таблицах, Excel-формулах и стилизованных .xlsx файлах"
 
 verification_notes:
-  - "Все этапы по Шаг 43 (v0.8.2) реализованы и синхронизированы между Core, Infra, Platform, App, Android Gradle, документацией и Slint UI."
-  - "Все файлы .rs, .slint и .kt проверены на соответствие лимиту <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, баланс скобок и согласованные колбэки."
+  - "Все этапы по Шаг 44 (v0.8.3) реализованы и синхронизированы между Core, Infra, Platform, App, Android Gradle, документацией и Slint UI."
+  - "Все файлы .rs, .slint и .kt проверены на соответствие лимиту <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, баланс скобок, pure callback и согласованные колбэки."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc, Android NDK и macOS SDK; финальная компиляция и прогон Rust-тестов выполняются в GitHub Actions ([ENV-001])."

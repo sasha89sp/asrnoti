@@ -11,8 +11,8 @@ android {
         applicationId = "app.asrq"
         minSdk = 26
         targetSdk = 35
-        versionCode = System.getenv("ASRQ_VERSION_CODE")?.toIntOrNull() ?: 802
-        versionName = System.getenv("ASRQ_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.8.2"
+        versionCode = System.getenv("ASRQ_VERSION_CODE")?.toIntOrNull() ?: 803
+        versionName = System.getenv("ASRQ_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.8.3"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

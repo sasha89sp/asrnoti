@@ -4,9 +4,10 @@ use chrono::{Local, TimeZone, Utc};
 use slint::{ModelRc, VecModel};
 use std::rc::Rc;
 use voicenote_core::{
-    compute_stats, extract_internal_links, extract_toc, parse_preview_blocks, Language,
-    MarkupLanguage, NoteVariant, PreviewBlockKind,
+    compute_stats, extract_internal_links, extract_toc, Language, MarkupLanguage, NoteVariant,
+    PreviewBlockKind,
 };
+use voicenote_infra::parse_preview_blocks_with_engine;
 use voicenote_ui::{
     InternalLinkItem, MainWindow, NoteTagChipItem, PreviewBlockItem, PreviewSpanItem,
     ResourceItem, RevisionItem, TocItem,
@@ -64,8 +65,9 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
         .collect();
     ui.set_selected_tags(ModelRc::from(Rc::new(VecModel::from(tag_chips))));
 
-    let blocks: Vec<PreviewBlockItem> = parse_preview_blocks(body, is_html)
-        .into_iter()
+    let blocks: Vec<PreviewBlockItem> =
+        parse_preview_blocks_with_engine(body, is_html, state.config.engines.markdown_preview)
+            .into_iter()
         .map(|b| {
             let span_items: Vec<PreviewSpanItem> = b
                 .spans
@@ -251,6 +253,9 @@ fn preview_kind_key(kind: PreviewBlockKind) -> &'static str {
         PreviewBlockKind::TodoItem => "todo",
         PreviewBlockKind::HorizontalRule => "hr",
         PreviewBlockKind::InternalLink => "link",
+        PreviewBlockKind::CodeBlock => "code",
+        PreviewBlockKind::TableHeader => "table_hdr",
+        PreviewBlockKind::TableRow => "table_row",
         PreviewBlockKind::Paragraph => "p",
     }
 }

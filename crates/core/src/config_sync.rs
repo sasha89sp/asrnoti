@@ -2,6 +2,7 @@ use crate::config::{
     AppConfig, AudioPolicyConfig, EditorFontSize, GeminiConfig, JoplinImportStrategy, Language,
     NotificationConfig, ThemeMode,
 };
+use crate::engine_config::EnginesConfig;
 use crate::local_llm_config::LocalLlmUsageMode;
 use serde::{Deserialize, Serialize};
 
@@ -54,6 +55,8 @@ pub struct PortableSyncConfig {
     pub github_update_repo: String,
     #[serde(default = "default_true")]
     pub github_update_include_prereleases: bool,
+    #[serde(default)]
+    pub engines: EnginesConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,6 +102,7 @@ impl AppConfig {
             webdav_backup_interval_hours: self.webdav.backup_interval_hours,
             github_update_repo: self.github_update_repo.clone(),
             github_update_include_prereleases: self.github_update_include_prereleases,
+            engines: self.engines,
         }
     }
 
@@ -132,6 +136,7 @@ impl AppConfig {
         self.webdav.backup_interval_hours = remote.webdav_backup_interval_hours;
         self.github_update_repo = remote.github_update_repo.clone();
         self.github_update_include_prereleases = remote.github_update_include_prereleases;
+        self.engines = remote.engines;
     }
 }
 

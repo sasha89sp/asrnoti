@@ -5,9 +5,9 @@ use chrono::Local;
 use slint::{ComponentHandle, Weak};
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
-    col_to_letters, delete_col, delete_row, evaluate_sheet, find_matches_in_sheet, format_cell_ref,
-    insert_col, insert_rows_bulk, normalize_ru_date_text, sort_sheet_rows, toggle_merge_range,
-    CellAlign, CellBorderStyle, CellNumberFormat, SheetSnapshot, MAX_TABLE_COLS,
+    col_to_letters, delete_col, delete_row, find_matches_in_sheet, format_cell_ref, insert_col,
+    insert_rows_bulk, normalize_ru_date_text, sort_sheet_rows, toggle_merge_range, CellAlign,
+    CellBorderStyle, CellNumberFormat, SheetSnapshot, MAX_TABLE_COLS,
 };
 use voicenote_ui::{MainWindow, TablesState};
 
@@ -415,7 +415,7 @@ pub fn bind_format_and_ops_cbs(
             let wb_id = s.tables.active_workbook_id.clone();
             let sh_id = s.tables.active_sheet_id.clone();
             let sheets = s.store.list_sheets(Some(&wb_id));
-            let eval = evaluate_sheet(&sheets, &sh_id);
+            let eval = voicenote_infra::evaluate_sheet_with_engine(&sheets, &sh_id, s.config.engines.table_formula);
             mutate_active_sheet(&mut s, true, |sh| sort_sheet_rows(sh, c, asc, &eval));
             s.tables.sort_state = Some((c, asc));
         }
@@ -436,7 +436,7 @@ pub fn bind_format_and_ops_cbs(
         if let (Ok(mut s), Some(ui)) = (st.lock(), w.upgrade()) {
             let q = ui.global::<TablesState>().get_find_query().to_string();
             let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
-            let eval = evaluate_sheet(&sheets, &s.tables.active_sheet_id);
+            let eval = voicenote_infra::evaluate_sheet_with_engine(&sheets, &s.tables.active_sheet_id, s.config.engines.table_formula);
             if let Some(sh) = sheets.iter().find(|x| x.id == s.tables.active_sheet_id) {
                 let hits = find_matches_in_sheet(sh, &eval, &q);
                 if hits.is_empty() {

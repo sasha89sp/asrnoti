@@ -11,6 +11,9 @@ pub enum PreviewBlockKind {
     TodoItem,
     HorizontalRule,
     InternalLink,
+    CodeBlock,
+    TableHeader,
+    TableRow,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

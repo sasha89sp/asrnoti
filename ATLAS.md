@@ -9,7 +9,7 @@
 - `HANDOFF.yaml` — текущий статус этапов и следующий шаг.
 - `BUGS.md` — известные ограничения ОС и открытые баги.
 - `CHANGELOG.md` — единая история версий (вшивается в бинарник).
-- `Cargo.toml` — корневой манифест Cargo Workspace (5 крейтов, `v0.8.2`).
+- `Cargo.toml` — корневой манифест Cargo Workspace (5 крейтов, `v0.8.3`).
 - `.cargo/config.toml` — флаги сборки SQLite (`LIBSQLITE3_FLAGS = "-DSQLITE_ENABLE_FTS5"`) для Windows и Android NDK.
 - `.github/workflows/build-windows.yml` — standalone CI-сборка Windows `AsrQ-windows-x64.exe` и `checksums.txt`.
 - `.github/workflows/build-android.yml` — единый CI-конвейер AsrQ (Windows `.exe`, Android `.apk`, macOS `AsrQ-macos.zip`) и публикация GitHub Releases с `checksums.txt`.
@@ -20,9 +20,10 @@
 - `crates/core/src/models.rs` — модели Joplin (`Notebook`, `Note`, `Resource`, `NoteRevision`, `SttJob`, генератор 32-символьных ID, повторы `daily`/`weekly`/`monthly`/`yearly`).
 - `crates/core/src/config.rs` — структура настроек `AppConfig` (дефолтный блокнот задач, уведомления, разделение задач, компактный вид ленты, хоткеи включая диктовку в буфер + Push-to-Talk, автовставка и срок хранения истории диктовок), пресеты Gemini/WebDAV/STT, темы, акцент и ширины панелей.
 - `crates/core/src/config_sync.rs` — переносимые настройки `PortableSyncConfig`, привязка `config_rev` + `device_id` и детерминированное слияние при синхронизации.
+- `crates/core/src/engine_config.rs` — перечисления и конфигурация опциональных движков (`MarkdownPreviewEngine`, `TableFormulaEngine`, `ExcelImportEngine`, `EnginesConfig`).
 - `crates/core/src/events.rs` — шина команд и событий (`AppCommand`, `AppEvent`, `ScopeFilter` включая `DictationHistory`, `SortOrder`).
 - `crates/core/src/markdown.rs` — форматирование (`**`, `*`, `<u>`, `~~`), оглавление (TOC), автопродолжение списков, Undo/Redo, ссылки `:/<id>`, статистика слов.
-- `crates/core/src/markdown_preview.rs` — чистый парсер встроенных стилей и блоков Markdown (`PreviewSpan`, `PreviewBlock`) для нативного предпросмотра.
+- `crates/core/src/markdown_preview.rs` — чистый парсер встроенных стилей и блоков Markdown (`PreviewSpan`, `PreviewBlock`, включая `CodeBlock`, `TableHeader`, `TableRow`) для нативного предпросмотра.
 - `crates/core/src/sync_merge.rs` — детерминированное слияние по `rev`/`seq`, детекция конфликтов и стратегии импорта Joplin.
 - `crates/core/src/audio_policy.rs` — фильтры тишины, случайных нажатий (< 0.8 с), кодовой фразы, лимита длительности и метаданные потокового восстановления.
 - `crates/core/src/integrity.rs` — детерминированный расчёт контрольной сводки базы (`IntegritySummary`: активные заметки/задачи/блокноты/вложения, нормализованные символы `\r\n` → `\n`, отпечаток `SHA-256` `#HASH`).
@@ -72,6 +73,9 @@
 - `crates/infra/src/local_llm_client.rs` — OpenAI-совместимый `/v1/chat/completions` клиент (встроенный `llama-server`, LAN IP Ollama / LM Studio, тест, пост-редактура транскрипта `refine_local_stt_with_llm`, извлечение задач, сводки и ИИ-помощник).
 - `crates/infra/src/stt_manager.rs` — менеджер офлайн-моделей `UserData/models/` и гибридный маршрутизатор `route_transcription_with_local_llm` (`Gemini API` → `Local STT` → `Local LLM`).
 - `crates/infra/src/sqlite_tables.rs`, `sqlite_history.rs`, `sqlite_ai_studio.rs`, `sqlite_global_search.rs`, `table_sync.rs`, `table_excel.rs`, `table_pdf.rs`, `ai_panel.rs`, `ai_response_clean.rs`, `ai_studio_media.rs`, `ai_studio_stream.rs` — `zlib`-хранилище таблиц, профилей ИИ, персистентной 80-шаговой истории и диалогов/настроек/команд ИИ-Студии (V4) в SQLite/SQLCipher + FTS5 `table_cells_fts`, единый глобальный поиск, постраничная WebDAV-синхронизация листов и `★` команд, импорт/экспорт Excel `.xlsx`/`.csv`, чистый Rust-экспорт `.pdf`, очистка `<think>`/восстановление JSON (`ai_response_clean.rs`), реальный SSE/NDJSON-стриминг Gemini/Ollama/OpenAI (автопоиск `/api/tags`, `/v1/models`, 1-клик `/api/pull`) и сжатие фото до 1600px JPEG + SHA-256 кэш + E2EE офлайн-очередь.
+- `crates/infra/src/markdown_comrak.rs` — опциональный GFM-парсер предпросмотра заметок на базе `comrak` (таблицы, блоки кода, вложенные списки, чекбоксы с номерами строк, ссылки `:/<id>`) с диспетчером `parse_preview_blocks_with_engine`.
+- `crates/infra/src/table_ironcalc.rs` — опциональный вычислитель формул таблиц на `ironcalc_base` (180+ Excel-функций) с транслятором `RU→EN`, нормализацией `;`/запятых и безопасным фоллбэком.
+- `crates/infra/src/table_excel_umya.rs` — опциональный импорт `.xlsx` через `umya-spreadsheet` с переносом цветов, шрифтов, выравнивания, переноса, границ, объединений и ширины столбцов (`import_excel_or_csv_with_engine`).
 - `crates/infra/src/note_pdf.rs` — чистый Rust-экспорт заметки в многостраничный A4 Portrait PDF 1.4 (заголовок, метаданные/теги, Markdown-заголовки, чекбоксы, списки, цитаты и нумерация страниц).
 - `crates/infra/src/self_update.rs` — HTTP-проверка GitHub Releases (`/releases?per_page=15`, стабильные + `dev-latest`), загрузка артефактов обновления с прогрессом и обязательной проверкой `SHA-256` по `checksums.txt`.
 
@@ -133,9 +137,10 @@
 - `crates/ui/ui/components/modals.slint` — модальные окна: Палитра команд (`Ctrl+K` с глобальным поиском), История версий, Управление блокнотом («Для задач» / родительская папка), Восстановление `.vnbak`, Пакетные действия.
 - `crates/ui/ui/components/settings_notifications.slint` — карточка детальных настроек уведомлений (режим «Поверх окон / ОС / Оба», события задач/расшифровки/ошибок, звук, длительность, липкие задачи и кнопка «Тест»).
 - `crates/ui/ui/components/settings_workspace_card.slint` — карточка настроек рабочего пространства (видимость задач в Заметках, хранение истории версий 30/90/365 дн., режим открытия «ИИ-Студии» из сайдбара).
+- `crates/ui/ui/components/settings_engines_card.slint` — карточка переключения опциональных движков (`Встроенный | Comrak`, `Встроенный | IronCalc`, `Быстрый (calamine) | Со стилями (umya)`).
 - `crates/ui/ui/components/engine_switcher_popover.slint` — всплывающий переключатель активных движков STT и локальной LLM из статус-бара (режим, установленные модели, выгрузка `llama-server`, быстрый переход в Настройки).
 - `crates/ui/ui/components/settings_ui_kit.slint`, `settings_recording_pane.slint`, `settings_cloud_pane.slint` — дизайн-система Настроек (`SettingsDivider`, `QuietDeleteButton`, `SettingsNavItem`, `SettingsSectionHeader`) и выделенные панели «Запись и хоткеи» и «Облако (Gemini)».
-- `crates/ui/ui/components/settings_general.slint` — разделы «Внешний вид» и «Уведомления»: тема, акцент ОС, шрифт, язык `RU / EN`, `SettingsWorkspaceCard`, `SettingsNotificationsCard` и `UserData/`.
+- `crates/ui/ui/components/settings_general.slint` — разделы «Внешний вид» и «Уведомления»: тема, акцент ОС, шрифт, язык `RU / EN`, `SettingsWorkspaceCard`, `SettingsEnginesCard`, `SettingsNotificationsCard` и `UserData/`.
 - `crates/ui/ui/components/settings_local_llm.slint` — раздел «Локальный ИИ»: установленные GGUF сверху с `QuietDeleteButton`, сворачиваемый каталог загрузок, режимы, провайдер ПК/LAN IP и ускорение `Авто / CUDA / Vulkan / CPU`.
 - `crates/ui/ui/components/settings_stt.slint` — раздел «Офлайн STT»: установленные модели сверху, честная кнопка «Установить (Python)» для Vosk, `QuietDeleteButton` и сворачиваемый каталог загрузок.
 - `crates/ui/ui/components/settings_sync.slint` — раздел «Синхронизация и E2EE»: WebDAV, сверка целостности, разблокировка, смена мастер-пароля и бэкапы `.vnbak`.
@@ -196,7 +201,7 @@
 
 ## `android/` — Gradle + тонкий Kotlin-слой для `.apk`
 - `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties` — корневая конфигурация Gradle.
-- `android/app/build.gradle.kts` — сборка `.apk` (`applicationId = "app.asrq"`, `arm64-v8a`, `v0.8.1`, `versionCode = 10`, `namespace = "app.voicenote"`, опциональный CI keystore или debug fallback) с подключением `jniLibs`.
+- `android/app/build.gradle.kts` — сборка `.apk` (`applicationId = "app.asrq"`, `arm64-v8a`, `v0.8.3`, `versionCode = 803`, `namespace = "app.voicenote"`, опциональный CI keystore или debug fallback) с подключением `jniLibs`.
 - `android/app/src/main/AndroidManifest.xml` — манифест AsrQ с `LauncherActivity`, изолированной диагностикой `:diag`, `MainActivity`, `FileProvider` для установки `.apk`, `REQUEST_INSTALL_PACKAGES`, `voicenote://toggle`, Share-in, сервисами и виджетом.
 - `android/app/src/main/kotlin/app/voicenote/ApkUpdateInstaller.kt` — проверка разрешения `canRequestPackageInstalls()`, открытие системных настроек установки из неизвестных источников и запуск установки проверенного `.apk` через `FileProvider`.
 - `android/app/src/main/kotlin/app/voicenote/BootWatchdog.kt` — межпроцессный сторож этапов старта в `filesDir/boot_guard_state.properties` и синхронно сбрасываемый (`fd.sync()`) журнал `voicenote_boot.log` + сборщик полного диагностического отчёта (версия, ABI, размеры `.so`, логи старта и `crash.log`).

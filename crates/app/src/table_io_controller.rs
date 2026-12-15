@@ -6,10 +6,11 @@ use chrono::Utc;
 use slint::Weak;
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
-    evaluate_sheet, format_cell_ref, generate_joplin_id, Note, ScopeFilter,
+    format_cell_ref, generate_joplin_id, ExcelImportEngine, Note, ScopeFilter,
 };
 use voicenote_infra::{
-    export_sheet_to_csv, export_sheet_to_pdf, export_workbook_to_xlsx, import_excel_or_csv,
+    evaluate_sheet_with_engine, export_sheet_to_csv, export_sheet_to_pdf, export_workbook_to_xlsx,
+    import_excel_or_csv_with_engine,
 };
 use voicenote_platform::{open_file_in_shell, pick_open_file, pick_save_file};
 use voicenote_ui::{MainWindow, TablesState};
@@ -66,7 +67,7 @@ pub fn bind_table_io_and_links(
     ts.on_export_csv(move || {
         let payload = if let Ok(s) = st.lock() {
             let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
-            let eval = evaluate_sheet(&sheets, &s.tables.active_sheet_id);
+            let eval = evaluate_sheet_with_engine(&sheets, &s.tables.active_sheet_id, s.config.engines.table_formula);
             sheets.into_iter().find(|x| x.id == s.tables.active_sheet_id).map(|sh| (sh, eval))
         } else {
             None
@@ -97,7 +98,7 @@ pub fn bind_table_io_and_links(
             let wb_title = s.store.list_workbooks().into_iter()
                 .find(|x| x.id == s.tables.active_workbook_id).map(|x| x.title).unwrap_or_else(|| "Таблица".into());
             let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
-            let eval = evaluate_sheet(&sheets, &s.tables.active_sheet_id);
+            let eval = evaluate_sheet_with_engine(&sheets, &s.tables.active_sheet_id, s.config.engines.table_formula);
             sheets.into_iter().find(|x| x.id == s.tables.active_sheet_id).map(|sh| (wb_title, sh, eval))
         } else {
             None
@@ -247,7 +248,9 @@ pub fn import_table_from_path(
     weak: &Weak<MainWindow>,
     path: std::path::PathBuf,
 ) {
+    let mut import_engine = ExcelImportEngine::FastCalamine;
     if let Ok(mut s) = state.lock() {
+        import_engine = s.config.engines.excel_import;
         s.tables.import_busy = true;
         s.tables.import_progress_text = format!(
             "Импорт «{}» в фоновом потоке…",
@@ -261,7 +264,7 @@ pub fn import_table_from_path(
     let w_bg = weak.clone();
     std::thread::spawn(move || {
         let t0 = std::time::Instant::now();
-        let res = import_excel_or_csv(&path);
+        let res = import_excel_or_csv_with_engine(&path, import_engine);
         let elapsed_ms = t0.elapsed().as_millis() as u64;
         let _ = slint::invoke_from_event_loop(move || {
             if let Ok(mut s) = st_bg.lock() {

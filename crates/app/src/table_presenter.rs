@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use voicenote_core::{
     clamp_table_zoom, col_to_letters, collect_column_autocomplete, compute_selection_stats,
-    evaluate_sheet, extract_formula_references, format_cell_ref, format_grouped_number,
-    CellNumberFormat, EvaluatedCell, SelectionStats, Sheet,
+    extract_formula_references, format_cell_ref, format_grouped_number, CellNumberFormat,
+    EvaluatedCell, SelectionStats, Sheet,
 };
 use voicenote_ui::{
     ColorSwatchItem, SheetTabUiItem, TableCellUiItem, TableColHeaderItem, TableRowUiItem,
@@ -258,7 +258,11 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
     ts.set_can_undo(stack.map(|u| u.can_undo()).unwrap_or(false));
     ts.set_can_redo(stack.map(|u| u.can_redo()).unwrap_or(false));
 
-    let eval_map = evaluate_sheet(&wb_sheets, &sheet.id);
+    let eval_map = voicenote_infra::evaluate_sheet_with_engine(
+        &wb_sheets,
+        &sheet.id,
+        state.config.engines.table_formula,
+    );
     let ref_highlights = if tbl.formula_draft.trim_start().starts_with('=') {
         extract_formula_references(&tbl.formula_draft)
     } else {

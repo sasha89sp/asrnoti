@@ -30,6 +30,10 @@ export global AppPrefsState {
     in-out property <[EngineOptionUiItem]> stt-quick-models;
     in-out property <[EngineOptionUiItem]> llm-quick-models;
 
+    in-out property <string> markdown-engine-key: "builtin";
+    in-out property <string> formula-engine-key: "builtin";
+    in-out property <string> excel-import-engine-key: "fast";
+
     callback set-show-tasks-in-all-notes(bool);
     callback set-show-tasks-in-notebooks(bool);
     callback set-revision-retention-days(int);
@@ -46,4 +50,7 @@ export global AppPrefsState {
     pure callback settings-search-match(string, string) -> bool;
     callback export-note-pdf();
     callback try-paste-clipboard-image() -> bool;
+    callback set-markdown-engine(string);
+    callback set-formula-engine(string);
+    callback set-excel-import-engine(string);
 }

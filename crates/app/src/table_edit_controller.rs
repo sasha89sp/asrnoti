@@ -9,7 +9,7 @@ use crate::table_state::VIEWPORT_VISIBLE_ROWS;
 use slint::{ComponentHandle, Weak};
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
-    clamp_table_zoom, col_to_letters, evaluate_sheet, fill_range_from_anchor, format_cell_ref,
+    clamp_table_zoom, col_to_letters, fill_range_from_anchor, format_cell_ref,
     format_clipboard_tsv, parse_clipboard_html_table, parse_clipboard_table_grid, CellNumberFormat,
     MAX_TABLE_COLS, MAX_TABLE_ROWS,
 };
@@ -23,7 +23,11 @@ fn hit_test_grid_px(s: &AppState, x_px: f32, y_px: f32) -> Option<(u32, u16, boo
     let sheet = sheets.iter().find(|x| x.id == s.tables.active_sheet_id)?;
     let zoom = clamp_table_zoom(i32::from(s.tables.zoom_pct));
     let vis_cols = compute_visible_cols(sheet, s.tables.scroll_col);
-    let eval_map = evaluate_sheet(&sheets, &sheet.id);
+    let eval_map = voicenote_infra::evaluate_sheet_with_engine(
+        &sheets,
+        &sheet.id,
+        s.config.engines.table_formula,
+    );
     let vis_rows = compute_visible_rows(sheet, &eval_map, s.tables.scroll_row, s.tables.active_col, &s.tables.col_filter_query);
     if vis_cols.is_empty() || vis_rows.is_empty() { return None; }
 

@@ -108,7 +108,11 @@
 - **Решение**: переименовать пользовательский бренд приложения в **AsrQ** с новой иконкой (`asrq.ico`, `app_icon.png`, `AppIcon.iconset` → `AppIcon.icns`, адаптивный Android-вектор), сменить Android `applicationId` на `app.asrq` (`versionCode = 10`, сохранив `namespace = "app.voicenote"` ради JNI ABI `Java_app_voicenote_NativeBridge_*` и прежние пути `UserData/` / `voicenote.db` / WebDAV `VoiceNote`), добавить сборку `.app`/`.zip` для macOS (`build-macos` в CI) и реализовать кроссплатформенный механизм самообновления (`update.rs`, `self_update.rs`, `updater.rs`, `update_controller.rs`, `ApkUpdateInstaller.kt`, `SettingsAboutCard`) поверх уже имеющихся `reqwest`, `sha2` и `zip` (перенесён в `[target.'cfg(target_os = "macos")'.dependencies]` в `crates/platform/Cargo.toml`) без новых внешних крейтов.
 - **Почему**: смена `applicationId` на `app.asrq` позволяет Android установить AsrQ чисто как отдельное приложение рядом со старыми тестами, сохранение `UserData/` и прежних имён файлов БД/WebDAV гарантирует бесшовную преемственность данных на ПК, а обязательная сверка `SHA-256` по `checksums.txt`, предварительный бэкап `.vnbak`, редактируемый URL GitHub-репозитория (по умолчанию `sasha89sp/asrnoti`) и переиспользование существующих зависимостей обеспечивают безопасное самообновление на Windows, Android и macOS.
 
-## Журнал внешних Rust-зависимостей (Шаги 1–39)
+## ADR-028: Опциональные сменные Rust-движки (`comrak`, `ironcalc_base`, `umya-spreadsheet`) с сохранением встроенных по умолчанию (`v0.8.3`)
+- **Решение**: добавить 3 чистых Rust-крейта в `crates/infra` (`comrak = { version = "0.49", default-features = false }`, `ironcalc_base = "0.9"`, `umya-spreadsheet = "2.3"`), вынести конфигурацию выбора в `crates/core/src/engine_config.rs` (`EnginesConfig`, синхронизируется через `PortableSyncConfig`) и оставить текущие встроенные/быстрые движки значениями по умолчанию, предоставив пользователю явные переключатели в «Настройки → Внешний вид → Движки разбора и таблиц» (`settings_engines_card.slint`).
+- **Почему**: встроенные парсер Markdown, вычислитель формул и потоковый `calamine` остаются максимально лёгкими и мгновенными по умолчанию, а при необходимости пользователь в 1 клик переключает предпросмотр заметок на полный CommonMark + GFM (`comrak` с таблицами и блоками кода), пересчёт таблиц — на 180+ Excel-функций (`ironcalc_base` с транслятором `RU→EN` и `;`→`,`), а импорт `.xlsx` — на перенос цветов, шрифтов, границ и ширин столбцов (`umya-spreadsheet`); все 3 крейта написаны на чистом Rust без C/C++-зависимостей и кросс-компилируются для Windows, macOS и Android.
+
+## Журнал внешних Rust-зависимостей (Шаги 1–44)
 - `slint` / `slint-build` (`1.9`) — декларативный нативный UI для Windows и Android.
 - `serde` / `serde_json` (`1`) — сериализация моделей Joplin, таблиц, конфигурации `AppConfig` и метаданных синхронизации.
 - `chrono` (`0.4`) — работа с метками времени (`user_created_time` / `user_updated_time`) и группировка по дням.
@@ -118,8 +122,11 @@
 - `hex` (`0.4`) — кодирование 32-символьных Joplin ID, хэшей и ключей восстановления.
 - `rusqlite` (`0.32`, `bundled` + опционально `sqlcipher`) — локальная БД SQLite, WAL, FTS5 (`notes_fts` + `table_cells_fts`), миграции и `VACUUM INTO`.
 - `flate2` (`1`, `rust_backend`) — чистый Rust-компрессор `zlib` для компактного постраничного хранения листов таблиц в SQLite/SQLCipher и чанках WebDAV.
-- `calamine` (`0.26`) — чистый Rust-ридер Excel `.xlsx`/`.xls`/`.ods` с чтением формул, кэшированных значений и листов.
+- `calamine` (`0.26`) — чистый Rust-ридер Excel `.xlsx`/`.xls`/`.ods` с чтением формул, кэшированных значений и листов (быстрый режим по умолчанию).
 - `rust_xlsxwriter` (`0.79`) — чистый Rust-экспортёр `.xlsx` с сохранением формул, числовых форматов, цветов, рамок, ширин столбцов и закреплённых шапок.
+- `umya-spreadsheet` (`2.3`) — опциональный чистый Rust-ридер `.xlsx` со стилями (цвета заливки/шрифта, жирность/курсив/подчёркивание/зачёркивание, выравнивание, перенос, границы, объединённые ячейки и ширины столбцов).
+- `ironcalc_base` (`0.9`) — опциональный чистый Rust-движок формул уровня Excel (180+ функций, межстраничные ссылки) с трансляцией русских имён функций `RU→EN`.
+- `comrak` (`0.49`, `default-features = false`) — опциональный чистый Rust AST-парсер CommonMark + GFM (таблицы, блоки кода, чекбоксы с привязкой к строкам, вложенные списки, автоссылки) без тяжёлого `syntect`.
 - `image` (`0.25`, `default-features = false`, `jpeg`, `png`) — чистый Rust-декодер/ресайзер фото чеков и документов до 1600px JPEG перед отправкой в Gemini / Local Vision без изменения оригиналов в E2EE.
 - `reqwest` (`0.12`, `blocking`, `rustls-tls-webpki-roots`, `socks`, `json`) — клиент Gemini API (SSE-стриминг, аудио, мультимодальные чеки/PDF, текст), локальных Ollama/OpenAI серверов (`/api/chat`, `/api/tags`, `/api/pull`, `/v1/chat/completions`), WebDAV (`MKCOL`/`PROPFIND`/`GET`/`PUT`/`DELETE`) и загрузки офлайн-моделей через HTTP/SOCKS5-прокси.
 - `base64` (`0.22`) — кодирование аудиофайлов, изображений/PDF для Gemini API / Local Vision и зашифрованных полей `vault.meta`.

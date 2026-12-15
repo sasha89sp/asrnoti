@@ -7,7 +7,7 @@ use crate::table_presenter::{
 };
 use slint::{ComponentHandle, Weak};
 use std::sync::{Arc, Mutex};
-use voicenote_core::{clamp_table_zoom, evaluate_sheet, sort_sheet_rows};
+use voicenote_core::{clamp_table_zoom, sort_sheet_rows};
 use voicenote_ui::{MainWindow, TablesState};
 
 fn hit_col_edge(s: &AppState, x_px: f32) -> i32 {
@@ -43,7 +43,7 @@ fn hit_row_edge(s: &AppState, y_px: f32) -> i32 {
     let Some(sheet) = sheets.iter().find(|x| x.id == s.tables.active_sheet_id) else { return -1 };
     let zoom = clamp_table_zoom(i32::from(s.tables.zoom_pct));
     let vis_cols = compute_visible_cols(sheet, s.tables.scroll_col);
-    let eval_map = evaluate_sheet(&sheets, &sheet.id);
+    let eval_map = voicenote_infra::evaluate_sheet_with_engine(&sheets, &sheet.id, s.config.engines.table_formula);
     let vis_rows = compute_visible_rows(sheet, &eval_map, s.tables.scroll_row, s.tables.active_col, &s.tables.col_filter_query);
     let mut cy = 0.0f32;
     for &(r, is_frozen) in &vis_rows {
@@ -60,7 +60,7 @@ fn hit_row_body(s: &AppState, y_px: f32) -> Option<(u32, bool)> {
     let sheet = sheets.iter().find(|x| x.id == s.tables.active_sheet_id)?;
     let zoom = clamp_table_zoom(i32::from(s.tables.zoom_pct));
     let vis_cols = compute_visible_cols(sheet, s.tables.scroll_col);
-    let eval_map = evaluate_sheet(&sheets, &sheet.id);
+    let eval_map = voicenote_infra::evaluate_sheet_with_engine(&sheets, &sheet.id, s.config.engines.table_formula);
     let vis_rows = compute_visible_rows(sheet, &eval_map, s.tables.scroll_row, s.tables.active_col, &s.tables.col_filter_query);
     let mut cy = 0.0f32;
     for &(r, is_frozen) in &vis_rows {
@@ -100,7 +100,7 @@ pub fn bind_table_resize_cbs(
                 let wb_id = s.tables.active_workbook_id.clone();
                 let sh_id = s.tables.active_sheet_id.clone();
                 let sheets = s.store.list_sheets(Some(&wb_id));
-                let eval = evaluate_sheet(&sheets, &sh_id);
+                let eval = voicenote_infra::evaluate_sheet_with_engine(&sheets, &sh_id, s.config.engines.table_formula);
                 mutate_active_sheet(&mut s, true, |sh| sort_sheet_rows(sh, c, asc, &eval));
                 s.tables.sort_state = Some((c, asc));
             }
@@ -207,7 +207,7 @@ pub fn bind_table_resize_cbs(
             let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
             if let Some(sh) = sheets.iter().find(|x| x.id == s.tables.active_sheet_id).cloned() {
                 let vis_cols = compute_visible_cols(&sh, s.tables.scroll_col);
-                let eval_map = evaluate_sheet(&sheets, &sh.id);
+                let eval_map = voicenote_infra::evaluate_sheet_with_engine(&sheets, &sh.id, s.config.engines.table_formula);
                 let is_frozen = sh.frozen_rows > 0 && r == 0;
                 let cur_h = compute_row_height_px(&sh, r, is_frozen, &vis_cols, &eval_map, 100) as u16;
                 crate::history_sync::push_sheet_local_snapshot(&mut s, &sh);

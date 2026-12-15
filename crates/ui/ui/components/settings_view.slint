@@ -229,7 +229,7 @@ export component SettingsWorkspace inherits Rectangle {
                     spacing: 3px;
                     alignment: start;
 
-                    if AppPrefsState.settings-search-match(root.settings-search, "внешний вид тема акцент цвет шрифт язык рабочее пространство задачи блокноты версии appearance theme accent font language workspace") : SettingsNavItem {
+                    if AppPrefsState.settings-search-match(root.settings-search, "внешний вид тема акцент цвет шрифт язык рабочее пространство задачи блокноты версии движки comrak ironcalc umya markdown формулы таблицы excel стили gfm appearance theme accent font language workspace engines formulas") : SettingsNavItem {
                         icon: @image-url("../icons/sun.svg");
                         label: I18n.en ? "Appearance" : "Внешний вид";
                         active: root.sec == "appearance";

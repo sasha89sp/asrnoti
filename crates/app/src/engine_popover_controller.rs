@@ -2,7 +2,10 @@ use crate::controller::refresh;
 use crate::state::AppState;
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::sync::{Arc, Mutex};
-use voicenote_core::{Language, LocalLlmProvider, LocalLlmUsageMode, OfflineSttMode};
+use voicenote_core::{
+    ExcelImportEngine, Language, LocalLlmProvider, LocalLlmUsageMode, MarkdownPreviewEngine,
+    OfflineSttMode, TableFormulaEngine,
+};
 use voicenote_infra::{
     list_local_llm_models, resolve_active_offline_model_id, save_json_atomic,
     shutdown_local_llm_server,
@@ -121,6 +124,69 @@ pub fn bind_engine_popover_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState
     g.on_try_paste_clipboard_image(move || {
         crate::note_export_paste::try_paste_clipboard_image(&st, &w)
     });
+
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_set_markdown_engine(move |key| {
+        let engine = MarkdownPreviewEngine::from_key(key.as_str());
+        if let Ok(mut s) = st.lock() {
+            let en = s.config.language == Language::En;
+            s.config.engines.markdown_preview = engine;
+            s.bump_config_rev();
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+            let msg = match engine {
+                MarkdownPreviewEngine::BuiltIn => {
+                    if en { "Markdown preview: Built-in" } else { "Предпросмотр Markdown: Встроенный" }
+                }
+                MarkdownPreviewEngine::Comrak => {
+                    if en { "Markdown preview: Comrak (GFM)" } else { "Предпросмотр Markdown: Comrak (GFM)" }
+                }
+            };
+            s.set_toast(msg, None);
+        }
+        refresh(&st, &w);
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_set_formula_engine(move |key| {
+        let engine = TableFormulaEngine::from_key(key.as_str());
+        if let Ok(mut s) = st.lock() {
+            let en = s.config.language == Language::En;
+            s.config.engines.table_formula = engine;
+            s.bump_config_rev();
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+            let msg = match engine {
+                TableFormulaEngine::BuiltIn => {
+                    if en { "Table formulas: Built-in" } else { "Формулы таблиц: Встроенный движок" }
+                }
+                TableFormulaEngine::IronCalc => {
+                    if en { "Table formulas: IronCalc (180+ Excel functions)" } else { "Формулы таблиц: IronCalc (180+ функций Excel)" }
+                }
+            };
+            s.set_toast(msg, None);
+        }
+        refresh(&st, &w);
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
+    g.on_set_excel_import_engine(move |key| {
+        let engine = ExcelImportEngine::from_key(key.as_str());
+        if let Ok(mut s) = st.lock() {
+            let en = s.config.language == Language::En;
+            s.config.engines.excel_import = engine;
+            s.bump_config_rev();
+            let _ = save_json_atomic(&s.platform.paths().config_path, &s.config);
+            let msg = match engine {
+                ExcelImportEngine::FastCalamine => {
+                    if en { "Excel import: Fast (calamine)" } else { "Импорт Excel: Быстрый (calamine)" }
+                }
+                ExcelImportEngine::StyledUmya => {
+                    if en { "Excel import: Styled (umya-spreadsheet)" } else { "Импорт Excel: Со стилями (umya-spreadsheet)" }
+                }
+            };
+            s.set_toast(msg, None);
+        }
+        refresh(&st, &w);
+    });
 }
 
 /// Projects installed STT & LLM options and active LLM usage key into `AppPrefsState`
@@ -133,6 +199,9 @@ pub fn project_engine_popover_options(state: &AppState, ui: &MainWindow) {
         LocalLlmUsageMode::Always => "always",
     };
     g.set_llm_usage_mode_key(llm_mode_key.into());
+    g.set_markdown_engine_key(state.config.engines.markdown_preview.as_key().into());
+    g.set_formula_engine_key(state.config.engines.table_formula.as_key().into());
+    g.set_excel_import_engine_key(state.config.engines.excel_import.as_key().into());
 
     let raw_stt = state.model_manager.list_models();
     let active_stt_id = resolve_active_offline_model_id(

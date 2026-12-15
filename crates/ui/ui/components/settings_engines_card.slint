@@ -1,0 +1,180 @@
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { AppPrefsState } from "../app_prefs_state.slint";
+import { SegmentedBar, SegmentedBtn } from "form_controls.slint";
+import { SettingsDivider } from "settings_ui_kit.slint";
+import { StatusBadge } from "widgets.slint";
+
+/// Settings card allowing users to switch between built-in fast engines (default)
+/// and extended Rust engines: `comrak` (GFM Markdown), `ironcalc_base` (180+ Excel formulas),
+/// and `umya-spreadsheet` (styled `.xlsx` import).
+export component SettingsEnginesCard inherits Rectangle {
+    background: Theme.bg-card;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: I18n.en ? "Parsing & Spreadsheet Engines" : "Движки разбора и таблиц";
+                font-size: 13px;
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                StatusBadge {
+                    text: I18n.en ? "Optional" : "Опционально";
+                    tone: 0;
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        // 1. Markdown Preview Parser
+        VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: I18n.en ? "Markdown preview parser" : "Предпросмотр Markdown";
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                SegmentedBar {
+                    SegmentedBtn {
+                        label: I18n.en ? "Built-in" : "Встроенный";
+                        active: AppPrefsState.markdown-engine-key != "comrak";
+                        accent-active: true;
+                        clicked => {
+                            AppPrefsState.markdown-engine-key = "builtin";
+                            AppPrefsState.set-markdown-engine("builtin");
+                        }
+                    }
+                    SegmentedBtn {
+                        label: "Comrak (GFM)";
+                        active: AppPrefsState.markdown-engine-key == "comrak";
+                        accent-active: true;
+                        clicked => {
+                            AppPrefsState.markdown-engine-key = "comrak";
+                            AppPrefsState.set-markdown-engine("comrak");
+                        }
+                    }
+                }
+            }
+            Text {
+                text: I18n.en
+                    ? "Built-in is lightweight (default). Comrak adds full CommonMark + GFM tables, fenced code blocks, and nested lists."
+                    : "Встроенный — лёгкий и быстрый (по умолчанию). Comrak добавляет полный CommonMark + GFM: таблицы, блоки кода и вложенные списки.";
+                font-size: 11px;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+        }
+
+        SettingsDivider {}
+
+        // 2. Table Formula Engine
+        VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: I18n.en ? "Spreadsheet formula engine" : "Движок формул таблиц";
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                SegmentedBar {
+                    SegmentedBtn {
+                        label: I18n.en ? "Built-in" : "Встроенный";
+                        active: AppPrefsState.formula-engine-key != "ironcalc";
+                        accent-active: true;
+                        clicked => {
+                            AppPrefsState.formula-engine-key = "builtin";
+                            AppPrefsState.set-formula-engine("builtin");
+                        }
+                    }
+                    SegmentedBtn {
+                        label: "IronCalc (Excel)";
+                        active: AppPrefsState.formula-engine-key == "ironcalc";
+                        accent-active: true;
+                        clicked => {
+                            AppPrefsState.formula-engine-key = "ironcalc";
+                            AppPrefsState.set-formula-engine("ironcalc");
+                        }
+                    }
+                }
+            }
+            Text {
+                text: I18n.en
+                    ? "Built-in recalculates instantly (default). IronCalc supports 180+ Excel functions (VLOOKUP, INDEX/MATCH, PMT) with RU→EN translation."
+                    : "Встроенный — мгновенный пересчёт (по умолчанию). IronCalc поддерживает 180+ функций Excel (ВПР, ИНДЕКС/ПОИСКПОЗ, ПЛТ и др.) с переводом RU→EN.";
+                font-size: 11px;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+        }
+
+        SettingsDivider {}
+
+        // 3. Excel (.xlsx) Import Engine
+        VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: I18n.en ? "Excel (.xlsx) import engine" : "Импорт Excel (.xlsx)";
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                SegmentedBar {
+                    SegmentedBtn {
+                        label: I18n.en ? "Fast (calamine)" : "Быстрый (calamine)";
+                        active: AppPrefsState.excel-import-engine-key != "umya";
+                        accent-active: true;
+                        clicked => {
+                            AppPrefsState.excel-import-engine-key = "fast";
+                            AppPrefsState.set-excel-import-engine("fast");
+                        }
+                    }
+                    SegmentedBtn {
+                        label: I18n.en ? "Styled (umya)" : "Со стилями (umya)";
+                        active: AppPrefsState.excel-import-engine-key == "umya";
+                        accent-active: true;
+                        clicked => {
+                            AppPrefsState.excel-import-engine-key = "umya";
+                            AppPrefsState.set-excel-import-engine("umya");
+                        }
+                    }
+                }
+            }
+            Text {
+                text: I18n.en
+                    ? "Fast streams values and formulas (default). Styled (umya-spreadsheet) also preserves fill colors, font styles, alignment, borders, and column widths."
+                    : "Быстрый — потоковое чтение значений и формул (по умолчанию). Со стилями (umya) сохраняет цвета заливки, шрифты, границы, выравнивание и ширину столбцов.";
+                font-size: 11px;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

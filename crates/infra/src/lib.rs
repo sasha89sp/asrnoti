@@ -22,6 +22,7 @@ pub mod local_llm_install;
 pub mod local_llm_server;
 pub mod local_stt;
 pub mod local_stt_install;
+pub mod markdown_comrak;
 pub mod note_pdf;
 pub mod os_stt;
 pub mod self_update;
@@ -36,6 +37,8 @@ pub mod storage;
 pub mod stt;
 pub mod stt_manager;
 pub mod table_excel;
+pub mod table_excel_umya;
+pub mod table_ironcalc;
 pub mod table_pdf;
 pub mod table_sync;
 pub mod task_extractor;
@@ -112,6 +115,7 @@ pub use local_llm_server::{
 };
 pub use local_stt::{has_runtime_binary_for_engine, run_local_offline_stt, LocalTranscript};
 pub use local_stt_install::install_windows_runtime_binary;
+pub use markdown_comrak::{parse_preview_blocks_comrak, parse_preview_blocks_with_engine};
 pub use note_pdf::{export_note_to_pdf, render_note_pdf_bytes};
 pub use os_stt::{has_os_system_stt, register_external_os_stt_hook, run_os_system_stt};
 pub use self_update::{check_latest_github_release, download_and_verify_update, UpdateError};
@@ -130,6 +134,10 @@ pub use stt_manager::{
     OfflineModelManager, RoutedTranscript,
 };
 pub use table_excel::{export_sheet_to_csv, export_workbook_to_xlsx, import_excel_or_csv};
+pub use table_excel_umya::{import_excel_or_csv_with_engine, import_excel_styled_umya};
+pub use table_ironcalc::{
+    evaluate_sheet_ironcalc, evaluate_sheet_with_engine, normalize_formula_for_ironcalc,
+};
 pub use table_pdf::{export_sheet_to_pdf, render_sheet_pdf_bytes};
 pub use table_sync::{sync_tables_chunked, TableSyncOutcome};
 pub use task_extractor::{

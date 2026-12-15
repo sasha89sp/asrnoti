@@ -5,6 +5,7 @@ pub mod config;
 pub mod config_sync;
 pub mod dictation_history;
 pub mod editor_state;
+pub mod engine_config;
 pub mod events;
 pub mod integrity;
 pub mod local_llm_config;
@@ -50,6 +51,9 @@ pub use dictation_history::{
 pub use editor_state::{
     estimate_byte_offset_from_cursor_px, find_closest_occurrence, EditorViewMemory,
     PersistedEditorSelection,
+};
+pub use engine_config::{
+    EnginesConfig, ExcelImportEngine, MarkdownPreviewEngine, TableFormulaEngine,
 };
 pub use events::{
     filter_and_sort_notes, filter_and_sort_notes_with_options, group_notes_by_day, AppCommand,

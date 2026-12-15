@@ -28,6 +28,9 @@ zip.workspace = true
 flate2.workspace = true
 calamine.workspace = true
 rust_xlsxwriter.workspace = true
+umya-spreadsheet.workspace = true
+ironcalc_base.workspace = true
+comrak.workspace = true
 sha2.workspace = true
 image.workspace = true
 
