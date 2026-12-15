@@ -269,6 +269,7 @@ pub fn bind_ai_panel_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     });
 
     bind_models_and_preview_callbacks(&g, state, &weak);
+    crate::ai_agent_controller::bind_ai_agent_callbacks(ui, state);
 }
 
 fn bind_models_and_preview_callbacks(g: &AiPanelState<'_>, state: &Arc<Mutex<AppState>>, weak: &slint::Weak<MainWindow>) {
@@ -486,7 +487,6 @@ fn bind_models_and_preview_callbacks(g: &AiPanelState<'_>, state: &Arc<Mutex<App
         }
         refresh(&st, &w);
     });
-    crate::ai_agent_controller::bind_ai_agent_callbacks(ui, state);
 }
 
 fn guess_mime(name: &str) -> &'static str {
