@@ -262,21 +262,21 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         if let Ok(mut s) = st.lock() {
             select_note(&mut s, id.as_str());
         }
-        refresh(&st, &weak);
+        crate::fast_refresh::refresh_editor_fast(&st, &weak, true);
     });
 
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_title_edited(move |t| {
         if let Ok(mut s) = st.lock() { update_selected_title(&mut s, t.to_string()); }
-        refresh(&st, &weak);
+        crate::fast_refresh::refresh_editor_fast(&st, &weak, true);
     });
 
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_body_edited(move |b| {
         if let Ok(mut s) = st.lock() { update_selected_body(&mut s, b.to_string(), true); }
-        refresh(&st, &weak);
+        crate::fast_refresh::refresh_editor_fast(&st, &weak, false);
     });
 
     let st = state.clone();
@@ -363,7 +363,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 _ => EditorViewMode::Edit,
             };
         }
-        refresh(&st, &weak);
+        crate::fast_refresh::refresh_editor_fast(&st, &weak, false);
     });
 
     let st = state.clone();
@@ -376,7 +376,7 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 NoteVariant::Smart
             };
         }
-        refresh(&st, &weak);
+        crate::fast_refresh::refresh_editor_fast(&st, &weak, false);
     });
 
     let st = state.clone();
@@ -385,24 +385,24 @@ fn bind_editor_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
         if let Ok(mut s) = st.lock() {
             undo(&mut s);
         }
-        refresh(&st, &weak);
+        crate::fast_refresh::refresh_editor_fast(&st, &weak, true);
     });
 
     let st = state.clone();
     let weak = ui.as_weak();
-    ui.on_redo_edit(move || { if let Ok(mut s) = st.lock() { redo(&mut s); } refresh(&st, &weak); });
+    ui.on_redo_edit(move || { if let Ok(mut s) = st.lock() { redo(&mut s); } crate::fast_refresh::refresh_editor_fast(&st, &weak, true); });
 
     bind_md_selection_callbacks(ui, state);
 
     let st = state.clone();
     let weak = ui.as_weak();
-    ui.on_apply_md(move |a| { if let Ok(mut s) = st.lock() { apply_md(&mut s, a.as_str()); } refresh(&st, &weak); });
+    ui.on_apply_md(move |a| { if let Ok(mut s) = st.lock() { apply_md(&mut s, a.as_str()); } crate::fast_refresh::refresh_editor_fast(&st, &weak, true); });
 
     let st = state.clone();
     let weak = ui.as_weak();
     ui.on_toggle_todo_line(move |idx| {
         if let Ok(mut s) = st.lock() { toggle_selected_checkbox_line(&mut s, idx.max(0) as usize); }
-        refresh(&st, &weak);
+        crate::fast_refresh::refresh_editor_fast(&st, &weak, true);
     });
 
     let st = state.clone();

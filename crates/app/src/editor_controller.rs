@@ -28,7 +28,7 @@ pub fn select_note(s: &mut AppState, note_id: &str) {
 
 pub fn duplicate_note_by_id(s: &mut AppState, note_id: Option<&str>) {
     let target = match note_id {
-        Some(id) => s.store.list_notes().into_iter().find(|n| n.id == id),
+        Some(id) => s.store.get_note(id),
         None => s.selected_note(),
     };
     let Some(mut copy) = target else {
@@ -179,7 +179,7 @@ pub fn update_selected_title(s: &mut AppState, new_title: String) {
     let _ = s.store.upsert_note(note);
     let lbl = format!("Заголовок «{}»", if new_title.trim().is_empty() { "…" } else { new_title.trim() });
     crate::history_sync::record_note_edit_coalesced(s, lbl, before, after, true);
-    s.mark_note_mutated();
+    s.mark_note_mutated_deferred();
 }
 
 pub fn update_selected_body(s: &mut AppState, new_body: String, record_undo: bool) {
@@ -227,7 +227,7 @@ fn update_selected_body_ex(s: &mut AppState, new_body: String, record_undo: bool
         let lbl = explicit_label.map(|l| format!("{l} «{}»", after.title)).unwrap_or_else(|| format!("Текст «{}»", after.title));
         crate::history_sync::record_note_edit_coalesced(s, lbl, before, after, explicit_label.is_none());
     }
-    s.mark_note_mutated();
+    s.mark_note_mutated_deferred();
 }
 
 fn parse_md_action(action_key: &str) -> Option<MarkdownAction> {
@@ -456,7 +456,7 @@ pub fn remove_tag_from_selected(s: &mut AppState, tag: &str) {
 
 pub fn move_note_by_id(s: &mut AppState, note_id: &str, folder_id: &str) {
     if folder_id.trim().is_empty() { return; }
-    if let Some(mut note) = s.store.list_notes().into_iter().find(|n| n.id == note_id) {
+    if let Some(mut note) = s.store.get_note(note_id) {
         let before = note.clone();
         crate::history_sync::push_note_local_snapshot(s, &before);
         note.folder_id = folder_id.to_string();

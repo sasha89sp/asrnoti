@@ -1,8 +1,8 @@
 project: AsrQ
 version: 0.8.4
-current_step: 48
+current_step: 49
 step_status: completed
-last_updated: "2026-12-15"
+last_updated: "2026-12-16"
 
 completed_milestones:
   - id: step_1_foundation
@@ -374,14 +374,23 @@ completed_milestones:
       - "Infra (crates/infra/src/local_llm_devices.rs, local_llm_server.rs): добавлены опрос и кэширование физических GPU (--list-devices в llama_backend.json + память), ранжирование с приоритетом дискретных RTX/GTX/Radeon RX над встройками Intel UHD/Iris/Arc UMA, передача явного флага --device <id> в llama-server (с безопасным повтором без --device только при unknown argument), перенаправление вывода в llama-server.log и разбор реальных выгруженных слоёв offloaded X/Y layers"
       - "App (ai_local_bridge.rs, local_llm_controller.rs, prefs_controller.rs, bottleneck_monitor.rs, model_download_workers.rs): фоновый однократный опрос GPU при отсутствии кэша в llama_backend.json, отображение реального короткого имени GPU (например, RTX 4060) в нижней строке статуса, Настройках, ИИ-Студии, Диагностике и тостах установки без дублирования меток"
 
+  - id: step_49_speed_dnd_updater_scale_diag
+    title: "Супер-быстрые Заметки и Таблицы (RAM-кэш + 68k ячеек), глобальный масштаб текста Таблиц, фикс Drag & Drop и самообновления Windows, «Скопировать всё» в Диагностике и тесты CI"
+    deliverables:
+      - "Скорость Заметок и предпросмотра (note_preview.slint, sqlite_cache.rs, sqlite_notes.rs, sqlite_store.rs, fast_refresh.rs, state.rs, presenter*.rs, editor_controller.rs, platform_controller.rs): починена вертикальная прокрутка Flickable в NotePreviewPane; добавлен StoreCache в оперативной памяти для заметок/блокнотов/книг/листов со счётчиком rev; добавлены refresh_editor_fast и отложенный расчёт SHA-256 целостности без блокировки ввода и переключения заметок"
+      - "Таблицы 20×68k без лагов и прозрачность движков (table_eval_cache.rs, table_state.rs, table_presenter.rs, table_resize_controller.rs, table_*_controller.rs, sqlite_tables.rs, table_ironcalc.rs, table_excel_umya.rs, tables_grid_footer.slint): инкрементальный diff FTS5 листов, кэширование eval_map и активного листа в TableRuntimeCache, облегчённые метаданные листов, O(1) hit-test видимой области, живой ресайз столбцов/строк в ОЗУ с сохранением при отпускании мыши и индикатор активного движка (Встроенный / IronCalc, мс, фоллбэк, calamine / umya)"
+      - "Глобальный масштаб текста в Таблицах (table_types_extra.rs, tables_state.slint, tables_grid_footer.slint, tables_grid.slint, detached_table_window.slint, table_presenter.rs): независимый параметр text_scale_pct (80..=200%, кнопки T− / T 100% / T+ и хоткеи Ctrl+Shift+− / Ctrl+Shift++), масштабирующий шрифт и высоту всех строк таблицы с сохранением в table_view_state.json"
+      - "Windows Drag & Drop и самообновление (Cargo.toml, windows_drop.rs, drop_router.rs, windows_tray.rs, updater.rs, update_worker.rs, main.rs): отзыв OLE IDropTarget (RevokeDragDrop) + UIPI-фильтры + сабклассинг всех видимых окон + поддержка папок и прямого перетаскивания файлов в ИИ-Студию; вынесенный из-под Mutex<AppState> цикл бэкапа .vnbak, чистое закрытие трея/БД, ретраи против антивируса и журнал UserData/update.log"
+      - "Диагностика «Скопировать всё» и тесты CI (diagnostics_state.slint, diagnostics_view.slint, i18n.slint, bottleneck_monitor.rs, platform_controller.rs, prefs_controller.rs, .github/workflows/build-*.yml): единая кнопка «Скопировать всё» с отчётом (ОС/CPU/RAM/Handles, активные движки/GPU, RAM-кэш, >100мс узкие места, update.log, crash.log, события) и включение cargo test --package voicenote-app --lib в Windows/macOS CI"
+
 next_step:
   id: ci_build_and_release_084
   title: "Сборка и проверка AsrQ v0.8.4 через GitHub Actions"
   tasks:
-    - "Запушить изменения v0.8.4 и проверить сборку Windows .exe, Android .apk и macOS .zip в GitHub Actions"
-    - "Проверить самообновление на Windows, работу Qwen 3.5 с think/no-think, режим «Интернет» в «✦ ИИ-Студии» и запуск локальной LLM на RTX 4060 (CUDA и Vulkan)"
+    - "Запушить изменения v0.8.4 и проверить сборку Windows .exe, Android .apk и macOS .zip вместе с тестами voicenote-app в GitHub Actions"
+    - "Проверить самообновление на Windows (с логом UserData/update.log), Drag & Drop в ИИ-Студию, скролл предпросмотра, скорость работы таблицы 20 листов × 68k ячеек и кнопку «Скопировать всё» в Диагностике"
 
 verification_notes:
-  - "Все этапы по Шаг 48 (v0.8.4) реализованы и синхронизированы между Infra, App и документацией."
-  - "Все изменённые файлы исходного кода (.rs) проверены на лимит <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, отсутствие pipe deadlock и кросс-платформенные #[cfg] для Windows/Android/macOS."
+  - "Все этапы по Шаг 49 (v0.8.4) реализованы и синхронизированы между Core, Infra, Platform, App, UI, CI и документацией."
+  - "Все исходные файлы (.rs и .slint) проверены на лимит <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, точное совпадение Slint-коллбэков и кросс-платформенные #[cfg]."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc, Android NDK и macOS SDK; финальная компиляция и прогон Rust-тестов выполняются в GitHub Actions ([ENV-001])."

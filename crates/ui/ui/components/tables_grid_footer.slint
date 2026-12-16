@@ -84,9 +84,34 @@ export component TablesGridFooter inherits VerticalLayout {
             HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 4px; alignment: end;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 20px; border-radius: 4px;
+                        border-width: 1px;
+                        border-color: TablesState.engine-fallback-active ? Theme.warning : Theme.border;
+                        background: TablesState.engine-fallback-active ? Theme.accent-soft : Theme.bg-input;
+                        HorizontalLayout {
+                            padding-left: 6px; padding-right: 6px;
+                            Text {
+                                text: TablesState.engine-status-text;
+                                font-size: 10px; font-weight: 600;
+                                color: TablesState.engine-fallback-active ? Theme.warning : Theme.text-muted;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
                 VerticalLayout { alignment: center; Rectangle { width: 1px; height: 14px; background: Theme.border; } }
                 HorizontalLayout {
-                    spacing: 2px; alignment: center;
+                    spacing: 1px; alignment: center;
+                    VerticalLayout { alignment: center; FluentButton { label: "T−"; compact: true; flat: true; tooltip: "Уменьшить весь текст в таблице (Ctrl+Shift+−)"; clicked => { TablesState.adjust-text-scale(-10); } } }
+                    VerticalLayout { alignment: center; FluentButton { label: "T \{TablesState.text-scale-pct}%"; compact: true; flat: true; tooltip: "Сбросить масштаб текста 100%"; clicked => { TablesState.reset-text-scale(); } } }
+                    VerticalLayout { alignment: center; FluentButton { label: "T+"; compact: true; flat: true; tooltip: "Увеличить весь текст в таблице (Ctrl+Shift++)"; clicked => { TablesState.adjust-text-scale(10); } } }
+                }
+                VerticalLayout { alignment: center; Rectangle { width: 1px; height: 14px; background: Theme.border; } }
+                HorizontalLayout {
+                    spacing: 1px; alignment: center;
                     VerticalLayout { alignment: center; FluentButton { label: "−"; compact: true; flat: true; tooltip: "Уменьшить масштаб (Ctrl+−)"; clicked => { TablesState.adjust-zoom(-10); } } }
                     VerticalLayout { alignment: center; FluentButton { label: "\{TablesState.zoom-pct}%"; compact: true; flat: true; tooltip: "Сбросить масштаб 100% (Ctrl+0)"; clicked => { TablesState.reset-zoom(); } } }
                     VerticalLayout { alignment: center; FluentButton { label: "+"; compact: true; flat: true; tooltip: "Увеличить масштаб (Ctrl++)"; clicked => { TablesState.adjust-zoom(10); } } }

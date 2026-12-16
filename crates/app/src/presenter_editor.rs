@@ -16,7 +16,6 @@ use voicenote_ui::{
 pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
     let en = state.config.language == Language::En;
     let notebooks = state.store.list_notebooks();
-    let all_notes = state.store.list_notes();
 
     let Some(note) = state.selected_note() else {
         ui.set_selected_title("".into());
@@ -44,6 +43,7 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
         return;
     };
 
+    let switched_note = ui.get_selected_note_id().as_str() != note.id.as_str();
     let body = match state.note_variant {
         NoteVariant::Smart => &note.body_smart,
         NoteVariant::Verbatim => &note.body_verbatim,
@@ -65,32 +65,36 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
         .collect();
     ui.set_selected_tags(ModelRc::from(Rc::new(VecModel::from(tag_chips))));
 
-    let blocks: Vec<PreviewBlockItem> =
-        parse_preview_blocks_with_engine(body, is_html, state.config.engines.markdown_preview)
-            .into_iter()
-        .map(|b| {
-            let span_items: Vec<PreviewSpanItem> = b
-                .spans
+    if !matches!(state.view_mode, voicenote_core::EditorViewMode::Edit) {
+        let blocks: Vec<PreviewBlockItem> =
+            parse_preview_blocks_with_engine(body, is_html, state.config.engines.markdown_preview)
                 .into_iter()
-                .map(|sp| PreviewSpanItem {
-                    text: sp.text.into(),
-                    bold: sp.bold,
-                    italic: sp.italic,
-                    underline: sp.underline,
-                    strike: sp.strike,
-                })
-                .collect();
-            PreviewBlockItem {
-                kind: preview_kind_key(b.kind).into(),
-                text: b.text.into(),
-                spans: ModelRc::from(Rc::new(VecModel::from(span_items))),
-                checked: b.checked,
-                line_index: b.line_index as i32,
-                target_id: b.target_id.into(),
-            }
-        })
-        .collect();
-    ui.set_preview_blocks(ModelRc::from(Rc::new(VecModel::from(blocks))));
+            .map(|b| {
+                let span_items: Vec<PreviewSpanItem> = b
+                    .spans
+                    .into_iter()
+                    .map(|sp| PreviewSpanItem {
+                        text: sp.text.into(),
+                        bold: sp.bold,
+                        italic: sp.italic,
+                        underline: sp.underline,
+                        strike: sp.strike,
+                    })
+                    .collect();
+                PreviewBlockItem {
+                    kind: preview_kind_key(b.kind).into(),
+                    text: b.text.into(),
+                    spans: ModelRc::from(Rc::new(VecModel::from(span_items))),
+                    checked: b.checked,
+                    line_index: b.line_index as i32,
+                    target_id: b.target_id.into(),
+                }
+            })
+            .collect();
+        ui.set_preview_blocks(ModelRc::from(Rc::new(VecModel::from(blocks))));
+    } else if switched_note {
+        ui.set_preview_blocks(ModelRc::from(Rc::new(VecModel::<PreviewBlockItem>::default())));
+    }
 
     let stats = compute_stats(body);
     let toc: Vec<TocItem> = extract_toc(body)
@@ -102,33 +106,35 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
         .collect();
     ui.set_toc_items(ModelRc::from(Rc::new(VecModel::from(toc))));
 
-    let revs: Vec<RevisionItem> = state
-        .store
-        .list_revisions(&note.id)
-        .into_iter()
-        .map(|r| {
-            let dt = Local
-                .timestamp_millis_opt(r.created_at)
-                .single()
-                .unwrap_or_else(Local::now);
-            let origin_label = match r.origin.as_str() {
-                "autosave" => if en { "Autosave" } else { "Автосохранение" },
-                "before_ai" => if en { "Before AI" } else { "До ИИ-правки" },
-                "before_rollback" => if en { "Before restore" } else { "До отката" },
-                "retranscribe" => if en { "Retranscribe" } else { "Перераспознавание" },
-                other => other,
-            };
-            RevisionItem {
-                id: r.id.into(),
-                title: r.title.into(),
-                time_label: dt.format("%d.%m.%Y %H:%M").to_string().into(),
-                origin: origin_label.into(),
-                preview: r.body.lines().next().unwrap_or("").to_string().into(),
-                full_body: r.body.into(),
-            }
-        })
-        .collect();
-    ui.set_revisions(ModelRc::from(Rc::new(VecModel::from(revs))));
+    if switched_note || ui.get_revisions_modal_open() {
+        let revs: Vec<RevisionItem> = state
+            .store
+            .list_revisions(&note.id)
+            .into_iter()
+            .map(|r| {
+                let dt = Local
+                    .timestamp_millis_opt(r.created_at)
+                    .single()
+                    .unwrap_or_else(Local::now);
+                let origin_label = match r.origin.as_str() {
+                    "autosave" => if en { "Autosave" } else { "Автосохранение" },
+                    "before_ai" => if en { "Before AI" } else { "До ИИ-правки" },
+                    "before_rollback" => if en { "Before restore" } else { "До отката" },
+                    "retranscribe" => if en { "Retranscribe" } else { "Перераспознавание" },
+                    other => other,
+                };
+                RevisionItem {
+                    id: r.id.into(),
+                    title: r.title.into(),
+                    time_label: dt.format("%d.%m.%Y %H:%M").to_string().into(),
+                    origin: origin_label.into(),
+                    preview: r.body.lines().next().unwrap_or("").to_string().into(),
+                    full_body: r.body.into(),
+                }
+            })
+            .collect();
+        ui.set_revisions(ModelRc::from(Rc::new(VecModel::from(revs))));
+    }
 
     let resources: Vec<ResourceItem> = note
         .resources
@@ -156,12 +162,12 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
                     label: chip.into(),
                 });
             }
-            all_notes
-                .iter()
-                .find(|n| n.id == target_id)
+            state
+                .store
+                .get_note(&target_id)
                 .map(|target| InternalLinkItem {
-                    target_id: target.id.clone().into(),
-                    label: target.title.clone().into(),
+                    target_id: target.id.into(),
+                    label: target.title.into(),
                 })
         })
         .collect();
@@ -173,7 +179,6 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
     if ui.get_selected_body().as_str() != body.as_str() {
         ui.set_selected_body(body.clone().into());
     }
-    let switched_note = ui.get_selected_note_id().as_str() != note.id.as_str();
     if switched_note {
         ui.set_selected_note_id(note.id.clone().into());
         let scroll_y = state

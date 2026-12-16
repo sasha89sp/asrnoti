@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
 import { FluentButton, StatusBadge } from "widgets.slint";
+import { DiagnosticsState } from "../diagnostics_state.slint";
 import { DiagBottleneckCard } from "diag_bottleneck_card.slint";
 
 component SelectableLogBox inherits Rectangle {
@@ -98,7 +99,7 @@ export component DiagnosticsTabPane inherits VerticalLayout {
                     horizontal-stretch: 0;
                     spacing: 6px;
                     FluentButton { label: I18n.btn-refresh; has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; clicked => { root.refresh-diagnostics(); } }
-                    FluentButton { label: I18n.diag-report; has-icon: true; icon: @image-url("../icons/copy.svg"); accent: true; compact: true; clicked => { root.copy-diagnostic-report(); } }
+                    FluentButton { label: I18n.diag-copy-all; has-icon: true; icon: @image-url("../icons/copy.svg"); accent: true; compact: true; clicked => { DiagnosticsState.copy-full-diagnostics(); } }
                 }
             }
             HorizontalLayout {

@@ -6,9 +6,9 @@
 use std::path::PathBuf;
 use voicenote_app::platform_controller::enqueue_cli_file_args;
 use voicenote_platform::{
-    append_crash_entry, cleanup_old_update_artifacts, install_panic_crash_logger,
-    register_single_instance_guard, show_fatal_error_dialog, wait_for_process_exit,
-    PlatformError, SingleInstanceGuard,
+    append_crash_entry, append_update_log, cleanup_old_update_artifacts,
+    install_panic_crash_logger, register_single_instance_guard, show_fatal_error_dialog,
+    wait_for_process_exit, PlatformError, SingleInstanceGuard,
 };
 
 fn early_user_data_dir() -> PathBuf {
@@ -32,7 +32,7 @@ fn parse_wait_exit_pid() -> Option<u32> {
 }
 
 fn acquire_instance_with_retry(after_update: bool) -> Result<SingleInstanceGuard, PlatformError> {
-    let max_attempts = if after_update { 80 } else { 1 };
+    let max_attempts = if after_update { 150 } else { 1 };
     for attempt in 0..max_attempts {
         match SingleInstanceGuard::acquire() {
             Ok(guard) => return Ok(guard),
@@ -52,13 +52,23 @@ fn main() {
 
     let wait_pid = parse_wait_exit_pid();
     if let Some(pid) = wait_pid {
+        append_update_log(&data_dir, &format!("Новый процесс запущен, ожидание завершения PID={pid}"));
         wait_for_process_exit(pid, 15_000);
+        append_update_log(&data_dir, &format!("Ожидание PID={pid} завершено"));
     }
     cleanup_old_update_artifacts(&data_dir.join("updates"));
 
     let single_instance = match acquire_instance_with_retry(wait_pid.is_some()) {
-        Ok(guard) => guard,
+        Ok(guard) => {
+            if wait_pid.is_some() {
+                append_update_log(&data_dir, "Перезапуск после обновления успешно захвачен");
+            }
+            guard
+        }
         Err(PlatformError::AlreadyRunning) => {
+            if wait_pid.is_some() {
+                append_update_log(&data_dir, "Не удалось захватить single-instance после обновления");
+            }
             std::process::exit(0);
         }
         Err(err) => {

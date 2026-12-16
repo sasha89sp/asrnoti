@@ -104,8 +104,7 @@ pub fn bind_sheet_cbs(
     ts.on_duplicate_active_sheet(move || {
         if let Ok(mut s) = st.lock() {
             let wb_id = s.tables.active_workbook_id.clone();
-            let sheets = s.store.list_sheets(Some(&wb_id));
-            if let Some(src) = sheets.iter().find(|x| x.id == s.tables.active_sheet_id) {
+            if let Some(src) = s.store.get_sheet(&s.tables.active_sheet_id) {
                 let mut copy = src.clone();
                 copy.id = generate_joplin_id();
                 copy.name = format!("{} (копия)", src.name);
@@ -148,8 +147,7 @@ pub fn bind_sheet_cbs(
     ts.on_create_new_month_sheet(move || {
         if let Ok(mut s) = st.lock() {
             let wb_id = s.tables.active_workbook_id.clone();
-            let sheets = s.store.list_sheets(Some(&wb_id));
-            if let Some(src) = sheets.iter().find(|x| x.id == s.tables.active_sheet_id) {
+            if let Some(src) = s.store.get_sheet(&s.tables.active_sheet_id) {
                 let now = Utc::now().to_rfc3339();
                 let month_name = Local::now().format("%m.%Y").to_string();
                 let new_id = generate_joplin_id();
@@ -305,7 +303,7 @@ pub fn bind_sheet_cbs(
     ts.on_restore_sheet(move |sh_id| {
         if let Ok(mut s) = st.lock() {
             let id = sh_id.to_string();
-            if let Some(mut sh) = s.store.list_sheets(None).into_iter().find(|x| x.id == id) {
+            if let Some(mut sh) = s.store.get_sheet(&id) {
                 let before_sh = sh.clone();
                 sh.deleted_at = None;
                 sh.rev += 1;

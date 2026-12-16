@@ -113,14 +113,25 @@ export component NotePreviewPane inherits Rectangle {
     clip: true;
 
     psv := ScrollView {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
         content-width: psv.visible-width;
+        content-height: container.height;
 
         container := Rectangle {
+            x: 0px;
+            y: 0px;
             width: psv.visible-width;
-            height: max(psv.visible-height, content-col.preferred-height);
+            height: max(psv.visible-height, content-col.preferred-height + 8px);
             background: Colors.transparent;
 
             TouchArea {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
                 clicked => { root.request-edit(); }
                 pointer-event(ev) => {
                     if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
@@ -133,6 +144,8 @@ export component NotePreviewPane inherits Rectangle {
             }
 
             content-col := VerticalLayout {
+                x: 0px;
+                y: 0px;
                 width: parent.width;
                 padding: 10px;
                 alignment: start;

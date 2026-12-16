@@ -33,8 +33,10 @@ jobs:
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
 
-      - name: Run core, infra, and platform unit tests
-        run: cargo test --package voicenote-core --package voicenote-infra --package voicenote-platform
+      - name: Run workspace unit tests (core, infra, platform, app)
+        run: |
+          cargo test --package voicenote-core --package voicenote-infra --package voicenote-platform
+          cargo test --package voicenote-app --lib
 
       - name: Build Windows release portable binary (no console window)
         shell: pwsh
@@ -260,8 +262,10 @@ jobs:
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
 
-      - name: Run core, infra, and platform unit tests
-        run: cargo test --package voicenote-core --package voicenote-infra --package voicenote-platform
+      - name: Run workspace unit tests (core, infra, platform, app)
+        run: |
+          cargo test --package voicenote-core --package voicenote-infra --package voicenote-platform
+          cargo test --package voicenote-app --lib
 
       - name: Build macOS release binary
         shell: bash

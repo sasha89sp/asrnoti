@@ -24,12 +24,7 @@ pub fn mutate_active_sheet_labeled<F: FnOnce(&mut Sheet)>(
         .find(|w| w.id == wb_id)
         .map(|w| (w.title.clone(), w.deleted_at.is_some()))
         .unwrap_or_else(|| ("Таблица".into(), false));
-    let Some(mut sheet) = s
-        .store
-        .list_sheets(Some(&wb_id))
-        .into_iter()
-        .find(|sh| sh.id == sheet_id)
-    else {
+    let Some(mut sheet) = s.store.get_sheet(&sheet_id) else {
         return false;
     };
     let before_sheet = sheet.clone();
@@ -41,26 +36,27 @@ pub fn mutate_active_sheet_labeled<F: FnOnce(&mut Sheet)>(
     sheet.updated_at = Utc::now().to_rfc3339();
     let after_sheet = sheet.clone();
     let _ = s.store.upsert_sheet(sheet, &wb_title, wb_trashed);
+    if let Ok(mut cache) = s.tables.eval_cache.lock() {
+        cache.drag_preview_sheet = None;
+        cache.invalidate_eval();
+    }
     if push_undo {
         let msg = format!("{label}: «{wb_title} / {}»", after_sheet.name);
         crate::history_sync::record_tables_action(
             s, msg, vec![], vec![], vec![], vec![before_sheet], vec![after_sheet], vec![], None,
         );
     }
-    s.mark_note_mutated();
+    s.mark_note_mutated_deferred();
     let root = s.platform.paths().data_root.clone();
     s.tables.record_position(&root);
     true
 }
 
 pub fn commit_cell_value(s: &mut AppState, row: u32, col: u16, raw_val: String, force: bool) {
-    let wb_id = s.tables.active_workbook_id.clone();
     let sheet_id = s.tables.active_sheet_id.clone();
     let existing_is_formula = s
         .store
-        .list_sheets(Some(&wb_id))
-        .into_iter()
-        .find(|sh| sh.id == sheet_id)
+        .get_sheet(&sheet_id)
         .and_then(|sh| {
             sh.get_cell(row, col)
                 .map(|c| c.raw.trim_start().starts_with('='))
@@ -114,9 +110,14 @@ pub fn handle_smart_autosum(s: &mut AppState) {
         s.set_toast("Выбор ячейки для автосуммы отменён", None);
         return;
     }
-    let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
-    let Some(sheet) = sheets.iter().find(|sh| sh.id == s.tables.active_sheet_id) else { return; };
-    let eval_map = voicenote_infra::evaluate_sheet_with_engine(&sheets, &sheet.id, s.config.engines.table_formula);
+    let Some(sheet) = s.store.get_sheet(&s.tables.active_sheet_id) else { return; };
+    let eval_map = s
+        .tables
+        .eval_cache
+        .lock()
+        .ok()
+        .map(|mut c| c.get_or_eval(s.store.as_ref(), &s.tables.active_workbook_id, &sheet, s.config.engines.table_formula))
+        .unwrap_or_default();
     let is_empty_cell = |r: u32, c: u16| -> bool {
         sheet.get_cell(r, c).map(|x| x.raw.trim().is_empty()).unwrap_or(true)
     };

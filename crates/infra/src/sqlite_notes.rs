@@ -28,65 +28,78 @@ pub fn upsert_note_sql(conn: &Connection, note: &Note) -> Result<(), StorageErro
     let resources_json = serde_json::to_string(&note.resources)?;
     let sources_json = serde_json::to_string(&note.source_note_ids)?;
     let meta_json = serde_json::to_string(&note.extra_meta)?;
-    conn.execute(
-        "INSERT INTO notes (
-            id, folder_id, title, body_smart, body_verbatim, markup_language,
-            is_todo, todo_completed, todo_due, todo_repeat, todo_priority,
-            is_starred, is_trashed, trashed_at,
-            is_conflict, sync_state, stt_status, audio_duration_secs,
-            tags_json, resources_json, source_note_ids_json,
-            user_created_time, user_updated_time, extra_meta_json, rev, seq, audio_blob_id
-         ) VALUES (
-            ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
-            ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27
-         )
-         ON CONFLICT(id) DO UPDATE SET
-            folder_id = excluded.folder_id, title = excluded.title,
-            body_smart = excluded.body_smart, body_verbatim = excluded.body_verbatim,
-            markup_language = excluded.markup_language, is_todo = excluded.is_todo,
-            todo_completed = excluded.todo_completed, todo_due = excluded.todo_due,
-            todo_repeat = excluded.todo_repeat, todo_priority = excluded.todo_priority,
-            is_starred = excluded.is_starred, is_trashed = excluded.is_trashed,
-            trashed_at = excluded.trashed_at, is_conflict = excluded.is_conflict,
-            sync_state = excluded.sync_state, stt_status = excluded.stt_status,
-            audio_duration_secs = excluded.audio_duration_secs,
-            tags_json = excluded.tags_json, resources_json = excluded.resources_json,
-            source_note_ids_json = excluded.source_note_ids_json,
-            user_updated_time = excluded.user_updated_time,
-            extra_meta_json = excluded.extra_meta_json,
-            rev = excluded.rev, seq = excluded.seq,
-            audio_blob_id = excluded.audio_blob_id",
-        params![
-            note.id,
-            note.folder_id,
-            note.title,
-            note.body_smart,
-            note.body_verbatim,
-            note.markup_language as i64,
-            i64::from(note.is_todo),
-            note.todo_completed,
-            note.todo_due,
-            note.todo_repeat,
-            i64::from(note.todo_priority),
-            i64::from(note.is_starred),
-            i64::from(note.is_trashed),
-            note.trashed_at,
-            i64::from(note.is_conflict),
-            sync_state_to_str(note.sync_state),
-            stt_status_to_str(note.stt_status),
-            i64::from(note.audio_duration_secs),
-            tags_json,
-            resources_json,
-            sources_json,
-            note.user_created_time,
-            note.user_updated_time,
-            meta_json,
-            note.rev as i64,
-            note.seq as i64,
-            note.audio_blob_id,
-        ],
-    )?;
-    rebuild_fts_entry(conn, note)
+    conn.execute_batch("SAVEPOINT sp_upsert_note;")?;
+    let res: Result<(), StorageError> = (|| {
+        conn.execute(
+            "INSERT INTO notes (
+                id, folder_id, title, body_smart, body_verbatim, markup_language,
+                is_todo, todo_completed, todo_due, todo_repeat, todo_priority,
+                is_starred, is_trashed, trashed_at,
+                is_conflict, sync_state, stt_status, audio_duration_secs,
+                tags_json, resources_json, source_note_ids_json,
+                user_created_time, user_updated_time, extra_meta_json, rev, seq, audio_blob_id
+             ) VALUES (
+                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
+                ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27
+             )
+             ON CONFLICT(id) DO UPDATE SET
+                folder_id = excluded.folder_id, title = excluded.title,
+                body_smart = excluded.body_smart, body_verbatim = excluded.body_verbatim,
+                markup_language = excluded.markup_language, is_todo = excluded.is_todo,
+                todo_completed = excluded.todo_completed, todo_due = excluded.todo_due,
+                todo_repeat = excluded.todo_repeat, todo_priority = excluded.todo_priority,
+                is_starred = excluded.is_starred, is_trashed = excluded.is_trashed,
+                trashed_at = excluded.trashed_at, is_conflict = excluded.is_conflict,
+                sync_state = excluded.sync_state, stt_status = excluded.stt_status,
+                audio_duration_secs = excluded.audio_duration_secs,
+                tags_json = excluded.tags_json, resources_json = excluded.resources_json,
+                source_note_ids_json = excluded.source_note_ids_json,
+                user_updated_time = excluded.user_updated_time,
+                extra_meta_json = excluded.extra_meta_json,
+                rev = excluded.rev, seq = excluded.seq,
+                audio_blob_id = excluded.audio_blob_id",
+            params![
+                note.id,
+                note.folder_id,
+                note.title,
+                note.body_smart,
+                note.body_verbatim,
+                note.markup_language as i64,
+                i64::from(note.is_todo),
+                note.todo_completed,
+                note.todo_due,
+                note.todo_repeat,
+                i64::from(note.todo_priority),
+                i64::from(note.is_starred),
+                i64::from(note.is_trashed),
+                note.trashed_at,
+                i64::from(note.is_conflict),
+                sync_state_to_str(note.sync_state),
+                stt_status_to_str(note.stt_status),
+                i64::from(note.audio_duration_secs),
+                tags_json,
+                resources_json,
+                sources_json,
+                note.user_created_time,
+                note.user_updated_time,
+                meta_json,
+                note.rev as i64,
+                note.seq as i64,
+                note.audio_blob_id,
+            ],
+        )?;
+        rebuild_fts_entry(conn, note)
+    })();
+    match res {
+        Ok(()) => {
+            conn.execute_batch("RELEASE SAVEPOINT sp_upsert_note;")?;
+            Ok(())
+        }
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK TO SAVEPOINT sp_upsert_note; RELEASE SAVEPOINT sp_upsert_note;");
+            Err(e)
+        }
+    }
 }
 
 pub fn rebuild_fts_entry(conn: &Connection, note: &Note) -> Result<(), StorageError> {
@@ -101,14 +114,27 @@ pub fn rebuild_fts_entry(conn: &Connection, note: &Note) -> Result<(), StorageEr
 
 pub fn delete_note_permanently_sql(conn: &Connection, note_id: &str) -> Result<(), StorageError> {
     let now = Utc::now().timestamp_millis();
-    conn.execute("DELETE FROM notes WHERE id = ?1", params![note_id])?;
-    conn.execute("DELETE FROM notes_fts WHERE note_id = ?1", params![note_id])?;
-    conn.execute("DELETE FROM note_revisions WHERE note_id = ?1", params![note_id])?;
-    conn.execute(
-        "INSERT OR REPLACE INTO deleted_tombstones (id, deleted_at) VALUES (?1, ?2)",
-        params![note_id, now],
-    )?;
-    Ok(())
+    conn.execute_batch("SAVEPOINT sp_del_note;")?;
+    let res: Result<(), StorageError> = (|| {
+        conn.execute("DELETE FROM notes WHERE id = ?1", params![note_id])?;
+        conn.execute("DELETE FROM notes_fts WHERE note_id = ?1", params![note_id])?;
+        conn.execute("DELETE FROM note_revisions WHERE note_id = ?1", params![note_id])?;
+        conn.execute(
+            "INSERT OR REPLACE INTO deleted_tombstones (id, deleted_at) VALUES (?1, ?2)",
+            params![note_id, now],
+        )?;
+        Ok(())
+    })();
+    match res {
+        Ok(()) => {
+            conn.execute_batch("RELEASE SAVEPOINT sp_del_note;")?;
+            Ok(())
+        }
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK TO SAVEPOINT sp_del_note; RELEASE SAVEPOINT sp_del_note;");
+            Err(e)
+        }
+    }
 }
 
 pub fn purge_old_trash_sql(conn: &Connection, retention_days: u16) -> Result<usize, StorageError> {

@@ -1,13 +1,47 @@
 #[cfg(target_os = "windows")]
 use crate::{push_platform_event, PlatformEvent};
 #[cfg(target_os = "windows")]
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 
 #[cfg(target_os = "windows")]
 static TRAY_HWND: AtomicIsize = AtomicIsize::new(0);
+#[cfg(target_os = "windows")]
+static TRAY_ALIVE: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "windows")]
+const WM_TRAY_SHUTDOWN_OFFSET: u32 = 102;
 
 #[cfg(target_os = "windows")]
 pub const VOICENOTE_COPYDATA_TAG: usize = 0x564E_4F54;
+
+/// Cleanly removes the tray icon and exits the Win32 tray thread before self-update or shutdown.
+pub fn shutdown_windows_tray() {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::Shell::{Shell_NotifyIconW, NIM_DELETE, NOTIFYICONDATAW};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_USER};
+
+        let raw_hwnd = TRAY_HWND.swap(0, Ordering::SeqCst);
+        if raw_hwnd != 0 {
+            let hwnd = raw_hwnd as HWND;
+            unsafe {
+                let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
+                nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
+                nid.hWnd = hwnd;
+                nid.uID = 1;
+                Shell_NotifyIconW(NIM_DELETE, &nid);
+                PostMessageW(hwnd, WM_USER + WM_TRAY_SHUTDOWN_OFFSET, 0, 0);
+            }
+            for _ in 0..25 {
+                if !TRAY_ALIVE.load(Ordering::SeqCst) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+    }
+}
 
 /// Displays a native Win32 system-tray balloon notification (`NIF_INFO`).
 pub fn show_tray_balloon(title: &str, body: &str) {
@@ -62,13 +96,15 @@ pub fn start_windows_tray() -> bool {
         };
         use windows_sys::Win32::UI::WindowsAndMessaging::{
             AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
-            DispatchMessageW, GetCursorPos, GetMessageW, LoadIconW, RegisterClassW,
-            SetForegroundWindow, TrackPopupMenu, TranslateMessage, HWND_MESSAGE, IDI_APPLICATION,
-            MF_SEPARATOR, MF_STRING, MSG, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD,
-            WM_COPYDATA, WM_LBUTTONUP, WM_RBUTTONUP, WM_USER, WNDCLASSW,
+            DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW, LoadIconW,
+            PostQuitMessage, RegisterClassW, SetForegroundWindow, TrackPopupMenu,
+            TranslateMessage, HWND_MESSAGE, IDI_APPLICATION, MF_SEPARATOR, MF_STRING, MSG,
+            TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD, WM_CLOSE, WM_COPYDATA, WM_DESTROY,
+            WM_LBUTTONUP, WM_RBUTTONUP, WM_USER, WNDCLASSW,
         };
 
         const WM_TRAY_CALLBACK: u32 = WM_USER + 101;
+        const WM_TRAY_SHUTDOWN: u32 = WM_USER + WM_TRAY_SHUTDOWN_OFFSET;
         const CMD_OPEN: usize = 1001;
         const CMD_RECORD: usize = 1002;
         const CMD_SYNC: usize = 1003;
@@ -81,6 +117,14 @@ pub fn start_windows_tray() -> bool {
             wparam: WPARAM,
             lparam: LPARAM,
         ) -> LRESULT {
+            if msg == WM_TRAY_SHUTDOWN || msg == WM_CLOSE {
+                DestroyWindow(hwnd);
+                return 0;
+            }
+            if msg == WM_DESTROY {
+                PostQuitMessage(0);
+                return 0;
+            }
             if msg == WM_COPYDATA && lparam != 0 {
                 let cds = &*(lparam as *const COPYDATASTRUCT);
                 if cds.dwData == VOICENOTE_COPYDATA_TAG && !cds.lpData.is_null() && cds.cbData > 0 {
@@ -170,6 +214,7 @@ pub fn start_windows_tray() -> bool {
                     return;
                 }
                 TRAY_HWND.store(hwnd as isize, Ordering::SeqCst);
+                TRAY_ALIVE.store(true, Ordering::SeqCst);
 
                 let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
                 nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
@@ -196,6 +241,7 @@ pub fn start_windows_tray() -> bool {
                 }
                 TRAY_HWND.store(0, Ordering::SeqCst);
                 Shell_NotifyIconW(NIM_DELETE, &nid);
+                TRAY_ALIVE.store(false, Ordering::SeqCst);
             });
         spawned.is_ok()
     }

@@ -9,7 +9,7 @@ use voicenote_core::{
     format_cell_ref, generate_joplin_id, ExcelImportEngine, Note, ScopeFilter,
 };
 use voicenote_infra::{
-    evaluate_sheet_with_engine, export_sheet_to_csv, export_sheet_to_pdf, export_workbook_to_xlsx,
+    export_sheet_to_csv, export_sheet_to_pdf, export_workbook_to_xlsx,
     import_excel_or_csv_with_engine,
 };
 use voicenote_platform::{open_file_in_shell, pick_open_file, pick_save_file};
@@ -66,9 +66,12 @@ pub fn bind_table_io_and_links(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_export_csv(move || {
         let payload = if let Ok(s) = st.lock() {
-            let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
-            let eval = evaluate_sheet_with_engine(&sheets, &s.tables.active_sheet_id, s.config.engines.table_formula);
-            sheets.into_iter().find(|x| x.id == s.tables.active_sheet_id).map(|sh| (sh, eval))
+            s.store.get_sheet(&s.tables.active_sheet_id).map(|sh| {
+                let eval = s.tables.eval_cache.lock().ok().map(|mut c| {
+                    c.get_or_eval(s.store.as_ref(), &s.tables.active_workbook_id, &sh, s.config.engines.table_formula)
+                }).unwrap_or_default();
+                (sh, eval)
+            })
         } else {
             None
         };
@@ -97,9 +100,12 @@ pub fn bind_table_io_and_links(
         let payload = if let Ok(s) = st.lock() {
             let wb_title = s.store.list_workbooks().into_iter()
                 .find(|x| x.id == s.tables.active_workbook_id).map(|x| x.title).unwrap_or_else(|| "Таблица".into());
-            let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
-            let eval = evaluate_sheet_with_engine(&sheets, &s.tables.active_sheet_id, s.config.engines.table_formula);
-            sheets.into_iter().find(|x| x.id == s.tables.active_sheet_id).map(|sh| (wb_title, sh, eval))
+            s.store.get_sheet(&s.tables.active_sheet_id).map(|sh| {
+                let eval = s.tables.eval_cache.lock().ok().map(|mut c| {
+                    c.get_or_eval(s.store.as_ref(), &s.tables.active_workbook_id, &sh, s.config.engines.table_formula)
+                }).unwrap_or_default();
+                (wb_title, sh, eval)
+            })
         } else {
             None
         };
@@ -166,8 +172,7 @@ pub fn bind_table_io_and_links(
     ts.on_open_row_attachments(move |row| {
         if let Ok(s) = st.lock() {
             let r = row.max(0) as u32;
-            let blob_opt = s.store.list_sheets(Some(&s.tables.active_workbook_id)).into_iter()
-                .find(|x| x.id == s.tables.active_sheet_id)
+            let blob_opt = s.store.get_sheet(&s.tables.active_sheet_id)
                 .and_then(|sh| sh.row_attachments.get(&r).and_then(|v| v.last().cloned()));
             if let Some(blob_id) = blob_opt {
                 let src = s.platform.paths().blobs_dir.join(&blob_id);
@@ -192,8 +197,7 @@ pub fn bind_table_io_and_links(
             let wb_id = s.tables.active_workbook_id.clone();
             let sh_id = s.tables.active_sheet_id.clone();
             let wb_title = s.store.list_workbooks().into_iter().find(|x| x.id == wb_id).map(|x| x.title).unwrap_or_else(|| "Таблица".into());
-            let sheets = s.store.list_sheets(Some(&wb_id));
-            if let Some(sh) = sheets.iter().find(|x| x.id == sh_id) {
+            if let Some(sh) = s.store.get_sheet(&sh_id) {
                 let row_summary: Vec<String> = sh.cells.get(&r)
                     .map(|cols| cols.values().map(|c| c.raw.trim().to_string()).filter(|v| !v.is_empty()).take(4).collect())
                     .unwrap_or_default();
@@ -300,17 +304,31 @@ pub fn import_table_from_path(
                         }
                         let root = s.platform.paths().data_root.clone();
                         s.tables.record_position(&root);
-                        let summary = format!(
-                            "Импортировано: {} лист. · {} ячеек · {} формул (из них {} сложных сохранены в кэше)",
-                            report.sheets_imported,
-                            report.cells_imported,
-                            report.formulas_imported,
-                            report.cached_complex_formulas
-                        );
+                        let req_name = match import_engine {
+                            ExcelImportEngine::FastCalamine => "calamine",
+                            ExcelImportEngine::StyledUmya => "umya-spreadsheet",
+                        };
+                        let warn_note = report.warnings.first().cloned().unwrap_or_default();
+                        s.tables.last_import_engine_status = if warn_note.is_empty() {
+                            format!("Импорт: {req_name} ({elapsed_ms} мс)")
+                        } else {
+                            format!("Импорт: {req_name} ({elapsed_ms} мс, {warn_note})")
+                        };
+                        let summary = if warn_note.is_empty() {
+                            format!(
+                                "Импортировано ({req_name}, {elapsed_ms} мс): {} лист. · {} ячеек · {} формул ({} в кэше)",
+                                report.sheets_imported, report.cells_imported, report.formulas_imported, report.cached_complex_formulas
+                            )
+                        } else {
+                            format!(
+                                "Импортировано ({elapsed_ms} мс, {warn_note}): {} лист. · {} ячеек",
+                                report.sheets_imported, report.cells_imported
+                            )
+                        };
                         s.tables.import_report_text = summary.clone();
                         s.push_log(summary.clone());
                         s.set_toast(summary, None);
-                        s.mark_note_mutated();
+                        s.mark_note_mutated_deferred();
                     }
                     Err(err) => {
                         let msg = format!("Ошибка импорта Excel: {err}");

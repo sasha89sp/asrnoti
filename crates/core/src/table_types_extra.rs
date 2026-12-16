@@ -24,11 +24,22 @@ fn default_zoom_pct() -> u16 {
     100
 }
 
+fn default_text_scale_pct() -> u16 {
+    100
+}
+
 pub fn clamp_table_zoom(pct: i32) -> u16 {
     if pct <= 0 {
         return 100;
     }
     pct.clamp(50, 200) as u16
+}
+
+pub fn clamp_table_text_scale(pct: i32) -> u16 {
+    if pct <= 0 {
+        return 100;
+    }
+    pct.clamp(80, 200) as u16
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +54,8 @@ pub struct TableViewMemory {
     pub formula_protection: Option<bool>,
     #[serde(default = "default_zoom_pct")]
     pub zoom_pct: u16,
+    #[serde(default = "default_text_scale_pct")]
+    pub text_scale_pct: u16,
     #[serde(default)]
     pub workbook_order: Vec<String>,
 }
@@ -55,6 +68,7 @@ impl Default for TableViewMemory {
             recent_colors: Vec::new(),
             formula_protection: None,
             zoom_pct: 100,
+            text_scale_pct: 100,
             workbook_order: Vec::new(),
         }
     }
@@ -177,4 +191,22 @@ pub struct GlobalSearchResult {
     pub subtitle: String,
     pub snippet: String,
     pub updated_at: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clamps_table_text_scale_and_preserves_legacy_json() {
+        assert_eq!(clamp_table_text_scale(0), 100);
+        assert_eq!(clamp_table_text_scale(-20), 100);
+        assert_eq!(clamp_table_text_scale(50), 80);
+        assert_eq!(clamp_table_text_scale(130), 130);
+        assert_eq!(clamp_table_text_scale(320), 200);
+
+        let parsed: TableViewMemory = serde_json::from_str(r#"{"zoom_pct": 120}"#).unwrap();
+        assert_eq!(parsed.zoom_pct, 120);
+        assert_eq!(parsed.text_scale_pct, 100);
+    }
 }

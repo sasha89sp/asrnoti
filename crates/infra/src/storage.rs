@@ -75,6 +75,12 @@ pub trait NoteStore: Send + Sync {
     fn upsert_workbook(&mut self, wb: voicenote_core::Workbook) -> Result<(), StorageError>;
     fn delete_workbook_permanently(&mut self, workbook_id: &str) -> Result<(), StorageError>;
     fn list_sheets(&self, workbook_id: Option<&str>) -> Vec<voicenote_core::Sheet>;
+    fn get_sheet(&self, sheet_id: &str) -> Option<voicenote_core::Sheet> {
+        self.list_sheets(None).into_iter().find(|s| s.id == sheet_id)
+    }
+    fn cache_stats(&self) -> (usize, usize, u64) {
+        (0, 0, 0)
+    }
     fn upsert_sheet(&mut self, sheet: voicenote_core::Sheet, wb_title: &str, wb_trashed: bool) -> Result<(), StorageError>;
     fn delete_sheet_permanently(&mut self, sheet_id: &str) -> Result<(), StorageError>;
     fn list_sheet_revisions(&self, sheet_id: &str) -> Vec<voicenote_core::SheetRevision>;

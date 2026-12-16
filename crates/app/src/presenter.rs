@@ -41,8 +41,10 @@ pub fn project_to_ui(state: &AppState, ui: &MainWindow) {
     project_selected_editor(state, ui);
     crate::presenter_extra::project_integrity_history_and_ai(state, ui);
     crate::local_llm_controller::project_local_llm_to_ui(state, ui);
-    crate::table_presenter::project_tables_to_global(state, &ui.global::<TablesState>());
-    crate::table_window_controller::sync_detached_if_open(state);
+    if matches!(state.active_scope, voicenote_core::ScopeFilter::Tables) || state.tables.detached_window_open {
+        crate::table_presenter::project_tables_to_global(state, &ui.global::<TablesState>());
+        crate::table_window_controller::sync_detached_if_open(state);
+    }
     crate::ai_panel_controller::project_ai_panel_to_ui(state, ui);
     crate::coding_presenter::project_coding_to_ui(state, ui);
     let prefs = ui.global::<AppPrefsState>();

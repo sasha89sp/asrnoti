@@ -1,15 +1,12 @@
 use crate::controller::refresh;
 use crate::state::AppState;
 use crate::table_controller::{commit_cell_value, mutate_active_sheet};
-use crate::table_presenter::{
-    compute_row_height_px, compute_visible_cols, compute_visible_rows, project_tables_to_global,
-    scaled_px,
-};
+use crate::table_presenter::{hit_grid_fallback, refresh_tables_fast};
 use crate::table_state::VIEWPORT_VISIBLE_ROWS;
-use slint::{ComponentHandle, Weak};
+use slint::Weak;
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
-    clamp_table_zoom, fill_range_from_anchor, format_cell_ref,
+    clamp_table_text_scale, clamp_table_zoom, fill_range_from_anchor, format_cell_ref,
     format_clipboard_tsv, parse_clipboard_html_table, parse_clipboard_table_grid, CellNumberFormat,
     MAX_TABLE_COLS, MAX_TABLE_ROWS,
 };
@@ -19,50 +16,18 @@ use voicenote_ui::{MainWindow, TablesState};
 /// Maps zoomed grid-relative pixel coordinates (x after the row-header column, y from row 0)
 /// to `(sheet_row, sheet_col, hit_active_fill_handle)`. Resolves merged cells to their anchor.
 fn hit_test_grid_px(s: &AppState, x_px: f32, y_px: f32) -> Option<(u32, u16, bool)> {
-    let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
-    let sheet = sheets.iter().find(|x| x.id == s.tables.active_sheet_id)?;
-    let zoom = clamp_table_zoom(i32::from(s.tables.zoom_pct));
-    let vis_cols = compute_visible_cols(sheet, s.tables.scroll_col);
-    let eval_map = voicenote_infra::evaluate_sheet_with_engine(
-        &sheets,
-        &sheet.id,
-        s.config.engines.table_formula,
-    );
-    let vis_rows = compute_visible_rows(sheet, &eval_map, s.tables.scroll_row, s.tables.active_col, &s.tables.col_filter_query);
-    if vis_cols.is_empty() || vis_rows.is_empty() { return None; }
-
-    let (mut cx, mut hit_col, mut col_right) = (0.0f32, *vis_cols.last()?, 0.0f32);
-    for &c in &vis_cols {
-        let w = scaled_px(sheet.col_width_px(c) as f32, zoom) as f32;
-        col_right = cx + w;
-        if x_px < col_right { hit_col = c; break; }
-        cx = col_right;
+    if let Ok(cache) = s.tables.eval_cache.lock() {
+        if let Some(hit) = cache.hit_grid(
+            &s.tables.active_sheet_id,
+            s.tables.active_row,
+            s.tables.active_col,
+            x_px,
+            y_px,
+        ) {
+            return Some(hit);
+        }
     }
-    if x_px < 0.0 {
-        hit_col = vis_cols[0];
-        col_right = scaled_px(sheet.col_width_px(hit_col) as f32, zoom) as f32;
-    }
-
-    let (mut cy, mut hit_row, mut row_bottom) = (0.0f32, vis_rows.last()?.0, 0.0f32);
-    for &(r, is_frozen) in &vis_rows {
-        let h = compute_row_height_px(sheet, r, is_frozen, &vis_cols, &eval_map, zoom) as f32;
-        row_bottom = cy + h;
-        if y_px < row_bottom { hit_row = r; break; }
-        cy = row_bottom;
-    }
-    if y_px < 0.0 {
-        hit_row = vis_rows[0].0;
-        row_bottom = compute_row_height_px(sheet, hit_row, vis_rows[0].1, &vis_cols, &eval_map, zoom) as f32;
-    }
-
-    if let Some(m) = sheet.merges.iter().find(|m| m.contains(hit_row, hit_col)) {
-        (hit_row, hit_col) = (m.r1, m.c1);
-    }
-    let hit_handle = hit_row == s.tables.active_row
-        && hit_col == s.tables.active_col
-        && (col_right - x_px) <= 10.0
-        && (row_bottom - y_px) <= 10.0;
-    Some((hit_row, hit_col, hit_handle))
+    hit_grid_fallback(s, x_px, y_px)
 }
 
 fn fill_down_active(s: &mut AppState) {
@@ -94,8 +59,7 @@ fn save_view_pos(s: &mut AppState) {
 
 fn copy_selection_to_clipboard(s: &mut AppState) {
     let (r1, c1, r2, c2) = s.tables.selection_bounds();
-    let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
-    if let Some(sh) = sheets.iter().find(|x| x.id == s.tables.active_sheet_id) {
+    if let Some(sh) = s.store.get_sheet(&s.tables.active_sheet_id) {
         let rows: Vec<Vec<String>> = (r1..=r2)
             .map(|r| {
                 (c1..=c2)
@@ -124,13 +88,13 @@ fn clear_selected_cells(s: &mut AppState) {
     s.tables.formula_draft.clear();
 }
 
-fn apply_cell_click(s: &mut AppState, r: u32, c: u16, shift: bool, ctrl: bool, allow_checkbox_toggle: bool) {
+fn apply_cell_click(s: &mut AppState, r: u32, c: u16, shift: bool, ctrl: bool, allow_checkbox_toggle: bool) -> bool {
     if let Some(formula) = s.tables.pending_autosum_formula.take() {
         s.tables.extra_selected_cells.clear();
         (s.tables.active_row, s.tables.active_col, s.tables.range_end_row, s.tables.range_end_col) = (r, c, r, c);
         commit_cell_value(s, r, c, formula, true);
         s.set_toast(format!("Сумма вставлена в {}", format_cell_ref(r, c)), None);
-        return;
+        return true;
     }
     if s.tables.formula_draft.trim_start().starts_with('=')
         && (r != s.tables.active_row || c != s.tables.active_col)
@@ -147,23 +111,23 @@ fn apply_cell_click(s: &mut AppState, r: u32, c: u16, shift: bool, ctrl: bool, a
             s.tables.formula_draft.push(if shift { ':' } else { ';' });
         }
         s.tables.formula_draft.push_str(&cref);
-        return;
+        return false;
     }
 
+    let mut mutated = false;
     if let Some(paint_style) = s.tables.format_painter_style.take() {
         mutate_active_sheet(s, true, |sh| {
             let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
             cell.style = paint_style;
             sh.set_cell(r, c, cell);
         });
+        mutated = true;
     }
 
     if allow_checkbox_toggle && !shift && !ctrl {
         let is_cb = s
             .store
-            .list_sheets(Some(&s.tables.active_workbook_id))
-            .into_iter()
-            .find(|sh| sh.id == s.tables.active_sheet_id)
+            .get_sheet(&s.tables.active_sheet_id)
             .and_then(|sh| sh.get_cell(r, c).map(|cell| cell.style.format == CellNumberFormat::Checkbox))
             .unwrap_or(false);
         if is_cb {
@@ -175,7 +139,7 @@ fn apply_cell_click(s: &mut AppState, r: u32, c: u16, shift: bool, ctrl: bool, a
                 sh.set_cell(r, c, cell);
             });
             select_single_cell(s, r, c, false, true);
-            return;
+            return true;
         }
     }
 
@@ -205,6 +169,7 @@ fn apply_cell_click(s: &mut AppState, r: u32, c: u16, shift: bool, ctrl: bool, a
     } else {
         select_single_cell(s, r, c, false, true);
     }
+    mutated
 }
 
 /// Binds cell clicking, left-drag range selection, Ctrl multi-selection, right-click selection,
@@ -224,24 +189,27 @@ pub fn bind_cell_and_nav_cbs(
 
     let (st, w) = (state.clone(), weak.clone());
     ts.on_click_cell(move |row, col, shift, ctrl| {
+        let mut mutated = false;
         if let Ok(mut s) = st.lock() {
-            apply_cell_click(&mut s, row.max(0) as u32, col.max(0) as u16, shift, ctrl, false);
+            mutated = apply_cell_click(&mut s, row.max(0) as u32, col.max(0) as u16, shift, ctrl, false);
         }
-        refresh(&st, &w);
+        if mutated { refresh(&st, &w); } else { refresh_tables_fast(&st, &w); }
     });
 
     let (st, w) = (state.clone(), weak.clone());
     ts.on_pointer_down_grid(move |x_px, y_px, shift, ctrl| {
+        let mut mutated = false;
         if let Ok(mut s) = st.lock() {
             if let Some((r, c, hit_handle)) = hit_test_grid_px(&s, x_px, y_px) {
                 if hit_handle && !shift && !ctrl {
                     fill_down_active(&mut s);
+                    mutated = true;
                 } else {
-                    apply_cell_click(&mut s, r, c, shift, ctrl, true);
+                    mutated = apply_cell_click(&mut s, r, c, shift, ctrl, true);
                 }
             }
         }
-        refresh(&st, &w);
+        if mutated { refresh(&st, &w); } else { refresh_tables_fast(&st, &w); }
     });
 
     let (st, w) = (state.clone(), weak.clone());
@@ -256,9 +224,7 @@ pub fn bind_cell_and_nav_cbs(
             }
         }
         if changed {
-            if let (Ok(s), Some(ui)) = (st.lock(), w.upgrade()) {
-                project_tables_to_global(&s, &ui.global::<TablesState>());
-            }
+            refresh_tables_fast(&st, &w);
         }
     });
 
@@ -267,7 +233,7 @@ pub fn bind_cell_and_nav_cbs(
         if let Ok(mut s) = st.lock() {
             if let Some((r, c, _)) = hit_test_grid_px(&s, x_px, y_px) { select_single_cell(&mut s, r, c, false, false); }
         }
-        refresh(&st, &w);
+        refresh_tables_fast(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_pointer_right_click_grid(move |x_px, y_px| {
@@ -276,12 +242,12 @@ pub fn bind_cell_and_nav_cbs(
                 if !s.tables.is_cell_selected(r, c) { select_single_cell(&mut s, r, c, false, true); }
             }
         }
-        refresh(&st, &w);
+        refresh_tables_fast(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_double_click_cell(move |row, col| {
         if let Ok(mut s) = st.lock() { select_single_cell(&mut s, row.max(0) as u32, col.max(0) as u16, false, false); }
-        refresh(&st, &w);
+        refresh_tables_fast(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_toggle_checkbox_cell(move |row, col| {
@@ -291,7 +257,7 @@ pub fn bind_cell_and_nav_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_formula_bar_changed(move |val| {
         if let Ok(mut s) = st.lock() { s.tables.formula_draft = val.to_string(); }
-        if let (Ok(s), Some(ui)) = (st.lock(), w.upgrade()) { project_tables_to_global(&s, &ui.global::<TablesState>()); }
+        refresh_tables_fast(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_commit_formula_bar(move |val| {
@@ -360,41 +326,49 @@ pub fn bind_cell_and_nav_cbs(
     let (st, w) = (state.clone(), weak.clone());
     ts.on_scroll_grid(move |dr, dc| {
         if let Ok(mut s) = st.lock() {
-            let (max_r, max_c) = s.store.list_sheets(Some(&s.tables.active_workbook_id)).into_iter()
-                .find(|sh| sh.id == s.tables.active_sheet_id)
+            let (max_r, max_c) = s.store.get_sheet(&s.tables.active_sheet_id)
                 .map(|sh| (sh.row_count.saturating_sub(1), sh.col_count.saturating_sub(1)))
                 .unwrap_or((MAX_TABLE_ROWS - 1, MAX_TABLE_COLS - 1));
             s.tables.scroll_row = (s.tables.scroll_row as i64 + dr as i64).clamp(0, max_r as i64) as u32;
             s.tables.scroll_col = (s.tables.scroll_col as i64 + dc as i64).clamp(0, max_c as i64) as u16;
             save_view_pos(&mut s);
         }
-        refresh(&st, &w);
+        refresh_tables_fast(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_adjust_zoom(move |delta| {
         if let Ok(mut s) = st.lock() { s.tables.zoom_pct = clamp_table_zoom(i32::from(s.tables.zoom_pct) + delta); save_view_pos(&mut s); }
-        refresh(&st, &w);
+        refresh_tables_fast(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_reset_zoom(move || {
         if let Ok(mut s) = st.lock() { s.tables.zoom_pct = 100; save_view_pos(&mut s); }
-        refresh(&st, &w);
+        refresh_tables_fast(&st, &w);
+    });
+    let (st, w) = (state.clone(), weak.clone());
+    ts.on_adjust_text_scale(move |delta| {
+        if let Ok(mut s) = st.lock() { s.tables.text_scale_pct = clamp_table_text_scale(i32::from(s.tables.text_scale_pct) + delta); save_view_pos(&mut s); }
+        refresh_tables_fast(&st, &w);
+    });
+    let (st, w) = (state.clone(), weak.clone());
+    ts.on_reset_text_scale(move || {
+        if let Ok(mut s) = st.lock() { s.tables.text_scale_pct = 100; save_view_pos(&mut s); }
+        refresh_tables_fast(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_jump_home(move || {
         if let Ok(mut s) = st.lock() { (s.tables.scroll_row, s.tables.scroll_col) = (0, 0); select_single_cell(&mut s, 0, 0, false, true); }
-        refresh(&st, &w);
+        refresh_tables_fast(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_jump_end(move || {
         if let Ok(mut s) = st.lock() {
-            let max_r = s.store.list_sheets(Some(&s.tables.active_workbook_id))
-                .into_iter().find(|sh| sh.id == s.tables.active_sheet_id).map(|sh| sh.max_used_row()).unwrap_or(0);
+            let max_r = s.store.get_sheet(&s.tables.active_sheet_id).map(|sh| sh.max_used_row()).unwrap_or(0);
             let col = s.tables.active_col;
             s.tables.scroll_row = max_r.saturating_sub(VIEWPORT_VISIBLE_ROWS as u32 / 2);
             select_single_cell(&mut s, max_r, col, false, true);
         }
-        refresh(&st, &w);
+        refresh_tables_fast(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_move_cursor(move |dr, dc, extend| {
@@ -410,7 +384,7 @@ pub fn bind_cell_and_nav_cbs(
                 select_single_cell(&mut s, nr, nc, true, true);
             }
         }
-        refresh(&st, &w);
+        refresh_tables_fast(&st, &w);
     });
     let (st, w) = (state.clone(), weak.clone());
     ts.on_copy_selection(move || {

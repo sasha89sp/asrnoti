@@ -48,14 +48,17 @@ pub use windows_secrets::{
     load_dpapi_secrets, register_external_secret_hooks, save_dpapi_secrets, ExternalSecretHooks,
     StoredSecrets,
 };
-pub use updater::{apply_verified_update, cleanup_old_update_artifacts, ApplyUpdateOutcome};
+pub use updater::{
+    append_update_log, apply_verified_update, cleanup_old_update_artifacts, read_update_log_tail,
+    ApplyUpdateOutcome,
+};
 pub use windows_sys_ops::{
     detect_windows_accent_hex, detect_windows_dark_theme, focus_existing_voicenote_window,
     register_single_instance_guard, release_single_instance_guard, show_fatal_error_dialog,
     sync_windows_autostart, wait_for_process_exit, windows_virtual_screen_bounds,
     SingleInstanceGuard,
 };
-pub use windows_tray::{show_tray_balloon, start_windows_tray};
+pub use windows_tray::{show_tray_balloon, shutdown_windows_tray, start_windows_tray};
 pub use windows_widget::{
     apply_widget_window_opacity, apply_widget_window_placement, apply_widget_window_style,
     begin_widget_drag_or_resize, capture_widget_window_rect, drag_widget_window_by_title,
@@ -198,6 +201,7 @@ pub enum PlatformEvent {
     IncomingAudioFile(PathBuf),
     IncomingJexFile(PathBuf),
     AttachDroppedFile(PathBuf),
+    DroppedFolder(PathBuf),
     ProximityChanged(bool),
     SystemAppearanceChanged,
     BiometricUnlockApproved,

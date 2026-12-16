@@ -36,6 +36,7 @@ pub mod note_pdf;
 pub mod os_stt;
 pub mod self_update;
 pub mod sqlite_ai_studio;
+pub mod sqlite_cache;
 pub mod sqlite_global_search;
 pub mod sqlite_history;
 pub mod sqlite_notes;
@@ -161,7 +162,8 @@ pub use stt_manager::{
 pub use table_excel::{export_sheet_to_csv, export_workbook_to_xlsx, import_excel_or_csv};
 pub use table_excel_umya::{import_excel_or_csv_with_engine, import_excel_styled_umya};
 pub use table_ironcalc::{
-    evaluate_sheet_ironcalc, evaluate_sheet_with_engine, normalize_formula_for_ironcalc,
+    evaluate_sheet_ironcalc, evaluate_sheet_with_engine, evaluate_sheet_with_engine_status,
+    normalize_formula_for_ironcalc, FormulaEvalOutcome,
 };
 pub use table_pdf::{export_sheet_to_pdf, render_sheet_pdf_bytes};
 pub use table_sync::{sync_tables_chunked, TableSyncOutcome};

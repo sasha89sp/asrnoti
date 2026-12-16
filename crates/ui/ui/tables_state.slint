@@ -145,8 +145,12 @@ export global TablesState {
     in-out property <bool> formula-guard-confirm-open: false;
     in-out property <string> formula-guard-pending-value: "";
 
-    // Zoom (50%..200%) & zoomed header dimensions
+    // Zoom (50%..200%), independent text scale (80%..200%), engine telemetry & zoomed header dimensions
     in-out property <int> zoom-pct: 100;
+    in-out property <int> text-scale-pct: 100;
+    in-out property <string> engine-status-text: "Формулы: Встроенный";
+    in-out property <string> engine-status-tooltip: "";
+    in-out property <bool> engine-fallback-active: false;
     in-out property <int> row-header-w-px: 56;
     in-out property <int> col-header-h-px: 28;
 
@@ -223,6 +227,8 @@ export global TablesState {
     callback scroll-grid(int, int);
     callback adjust-zoom(int);
     callback reset-zoom();
+    callback adjust-text-scale(int);
+    callback reset-text-scale();
     callback jump-home();
     callback jump-end();
     callback move-cursor(int, int, bool);

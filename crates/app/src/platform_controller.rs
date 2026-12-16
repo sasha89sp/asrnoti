@@ -19,11 +19,10 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::{fs, time::{Duration, Instant}};
 use voicenote_core::{Language, Note, PasteMode, SttStatus};
-use voicenote_infra::{import_jex_archive, AudioCaptureController, StreamingRecorder, SttRequest};
+use voicenote_infra::{AudioCaptureController, StreamingRecorder, SttRequest};
 use voicenote_platform::{
-    build_sanitized_diagnostic_report, clear_crash_log, copy_text_to_clipboard,
-    drain_platform_events, paste_into_window_with_options, push_platform_event, PlatformEvent,
-    WindowsAutoDucker,
+    clear_crash_log, copy_text_to_clipboard, drain_platform_events, paste_into_window_with_options,
+    push_platform_event, PlatformEvent, WindowsAutoDucker,
 };
 use voicenote_ui::MainWindow;
 
@@ -38,18 +37,7 @@ pub fn bind_diagnostics_and_platform(ui: &MainWindow, state: &Arc<Mutex<AppState
 
     let (st, weak) = (state.clone(), ui.as_weak());
     ui.on_copy_diagnostic_report(move || {
-        if let Ok(mut s) = st.lock() {
-            s.refresh_diagnostics();
-            let report = build_sanitized_diagnostic_report(
-                env!("CARGO_PKG_VERSION"), &s.diagnostics, s.sync_rev, s.vault_manager.is_initialized(),
-                s.config.webdav.e2ee_enabled, &s.event_log, &s.crash_log_tail,
-            );
-            let _ = fs::write(s.platform.paths().data_root.join("diagnostics_report.txt"), &report);
-            let _ = copy_text_to_clipboard(&report);
-            s.push_log("Безопасный диагностический отчёт скопирован (секреты удалены)");
-            s.set_toast("Безопасный отчёт скопирован в буфер и сохранён в UserData/diagnostics_report.txt", None);
-        }
-        refresh(&st, &weak);
+        copy_and_save_full_diagnostics(&st, &weak);
     });
 
     let (st, weak) = (state.clone(), ui.as_weak());
@@ -63,6 +51,26 @@ pub fn bind_diagnostics_and_platform(ui: &MainWindow, state: &Arc<Mutex<AppState
         }
         refresh(&st, &weak);
     });
+}
+
+pub fn copy_and_save_full_diagnostics(state: &Arc<Mutex<AppState>>, weak: &Weak<MainWindow>) {
+    if let Ok(mut s) = state.lock() {
+        s.refresh_diagnostics();
+        let report = crate::bottleneck_monitor::build_full_diagnostics_bundle(&s);
+        let _ = fs::write(s.platform.paths().data_root.join("diagnostics_report.txt"), &report);
+        let _ = copy_text_to_clipboard(&report);
+        let en = s.config.language == Language::En;
+        s.push_log("Полный диагностический отчёт скопирован (секреты удалены)");
+        s.set_toast(
+            if en {
+                "Full diagnostics copied to clipboard and saved to UserData/diagnostics_report.txt"
+            } else {
+                "Вся диагностика скопирована в буфер и сохранена в UserData/diagnostics_report.txt"
+            },
+            None,
+        );
+    }
+    refresh(state, weak);
 }
 
 pub fn enqueue_cli_file_args() -> bool {
@@ -198,6 +206,14 @@ pub fn start_platform_event_pump(
         if tick % 4 != 0 {
             return;
         }
+        if tick == 4 || tick % 40 == 0 {
+            voicenote_platform::install_windows_drop_target();
+        }
+        if let Ok(mut s) = state.lock() {
+            if crate::fast_refresh::flush_deferred_integrity(&mut s, 900) {
+                crate::presenter_extra::project_integrity_history_and_ai(&s, &window);
+            }
+        }
 
         for ev in drain_platform_events() {
             handle_platform_event(ev, &window, &state, &weak, &capture, &recorder, &ducker, &widget_handle);
@@ -329,76 +345,22 @@ fn handle_platform_event(
                 project_to_ui(&s, window);
             }
         }
-        PlatformEvent::IncomingAudioFile(path) => handle_incoming_audio_file(path, state, weak),
-        PlatformEvent::IncomingJexFile(path) => {
-            if let Ok(mut s) = state.lock() {
-                let strategy = s.config.joplin_import_strategy;
-                let blobs = s.platform.paths().blobs_dir.clone();
-                let vault = s.vault_manager.vault_arc();
-                let before_notes = s.store.list_notes();
-                let before_nbs = s.store.list_notebooks();
-                match import_jex_archive(s.store.as_mut(), &blobs, &path, strategy, vault.as_deref()) {
-                    Ok(rep) => {
-                        let msg = format!("Drag & Drop .jex: +{} заметок, +{} вложений", rep.inserted, rep.resources_imported);
-                        crate::history_sync::record_bulk_import_diff(&mut s, "Импорт .jex (Drop)".into(), &before_notes, &before_nbs);
-                        s.joplin_report_text = msg.clone();
-                        s.mark_note_mutated();
-                        s.push_log(msg.clone());
-                        s.set_toast(msg, None);
-                    }
-                    Err(err) => s.set_toast(format!("Ошибка .jex: {err}"), None),
-                }
-                project_to_ui(&s, window);
+        PlatformEvent::IncomingAudioFile(path) => {
+            let ai_open = state.lock().map(|s| crate::drop_router::is_ai_studio_active(&s)).unwrap_or(false);
+            if ai_open {
+                crate::drop_router::handle_dropped_generic_file(path, window, state, weak);
+            } else {
+                handle_incoming_audio_file(path, state, weak);
             }
         }
+        PlatformEvent::IncomingJexFile(path) => {
+            crate::drop_router::handle_dropped_jex_file(path, window, state);
+        }
         PlatformEvent::AttachDroppedFile(path) => {
-            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-            let route = state.lock().ok().map(|s| {
-                if s.active_scope == voicenote_core::ScopeFilter::AiStudio || s.ai_panel.open {
-                    "ai"
-                } else if s.active_scope == voicenote_core::ScopeFilter::Tables
-                    && matches!(ext.as_str(), "xlsx" | "xls" | "ods" | "csv" | "tsv")
-                {
-                    "tables"
-                } else {
-                    "note"
-                }
-            });
-            match route {
-                Some("ai") => {
-                    if let Ok(mut s) = state.lock() {
-                        if s.ai_panel.attachments.len() >= 5 {
-                            s.set_toast("В ИИ-Студии максимум 5 вложений за запрос", None);
-                        } else if let Ok(bytes) = std::fs::read(&path) {
-                            let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file").to_string();
-                            let mime_type = match ext.as_str() {
-                                "png" => "image/png",
-                                "webp" => "image/webp",
-                                "pdf" => "application/pdf",
-                                "txt" | "md" | "csv" => "text/plain",
-                                _ => "image/jpeg",
-                            }
-                            .to_string();
-                            s.ai_panel.attachments.push(voicenote_infra::AiAttachmentInput {
-                                file_name: file_name.clone(),
-                                mime_type,
-                                bytes,
-                            });
-                            s.set_toast(format!("Файл «{file_name}» добавлен в ИИ-Студию"), None);
-                        }
-                        project_to_ui(&s, window);
-                    }
-                }
-                Some("tables") => {
-                    crate::table_io_controller::import_table_from_path(state, weak, path);
-                }
-                _ => {
-                    if let Ok(mut s) = state.lock() {
-                        crate::note_actions::attach_file_to_selected(&mut s, &path);
-                        project_to_ui(&s, window);
-                    }
-                }
-            }
+            crate::drop_router::handle_dropped_generic_file(path, window, state, weak);
+        }
+        PlatformEvent::DroppedFolder(dir) => {
+            crate::drop_router::handle_dropped_folder(dir, window, state);
         }
         PlatformEvent::SystemAppearanceChanged => {
             if let Ok(s) = state.lock() { crate::appearance_controller::apply_theme_and_accent_to_ui(&s, window); }

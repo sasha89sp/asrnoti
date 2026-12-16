@@ -42,6 +42,8 @@ export component TablesGridView inherits Rectangle {
             if ev.modifiers.control && (ev.text == "b" || ev.text == "B" || ev.text == "и" || ev.text == "И") { TablesState.toggle-style("bold"); return accept; }
             if ev.modifiers.control && (ev.text == "i" || ev.text == "I" || ev.text == "ш" || ev.text == "Ш") { TablesState.toggle-style("italic"); return accept; }
             if ev.modifiers.control && (ev.text == "u" || ev.text == "U" || ev.text == "г" || ev.text == "Г") { TablesState.toggle-style("underline"); return accept; }
+            if ev.modifiers.control && ev.modifiers.shift && (ev.text == "=" || ev.text == "+") { TablesState.adjust-text-scale(10); return accept; }
+            if ev.modifiers.control && ev.modifiers.shift && (ev.text == "-" || ev.text == "_") { TablesState.adjust-text-scale(-10); return accept; }
             if ev.modifiers.control && (ev.text == "=" || ev.text == "+") { TablesState.adjust-zoom(10); return accept; }
             if ev.modifiers.control && (ev.text == "-" || ev.text == "_") { TablesState.adjust-zoom(-10); return accept; }
             if ev.modifiers.control && ev.text == "0" { TablesState.reset-zoom(); return accept; }
@@ -455,7 +457,7 @@ export component TablesGridView inherits Rectangle {
                         inline-inp := TextInput {
                             x: 0px; y: 0px; width: parent.width; height: parent.height;
                             text <=> TablesState.inline-edit-text;
-                            font-size: max(9px, ((TablesState.cur-font-size > 0 ? TablesState.cur-font-size : 12) * TablesState.zoom-pct / 100) * 1px);
+                            font-size: max(9px, ((TablesState.cur-font-size > 0 ? TablesState.cur-font-size : 12) * TablesState.zoom-pct * TablesState.text-scale-pct / 10000) * 1px);
                             color: Theme.text; single-line: false; wrap: word-wrap; vertical-alignment: center;
                             selection-background-color: Theme.accent; selection-foreground-color: #ffffff;
                             edited => { TablesState.formula-input = self.text; TablesState.formula-bar-changed(self.text); }

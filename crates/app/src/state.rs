@@ -63,7 +63,7 @@ pub struct AppState {
     pub stt_last_retry_at: HashMap<String, Instant>,
     pub reminded_task_ids: HashMap<String, i64>,
     pub last_revision_at: HashMap<String, i64>,
-    pub window_hidden: bool, pub append_recording: bool, pub dictation_history: Vec<ClipboardDictationEntry>,
+    pub window_hidden: bool, pub append_recording: bool, pub integrity_dirty: bool, pub dictation_history: Vec<ClipboardDictationEntry>,
     pub recording_started_at: Option<Instant>,
     pub last_undo_snapshot_at: Option<Instant>,
     pub saved_clipboard_before_md: Option<String>,
@@ -161,9 +161,7 @@ impl AppState {
                 }
                 Err(err) => {
                     event_log.push(format!("[db][ERR] {err}; fallback in-memory"));
-                    startup_warning = format!(
-                        "Не удалось открыть базу данных ({err}). Включён безопасный временный режим (файлы на диске не изменены). Перезапустите AsrQ или восстановите бэкап в «Настройки → Синхронизация и E2EE»."
-                    );
+                    startup_warning = format!("Не удалось открыть БД ({err}). Включён безопасный временный режим (файлы на диске не изменены). Перезапустите AsrQ или восстановите бэкап в Настройках.");
                     Box::new(SqliteNoteStore::open_in_memory().expect("SQLite fallback failed"))
                 }
             }
@@ -251,7 +249,7 @@ impl AppState {
             stt_retry_in_flight: HashSet::new(),
             stt_last_retry_at: HashMap::new(),
             reminded_task_ids: HashMap::new(), last_revision_at: HashMap::new(),
-            window_hidden: false, append_recording: false, dictation_history,
+            window_hidden: false, append_recording: false, integrity_dirty: false, dictation_history,
             recording_started_at: None,
             last_undo_snapshot_at: None,
             saved_clipboard_before_md: None,
@@ -300,7 +298,13 @@ impl AppState {
 
     pub fn mark_note_mutated(&mut self) {
         self.last_note_mutation_at = Some(Instant::now());
+        self.integrity_dirty = false;
         self.recompute_local_integrity();
+    }
+
+    pub fn mark_note_mutated_deferred(&mut self) {
+        self.last_note_mutation_at = Some(Instant::now());
+        self.integrity_dirty = true;
     }
 
     pub fn recompute_local_integrity(&mut self) {
@@ -441,8 +445,7 @@ impl AppState {
     }
 
     pub fn selected_note(&self) -> Option<Note> {
-        let id = self.selected_note_id.as_deref()?;
-        self.store.list_notes().into_iter().find(|n| n.id == id)
+        self.selected_note_id.as_deref().and_then(|id| self.store.get_note(id))
     }
 
     pub fn default_folder_id(&self) -> String {

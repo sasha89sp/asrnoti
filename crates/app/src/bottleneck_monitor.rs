@@ -3,8 +3,13 @@ use chrono::Local;
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::collections::VecDeque;
 use std::rc::Rc;
-use voicenote_infra::{local_llm_active_offload_label, local_llm_server_pid};
-use voicenote_platform::{get_pid_ram_mb, get_process_handle_count};
+use voicenote_infra::{
+    local_llm_active_gpu_short_name, local_llm_active_offload_label, local_llm_server_pid,
+};
+use voicenote_platform::{
+    build_sanitized_diagnostic_report, get_pid_ram_mb, get_process_handle_count,
+    read_update_log_tail, sanitize_log_text,
+};
 use voicenote_ui::{DiagnosticsState, MainWindow, SlowOpUiItem};
 
 const MAX_SLOW_OPS: usize = 30;
@@ -187,4 +192,100 @@ pub fn project_diagnostics_state(state: &AppState, ui: &MainWindow) {
         .collect();
     g.set_slow_ops_count(items.len() as i32);
     g.set_slow_ops(ModelRc::from(Rc::new(VecModel::from(items))));
+}
+
+/// Builds a single unified diagnostic report combining system/RAM/CPU telemetry,
+/// active Markdown/Table/Excel/STT/LLM engines, SQLite RAM cache stats, slow operations,
+/// self-updater log (`update.log`), recent events, and `crash.log` (all strictly sanitized).
+pub fn build_full_diagnostics_bundle(state: &AppState) -> String {
+    let base = build_sanitized_diagnostic_report(
+        env!("CARGO_PKG_VERSION"),
+        &state.diagnostics,
+        state.sync_rev,
+        state.vault_manager.is_initialized(),
+        state.config.webdav.e2ee_enabled,
+        &state.event_log,
+        &state.crash_log_tail,
+    );
+
+    let (cached_notes, cached_sheets, store_rev) = state.store.cache_stats();
+    let (formula_actual, eval_ms, fell_back, eval_note) = state
+        .tables
+        .eval_cache
+        .lock()
+        .map(|c| {
+            (
+                format!("{:?}", c.actual_engine),
+                c.last_eval_ms,
+                c.fell_back_to_builtin,
+                c.eval_note.clone(),
+            )
+        })
+        .unwrap_or_else(|_| ("BuiltIn".into(), 0, false, String::new()));
+
+    let import_status = if state.tables.last_import_engine_status.is_empty() {
+        "Нет импортов в этой сессии".to_string()
+    } else {
+        state.tables.last_import_engine_status.clone()
+    };
+    let offload = local_llm_active_offload_label();
+    let gpu_name = local_llm_active_gpu_short_name();
+    let update_tail = read_update_log_tail(&state.platform.paths().data_root, 60);
+
+    let engines_and_cache = format!(
+        "\n--- Active Engines & Caches ---\n\
+         Markdown Engine: {:?}\n\
+         Table Formula Engine: configured={:?}, active={} ({} ms, fallback={})\n\
+         Table Formula Note: {}\n\
+         Excel Import Engine: {:?} | Last import: {}\n\
+         Table View Scale: zoom={}% | text_scale={}%\n\
+         SQLite RAM Cache: notes={}, sheets={}, rev=#{}\n\
+         STT Mode: {:?} (preferred_offline={})\n\
+         Local LLM: mode={:?}, provider={:?}, gpu_pref={:?}, model={}, offload={}, gpu={}\n\n\
+         {}\n\
+         --- update.log Tail (Sanitized) ---\n\
+         {}\n",
+        state.config.engines.markdown_preview,
+        state.config.engines.table_formula,
+        formula_actual,
+        eval_ms,
+        fell_back,
+        eval_note,
+        state.config.engines.excel_import,
+        import_status,
+        state.tables.zoom_pct,
+        state.tables.text_scale_pct,
+        cached_notes,
+        cached_sheets,
+        store_rev,
+        state.config.audio.offline_mode,
+        state.config.audio.preferred_offline_model_id,
+        state.config.local_llm.usage_mode,
+        state.config.local_llm.provider,
+        state.config.local_llm.gpu_backend,
+        state.config.local_llm.active_model_id,
+        if offload.is_empty() { "-" } else { &offload },
+        if gpu_name.is_empty() { "-" } else { &gpu_name },
+        state.bottleneck.format_report(),
+        sanitize_log_text(&update_tail),
+    );
+
+    format!("{base}{}", sanitize_log_text(&engines_and_cache))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bottleneck_report_records_slow_ops_and_formats() {
+        let mut m = BottleneckMonitor::new(42.0);
+        m.record_if_slow("fast_op", 15);
+        assert!(m.slow_ops.is_empty());
+        m.record_if_slow("excel_import_20_sheets", 240);
+        assert_eq!(m.slow_ops.len(), 1);
+        let text = m.format_report();
+        assert!(text.contains("excel_import_20_sheets"));
+        assert!(text.contains("240 мс"));
+    }
 }

@@ -1,5 +1,29 @@
-use std::fs;
+use chrono::Utc;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::path::Path;
+
+/// Appends a timestamped, sanitized diagnostic line to `UserData/update.log`.
+pub fn append_update_log(data_root: &Path, message: &str) {
+    let log_path = data_root.join("update.log");
+    if let Some(parent) = log_path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&log_path) {
+        let ts = Utc::now().to_rfc3339();
+        let _ = writeln!(f, "[{ts}] {}", crate::sanitize_log_text(message));
+    }
+}
+
+/// Reads the last `max_lines` of `UserData/update.log` (empty if absent).
+pub fn read_update_log_tail(data_root: &Path, max_lines: usize) -> String {
+    let Ok(raw) = fs::read_to_string(data_root.join("update.log")) else {
+        return String::new();
+    };
+    let lines: Vec<&str> = raw.lines().collect();
+    let start = lines.len().saturating_sub(max_lines);
+    crate::sanitize_log_text(&lines[start..].join("\n"))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApplyUpdateOutcome {
@@ -50,7 +74,7 @@ pub fn cleanup_old_update_artifacts(updates_dir: &Path) {
 /// Applies a SHA-256 verified update package for the current OS.
 pub fn apply_verified_update(
     verified_artifact: &Path,
-    _staging_dir: &Path,
+    staging_dir: &Path,
     autostart_enabled: bool,
     autostart_minimized: bool,
     autostart_use_shortcut: bool,
@@ -59,6 +83,7 @@ pub fn apply_verified_update(
     {
         apply_windows_update(
             verified_artifact,
+            staging_dir,
             autostart_enabled,
             autostart_minimized,
             autostart_use_shortcut,
@@ -67,17 +92,18 @@ pub fn apply_verified_update(
     #[cfg(target_os = "macos")]
     {
         let _ = (autostart_enabled, autostart_minimized, autostart_use_shortcut);
-        apply_macos_update(verified_artifact, _staging_dir)
+        apply_macos_update(verified_artifact, staging_dir)
     }
     #[cfg(target_os = "android")]
     {
-        let _ = (autostart_enabled, autostart_minimized, autostart_use_shortcut);
+        let _ = (staging_dir, autostart_enabled, autostart_minimized, autostart_use_shortcut);
         apply_android_update(verified_artifact)
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "android")))]
     {
         let _ = (
             verified_artifact,
+            staging_dir,
             autostart_enabled,
             autostart_minimized,
             autostart_use_shortcut,
@@ -87,12 +113,43 @@ pub fn apply_verified_update(
 }
 
 #[cfg(target_os = "windows")]
+fn retry_win_op<T, E: std::fmt::Display, F: FnMut() -> Result<T, E>>(
+    attempts: usize,
+    delay_ms: u64,
+    mut op: F,
+) -> Result<T, E> {
+    let mut i = 0usize;
+    loop {
+        match op() {
+            Ok(v) => return Ok(v),
+            Err(e) => {
+                i += 1;
+                if i >= attempts {
+                    return Err(e);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
 fn apply_windows_update(
     verified_exe: &Path,
+    staging_dir: &Path,
     autostart_enabled: bool,
     autostart_minimized: bool,
     autostart_use_shortcut: bool,
 ) -> Result<ApplyUpdateOutcome, String> {
+    use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+
+    let data_root = staging_dir.parent().unwrap_or(staging_dir);
+    append_update_log(
+        data_root,
+        &format!("apply_windows_update start artifact={}", verified_exe.display()),
+    );
     let current_exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
     let exe_dir = current_exe
         .parent()
@@ -104,39 +161,68 @@ fn apply_windows_update(
     let mut backup_exe = exe_dir.join(format!("{stem}.old.exe"));
 
     if !crate::verify_dir_writable(exe_dir) {
-        return Err(format!(
+        let msg = format!(
             "Нет прав на запись в папку {} (удалите ограничения или перенесите программу)",
             exe_dir.display()
-        ));
+        );
+        append_update_log(data_root, &format!("writable check failed: {msg}"));
+        return Err(msg);
     }
     if backup_exe.exists() && fs::remove_file(&backup_exe).is_err() {
         backup_exe = exe_dir.join(format!("{stem}.{}.old.exe", std::process::id()));
     }
 
-    fs::rename(&current_exe, &backup_exe)
-        .map_err(|e| format!("Не удалось переместить текущий .exe: {e}"))?;
+    if let Err(e) = retry_win_op(20, 200, || fs::rename(&current_exe, &backup_exe)) {
+        let msg = format!("Не удалось переместить текущий .exe (возможно, заблокирован антивирусом): {e}");
+        append_update_log(data_root, &msg);
+        return Err(msg);
+    }
+    append_update_log(data_root, &format!("renamed current exe -> {}", backup_exe.display()));
 
-    if let Err(copy_err) = copy_and_sync(verified_exe, &current_exe) {
-        let _ = fs::rename(&backup_exe, &current_exe);
-        return Err(format!("Ошибка записи нового .exe: {copy_err}"));
+    if let Err(copy_err) = retry_win_op(20, 200, || copy_and_sync(verified_exe, &current_exe)) {
+        let _ = retry_win_op(10, 150, || fs::rename(&backup_exe, &current_exe));
+        let msg = format!("Ошибка записи нового .exe: {copy_err}");
+        append_update_log(data_root, &msg);
+        return Err(msg);
     }
     let _ = fs::remove_file(verified_exe);
+    append_update_log(data_root, &format!("copied new exe -> {}", current_exe.display()));
 
     if autostart_enabled {
         let _ = crate::sync_windows_autostart(true, autostart_minimized, autostart_use_shortcut);
     }
 
     crate::release_single_instance_guard();
+    append_update_log(data_root, "released single instance guard");
 
     let pid_str = std::process::id().to_string();
-    let mut cmd = std::process::Command::new(&current_exe);
-    cmd.current_dir(exe_dir);
-    cmd.args(["--wait-exit-pid", &pid_str]);
-    if autostart_minimized && std::env::args().any(|a| a == "--minimized") {
-        cmd.arg("--minimized");
+    let restart_minimized = autostart_minimized && std::env::args().any(|a| a == "--minimized");
+    let spawn_res = retry_win_op(20, 200, || {
+        let mut cmd = std::process::Command::new(&current_exe);
+        cmd.current_dir(exe_dir);
+        cmd.args(["--wait-exit-pid", &pid_str]);
+        if restart_minimized {
+            cmd.arg("--minimized");
+        }
+        cmd.creation_flags(CREATE_NEW_PROCESS_GROUP);
+        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        cmd.spawn()
+    });
+
+    match spawn_res {
+        Ok(child) => {
+            append_update_log(data_root, &format!("spawned new exe pid={}", child.id()));
+            Ok(ApplyUpdateOutcome::RestartLaunched)
+        }
+        Err(e) => {
+            if let Ok(guard) = crate::SingleInstanceGuard::acquire() {
+                crate::register_single_instance_guard(guard);
+            }
+            let msg = format!("Не удалось запустить обновлённый AsrQ: {e}");
+            append_update_log(data_root, &msg);
+            Err(msg)
+        }
     }
-    cmd.spawn().map_err(|e| format!("Не удалось запустить обновлённый AsrQ: {e}"))?;
-    Ok(ApplyUpdateOutcome::RestartLaunched)
 }
 
 #[cfg(target_os = "windows")]

@@ -14,7 +14,6 @@ use voicenote_ui::{
 
 pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
     let en = state.config.language == Language::En;
-    let now_ms = Utc::now().timestamp_millis();
     let notebooks = state.store.list_notebooks();
     let all_notes = state.store.list_notes();
     let active_notes: Vec<&Note> = all_notes.iter().filter(|n| !n.is_trashed).collect();
@@ -84,135 +83,7 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
     ui.set_tag_rows(ModelRc::from(Rc::new(VecModel::from(tag_rows_vec))));
     ui.set_tags(ModelRc::from(Rc::new(VecModel::from(tag_items))));
 
-    let fts_hits: Option<HashMap<String, String>> = if state.search_query.trim().is_empty() {
-        None
-    } else {
-        state.store.fts5_search(&state.search_query).ok().map(|hits| {
-            hits.into_iter()
-                .map(|h| {
-                    let clean = h.snippet.replace("<b>", "«").replace("</b>", "»");
-                    (h.note_id, clean)
-                })
-                .collect()
-        })
-    };
-    let search_fallback = if fts_hits.is_some() {
-        ""
-    } else {
-        state.search_query.as_str()
-    };
-    let active_sort = if state.active_scope == ScopeFilter::Todo {
-        state.todo_sort_order
-    } else {
-        state.sort_order
-    };
-    let filtered: Vec<&Note> = filter_and_sort_notes_with_options(
-        &all_notes,
-        &notebooks,
-        state.active_scope,
-        state.active_folder.as_deref(),
-        state.active_tag.as_deref(),
-        search_fallback,
-        active_sort,
-        state.config.show_tasks_in_all_notes,
-        state.config.show_tasks_in_notebooks,
-    )
-    .into_iter()
-    .filter(|n| match &fts_hits {
-        Some(map) => map.contains_key(&n.id),
-        None => true,
-    })
-    .collect();
-
-    let today_date = Local::now().date_naive();
-    let mut prev_day_label = String::new();
-    let note_cards: Vec<NoteCardItem> = filtered
-        .iter()
-        .map(|n| {
-            let dt = Local
-                .timestamp_millis_opt(n.user_updated_time)
-                .single()
-                .unwrap_or_else(Local::now);
-            let note_date = dt.date_naive();
-            let day_label = if note_date == today_date {
-                if en { "Today" } else { "Сегодня" }.to_string()
-            } else if today_date.signed_duration_since(note_date).num_days() == 1 {
-                if en { "Yesterday" } else { "Вчера" }.to_string()
-            } else {
-                dt.format("%d.%m.%Y").to_string()
-            };
-            let show_day_header = day_label != prev_day_label;
-            prev_day_label = day_label.clone();
-
-            let webdav_configured = !state.config.webdav.endpoint_url.trim().is_empty()
-                && !state.config.webdav.username.trim().is_empty();
-            let (status_badge, status_is_queue) = match n.stt_status {
-                SttStatus::Queued | SttStatus::Processing => {
-                    (if en { "STT Queue" } else { "Очередь STT" }.into(), true)
-                }
-                SttStatus::OfflineDraft => {
-                    (if en { "Offline" } else { "Офлайн" }.into(), true)
-                }
-                SttStatus::Ready => match n.sync_state {
-                    SyncState::PendingUpload if webdav_configured => {
-                        (if en { "Pending" } else { "Не синхр." }.into(), false)
-                    }
-                    _ => (String::new(), false),
-                },
-            };
-            let audio_label = if n.audio_duration_secs > 0 {
-                format!(
-                    "{:02}:{:02}",
-                    n.audio_duration_secs / 60,
-                    n.audio_duration_secs % 60
-                )
-            } else {
-                String::new()
-            };
-            let match_snippet = fts_hits
-                .as_ref()
-                .and_then(|map| map.get(&n.id))
-                .cloned()
-                .unwrap_or_default();
-            let (due_badge, is_overdue) = if n.is_todo && n.todo_completed.is_none() {
-                format_due_badge(n.todo_due, now_ms, en)
-            } else {
-                (String::new(), false)
-            };
-
-            let folder_name = notebooks
-                .iter()
-                .find(|f| f.id == n.folder_id)
-                .map(|f| f.title.clone())
-                .unwrap_or_default();
-
-            NoteCardItem {
-                id: n.id.clone().into(),
-                title: n.title.clone().into(),
-                folder_name: folder_name.into(),
-                preview: n.preview_text().into(),
-                match_snippet: match_snippet.into(),
-                day_label: day_label.into(),
-                show_day_header,
-                time_label: dt.format("%H:%M").to_string().into(),
-                is_starred: n.is_starred,
-                is_todo: n.is_todo,
-                is_done: n.todo_completed.is_some(),
-                is_trashed: n.is_trashed,
-                is_html: n.markup_language == MarkupLanguage::Html,
-                is_selected: state.selected_note_id.as_deref() == Some(n.id.as_str()),
-                is_checked: state.checked_ids.contains(&n.id),
-                is_conflict: n.is_conflict,
-                status_badge: status_badge.into(),
-                status_is_queue,
-                audio_label: audio_label.into(),
-                due_badge: due_badge.into(),
-                is_overdue,
-                todo_priority: i32::from(n.todo_priority),
-                todo_repeat: n.todo_repeat.clone().unwrap_or_default().into(),
-            }
-        })
-        .collect();
+    let note_cards = build_note_cards(state, &notebooks, &all_notes);
     ui.set_notes(ModelRc::from(Rc::new(VecModel::from(note_cards))));
 
     let conflict_items: Vec<ConflictItem> = state
@@ -355,4 +226,101 @@ fn sort_to_key(sort: SortOrder) -> &'static str {
         SortOrder::CreatedDesc => "created",
         SortOrder::TitleAsc => "alpha",
     }
+}
+
+pub fn project_note_cards_only(state: &AppState, ui: &MainWindow) {
+    let notebooks = state.store.list_notebooks();
+    let all_notes = state.store.list_notes();
+    let cards = build_note_cards(state, &notebooks, &all_notes);
+    ui.set_notes(ModelRc::from(Rc::new(VecModel::from(cards))));
+}
+
+fn build_note_cards(state: &AppState, notebooks: &[Notebook], all_notes: &[Note]) -> Vec<NoteCardItem> {
+    let en = state.config.language == Language::En;
+    let now_ms = Utc::now().timestamp_millis();
+    let fts_hits: Option<HashMap<String, String>> = if state.search_query.trim().is_empty() {
+        None
+    } else {
+        state.store.fts5_search(&state.search_query).ok().map(|hits| {
+            hits.into_iter()
+                .map(|h| (h.note_id, h.snippet.replace("<b>", "«").replace("</b>", "»")))
+                .collect()
+        })
+    };
+    let search_fallback = if fts_hits.is_some() { "" } else { state.search_query.as_str() };
+    let active_sort = if state.active_scope == ScopeFilter::Todo { state.todo_sort_order } else { state.sort_order };
+    let filtered: Vec<&Note> = filter_and_sort_notes_with_options(
+        all_notes, notebooks, state.active_scope, state.active_folder.as_deref(),
+        state.active_tag.as_deref(), search_fallback, active_sort,
+        state.config.show_tasks_in_all_notes, state.config.show_tasks_in_notebooks,
+    )
+    .into_iter()
+    .filter(|n| match &fts_hits { Some(map) => map.contains_key(&n.id), None => true })
+    .collect();
+
+    let today_date = Local::now().date_naive();
+    let mut prev_day_label = String::new();
+    let webdav_configured = !state.config.webdav.endpoint_url.trim().is_empty()
+        && !state.config.webdav.username.trim().is_empty();
+    filtered
+        .iter()
+        .map(|n| {
+            let dt = Local.timestamp_millis_opt(n.user_updated_time).single().unwrap_or_else(Local::now);
+            let note_date = dt.date_naive();
+            let day_label = if note_date == today_date {
+                if en { "Today" } else { "Сегодня" }.to_string()
+            } else if today_date.signed_duration_since(note_date).num_days() == 1 {
+                if en { "Yesterday" } else { "Вчера" }.to_string()
+            } else {
+                dt.format("%d.%m.%Y").to_string()
+            };
+            let show_day_header = day_label != prev_day_label;
+            prev_day_label = day_label.clone();
+            let (status_badge, status_is_queue) = match n.stt_status {
+                SttStatus::Queued | SttStatus::Processing => (if en { "STT Queue" } else { "Очередь STT" }.into(), true),
+                SttStatus::OfflineDraft => (if en { "Offline" } else { "Офлайн" }.into(), true),
+                SttStatus::Ready => match n.sync_state {
+                    SyncState::PendingUpload if webdav_configured => (if en { "Pending" } else { "Не синхр." }.into(), false),
+                    _ => (String::new(), false),
+                },
+            };
+            let audio_label = if n.audio_duration_secs > 0 {
+                format!("{:02}:{:02}", n.audio_duration_secs / 60, n.audio_duration_secs % 60)
+            } else {
+                String::new()
+            };
+            let match_snippet = fts_hits.as_ref().and_then(|map| map.get(&n.id)).cloned().unwrap_or_default();
+            let (due_badge, is_overdue) = if n.is_todo && n.todo_completed.is_none() {
+                format_due_badge(n.todo_due, now_ms, en)
+            } else {
+                (String::new(), false)
+            };
+            let folder_name = notebooks.iter().find(|f| f.id == n.folder_id).map(|f| f.title.clone()).unwrap_or_default();
+            NoteCardItem {
+                id: n.id.clone().into(),
+                title: n.title.clone().into(),
+                folder_name: folder_name.into(),
+                preview: n.preview_text().into(),
+                match_snippet: match_snippet.into(),
+                day_label: day_label.into(),
+                show_day_header,
+                time_label: dt.format("%H:%M").to_string().into(),
+                is_starred: n.is_starred,
+                is_todo: n.is_todo,
+                is_done: n.todo_completed.is_some(),
+                is_trashed: n.is_trashed,
+                is_html: n.markup_language == MarkupLanguage::Html,
+                is_selected: state.selected_note_id.as_deref() == Some(n.id.as_str()),
+                is_checked: state.checked_ids.contains(&n.id),
+                is_conflict: n.is_conflict,
+                status_badge: status_badge.into(),
+                status_is_queue,
+                audio_label: audio_label.into(),
+                due_badge: due_badge.into(),
+                is_overdue,
+                todo_priority: i32::from(n.todo_priority),
+                todo_repeat: n.todo_repeat.clone().unwrap_or_default().into(),
+            }
+        })
+        .collect()
 }

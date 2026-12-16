@@ -23,9 +23,24 @@ pub fn import_excel_or_csv_with_engine(
         .unwrap_or("")
         .to_ascii_lowercase();
     if engine == ExcelImportEngine::StyledUmya && (ext == "xlsx" || ext == "xlsm") {
-        import_excel_styled_umya(path).or_else(|_| import_excel_or_csv(path))
+        match import_excel_styled_umya(path) {
+            Ok(res) => Ok(res),
+            Err(err) => {
+                let mut res = import_excel_or_csv(path)?;
+                res.2.warnings.push(format!(
+                    "umya-spreadsheet не смог прочитать файл ({err}); выполнен резервный импорт calamine"
+                ));
+                Ok(res)
+            }
+        }
     } else {
-        import_excel_or_csv(path)
+        let mut res = import_excel_or_csv(path)?;
+        if engine == ExcelImportEngine::StyledUmya && !ext.is_empty() {
+            res.2.warnings.push(format!(
+                "Формат .{ext} импортирован через calamine (umya-spreadsheet поддерживает .xlsx/.xlsm)"
+            ));
+        }
+        Ok(res)
     }
 }
 

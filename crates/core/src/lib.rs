@@ -110,9 +110,9 @@ pub use table_ops::{
     parse_clipboard_table_grid, parse_localized_number, parse_tsv_csv_grid,
 };
 pub use table_types_extra::{
-    clamp_table_zoom, AiParsingProfile, EvaluatedCell, ExcelImportReport, FormulaRefHighlight,
-    GlobalSearchResult, GlobalSearchScope, SelectionStats, SheetCursorState, SheetRevision,
-    TableViewMemory, WorkbookViewPosition,
+    clamp_table_text_scale, clamp_table_zoom, AiParsingProfile, EvaluatedCell, ExcelImportReport,
+    FormulaRefHighlight, GlobalSearchResult, GlobalSearchScope, SelectionStats, SheetCursorState,
+    SheetRevision, TableViewMemory, WorkbookViewPosition,
 };
 pub use update::{
     current_build_num, current_build_sha, current_is_dev_build, current_version_display,

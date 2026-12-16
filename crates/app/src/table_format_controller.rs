@@ -15,7 +15,7 @@ fn apply_sheet_undo_redo(s: &mut AppState, is_undo: bool) {
     let wb_id = s.tables.active_workbook_id.clone();
     let sh_id = s.tables.active_sheet_id.clone();
     crate::history_sync::ensure_sheet_undo_loaded(s, &sh_id);
-    if let Some(mut sh) = s.store.list_sheets(Some(&wb_id)).into_iter().find(|x| x.id == sh_id) {
+    if let Some(mut sh) = s.store.get_sheet(&sh_id) {
         let cur = SheetSnapshot::from_sheet(&sh);
         let stack = s.tables.undo_stacks.entry(sh_id.clone()).or_default();
         let snap = if is_undo { stack.undo(cur) } else { stack.redo(cur) };
@@ -26,7 +26,7 @@ fn apply_sheet_undo_redo(s: &mut AppState, is_undo: bool) {
             let _ = s.store.upsert_sheet(sh, &wb_title, false);
             crate::history_sync::persist_sheet_undo(s, &sh_id);
             s.tables.sync_formula_draft(s.store.as_ref());
-            s.mark_note_mutated();
+            s.mark_note_mutated_deferred();
         }
     }
 }
@@ -200,13 +200,10 @@ pub fn bind_format_and_ops_cbs(
             if s.tables.format_painter_style.is_some() {
                 s.tables.format_painter_style = None;
             } else {
-                let wb_id = s.tables.active_workbook_id.clone();
                 let (r, c) = (s.tables.active_row, s.tables.active_col);
                 let style = s
                     .store
-                    .list_sheets(Some(&wb_id))
-                    .into_iter()
-                    .find(|x| x.id == s.tables.active_sheet_id)
+                    .get_sheet(&s.tables.active_sheet_id)
                     .and_then(|x| x.get_cell(r, c).map(|cell| cell.style.clone()))
                     .unwrap_or_default();
                 s.tables.format_painter_style = Some(style);
@@ -414,8 +411,11 @@ pub fn bind_format_and_ops_cbs(
             let c = col.max(0) as u16;
             let wb_id = s.tables.active_workbook_id.clone();
             let sh_id = s.tables.active_sheet_id.clone();
-            let sheets = s.store.list_sheets(Some(&wb_id));
-            let eval = voicenote_infra::evaluate_sheet_with_engine(&sheets, &sh_id, s.config.engines.table_formula);
+            let eval = s.store.get_sheet(&sh_id).and_then(|sh| {
+                s.tables.eval_cache.lock().ok().map(|mut cache| {
+                    cache.get_or_eval(s.store.as_ref(), &wb_id, &sh, s.config.engines.table_formula)
+                })
+            }).unwrap_or_default();
             mutate_active_sheet(&mut s, true, |sh| sort_sheet_rows(sh, c, asc, &eval));
             s.tables.sort_state = Some((c, asc));
         }
@@ -435,10 +435,12 @@ pub fn bind_format_and_ops_cbs(
     ts.on_find_next(move || {
         if let (Ok(mut s), Some(ui)) = (st.lock(), w.upgrade()) {
             let q = ui.global::<TablesState>().get_find_query().to_string();
-            let sheets = s.store.list_sheets(Some(&s.tables.active_workbook_id));
-            let eval = voicenote_infra::evaluate_sheet_with_engine(&sheets, &s.tables.active_sheet_id, s.config.engines.table_formula);
-            if let Some(sh) = sheets.iter().find(|x| x.id == s.tables.active_sheet_id) {
-                let hits = find_matches_in_sheet(sh, &eval, &q);
+            let sh_opt = s.store.get_sheet(&s.tables.active_sheet_id);
+            if let Some(sh) = sh_opt {
+                let eval = s.tables.eval_cache.lock().ok().map(|mut cache| {
+                    cache.get_or_eval(s.store.as_ref(), &s.tables.active_workbook_id, &sh, s.config.engines.table_formula)
+                }).unwrap_or_default();
+                let hits = find_matches_in_sheet(&sh, &eval, &q);
                 if hits.is_empty() {
                     s.tables.find_status = "Совпадений не найдено".into();
                 } else {
@@ -455,7 +457,7 @@ pub fn bind_format_and_ops_cbs(
                 }
             }
         }
-        refresh(&st, &w);
+        crate::table_presenter::refresh_tables_fast(&st, &w);
     });
 
     let (st, w) = (state.clone(), weak.clone());

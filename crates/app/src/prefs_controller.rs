@@ -204,6 +204,11 @@ pub fn bind_app_prefs_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     });
 
     let (st, w) = (state.clone(), weak.clone());
+    diag.on_copy_full_diagnostics(move || {
+        crate::platform_controller::copy_and_save_full_diagnostics(&st, &w);
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
     diag.on_reset_bottleneck_stats(move || {
         if let Ok(mut s) = st.lock() {
             s.refresh_diagnostics();

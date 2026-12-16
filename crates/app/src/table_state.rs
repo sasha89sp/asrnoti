@@ -1,10 +1,12 @@
+use crate::table_eval_cache::TableRuntimeCache;
 use chrono::Utc;
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
+use std::sync::Mutex;
 use voicenote_core::{
-    clamp_table_zoom, generate_joplin_id, CellNumberFormat, CellStyle, Sheet, SheetCursorState,
-    SheetSnapshot, SheetUndoStack, TableCell, TableViewMemory, Workbook, MAX_TABLE_COLS,
-    MAX_TABLE_ROWS,
+    clamp_table_text_scale, clamp_table_zoom, generate_joplin_id, CellNumberFormat, CellStyle,
+    Sheet, SheetCursorState, SheetSnapshot, SheetUndoStack, TableCell, TableViewMemory, Workbook,
+    MAX_TABLE_COLS, MAX_TABLE_ROWS,
 };
 use voicenote_infra::{load_json_or_default, save_json_atomic, NoteStore};
 
@@ -37,6 +39,9 @@ pub struct TableAppState {
     pub import_report_text: String,
     pub detached_window_open: bool,
     pub zoom_pct: u16,
+    pub text_scale_pct: u16,
+    pub last_import_engine_status: String,
+    pub eval_cache: Mutex<TableRuntimeCache>,
     pub last_copied_tsv: Option<String>,
     pub resizing_col_start: Option<(u16, u16)>,
     pub resizing_row_start: Option<(u32, u16)>,
@@ -54,6 +59,7 @@ impl TableAppState {
         let view_memory: TableViewMemory = load_json_or_default(&mem_path).unwrap_or_default();
         let formula_protection = view_memory.formula_protection.unwrap_or(is_mobile);
         let zoom_pct = clamp_table_zoom(i32::from(view_memory.zoom_pct));
+        let text_scale_pct = clamp_table_text_scale(i32::from(view_memory.text_scale_pct));
 
         let mut workbooks = store.list_workbooks();
         if workbooks.iter().all(|w| w.deleted_at.is_some()) {
@@ -133,6 +139,9 @@ impl TableAppState {
             import_report_text: String::new(),
             detached_window_open: false,
             zoom_pct,
+            text_scale_pct,
+            last_import_engine_status: String::new(),
+            eval_cache: Mutex::new(TableRuntimeCache::default()),
             last_copied_tsv: None,
             resizing_col_start: None,
             resizing_row_start: None,
@@ -149,6 +158,7 @@ impl TableAppState {
         self.view_memory.active_workbook_id = Some(self.active_workbook_id.clone());
         self.view_memory.formula_protection = Some(self.formula_protection);
         self.view_memory.zoom_pct = clamp_table_zoom(i32::from(self.zoom_pct));
+        self.view_memory.text_scale_pct = clamp_table_text_scale(i32::from(self.text_scale_pct));
         let wb_pos = self
             .view_memory
             .workbooks
@@ -170,6 +180,10 @@ impl TableAppState {
     pub fn restore_sheet_position(&mut self, store: &dyn NoteStore, wb_id: &str, sheet_id: &str) {
         self.active_workbook_id = wb_id.to_string();
         self.active_sheet_id = sheet_id.to_string();
+        if let Ok(mut c) = self.eval_cache.lock() {
+            c.drag_preview_sheet = None;
+            c.invalidate_eval();
+        }
         let cursor = self
             .view_memory
             .workbooks
@@ -189,12 +203,10 @@ impl TableAppState {
     }
 
     pub fn sync_formula_draft(&mut self, store: &dyn NoteStore) {
-        let sheets = store.list_sheets(Some(&self.active_workbook_id));
-        self.formula_draft = sheets
-            .iter()
-            .find(|s| s.id == self.active_sheet_id)
-            .and_then(|s| s.get_cell(self.active_row, self.active_col))
-            .map(|c| c.raw.clone())
+        self.formula_draft = store
+            .get_sheet(&self.active_sheet_id)
+            .and_then(|s| s.get_cell(self.active_row, self.active_col).cloned())
+            .map(|c| c.raw)
             .unwrap_or_default();
     }
 

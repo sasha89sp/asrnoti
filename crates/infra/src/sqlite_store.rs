@@ -1,3 +1,4 @@
+use crate::sqlite_cache::StoreCache;
 use crate::sqlite_notes::{
     delete_note_permanently_sql, fts5_search_sql, list_notes_sql, list_revisions_sql,
     prune_revisions_older_than_sql, purge_old_trash_sql, upsert_note_sql,
@@ -15,9 +16,10 @@ use voicenote_core::{
     ActionHistory, Note, NoteRevision, NoteUndoEntry, Notebook, SheetUndoStack, SttJob,
 };
 
-/// Persistent SQLite/SQLCipher note repository with FTS5 full-text search and safe snapshots.
+/// Persistent SQLite/SQLCipher note repository with FTS5 full-text search, RAM cache, and safe snapshots.
 pub struct SqliteNoteStore {
     conn: Mutex<Connection>,
+    cache: Mutex<StoreCache>,
 }
 
 impl SqliteNoteStore {
@@ -105,6 +107,7 @@ impl SqliteNoteStore {
 
         let mut store = Self {
             conn: Mutex::new(conn),
+            cache: Mutex::new(StoreCache::default()),
         };
         if store.list_notebooks().is_empty() {
             let (notebooks, notes, revisions) = starter_workspace_seed();
@@ -120,29 +123,43 @@ impl SqliteNoteStore {
         }
         Ok(store)
     }
+
+    fn lock_conn(&self) -> Result<std::sync::MutexGuard<'_, Connection>, StorageError> {
+        self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))
+    }
 }
 
 impl NoteStore for SqliteNoteStore {
     fn list_notebooks(&self) -> Vec<Notebook> {
-        let Ok(conn) = self.conn.lock() else {
-            return Vec::new();
+        if let Ok(c) = self.cache.lock() {
+            if let Some(cached) = &c.notebooks { return cached.clone(); }
+        }
+        let loaded: Vec<Notebook> = {
+            let Ok(conn) = self.conn.lock() else { return Vec::new(); };
+            let Ok(mut stmt) = conn.prepare(
+                "SELECT id, parent_id, title, is_default_voice, user_created_time, user_updated_time, rev, seq, is_default_tasks
+                 FROM notebooks ORDER BY user_created_time ASC",
+            ) else { return Vec::new(); };
+            stmt.query_map([], row_to_notebook).map(|r| r.filter_map(Result::ok).collect()).unwrap_or_default()
         };
-        let Ok(mut stmt) = conn.prepare(
-            "SELECT id, parent_id, title, is_default_voice, user_created_time, user_updated_time, rev, seq, is_default_tasks
-             FROM notebooks ORDER BY user_created_time ASC",
-        ) else {
-            return Vec::new();
-        };
-        stmt.query_map([], row_to_notebook)
-            .map(|rows| rows.filter_map(Result::ok).collect())
-            .unwrap_or_default()
+        if let Ok(mut c) = self.cache.lock() { c.notebooks = Some(loaded.clone()); }
+        loaded
     }
 
     fn list_notes(&self) -> Vec<Note> {
-        let Ok(conn) = self.conn.lock() else {
-            return Vec::new();
-        };
-        list_notes_sql(&conn)
+        if let Ok(c) = self.cache.lock() {
+            if let Some(cached) = &c.notes { return cached.clone(); }
+        }
+        let loaded = self.conn.lock().map(|conn| list_notes_sql(&conn)).unwrap_or_default();
+        if let Ok(mut c) = self.cache.lock() { c.notes = Some(loaded.clone()); }
+        loaded
+    }
+
+    fn get_note(&self, note_id: &str) -> Option<Note> {
+        if let Ok(c) = self.cache.lock() {
+            if c.notes.is_some() { return c.get_note(note_id); }
+        }
+        self.list_notes().into_iter().find(|n| n.id == note_id)
     }
 
     fn upsert_notebook(&mut self, nb: Notebook) -> Result<(), StorageError> {
@@ -168,17 +185,11 @@ impl NoteStore for SqliteNoteStore {
                rev = excluded.rev,
                seq = excluded.seq",
             params![
-                nb.id,
-                nb.parent_id,
-                nb.title,
-                i64::from(nb.is_default_voice),
-                i64::from(nb.is_default_tasks),
-                nb.user_created_time,
-                nb.user_updated_time,
-                nb.rev as i64,
-                nb.seq as i64,
+                nb.id, nb.parent_id, nb.title, i64::from(nb.is_default_voice), i64::from(nb.is_default_tasks),
+                nb.user_created_time, nb.user_updated_time, nb.rev as i64, nb.seq as i64,
             ],
         )?;
+        if let Ok(mut c) = self.cache.lock() { c.notebooks = None; c.bump_rev(); }
         Ok(())
     }
 
@@ -194,89 +205,67 @@ impl NoteStore for SqliteNoteStore {
         if changed == 0 {
             return Err(StorageError::NotFound(notebook_id.to_string()));
         }
+        if let Ok(mut c) = self.cache.lock() { c.notebooks = None; c.bump_rev(); }
         Ok(())
     }
 
     fn set_default_voice_notebook(&mut self, notebook_id: &str) -> Result<(), StorageError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
         conn.execute("UPDATE notebooks SET is_default_voice = 0", [])?;
-        let changed = conn.execute(
-            "UPDATE notebooks SET is_default_voice = 1, seq = seq + 1 WHERE id = ?1",
-            params![notebook_id],
-        )?;
-        if changed == 0 {
-            return Err(StorageError::NotFound(notebook_id.to_string()));
-        }
+        let changed = conn.execute("UPDATE notebooks SET is_default_voice = 1, seq = seq + 1 WHERE id = ?1", params![notebook_id])?;
+        if changed == 0 { return Err(StorageError::NotFound(notebook_id.to_string())); }
+        if let Ok(mut c) = self.cache.lock() { c.notebooks = None; c.bump_rev(); }
         Ok(())
     }
 
     fn set_default_tasks_notebook(&mut self, notebook_id: &str) -> Result<(), StorageError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
         conn.execute("UPDATE notebooks SET is_default_tasks = 0", [])?;
-        let changed = conn.execute(
-            "UPDATE notebooks SET is_default_tasks = 1, seq = seq + 1 WHERE id = ?1",
-            params![notebook_id],
-        )?;
-        if changed == 0 {
-            return Err(StorageError::NotFound(notebook_id.to_string()));
-        }
+        let changed = conn.execute("UPDATE notebooks SET is_default_tasks = 1, seq = seq + 1 WHERE id = ?1", params![notebook_id])?;
+        if changed == 0 { return Err(StorageError::NotFound(notebook_id.to_string())); }
+        if let Ok(mut c) = self.cache.lock() { c.notebooks = None; c.bump_rev(); }
         Ok(())
     }
 
     fn delete_notebook(&mut self, notebook_id: &str) -> Result<(), StorageError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
         let count: i64 = conn.query_row("SELECT COUNT(*) FROM notebooks", [], |r| r.get(0))?;
-        if count <= 1 {
-            return Err(StorageError::LastNotebookProtected);
-        }
-        let fallback_id: String = conn.query_row(
-            "SELECT id FROM notebooks WHERE id != ?1 ORDER BY user_created_time ASC LIMIT 1",
-            params![notebook_id],
-            |r| r.get(0),
-        )?;
-        conn.execute(
-            "UPDATE notes SET folder_id = ?1 WHERE folder_id = ?2 OR folder_id IN (SELECT id FROM notebooks WHERE parent_id = ?2)",
-            params![fallback_id, notebook_id],
-        )?;
-        conn.execute(
-            "DELETE FROM notebooks WHERE id = ?1 OR parent_id = ?1",
-            params![notebook_id],
-        )?;
+        if count <= 1 { return Err(StorageError::LastNotebookProtected); }
+        let fallback_id: String = conn.query_row("SELECT id FROM notebooks WHERE id != ?1 ORDER BY user_created_time ASC LIMIT 1", params![notebook_id], |r| r.get(0))?;
+        conn.execute("UPDATE notes SET folder_id = ?1 WHERE folder_id = ?2 OR folder_id IN (SELECT id FROM notebooks WHERE parent_id = ?2)", params![fallback_id, notebook_id])?;
+        conn.execute("DELETE FROM notebooks WHERE id = ?1 OR parent_id = ?1", params![notebook_id])?;
+        if let Ok(mut c) = self.cache.lock() { c.notebooks = None; c.notes = None; c.bump_rev(); }
         Ok(())
     }
 
     fn upsert_note(&mut self, note: Note) -> Result<(), StorageError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
-        upsert_note_sql(&conn, &note)
+        {
+            let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+            upsert_note_sql(&conn, &note)?;
+        }
+        if let Ok(mut c) = self.cache.lock() { c.upsert_note_cached(note); }
+        Ok(())
     }
 
     fn delete_note_permanently(&mut self, note_id: &str) -> Result<(), StorageError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
-        let _ = crate::sqlite_history::delete_note_undo_sql(&conn, note_id);
-        delete_note_permanently_sql(&conn, note_id)
+        {
+            let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+            let _ = crate::sqlite_history::delete_note_undo_sql(&conn, note_id);
+            delete_note_permanently_sql(&conn, note_id)?;
+        }
+        if let Ok(mut c) = self.cache.lock() { c.remove_note_cached(note_id); }
+        Ok(())
     }
 
     fn purge_old_trash(&mut self, retention_days: u16) -> Result<usize, StorageError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
-        purge_old_trash_sql(&conn, retention_days)
+        let deleted = {
+            let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+            purge_old_trash_sql(&conn, retention_days)?
+        };
+        if deleted > 0 {
+            if let Ok(mut c) = self.cache.lock() { c.notes = None; c.bump_rev(); }
+        }
+        Ok(deleted)
     }
 
     fn list_revisions(&self, note_id: &str) -> Vec<NoteRevision> {
@@ -287,10 +276,7 @@ impl NoteStore for SqliteNoteStore {
     }
 
     fn add_revision(&mut self, rev: NoteRevision) -> Result<(), StorageError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+        let conn = self.lock_conn()?;
         conn.execute(
             "INSERT OR REPLACE INTO note_revisions (id, note_id, title, body, created_at, origin)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -300,55 +286,31 @@ impl NoteStore for SqliteNoteStore {
     }
 
     fn prune_revisions_older_than(&mut self, retention_days: u16) -> Result<usize, StorageError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
-        prune_revisions_older_than_sql(&conn, retention_days)
+        prune_revisions_older_than_sql(&self.lock_conn()?, retention_days)
     }
 
     fn fts5_search(&self, query: &str) -> Result<Vec<FtsHit>, StorageError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
-        fts5_search_sql(&conn, query)
+        fts5_search_sql(&self.lock_conn()?, query)
     }
 
     fn enqueue_stt_job(&mut self, job: SttJob) -> Result<(), StorageError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
-        conn.execute(
+        self.lock_conn()?.execute(
             "INSERT OR REPLACE INTO stt_jobs (id, note_id, encrypted_audio_blob, mode, attempts, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![
-                job.id, job.note_id, job.encrypted_audio_blob, job.mode,
-                i64::from(job.attempts), job.created_at,
-            ],
+            params![job.id, job.note_id, job.encrypted_audio_blob, job.mode, i64::from(job.attempts), job.created_at],
         )?;
         Ok(())
     }
 
     fn list_pending_stt_jobs(&self) -> Vec<SttJob> {
-        let Ok(conn) = self.conn.lock() else {
-            return Vec::new();
-        };
+        let Ok(conn) = self.conn.lock() else { return Vec::new(); };
         let Ok(mut stmt) = conn.prepare(
-            "SELECT id, note_id, encrypted_audio_blob, mode, attempts, created_at
-             FROM stt_jobs ORDER BY created_at ASC",
-        ) else {
-            return Vec::new();
-        };
+            "SELECT id, note_id, encrypted_audio_blob, mode, attempts, created_at FROM stt_jobs ORDER BY created_at ASC",
+        ) else { return Vec::new(); };
         stmt.query_map([], |row| {
             Ok(SttJob {
-                id: row.get(0)?,
-                note_id: row.get(1)?,
-                encrypted_audio_blob: row.get(2)?,
-                mode: row.get(3)?,
-                attempts: row.get::<_, i64>(4)?.max(0) as u32,
-                created_at: row.get(5)?,
+                id: row.get(0)?, note_id: row.get(1)?, encrypted_audio_blob: row.get(2)?,
+                mode: row.get(3)?, attempts: row.get::<_, i64>(4)?.max(0) as u32, created_at: row.get(5)?,
             })
         })
         .map(|rows| rows.filter_map(Result::ok).collect())
@@ -356,32 +318,20 @@ impl NoteStore for SqliteNoteStore {
     }
 
     fn complete_stt_job(&mut self, job_id: &str) -> Result<(), StorageError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
-        conn.execute("DELETE FROM stt_jobs WHERE id = ?1", params![job_id])?;
+        self.lock_conn()?.execute("DELETE FROM stt_jobs WHERE id = ?1", params![job_id])?;
         Ok(())
     }
 
     fn list_tombstones(&self) -> Vec<(String, i64)> {
-        let Ok(conn) = self.conn.lock() else {
-            return Vec::new();
-        };
-        let Ok(mut stmt) = conn.prepare("SELECT id, deleted_at FROM deleted_tombstones") else {
-            return Vec::new();
-        };
+        let Ok(conn) = self.conn.lock() else { return Vec::new(); };
+        let Ok(mut stmt) = conn.prepare("SELECT id, deleted_at FROM deleted_tombstones") else { return Vec::new(); };
         stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
             .map(|rows| rows.filter_map(Result::ok).collect())
             .unwrap_or_default()
     }
 
     fn record_tombstone(&mut self, id: &str, deleted_at: i64) -> Result<(), StorageError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
-        conn.execute(
+        self.lock_conn()?.execute(
             "INSERT OR REPLACE INTO deleted_tombstones (id, deleted_at) VALUES (?1, ?2)",
             params![id, deleted_at],
         )?;
@@ -389,41 +339,84 @@ impl NoteStore for SqliteNoteStore {
     }
 
     fn remove_tombstone(&mut self, id: &str) -> Result<(), StorageError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
-        conn.execute("DELETE FROM deleted_tombstones WHERE id = ?1", params![id])?;
+        self.lock_conn()?.execute("DELETE FROM deleted_tombstones WHERE id = ?1", params![id])?;
         Ok(())
     }
 
     fn list_workbooks(&self) -> Vec<voicenote_core::Workbook> {
-        self.conn.lock().map(|c| crate::sqlite_tables::list_workbooks_sql(&c)).unwrap_or_default()
+        if let Ok(c) = self.cache.lock() {
+            if let Some(cached) = &c.workbooks { return cached.clone(); }
+        }
+        let loaded = self.conn.lock().map(|c| crate::sqlite_tables::list_workbooks_sql(&c)).unwrap_or_default();
+        if let Ok(mut c) = self.cache.lock() { c.workbooks = Some(loaded.clone()); }
+        loaded
     }
 
     fn upsert_workbook(&mut self, wb: voicenote_core::Workbook) -> Result<(), StorageError> {
-        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
-        crate::sqlite_tables::upsert_workbook_sql(&conn, &wb)
+        {
+            let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+            crate::sqlite_tables::upsert_workbook_sql(&conn, &wb)?;
+        }
+        if let Ok(mut c) = self.cache.lock() { c.workbooks = None; c.bump_rev(); }
+        Ok(())
     }
 
     fn delete_workbook_permanently(&mut self, workbook_id: &str) -> Result<(), StorageError> {
-        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
-        crate::sqlite_tables::delete_workbook_permanently_sql(&conn, workbook_id)
+        {
+            let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+            crate::sqlite_tables::delete_workbook_permanently_sql(&conn, workbook_id)?;
+        }
+        if let Ok(mut c) = self.cache.lock() { c.remove_workbook_cached(workbook_id); }
+        Ok(())
     }
 
     fn list_sheets(&self, workbook_id: Option<&str>) -> Vec<voicenote_core::Sheet> {
-        self.conn.lock().map(|c| crate::sqlite_tables::list_sheets_sql(&c, workbook_id)).unwrap_or_default()
+        if let Ok(c) = self.cache.lock() {
+            if let Some(all) = &c.sheets {
+                return match workbook_id {
+                    Some(wb) => all.iter().filter(|s| s.workbook_id == wb).cloned().collect(),
+                    None => all.clone(),
+                };
+            }
+        }
+        let loaded = self.conn.lock().map(|c| crate::sqlite_tables::list_sheets_sql(&c, None)).unwrap_or_default();
+        if let Ok(mut c) = self.cache.lock() { c.sheets = Some(loaded.clone()); }
+        match workbook_id {
+            Some(wb) => loaded.into_iter().filter(|s| s.workbook_id == wb).collect(),
+            None => loaded,
+        }
+    }
+
+    fn get_sheet(&self, sheet_id: &str) -> Option<voicenote_core::Sheet> {
+        if let Ok(c) = self.cache.lock() {
+            if c.sheets.is_some() { return c.get_sheet(sheet_id); }
+        }
+        self.list_sheets(None).into_iter().find(|s| s.id == sheet_id)
+    }
+
+    fn cache_stats(&self) -> (usize, usize, u64) {
+        self.cache.lock().map(|c| c.stats()).unwrap_or((0, 0, 0))
     }
 
     fn upsert_sheet(&mut self, sheet: voicenote_core::Sheet, wb_title: &str, wb_trashed: bool) -> Result<(), StorageError> {
-        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
-        crate::sqlite_tables::upsert_sheet_sql(&conn, &sheet, wb_title, wb_trashed)
+        let is_trashed = wb_trashed || sheet.deleted_at.is_some();
+        let plan = self.cache.lock().ok().map(|c| c.plan_sheet_fts(&sheet, wb_title, is_trashed));
+        {
+            let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+            crate::sqlite_tables::upsert_sheet_with_plan_sql(&conn, &sheet, wb_title, wb_trashed, plan)?;
+        }
+        if let Ok(mut c) = self.cache.lock() { c.upsert_sheet_cached(sheet, wb_title, is_trashed); }
+        Ok(())
     }
 
     fn delete_sheet_permanently(&mut self, sheet_id: &str) -> Result<(), StorageError> {
-        let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
-        let _ = crate::sqlite_history::delete_sheet_undo_sql(&conn, sheet_id);
-        crate::sqlite_tables::delete_sheet_permanently_sql(&conn, sheet_id)
+        {
+            let conn = self.conn.lock().map_err(|_| StorageError::Backend("DB mutex poisoned".into()))?;
+            let _ = crate::sqlite_history::delete_sheet_undo_sql(&conn, sheet_id);
+            crate::sqlite_tables::delete_sheet_permanently_sql(&conn, sheet_id)?;
+        }
+        if let Ok(mut c) = self.cache.lock() { c.remove_sheet_cached(sheet_id); }
+        Ok(())
     }
 
     fn list_sheet_revisions(&self, sheet_id: &str) -> Vec<voicenote_core::SheetRevision> {

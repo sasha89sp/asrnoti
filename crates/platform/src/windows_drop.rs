@@ -1,60 +1,82 @@
-//! Native Win32 Drag & Drop (`WM_DROPFILES`) target for the main VoiceNote window.
+//! Native Win32 Drag & Drop (`WM_DROPFILES`) target across all visible AsrQ windows.
 
-/// Enables Windows Explorer drag-and-drop on the current process's VoiceNote window.
-/// Audio files trigger transcription, `.jex` archives trigger Joplin import, and other files
-/// attach as resources to the currently selected note.
+/// Enables Windows Explorer drag-and-drop on visible top-level windows belonging to the
+/// current AsrQ process. Revokes any default OLE `IDropTarget` registered by winit so
+/// `WM_DROPFILES` works reliably for both files and folders, including AI Studio drops.
 pub fn install_windows_drop_target() {
     #[cfg(target_os = "windows")]
     {
-        win_impl::install_drop_target();
+        win_impl::install_drop_targets();
     }
 }
 
 #[cfg(target_os = "windows")]
 mod win_impl {
     use crate::{push_platform_event, PlatformEvent};
+    use std::collections::HashMap;
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicIsize, Ordering};
+    use std::sync::{Mutex, OnceLock};
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::System::Ole::RevokeDragDrop;
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
     use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CallWindowProcW, DefWindowProcW, EnumWindows, GetWindowLongPtrW, GetWindowTextW,
-        GetWindowThreadProcessId, IsWindowVisible, SetWindowLongPtrW, GWLP_WNDPROC, GWL_EXSTYLE,
+        CallWindowProcW, ChangeWindowMessageFilterEx, DefWindowProcW, EnumWindows,
+        GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+        SetWindowLongPtrW, CHANGEFILTERSTRUCT, GWLP_WNDPROC, GWL_EXSTYLE, MSGFLT_ALLOW,
         WM_DROPFILES, WNDPROC, WS_EX_TOOLWINDOW,
     };
 
-    static SUBCLASSED_HWND: AtomicIsize = AtomicIsize::new(0);
-    static ORIG_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+    const WM_COPYGLOBALDATA: u32 = 0x0049;
+    const WM_COPYDATA_MSG: u32 = 0x004A;
 
-    pub(super) fn install_drop_target() {
-        let Some(hwnd) = find_own_main_hwnd() else {
-            return;
-        };
-        let hwnd_val = hwnd as isize;
-        if SUBCLASSED_HWND.load(Ordering::SeqCst) == hwnd_val {
+    static SUBCLASSED_PROCS: OnceLock<Mutex<HashMap<isize, isize>>> = OnceLock::new();
+
+    fn procs_map() -> &'static Mutex<HashMap<isize, isize>> {
+        SUBCLASSED_PROCS.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    pub(super) fn install_drop_targets() {
+        let hwnds = find_own_drop_hwnds();
+        if hwnds.is_empty() {
             return;
         }
-        unsafe {
-            DragAcceptFiles(hwnd, 1);
-            let prev = SetWindowLongPtrW(
-                hwnd,
-                GWLP_WNDPROC,
-                drop_subclass_proc as *const () as isize,
-            );
-            if prev != 0 && prev != drop_subclass_proc as *const () as isize {
-                ORIG_WNDPROC.store(prev, Ordering::SeqCst);
-                SUBCLASSED_HWND.store(hwnd_val, Ordering::SeqCst);
+        let target_fn = drop_subclass_proc as *const () as isize;
+        let Ok(mut map) = procs_map().lock() else {
+            return;
+        };
+        for hwnd in hwnds {
+            let hwnd_val = hwnd as isize;
+            if map.contains_key(&hwnd_val) {
+                continue;
+            }
+            unsafe {
+                // Winit registers an OLE IDropTarget on its windows, which blocks Explorer's
+                // WM_DROPFILES fallback unless explicitly revoked first.
+                let _ = RevokeDragDrop(hwnd);
+                let mut cfs = CHANGEFILTERSTRUCT {
+                    cbSize: std::mem::size_of::<CHANGEFILTERSTRUCT>() as u32,
+                    ExtStatus: 0,
+                };
+                let _ = ChangeWindowMessageFilterEx(hwnd, WM_DROPFILES, MSGFLT_ALLOW, &mut cfs);
+                let _ = ChangeWindowMessageFilterEx(hwnd, WM_COPYGLOBALDATA, MSGFLT_ALLOW, &mut cfs);
+                let _ = ChangeWindowMessageFilterEx(hwnd, WM_COPYDATA_MSG, MSGFLT_ALLOW, &mut cfs);
+                DragAcceptFiles(hwnd, 1);
+
+                let prev = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, target_fn);
+                if prev != 0 && prev != target_fn {
+                    map.insert(hwnd_val, prev);
+                }
             }
         }
     }
 
-    fn find_own_main_hwnd() -> Option<HWND> {
+    fn find_own_drop_hwnds() -> Vec<HWND> {
         struct SearchCtx {
             pid: u32,
-            found: HWND,
+            found: Vec<HWND>,
         }
         unsafe extern "system" fn enum_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
             let ctx = &mut *(lparam as *mut SearchCtx);
@@ -71,32 +93,22 @@ mod win_impl {
             let len = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
             if len > 0 {
                 let title = String::from_utf16_lossy(&buf[..len as usize]);
-                if title == "AsrQ"
-                    || (title.contains("AsrQ")
-                        && !title.contains("Задачи")
-                        && !title.contains("Tasks")
-                        && !title.contains("Таблица")
-                        && !title.contains("Table"))
-                {
-                    ctx.found = hwnd;
-                    return 0;
+                if title.contains("Задачи") && !title.contains("AsrQ") {
+                    return 1;
                 }
+                ctx.found.push(hwnd);
             }
             1
         }
 
         let mut ctx = SearchCtx {
             pid: unsafe { GetCurrentProcessId() },
-            found: std::ptr::null_mut(),
+            found: Vec::new(),
         };
         unsafe {
             EnumWindows(Some(enum_cb), (&mut ctx as *mut SearchCtx) as LPARAM);
         }
-        if ctx.found.is_null() {
-            None
-        } else {
-            Some(ctx.found)
-        }
+        ctx.found
     }
 
     unsafe extern "system" fn drop_subclass_proc(
@@ -109,7 +121,11 @@ mod win_impl {
             handle_drop(wparam as HDROP);
             return 0;
         }
-        let orig = ORIG_WNDPROC.load(Ordering::SeqCst);
+        let orig = procs_map()
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&(hwnd as isize)).copied())
+            .unwrap_or(0);
         if orig != 0 && orig != drop_subclass_proc as *const () as isize {
             let prev: WNDPROC = std::mem::transmute(orig);
             return CallWindowProcW(prev, hwnd, msg, wparam, lparam);
@@ -130,6 +146,10 @@ mod win_impl {
                 continue;
             }
             let path = PathBuf::from(OsString::from_wide(&buf[..written as usize]));
+            if path.is_dir() {
+                push_platform_event(PlatformEvent::DroppedFolder(path));
+                continue;
+            }
             if !path.is_file() {
                 continue;
             }

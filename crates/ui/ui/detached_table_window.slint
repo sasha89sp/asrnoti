@@ -30,7 +30,9 @@ export component DetachedTableWindow inherits Window {
             if ev.modifiers.control && ev.modifiers.shift && (ev.text == "v" || ev.text == "V" || ev.text == "м" || ev.text == "М") { TablesState.paste-selection(true); return accept; }
             if ev.modifiers.control && (ev.text == "v" || ev.text == "V" || ev.text == "м" || ev.text == "М") { TablesState.paste-selection(false); return accept; }
             if ev.modifiers.control && (ev.text == "f" || ev.text == "F" || ev.text == "а" || ev.text == "А") { TablesState.find-replace-open = !TablesState.find-replace-open; return accept; }
-            if ev.modifiers.control && ev.text == ";" { TablesState.insert-today-date(); return accept; }
+            if ev.modifiers.control && (ev.text == ";" || ev.text == "ж" || ev.text == "Ж") { TablesState.insert-today-date(); return accept; }
+            if ev.modifiers.control && ev.modifiers.shift && (ev.text == "=" || ev.text == "+") { TablesState.adjust-text-scale(10); return accept; }
+            if ev.modifiers.control && ev.modifiers.shift && (ev.text == "-" || ev.text == "_") { TablesState.adjust-text-scale(-10); return accept; }
             if ev.modifiers.control && (ev.text == "=" || ev.text == "+") { TablesState.adjust-zoom(10); return accept; }
             if ev.modifiers.control && (ev.text == "-" || ev.text == "_") { TablesState.adjust-zoom(-10); return accept; }
             if ev.modifiers.control && ev.text == "0" { TablesState.reset-zoom(); return accept; }

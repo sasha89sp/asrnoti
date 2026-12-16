@@ -14,9 +14,12 @@ use voicenote_core::{
 };
 use voicenote_infra::{
     check_latest_github_release, create_vnbak_backup, download_and_verify_update, save_json_atomic,
-    shutdown_local_llm_server, UpdateError,
+    shutdown_local_llm_server, SqliteNoteStore, UpdateError,
 };
-use voicenote_platform::{apply_verified_update, ApplyUpdateOutcome};
+use voicenote_platform::{
+    append_update_log, apply_verified_update, shutdown_windows_tray, start_windows_tray,
+    ApplyUpdateOutcome,
+};
 use voicenote_ui::{AppUpdateState, MainWindow};
 
 pub(crate) fn spawn_check_release(
@@ -261,23 +264,13 @@ pub(crate) fn finish_apply_verified_update(
             let prep = if let Ok(mut s) = st_bg.lock() {
                 let paths = s.platform.paths().clone();
                 let max_keep = usize::from(s.config.webdav.backup_retention_count);
-                match create_vnbak_backup(
-                    s.store.as_ref(),
-                    &paths.backups_dir,
-                    &paths.config_path,
-                    s.vault_manager.meta_path(),
-                    s.vault_manager.vault(),
-                    max_keep,
-                ) {
-                    Ok(b) => s.push_log(format!("[update] Бэкап перед обновлением: {}", b.file_name)),
-                    Err(err) => s.push_log(format!(
-                        "[update] Предупреждение: бэкап перед обновлением не создан ({err})"
-                    )),
-                }
+                let vault_arc = s.vault_manager.vault_arc();
+                let vault_meta_path = s.vault_manager.meta_path().to_path_buf();
+                let sqlcipher_key_hex = s.sqlcipher_key_hex.clone();
                 let _ = save_json_atomic(&paths.config_path, &s.config);
                 let _ = s.store.checkpoint_and_flush();
                 if !cfg!(target_os = "android") {
-                    if let Ok(mem) = voicenote_infra::SqliteNoteStore::open_in_memory() {
+                    if let Ok(mem) = SqliteNoteStore::open_in_memory() {
                         s.store = Box::new(mem);
                     }
                 }
@@ -292,8 +285,11 @@ pub(crate) fn finish_apply_verified_update(
                     cfg_after.last_installed_update_id = rel_id.clone();
                 }
                 Some((
-                    paths.config_path.clone(),
-                    paths.data_root.join("updates"),
+                    paths,
+                    max_keep,
+                    vault_arc,
+                    vault_meta_path,
+                    sqlcipher_key_hex,
                     s.config.windows.autostart_enabled,
                     s.config.windows.autostart_minimized,
                     s.config.windows.autostart_method == AutostartMethod::Shortcut,
@@ -304,28 +300,58 @@ pub(crate) fn finish_apply_verified_update(
                 None
             };
 
-            let Some((cfg_path, updates_dir, auto_en, auto_min, auto_lnk, cfg_after, rel_id)) = prep else {
+            let Some((
+                paths, max_keep, vault_arc, vault_meta_path, sqlcipher_key_hex,
+                auto_en, auto_min, auto_lnk, cfg_after, rel_id,
+            )) = prep else {
                 return;
             };
 
+            append_update_log(&paths.data_root, "Подготовка к установке: создаём резервную копию вне блокировки UI");
             if !cfg!(target_os = "android") {
+                let db_path = paths.db_dir.join("voicenote.db");
+                match SqliteNoteStore::open_with_retry(&db_path, Some(&sqlcipher_key_hex), 4) {
+                    Ok(tmp_store) => {
+                        match create_vnbak_backup(
+                            &tmp_store,
+                            &paths.backups_dir,
+                            &paths.config_path,
+                            &vault_meta_path,
+                            vault_arc.as_deref(),
+                            max_keep,
+                        ) {
+                            Ok(b) => append_update_log(&paths.data_root, &format!("Бэкап создан: {}", b.file_name)),
+                            Err(err) => append_update_log(&paths.data_root, &format!("Ошибка бэкапа (продолжаем): {err}")),
+                        }
+                        drop(tmp_store);
+                    }
+                    Err(err) => append_update_log(&paths.data_root, &format!("Не удалось открыть БД для бэкапа: {err}")),
+                }
                 shutdown_local_llm_server();
+                shutdown_windows_tray();
             }
 
+            let updates_dir = paths.data_root.join("updates");
             let apply_res =
                 apply_verified_update(&verified_path, &updates_dir, auto_en, auto_min, auto_lnk);
 
             if matches!(apply_res, Ok(ApplyUpdateOutcome::RestartLaunched)) {
                 if !rel_id.is_empty() {
-                    let _ = save_json_atomic(&cfg_path, &cfg_after);
+                    let _ = save_json_atomic(&paths.config_path, &cfg_after);
                 }
+                append_update_log(&paths.data_root, "Запрашиваем завершение UI-цикла и выход старого процесса");
                 let _ = slint::invoke_from_event_loop(|| {
                     let _ = slint::quit_event_loop();
                 });
-                std::thread::sleep(std::time::Duration::from_millis(80));
+                std::thread::sleep(std::time::Duration::from_millis(250));
                 std::process::exit(0);
             }
 
+            if !cfg!(target_os = "android") {
+                let _ = start_windows_tray();
+            }
+
+            let cfg_path = paths.config_path;
             let _ = slint::invoke_from_event_loop(move || {
                 match apply_res {
                     Ok(ApplyUpdateOutcome::RestartLaunched) => {}

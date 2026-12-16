@@ -179,32 +179,113 @@ pub fn list_sheets_sql(conn: &Connection, workbook_id: Option<&str>) -> Vec<Shee
 
 /// Atomically persists a single sheet as a zlib-compressed chunk and refreshes its FTS5 cell index.
 pub fn upsert_sheet_sql(conn: &Connection, sheet: &Sheet, workbook_title: &str, wb_trashed: bool) -> Result<(), StorageError> {
+    upsert_sheet_with_plan_sql(conn, sheet, workbook_title, wb_trashed, None)
+}
+
+pub fn upsert_sheet_with_plan_sql(
+    conn: &Connection,
+    sheet: &Sheet,
+    workbook_title: &str,
+    wb_trashed: bool,
+    plan: Option<crate::sqlite_cache::SheetFtsPlan>,
+) -> Result<(), StorageError> {
+    use crate::sqlite_cache::SheetFtsPlan;
     let json = serde_json::to_vec(sheet)?;
     let blob = compress_json_bytes(&json)?;
-    conn.execute(
-        "INSERT INTO table_sheets (id, workbook_id, name, position, created_at, updated_at, deleted_at, rev, payload_blob)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-         ON CONFLICT(id) DO UPDATE SET
-           workbook_id = excluded.workbook_id,
-           name = excluded.name,
-           position = excluded.position,
-           updated_at = excluded.updated_at,
-           deleted_at = excluded.deleted_at,
-           rev = excluded.rev,
-           payload_blob = excluded.payload_blob",
-        params![
-            sheet.id,
-            sheet.workbook_id,
-            sheet.name,
-            sheet.position,
-            sheet.created_at,
-            sheet.updated_at,
-            sheet.deleted_at,
-            sheet.rev as i64,
-            blob,
-        ],
+    let is_trashed = wb_trashed || sheet.deleted_at.is_some();
+    conn.execute_batch("SAVEPOINT sp_upsert_sheet;")?;
+    let res: Result<(), StorageError> = (|| {
+        conn.execute(
+            "INSERT INTO table_sheets (id, workbook_id, name, position, created_at, updated_at, deleted_at, rev, payload_blob)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT(id) DO UPDATE SET
+               workbook_id = excluded.workbook_id,
+               name = excluded.name,
+               position = excluded.position,
+               updated_at = excluded.updated_at,
+               deleted_at = excluded.deleted_at,
+               rev = excluded.rev,
+               payload_blob = excluded.payload_blob",
+            params![
+                sheet.id,
+                sheet.workbook_id,
+                sheet.name,
+                sheet.position,
+                sheet.created_at,
+                sheet.updated_at,
+                sheet.deleted_at,
+                sheet.rev as i64,
+                blob,
+            ],
+        )?;
+        match plan {
+            Some(SheetFtsPlan::NoOp) => Ok(()),
+            Some(SheetFtsPlan::Incremental(diffs)) => {
+                apply_incremental_sheet_fts_sql(conn, sheet, workbook_title, is_trashed, &diffs)
+            }
+            Some(SheetFtsPlan::FullRebuild) | None => {
+                rebuild_sheet_fts_sql(conn, sheet, workbook_title, is_trashed)
+            }
+        }
+    })();
+    match res {
+        Ok(()) => {
+            conn.execute_batch("RELEASE SAVEPOINT sp_upsert_sheet;")?;
+            Ok(())
+        }
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK TO SAVEPOINT sp_upsert_sheet; RELEASE SAVEPOINT sp_upsert_sheet;");
+            Err(e)
+        }
+    }
+}
+
+fn format_fts_cell_text(cell: &voicenote_core::TableCell) -> String {
+    let mut text = cell.raw.trim().to_string();
+    if let Some(cv) = &cell.cached_value {
+        if !cv.is_empty() && cv != &text {
+            text.push(' ');
+            text.push_str(cv);
+        }
+    }
+    text
+}
+
+fn apply_incremental_sheet_fts_sql(
+    conn: &Connection,
+    sheet: &Sheet,
+    workbook_title: &str,
+    is_trashed: bool,
+    diffs: &[(u32, u16, Option<voicenote_core::TableCell>)],
+) -> Result<(), StorageError> {
+    let trashed_flag = if is_trashed { "1" } else { "0" };
+    let mut del_stmt = conn.prepare(
+        "DELETE FROM table_cells_fts WHERE sheet_id = ?1 AND row_idx = ?2 AND col_idx = ?3",
     )?;
-    rebuild_sheet_fts_sql(conn, sheet, workbook_title, wb_trashed || sheet.deleted_at.is_some())?;
+    let mut ins_stmt = conn.prepare(
+        "INSERT INTO table_cells_fts (workbook_id, sheet_id, row_idx, col_idx, cell_ref, is_trashed, workbook_title, sheet_name, cell_text)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+    )?;
+    for (r, c, cell_opt) in diffs {
+        del_stmt.execute(params![sheet.id, *r as i64, *c as i64])?;
+        if let Some(cell) = cell_opt {
+            let text = format_fts_cell_text(cell);
+            if !text.is_empty() {
+                let cref = format_cell_ref(*r, *c);
+                ins_stmt.execute(params![
+                    sheet.workbook_id,
+                    sheet.id,
+                    *r as i64,
+                    *c as i64,
+                    cref,
+                    trashed_flag,
+                    workbook_title,
+                    sheet.name,
+                    text,
+                ])?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -214,51 +295,57 @@ pub fn rebuild_sheet_fts_sql(
     workbook_title: &str,
     is_trashed: bool,
 ) -> Result<(), StorageError> {
-    conn.execute("DELETE FROM table_cells_fts WHERE sheet_id = ?1", params![sheet.id])?;
-    let trashed_flag = if is_trashed { "1" } else { "0" };
-    let mut stmt = conn.prepare(
-        "INSERT INTO table_cells_fts (workbook_id, sheet_id, row_idx, col_idx, cell_ref, is_trashed, workbook_title, sheet_name, cell_text)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-    )?;
-    // Index sheet header itself so searching by workbook/sheet name always hits
-    stmt.execute(params![
-        sheet.workbook_id,
-        sheet.id,
-        0i64,
-        0i64,
-        "A1",
-        trashed_flag,
-        workbook_title,
-        sheet.name,
-        format!("{} {}", workbook_title, sheet.name),
-    ])?;
-    for (&r, cols) in &sheet.cells {
-        for (&c, cell) in cols {
-            let mut text = cell.raw.trim().to_string();
-            if let Some(cv) = &cell.cached_value {
-                if !cv.is_empty() && cv != &text {
-                    text.push(' ');
-                    text.push_str(cv);
+    conn.execute_batch("SAVEPOINT sp_rebuild_sheet_fts;")?;
+    let res: Result<(), StorageError> = (|| {
+        conn.execute("DELETE FROM table_cells_fts WHERE sheet_id = ?1", params![sheet.id])?;
+        let trashed_flag = if is_trashed { "1" } else { "0" };
+        let mut stmt = conn.prepare(
+            "INSERT INTO table_cells_fts (workbook_id, sheet_id, row_idx, col_idx, cell_ref, is_trashed, workbook_title, sheet_name, cell_text)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        )?;
+        stmt.execute(params![
+            sheet.workbook_id,
+            sheet.id,
+            -1i64,
+            -1i64,
+            "A1",
+            trashed_flag,
+            workbook_title,
+            sheet.name,
+            format!("{} {}", workbook_title, sheet.name),
+        ])?;
+        for (&r, cols) in &sheet.cells {
+            for (&c, cell) in cols {
+                let text = format_fts_cell_text(cell);
+                if text.is_empty() {
+                    continue;
                 }
+                let cref = format_cell_ref(r, c);
+                stmt.execute(params![
+                    sheet.workbook_id,
+                    sheet.id,
+                    r as i64,
+                    c as i64,
+                    cref,
+                    trashed_flag,
+                    workbook_title,
+                    sheet.name,
+                    text,
+                ])?;
             }
-            if text.is_empty() {
-                continue;
-            }
-            let cref = format_cell_ref(r, c);
-            stmt.execute(params![
-                sheet.workbook_id,
-                sheet.id,
-                r as i64,
-                c as i64,
-                cref,
-                trashed_flag,
-                workbook_title,
-                sheet.name,
-                text,
-            ])?;
+        }
+        Ok(())
+    })();
+    match res {
+        Ok(()) => {
+            conn.execute_batch("RELEASE SAVEPOINT sp_rebuild_sheet_fts;")?;
+            Ok(())
+        }
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK TO SAVEPOINT sp_rebuild_sheet_fts; RELEASE SAVEPOINT sp_rebuild_sheet_fts;");
+            Err(e)
         }
     }
-    Ok(())
 }
 
 pub fn delete_sheet_permanently_sql(conn: &Connection, sheet_id: &str) -> Result<(), StorageError> {

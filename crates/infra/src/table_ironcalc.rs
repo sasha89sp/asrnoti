@@ -6,6 +6,61 @@ use voicenote_core::{
     TableFormulaEngine,
 };
 
+/// Detailed outcome of evaluating a sheet with the configured formula engine.
+#[derive(Debug, Clone)]
+pub struct FormulaEvalOutcome {
+    pub cells: HashMap<(u32, u16), EvaluatedCell>,
+    pub requested_engine: TableFormulaEngine,
+    pub actual_engine: TableFormulaEngine,
+    pub fell_back_to_builtin: bool,
+    pub elapsed_ms: u64,
+    pub note: String,
+}
+
+/// Evaluates all cells on `active_sheet_id` using either the fast built-in engine (default)
+/// or `ironcalc_base` (180+ Excel functions with RU→EN alias normalization), returning full engine telemetry.
+pub fn evaluate_sheet_with_engine_status(
+    sheets: &[Sheet],
+    active_sheet_id: &str,
+    engine: TableFormulaEngine,
+) -> FormulaEvalOutcome {
+    let t0 = std::time::Instant::now();
+    match engine {
+        TableFormulaEngine::BuiltIn => {
+            let cells = evaluate_sheet(sheets, active_sheet_id);
+            FormulaEvalOutcome {
+                cells,
+                requested_engine: engine,
+                actual_engine: TableFormulaEngine::BuiltIn,
+                fell_back_to_builtin: false,
+                elapsed_ms: t0.elapsed().as_millis() as u64,
+                note: String::new(),
+            }
+        }
+        TableFormulaEngine::IronCalc => match try_evaluate_sheet_ironcalc(sheets, active_sheet_id) {
+            Ok(cells) => FormulaEvalOutcome {
+                cells,
+                requested_engine: engine,
+                actual_engine: TableFormulaEngine::IronCalc,
+                fell_back_to_builtin: false,
+                elapsed_ms: t0.elapsed().as_millis() as u64,
+                note: String::new(),
+            },
+            Err(err) => {
+                let cells = evaluate_sheet(sheets, active_sheet_id);
+                FormulaEvalOutcome {
+                    cells,
+                    requested_engine: engine,
+                    actual_engine: TableFormulaEngine::BuiltIn,
+                    fell_back_to_builtin: true,
+                    elapsed_ms: t0.elapsed().as_millis() as u64,
+                    note: err,
+                }
+            }
+        },
+    }
+}
+
 /// Evaluates all cells on `active_sheet_id` using either the fast built-in engine (default)
 /// or `ironcalc_base` (180+ Excel functions with RU→EN alias normalization).
 pub fn evaluate_sheet_with_engine(
@@ -13,10 +68,7 @@ pub fn evaluate_sheet_with_engine(
     active_sheet_id: &str,
     engine: TableFormulaEngine,
 ) -> HashMap<(u32, u16), EvaluatedCell> {
-    match engine {
-        TableFormulaEngine::BuiltIn => evaluate_sheet(sheets, active_sheet_id),
-        TableFormulaEngine::IronCalc => evaluate_sheet_ironcalc(sheets, active_sheet_id),
-    }
+    evaluate_sheet_with_engine_status(sheets, active_sheet_id, engine).cells
 }
 
 /// Evaluates a workbook sheet via `ironcalc_base::Model`, translating Russian Excel function
@@ -26,12 +78,19 @@ pub fn evaluate_sheet_ironcalc(
     sheets: &[Sheet],
     active_sheet_id: &str,
 ) -> HashMap<(u32, u16), EvaluatedCell> {
+    try_evaluate_sheet_ironcalc(sheets, active_sheet_id)
+        .unwrap_or_else(|_| evaluate_sheet(sheets, active_sheet_id))
+}
+
+fn try_evaluate_sheet_ironcalc(
+    sheets: &[Sheet],
+    active_sheet_id: &str,
+) -> Result<HashMap<(u32, u16), EvaluatedCell>, String> {
     let Some(target_pos) = sheets.iter().position(|s| s.id == active_sheet_id) else {
-        return HashMap::new();
+        return Ok(HashMap::new());
     };
-    let Ok(mut model) = Model::new_empty("asrq", "en", "UTC", "en") else {
-        return evaluate_sheet(sheets, active_sheet_id);
-    };
+    let mut model = Model::new_empty("asrq", "en", "UTC", "en")
+        .map_err(|e| format!("IronCalc init failed: {e}"))?;
 
     // Map each AsrQ sheet to an IronCalc sheet index (index 0 is pre-created as "Sheet1").
     let mut sheet_indices: HashMap<String, u32> = HashMap::new();
@@ -61,7 +120,7 @@ pub fn evaluate_sheet_ironcalc(
     }
 
     let Some(&target_ic_idx) = sheet_indices.get(active_sheet_id) else {
-        return evaluate_sheet(sheets, active_sheet_id);
+        return Err("IronCalc: active sheet mapping missing".into());
     };
 
     // Populate cells across all workbook sheets so cross-sheet formulas (Sheet2!B5) resolve.
@@ -211,7 +270,7 @@ pub fn evaluate_sheet_ironcalc(
             out.insert((r, c), eval);
         }
     }
-    out
+    Ok(out)
 }
 
 fn is_excel_error_code(s: &str) -> bool {
@@ -414,8 +473,17 @@ mod tests {
         s1.set_cell(1, 0, TableCell::with_raw("250,50"));
         s1.set_cell(2, 0, TableCell::with_raw("=СУММ(A1:A2)"));
         s1.set_cell(3, 0, TableCell::with_raw("=СРЗНАЧ(A1:A2)"));
-        let res = evaluate_sheet_ironcalc(&[s1], "s1");
+        let res = evaluate_sheet_ironcalc(&[s1.clone()], "s1");
         assert_eq!(res.get(&(2, 0)).and_then(|c| c.numeric), Some(350.5));
         assert_eq!(res.get(&(3, 0)).and_then(|c| c.numeric), Some(175.25));
+
+        let out_ic = evaluate_sheet_with_engine_status(&[s1.clone()], "s1", TableFormulaEngine::IronCalc);
+        assert_eq!(out_ic.actual_engine, TableFormulaEngine::IronCalc);
+        assert!(!out_ic.fell_back_to_builtin);
+
+        let out_bi = evaluate_sheet_with_engine_status(&[s1], "s1", TableFormulaEngine::BuiltIn);
+        assert_eq!(out_bi.actual_engine, TableFormulaEngine::BuiltIn);
+        assert!(!out_bi.fell_back_to_builtin);
+        assert_eq!(out_bi.cells.get(&(2, 0)).and_then(|c| c.numeric), Some(350.5));
     }
 }
