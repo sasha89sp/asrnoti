@@ -286,11 +286,13 @@ impl NoteStore for SqliteNoteStore {
     }
 
     fn prune_revisions_older_than(&mut self, retention_days: u16) -> Result<usize, StorageError> {
-        prune_revisions_older_than_sql(&self.lock_conn()?, retention_days)
+        let conn = self.lock_conn()?;
+        prune_revisions_older_than_sql(&conn, retention_days)
     }
 
     fn fts5_search(&self, query: &str) -> Result<Vec<FtsHit>, StorageError> {
-        fts5_search_sql(&self.lock_conn()?, query)
+        let conn = self.lock_conn()?;
+        fts5_search_sql(&conn, query)
     }
 
     fn enqueue_stt_job(&mut self, job: SttJob) -> Result<(), StorageError> {
