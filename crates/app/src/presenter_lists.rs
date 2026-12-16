@@ -116,6 +116,11 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
     ui.set_has_active_folder(state.active_folder.is_some());
     ui.set_active_scope_label(resolve_scope_label(state, &notebooks).into());
     ui.set_active_tag_label(state.active_tag.clone().unwrap_or_default().into());
+    let active_sort = if state.active_scope == ScopeFilter::Todo {
+        state.todo_sort_order
+    } else {
+        state.sort_order
+    };
     ui.set_sort_mode(sort_to_key(active_sort).into());
 
     let cmd_q = state.cmd_palette_query.trim().to_lowercase();

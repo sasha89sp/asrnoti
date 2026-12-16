@@ -5,7 +5,7 @@ use crate::table_presenter::{
     compute_row_height_px, compute_visible_cols, compute_visible_rows, refresh_tables_fast,
     scaled_px,
 };
-use slint::Weak;
+use slint::{ComponentHandle, Weak};
 use std::sync::{Arc, Mutex};
 use voicenote_core::{clamp_table_text_scale, clamp_table_zoom, sort_sheet_rows};
 use voicenote_ui::{MainWindow, TablesState};

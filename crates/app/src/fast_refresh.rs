@@ -1,7 +1,7 @@
 use crate::presenter_editor::project_selected_editor;
 use crate::presenter_lists::project_note_cards_only;
 use crate::state::AppState;
-use slint::{ComponentHandle, Weak};
+use slint::Weak;
 use std::sync::{Arc, Mutex};
 use voicenote_ui::MainWindow;
 

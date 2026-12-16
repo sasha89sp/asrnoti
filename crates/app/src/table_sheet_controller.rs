@@ -152,7 +152,7 @@ pub fn bind_sheet_cbs(
                 let month_name = Local::now().format("%m.%Y").to_string();
                 let new_id = generate_joplin_id();
                 let next = create_new_month_template_sheet(
-                    src,
+                    &src,
                     new_id.clone(),
                     format!("Новый месяц {month_name}"),
                     src.position + 1,
