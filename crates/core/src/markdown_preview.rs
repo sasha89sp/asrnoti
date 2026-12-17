@@ -5,9 +5,14 @@ pub enum PreviewBlockKind {
     H1,
     H2,
     H3,
+    H4,
+    H5,
+    H6,
     Paragraph,
     Quote,
+    Callout,
     BulletItem,
+    OrderedItem,
     TodoItem,
     HorizontalRule,
     InternalLink,
@@ -23,6 +28,14 @@ pub struct PreviewSpan {
     pub italic: bool,
     pub underline: bool,
     pub strike: bool,
+    pub is_code: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviewTableCell {
+    pub spans: Vec<PreviewSpan>,
+    pub text: String,
+    pub align: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +43,9 @@ pub struct PreviewBlock {
     pub kind: PreviewBlockKind,
     pub text: String,
     pub spans: Vec<PreviewSpan>,
+    pub cells: Vec<PreviewTableCell>,
+    pub indent: u8,
+    pub marker: String,
     pub checked: bool,
     pub line_index: usize,
     pub target_id: String,
@@ -205,8 +221,8 @@ pub fn html_to_clean_lines(html: &str) -> String {
     s
 }
 
-/// Parses inline Markdown/underline formatting (`**bold**`, `*italic*`, `~~strike~~`, `<u>underline</u>`)
-/// into styled spans for Slint preview rendering.
+/// Parses inline Markdown/underline formatting (`**bold**`, `__bold__`, `*italic*`, `_italic_`,
+/// `~~strike~~`, `` `code` ``, `<u>underline</u>`, and backslash escapes) into styled spans.
 pub fn parse_inline_spans(raw: &str) -> Vec<PreviewSpan> {
     #[derive(Clone, Copy, Default, PartialEq, Eq)]
     struct Style {
@@ -214,6 +230,7 @@ pub fn parse_inline_spans(raw: &str) -> Vec<PreviewSpan> {
         italic: bool,
         underline: bool,
         strike: bool,
+        is_code: bool,
     }
 
     let mut spans: Vec<PreviewSpan> = Vec::new();
@@ -230,6 +247,7 @@ pub fn parse_inline_spans(raw: &str) -> Vec<PreviewSpan> {
                 && last.italic == st.italic
                 && last.underline == st.underline
                 && last.strike == st.strike
+                && last.is_code == st.is_code
             {
                 last.text.push_str(cur);
                 cur.clear();
@@ -242,38 +260,53 @@ pub fn parse_inline_spans(raw: &str) -> Vec<PreviewSpan> {
             italic: st.italic,
             underline: st.underline,
             strike: st.strike,
+            is_code: st.is_code,
         });
     };
 
     while i < raw.len() {
         let rest = &raw[i..];
-        if rest.starts_with("***") {
+        if !st.is_code && rest.starts_with('\\') {
+            if let Some(next_ch) = rest[1..].chars().next() {
+                if next_ch.is_ascii_punctuation() {
+                    cur.push(next_ch);
+                    i += 1 + next_ch.len_utf8();
+                    continue;
+                }
+            }
+        }
+        if rest.starts_with('`') {
+            flush(&mut cur, st, &mut spans);
+            st.is_code = !st.is_code;
+            i += 1;
+        } else if !st.is_code && (rest.starts_with("***") || rest.starts_with("___")) {
             flush(&mut cur, st, &mut spans);
             st.bold = !st.bold;
             st.italic = !st.italic;
             i += 3;
-        } else if rest.starts_with("**") {
+        } else if !st.is_code && (rest.starts_with("**") || rest.starts_with("__")) {
             flush(&mut cur, st, &mut spans);
             st.bold = !st.bold;
             i += 2;
-        } else if rest.starts_with("~~") {
+        } else if !st.is_code && rest.starts_with("~~") {
             flush(&mut cur, st, &mut spans);
             st.strike = !st.strike;
             i += 2;
-        } else if rest.starts_with("<u>") {
+        } else if !st.is_code && rest.starts_with("<u>") {
             flush(&mut cur, st, &mut spans);
             st.underline = true;
             i += 3;
-        } else if rest.starts_with("</u>") {
+        } else if !st.is_code && rest.starts_with("</u>") {
             flush(&mut cur, st, &mut spans);
             st.underline = false;
             i += 4;
-        } else if rest.starts_with('*') {
+        } else if !st.is_code && rest.starts_with('*') {
             flush(&mut cur, st, &mut spans);
             st.italic = !st.italic;
             i += 1;
-        } else if rest.starts_with('`') {
-            cur.push('`');
+        } else if !st.is_code && rest.starts_with('_') && is_underscore_flank(raw, i) {
+            flush(&mut cur, st, &mut spans);
+            st.italic = !st.italic;
             i += 1;
         } else if let Some(ch) = rest.chars().next() {
             cur.push(ch);
@@ -290,9 +323,16 @@ pub fn parse_inline_spans(raw: &str) -> Vec<PreviewSpan> {
             italic: false,
             underline: false,
             strike: false,
+            is_code: false,
         });
     }
     spans
+}
+
+fn is_underscore_flank(raw: &str, idx: usize) -> bool {
+    let prev = raw[..idx].chars().next_back();
+    let next = raw[idx + 1..].chars().next();
+    !(prev.is_some_and(char::is_alphanumeric) && next.is_some_and(char::is_alphanumeric))
 }
 
 fn block_with_spans(kind: PreviewBlockKind, raw_text: &str, checked: bool, line_index: usize) -> PreviewBlock {
@@ -302,10 +342,23 @@ fn block_with_spans(kind: PreviewBlockKind, raw_text: &str, checked: bool, line_
         kind,
         text: plain,
         spans,
+        cells: Vec::new(),
+        indent: 0,
+        marker: if kind == PreviewBlockKind::BulletItem { "•".into() } else { String::new() },
         checked,
         line_index,
         target_id: String::new(),
     }
+}
+
+fn split_ordered_prefix(s: &str) -> Option<(&str, &str)> {
+    let digits = s.bytes().take_while(|b| b.is_ascii_digit()).count();
+    if digits == 0 || digits > 4 {
+        return None;
+    }
+    let after = &s[digits..];
+    let rest = after.strip_prefix(". ")?;
+    Some((&s[..digits + 1], rest))
 }
 
 /// Parses Markdown (or Joplin HTML) into structured native preview blocks with inline rich-text spans.
@@ -326,10 +379,19 @@ pub fn parse_preview_blocks(raw: &str, is_html: bool) -> Vec<PreviewBlock> {
                 kind: PreviewBlockKind::HorizontalRule,
                 text: String::new(),
                 spans: Vec::new(),
+                cells: Vec::new(),
+                indent: 0,
+                marker: String::new(),
                 checked: false,
                 line_index: idx,
                 target_id: String::new(),
             });
+        } else if let Some(rest) = trimmed.strip_prefix("###### ") {
+            blocks.push(block_with_spans(PreviewBlockKind::H6, rest.trim(), false, idx));
+        } else if let Some(rest) = trimmed.strip_prefix("##### ") {
+            blocks.push(block_with_spans(PreviewBlockKind::H5, rest.trim(), false, idx));
+        } else if let Some(rest) = trimmed.strip_prefix("#### ") {
+            blocks.push(block_with_spans(PreviewBlockKind::H4, rest.trim(), false, idx));
         } else if let Some(rest) = trimmed.strip_prefix("### ") {
             blocks.push(block_with_spans(PreviewBlockKind::H3, rest.trim(), false, idx));
         } else if let Some(rest) = trimmed.strip_prefix("## ") {
@@ -345,6 +407,10 @@ pub fn parse_preview_blocks(raw: &str, is_html: bool) -> Vec<PreviewBlock> {
             .or_else(|| trimmed.strip_prefix("- [X] "))
         {
             blocks.push(block_with_spans(PreviewBlockKind::TodoItem, rest.trim(), true, idx));
+        } else if let Some((marker, rest)) = split_ordered_prefix(trimmed) {
+            let mut blk = block_with_spans(PreviewBlockKind::OrderedItem, rest.trim(), false, idx);
+            blk.marker = marker.to_string();
+            blocks.push(blk);
         } else if let Some(rest) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
             blocks.push(block_with_spans(PreviewBlockKind::BulletItem, rest.trim(), false, idx));
         } else if let Some((label, target_id)) = extract_internal_links(trimmed).into_iter().next() {
@@ -358,7 +424,11 @@ pub fn parse_preview_blocks(raw: &str, is_html: bool) -> Vec<PreviewBlock> {
                     italic: false,
                     underline: true,
                     strike: false,
+                    is_code: false,
                 }],
+                cells: Vec::new(),
+                indent: 0,
+                marker: String::new(),
                 checked: false,
                 line_index: idx,
                 target_id,
@@ -399,12 +469,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_inline_bold_italic_underline_strike_spans() {
-        let spans = parse_inline_spans("Обычный **жирный** *курсив* <u>подч</u> ~~зачерк~~");
-        assert_eq!(spans.len(), 8);
-        assert!(spans[1].bold);
-        assert!(spans[3].italic);
-        assert!(spans[5].underline);
-        assert!(spans[7].strike);
+    fn parses_inline_bold_italic_underline_strike_and_code_spans() {
+        let spans = parse_inline_spans("Обычный **жирный** *курсив* <u>подч</u> ~~зачерк~~ `код`");
+        assert!(spans.len() >= 10);
+        assert!(spans.iter().any(|s| s.bold && s.text == "жирный"));
+        assert!(spans.iter().any(|s| s.italic && s.text == "курсив"));
+        assert!(spans.iter().any(|s| s.underline && s.text == "подч"));
+        assert!(spans.iter().any(|s| s.strike && s.text == "зачерк"));
+        assert!(spans.iter().any(|s| s.is_code && s.text == "код"));
     }
 }

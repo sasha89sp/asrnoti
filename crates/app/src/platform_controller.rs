@@ -85,6 +85,7 @@ pub fn enqueue_cli_file_args() -> bool {
         match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase().as_str() {
             "wav" | "ogg" | "mp3" | "m4a" | "flac" | "audio" => push_platform_event(PlatformEvent::IncomingAudioFile(path)),
             "jex" => push_platform_event(PlatformEvent::IncomingJexFile(path)),
+            "md" | "markdown" => push_platform_event(PlatformEvent::IncomingMarkdownFile(path)),
             _ => {}
         }
     }
@@ -355,6 +356,9 @@ fn handle_platform_event(
         }
         PlatformEvent::IncomingJexFile(path) => {
             crate::drop_router::handle_dropped_jex_file(path, window, state);
+        }
+        PlatformEvent::IncomingMarkdownFile(path) => {
+            crate::drop_router::handle_dropped_markdown_file(path, window, state);
         }
         PlatformEvent::AttachDroppedFile(path) => {
             crate::drop_router::handle_dropped_generic_file(path, window, state, weak);

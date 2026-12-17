@@ -150,7 +150,7 @@ export component SettingsWorkspace inherits Rectangle {
     callback open-vault-setup(); callback open-change-password(); callback open-lock-screen();
     callback set-unlock-mode(string); callback create-backup(); callback request-restore-backup(string);
     callback set-joplin-strategy(string); callback export-jex(); callback import-jex();
-    callback export-joplin-raw(); callback import-joplin-raw(); callback export-plain-md();
+    callback export-joplin-raw(); callback import-joplin-raw(); callback export-plain-md(); callback import-plain-md();
     callback refresh-diagnostics(); callback copy-diagnostic-report(); callback clear-crash-log();
     callback schedule-settings-autosave(); callback flush-settings-autosave();
     callback test-notification(); callback check-and-resync-integrity(); callback set-clipboard-history-retention(int);
@@ -415,6 +415,7 @@ export component SettingsWorkspace inherits Rectangle {
                                         FluentButton { label: I18n.jpl-exp-jex; has-icon: true; icon: @image-url("../icons/download.svg"); accent: true; compact: true; clicked => { root.export-jex(); } }
                                         FluentButton { label: I18n.jpl-imp-jex; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; clicked => { root.import-jex(); } }
                                         FluentButton { label: I18n.jpl-exp-md; has-icon: true; icon: @image-url("../icons/notes.svg"); compact: true; clicked => { root.export-plain-md(); } }
+                                        FluentButton { label: I18n.jpl-imp-md; has-icon: true; icon: @image-url("../icons/upload.svg"); compact: true; clicked => { root.import-plain-md(); } }
                                     }
                                     HorizontalLayout {
                                         alignment: start; spacing: 6px;

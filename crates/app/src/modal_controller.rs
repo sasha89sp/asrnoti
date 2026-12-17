@@ -182,6 +182,12 @@ pub fn bind_modal_and_toast_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppStat
                         s.create_note(true, false);
                     }
                 }
+                "import_md" => {
+                    if let Some(w) = weak.upgrade() {
+                        w.invoke_import_plain_md();
+                    }
+                    return;
+                }
                 "global_search" => {
                     if let Some(w) = weak.upgrade() {
                         let g = w.global::<voicenote_ui::GlobalSearchState>();

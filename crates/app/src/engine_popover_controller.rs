@@ -126,6 +126,11 @@ pub fn bind_engine_popover_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState
     });
 
     let (st, w) = (state.clone(), weak.clone());
+    g.on_prepare_smart_paste(move || {
+        crate::note_export_paste::prepare_smart_paste(&st, &w)
+    });
+
+    let (st, w) = (state.clone(), weak.clone());
     g.on_set_markdown_engine(move |key| {
         let engine = MarkdownPreviewEngine::from_key(key.as_str());
         if let Ok(mut s) = st.lock() {

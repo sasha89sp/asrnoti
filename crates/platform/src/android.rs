@@ -164,6 +164,7 @@ pub enum AndroidIntentAction {
     ProximityNear(bool),
     BiometricUnlockApproved,
     SafImportJex(String),
+    SafImportMd(String),
     SafAttachFile(String),
     SafExportResult(String),
     PermissionsUpdated(AndroidPermissionState),
@@ -222,6 +223,7 @@ pub fn dispatch_android_action(action: AndroidIntentAction) {
         AndroidIntentAction::ProximityNear(near) => PlatformEvent::ProximityChanged(near),
         AndroidIntentAction::BiometricUnlockApproved => PlatformEvent::BiometricUnlockApproved,
         AndroidIntentAction::SafImportJex(p) => PlatformEvent::IncomingJexFile(PathBuf::from(p)),
+        AndroidIntentAction::SafImportMd(p) => PlatformEvent::IncomingMarkdownFile(PathBuf::from(p)),
         AndroidIntentAction::SafAttachFile(p) => PlatformEvent::AttachDroppedFile(PathBuf::from(p)),
         AndroidIntentAction::SafExportResult(m) => PlatformEvent::AndroidSafExportResult(m),
         AndroidIntentAction::PermissionsUpdated(st) => {

@@ -9,10 +9,13 @@ pub mod dictation_history;
 pub mod editor_state;
 pub mod engine_config;
 pub mod events;
+pub mod html_to_md;
+mod html_to_md_helpers;
 pub mod integrity;
 pub mod local_llm_config;
 pub mod markdown;
 pub mod markdown_preview;
+pub mod markdown_preview_wrap;
 pub mod models;
 pub mod note_undo;
 pub mod sync_merge;
@@ -67,6 +70,9 @@ pub use events::{
     filter_and_sort_notes, filter_and_sort_notes_with_options, group_notes_by_day, AppCommand,
     AppEvent, DayGroup, EditorViewMode, NoteVariant, ScopeFilter, SettingsTab, SortOrder,
 };
+pub use html_to_md::{
+    extract_cf_html_fragment, html_to_markdown, is_rich_html_worth_converting,
+};
 pub use integrity::{
     compute_integrity_summary, compute_integrity_summary_full, normalize_line_endings,
     normalized_note_char_count, IntegritySummary,
@@ -79,9 +85,10 @@ pub use markdown::{
 };
 pub use note_undo::MAX_NOTE_UNDO_STEPS;
 pub use markdown_preview::{
-    parse_inline_spans, parse_preview_blocks, toggle_markdown_checkbox_at_line, PreviewBlock,
-    PreviewBlockKind, PreviewSpan,
+    html_to_clean_lines, parse_inline_spans, parse_preview_blocks, toggle_markdown_checkbox_at_line,
+    PreviewBlock, PreviewBlockKind, PreviewSpan, PreviewTableCell,
 };
+pub use markdown_preview_wrap::wrap_preview_spans;
 pub use models::{
     derive_voice_note_title, generate_joplin_id, is_placeholder_note_title, is_valid_joplin_id,
     next_repeat_due_ms, MarkupLanguage, Note, NoteRevision, Notebook, Resource, SttJob, SttStatus,

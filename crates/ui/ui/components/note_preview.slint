@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { PreviewBlockItem, PreviewSpanItem } from "../types.slint";
+import { I18n } from "../i18n.slint";
+import { PreviewBlockItem, PreviewSpanItem, PreviewSpanLineItem } from "../types.slint";
 import { FluentButton } from "widgets.slint";
 import { MiniCheckBox } from "form_controls.slint";
 import { ContextMenuState } from "context_menu_overlay.slint";
@@ -8,6 +9,7 @@ import { ContextMenuState } from "context_menu_overlay.slint";
 component RichBlockText inherits VerticalLayout {
     in property <string> fallback-text: "";
     in property <[PreviewSpanItem]> spans;
+    in property <[PreviewSpanLineItem]> wrapped-lines;
     in property <length> font-size: Theme.editor-font-size;
     in property <int> base-weight: 400;
     in property <color> text-color: Theme.text;
@@ -20,7 +22,7 @@ component RichBlockText inherits VerticalLayout {
         wrap: word-wrap;
     }
 
-    if root.spans.length == 1 && !root.spans[0].underline && !root.spans[0].strike : Text {
+    if root.spans.length == 1 && !root.spans[0].underline && !root.spans[0].strike && !root.spans[0].is_code : Text {
         text: root.spans[0].text;
         font-size: root.font-size;
         font-weight: root.spans[0].bold ? 700 : root.base-weight;
@@ -29,7 +31,7 @@ component RichBlockText inherits VerticalLayout {
         wrap: word-wrap;
     }
 
-    if root.spans.length == 1 && (root.spans[0].underline || root.spans[0].strike) : Rectangle {
+    if root.spans.length == 1 && !root.spans[0].is_code && (root.spans[0].underline || root.spans[0].strike) : Rectangle {
         height: single-t.preferred-height;
         single-t := Text {
             width: parent.width;
@@ -41,57 +43,62 @@ component RichBlockText inherits VerticalLayout {
             wrap: word-wrap;
         }
         if root.spans[0].underline : Rectangle {
-            x: 0px;
-            y: parent.height - 1px;
-            width: min(parent.width, single-t.preferred-width);
-            height: 1px;
-            background: root.text-color;
+            x: 0px; y: parent.height - 1px; width: min(parent.width, single-t.preferred-width); height: 1px; background: root.text-color;
         }
         if root.spans[0].strike : Rectangle {
-            x: 0px;
-            y: parent.height / 2;
-            width: min(parent.width, single-t.preferred-width);
-            height: 1px;
-            background: Theme.text-muted;
+            x: 0px; y: parent.height / 2; width: min(parent.width, single-t.preferred-width); height: 1px; background: Theme.text-muted;
         }
     }
 
-    if root.spans.length > 1 : Rectangle {
-        vertical-stretch: 0;
-        height: span-row.preferred-height;
-        background: Colors.transparent;
-        clip: true;
+    if root.spans.length > 1 || (root.spans.length == 1 && root.spans[0].is_code) : VerticalLayout {
+        spacing: 2px;
 
-        span-row := HorizontalLayout {
+        for ln in root.wrapped-lines : HorizontalLayout {
             alignment: start;
-            spacing: 0px;
+            spacing: 1px;
 
-            for sp in root.spans : Rectangle {
+            for sp in ln.spans : HorizontalLayout {
                 horizontal-stretch: 0;
-                width: sp-t.preferred-width;
-                height: sp-t.preferred-height;
-                background: Colors.transparent;
+                alignment: start;
 
-                sp-t := Text {
-                    text: sp.text;
-                    font-size: root.font-size;
-                    font-weight: sp.bold ? 700 : root.base-weight;
-                    font-italic: sp.italic;
-                    color: root.text-color;
+                if sp.is_code : Rectangle {
+                    horizontal-stretch: 0;
+                    border-radius: 4px;
+                    background: Theme.bg-panel;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    width: code-t.preferred-width + 8px;
+                    height: code-t.preferred-height + 2px;
+                    code-t := Text {
+                        x: 4px;
+                        y: 1px;
+                        text: sp.text;
+                        font-size: max(10px, root.font-size - 1px);
+                        font-weight: sp.bold ? 700 : 500;
+                        font-italic: sp.italic;
+                        color: Theme.accent;
+                    }
                 }
-                if sp.underline : Rectangle {
-                    x: 0px;
-                    y: parent.height - 1px;
-                    width: parent.width;
-                    height: 1px;
-                    background: root.text-color;
-                }
-                if sp.strike : Rectangle {
-                    x: 0px;
-                    y: parent.height / 2;
-                    width: parent.width;
-                    height: 1px;
-                    background: Theme.text-muted;
+
+                if !sp.is_code : Rectangle {
+                    horizontal-stretch: 0;
+                    width: sp-t.preferred-width;
+                    height: sp-t.preferred-height;
+                    background: Colors.transparent;
+
+                    sp-t := Text {
+                        text: sp.text;
+                        font-size: root.font-size;
+                        font-weight: sp.bold ? 700 : root.base-weight;
+                        font-italic: sp.italic;
+                        color: sp.underline ? Theme.accent : root.text-color;
+                    }
+                    if sp.underline : Rectangle {
+                        x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.accent;
+                    }
+                    if sp.strike : Rectangle {
+                        x: 0px; y: parent.height / 2; width: parent.width; height: 1px; background: Theme.text-muted;
+                    }
                 }
             }
         }
@@ -113,25 +120,17 @@ export component NotePreviewPane inherits Rectangle {
     clip: true;
 
     psv := ScrollView {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        height: parent.height;
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
         content-width: psv.visible-width;
         content-height: container.height;
 
         container := Rectangle {
-            x: 0px;
-            y: 0px;
-            width: psv.visible-width;
-            height: max(psv.visible-height, content-col.preferred-height + 8px);
+            x: 0px; y: 0px; width: psv.visible-width;
+            height: max(psv.visible-height, content-col.preferred-height + 12px);
             background: Colors.transparent;
 
             TouchArea {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: parent.height;
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
                 clicked => { root.request-edit(); }
                 pointer-event(ev) => {
                     if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
@@ -144,168 +143,196 @@ export component NotePreviewPane inherits Rectangle {
             }
 
             content-col := VerticalLayout {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                padding: 10px;
-                alignment: start;
-                spacing: 6px;
+                x: 0px; y: 0px; width: parent.width; padding: 12px; alignment: start; spacing: 7px;
 
                 if root.blocks.length == 0 : Text {
-                    text: root.fallback-body;
-                    font-size: Theme.editor-font-size;
-                    color: Theme.text;
-                    wrap: word-wrap;
+                    text: root.fallback-body; font-size: Theme.editor-font-size; color: Theme.text; wrap: word-wrap;
                 }
 
                 for blk in root.blocks : VerticalLayout {
-                    if blk.kind == "h1" : RichBlockText {
-                        fallback-text: blk.text;
-                        spans: blk.spans;
-                        font-size: Theme.editor-font-size + 5.5px;
-                        base-weight: 700;
+                    if blk.kind == "h1" : VerticalLayout {
+                        spacing: 4px;
+                        RichBlockText {
+                            fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
+                            font-size: Theme.editor-font-size + 6px; base-weight: 700;
+                        }
+                        Rectangle { height: 1px; background: Theme.border; }
                     }
 
-                    if blk.kind == "h2" : RichBlockText {
-                        fallback-text: blk.text;
-                        spans: blk.spans;
-                        font-size: Theme.editor-font-size + 3px;
-                        base-weight: 700;
+                    if blk.kind == "h2" : VerticalLayout {
+                        spacing: 3px;
+                        RichBlockText {
+                            fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
+                            font-size: Theme.editor-font-size + 3.5px; base-weight: 700;
+                        }
+                        Rectangle { height: 1px; background: Theme.border; opacity: 0.65; }
                     }
 
                     if blk.kind == "h3" : RichBlockText {
-                        fallback-text: blk.text;
-                        spans: blk.spans;
-                        font-size: Theme.editor-font-size + 1.5px;
-                        base-weight: 600;
+                        fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
+                        font-size: Theme.editor-font-size + 2px; base-weight: 600;
+                    }
+
+                    if blk.kind == "h4" : RichBlockText {
+                        fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
+                        font-size: Theme.editor-font-size + 0.5px; base-weight: 600;
+                    }
+
+                    if blk.kind == "h5" : RichBlockText {
+                        fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
+                        font-size: Theme.editor-font-size; base-weight: 600; text-color: Theme.text-muted;
+                    }
+
+                    if blk.kind == "h6" : RichBlockText {
+                        fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
+                        font-size: max(10.5px, Theme.editor-font-size - 0.5px); base-weight: 600; text-color: Theme.text-dim;
                     }
 
                     if blk.kind == "todo" : HorizontalLayout {
-                        spacing: 7px;
-                        alignment: start;
+                        padding-left: blk.indent_level * 16px;
+                        spacing: 7px; alignment: start;
                         MiniCheckBox {
                             checked: blk.checked;
                             toggled(_) => { root.toggle-todo-line(blk.line_index); }
                         }
-                        Text {
+                        RichBlockText {
                             horizontal-stretch: 1;
-                            text: blk.text;
-                            font-size: Theme.editor-font-size;
-                            color: blk.checked ? Theme.text-dim : Theme.text;
-                            vertical-alignment: center;
-                            wrap: word-wrap;
+                            fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
+                            text-color: blk.checked ? Theme.text-dim : Theme.text;
                         }
                     }
 
                     if blk.kind == "bullet" : HorizontalLayout {
-                        padding-left: 6px;
-                        spacing: 6px;
+                        padding-left: 6px + blk.indent_level * 16px;
+                        spacing: 6px; alignment: start;
                         Text {
-                            text: "•";
-                            font-size: Theme.editor-font-size;
-                            font-weight: 700;
-                            color: Theme.accent;
+                            text: blk.marker != "" ? blk.marker : "•";
+                            font-size: Theme.editor-font-size; font-weight: 700; color: Theme.accent;
                         }
                         RichBlockText {
                             horizontal-stretch: 1;
-                            fallback-text: blk.text;
-                            spans: blk.spans;
+                            fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
                         }
                     }
 
-                    if blk.kind == "quote" : Rectangle {
-                        border-radius: 4px;
-                        background: Theme.bg-panel;
-                        HorizontalLayout {
-                            padding: 6px;
-                            spacing: 8px;
-                            Rectangle { width: 3px; border-radius: 2px; background: Theme.accent; }
-                            RichBlockText {
-                                horizontal-stretch: 1;
-                                fallback-text: blk.text;
-                                spans: blk.spans;
-                                text-color: Theme.text-muted;
+                    if blk.kind == "ordered" : HorizontalLayout {
+                        padding-left: 6px + blk.indent_level * 16px;
+                        spacing: 6px; alignment: start;
+                        Text {
+                            min-width: 18px;
+                            text: blk.marker != "" ? blk.marker : "1.";
+                            font-size: Theme.editor-font-size; font-weight: 700; color: Theme.accent;
+                        }
+                        RichBlockText {
+                            horizontal-stretch: 1;
+                            fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
+                        }
+                    }
+
+                    if blk.kind == "quote" : HorizontalLayout {
+                        padding-left: max(0, blk.indent_level - 1) * 14px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: 4px; background: Theme.bg-panel;
+                            HorizontalLayout {
+                                padding: 7px; spacing: 8px;
+                                Rectangle { width: 3px; border-radius: 2px; background: Theme.accent; }
+                                RichBlockText {
+                                    horizontal-stretch: 1;
+                                    fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
+                                    text-color: Theme.text-muted;
+                                }
                             }
                         }
                     }
 
-                    if blk.kind == "hr" : Rectangle {
-                        height: 1px;
-                        background: Theme.border-strong;
+                    if blk.kind == "callout" : Rectangle {
+                        border-radius: 5px;
+                        background: (blk.target_id == "warning" || blk.target_id == "caution") ? Theme.warning-bg : Theme.bg-panel;
+                        border-width: 1px;
+                        border-color: (blk.target_id == "warning" || blk.target_id == "caution") ? Theme.warning : Theme.accent;
+                        HorizontalLayout {
+                            padding: 8px; spacing: 8px;
+                            Rectangle {
+                                width: 3px; border-radius: 2px;
+                                background: (blk.target_id == "warning" || blk.target_id == "caution") ? Theme.warning : Theme.accent;
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1; spacing: 4px;
+                                Text {
+                                    text: blk.target_id == "warning" ? (I18n.en ? "⚠ Warning" : "⚠ Предупреждение")
+                                        : (blk.target_id == "caution" ? (I18n.en ? "🛑 Caution" : "🛑 Осторожно")
+                                        : (blk.target_id == "tip" ? (I18n.en ? "💡 Tip" : "💡 Совет")
+                                        : (blk.target_id == "important" ? (I18n.en ? "❗ Important" : "❗ Важно")
+                                        : (I18n.en ? "ℹ Note" : "ℹ Заметка"))));
+                                    font-size: 11px; font-weight: 700;
+                                    color: (blk.target_id == "warning" || blk.target_id == "caution") ? Theme.warning : Theme.accent;
+                                }
+                                RichBlockText {
+                                    fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
+                                }
+                            }
+                        }
                     }
+
+                    if blk.kind == "hr" : Rectangle { height: 1px; background: Theme.border-strong; }
 
                     if blk.kind == "link" : HorizontalLayout {
                         alignment: start;
                         FluentButton {
-                            label: ":/ " + blk.text;
-                            has-icon: true;
-                            icon: @image-url("../icons/notes.svg");
-                            compact: true;
-                            active: true;
-                            clicked => { root.open-internal-link(blk.target_id); }
+                            label: ":/ " + blk.text; has-icon: true; icon: @image-url("../icons/notes.svg");
+                            compact: true; active: true; clicked => { root.open-internal-link(blk.target_id); }
                         }
                     }
 
                     if blk.kind == "code" : Rectangle {
-                        border-radius: 5px;
-                        background: Theme.bg-panel;
-                        border-width: 1px;
-                        border-color: Theme.border;
+                        border-radius: 5px; background: Theme.bg-panel; border-width: 1px; border-color: Theme.border;
                         VerticalLayout {
                             padding: 8px;
                             Text {
-                                text: blk.text;
-                                font-size: max(10px, Theme.editor-font-size - 1px);
-                                color: Theme.text;
-                                wrap: word-wrap;
+                                text: blk.text; font-size: max(10px, Theme.editor-font-size - 1px);
+                                color: Theme.text; wrap: word-wrap;
                             }
                         }
                     }
 
-                    if blk.kind == "table_hdr" : Rectangle {
-                        border-radius: 4px;
-                        background: Theme.accent-soft;
+                    if blk.kind == "table_hdr" || blk.kind == "table_row" : Rectangle {
+                        border-radius: blk.kind == "table_hdr" ? 4px : 3px;
+                        background: blk.kind == "table_hdr" ? Theme.accent-soft : Theme.bg-card;
                         border-width: 1px;
-                        border-color: Theme.accent;
-                        HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
-                            padding-top: 5px;
-                            padding-bottom: 5px;
+                        border-color: blk.kind == "table_hdr" ? Theme.accent : Theme.border;
+                        if blk.cells.length > 0 : HorizontalLayout {
+                            padding-left: 6px; padding-right: 6px; padding-top: 4px; padding-bottom: 4px; spacing: 6px;
+                            for cell in blk.cells : Rectangle {
+                                horizontal-stretch: 1; background: Colors.transparent;
+                                height: cell-t.preferred-height + 2px;
+                                cell-t := Text {
+                                    width: parent.width;
+                                    text: cell.text;
+                                    font-size: max(10.5px, Theme.editor-font-size - 0.5px);
+                                    font-weight: (blk.kind == "table_hdr" || (cell.spans.length > 0 && cell.spans[0].bold)) ? 700 : 400;
+                                    font-italic: cell.spans.length > 0 && cell.spans[0].italic;
+                                    color: (cell.spans.length == 1 && cell.spans[0].is_code) ? Theme.accent : Theme.text;
+                                    horizontal-alignment: cell.align == 1 ? TextHorizontalAlignment.center : (cell.align == 2 ? TextHorizontalAlignment.right : TextHorizontalAlignment.left);
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                        if blk.cells.length == 0 : HorizontalLayout {
+                            padding-left: 8px; padding-right: 8px; padding-top: 4px; padding-bottom: 4px;
                             Text {
-                                horizontal-stretch: 1;
-                                text: blk.text;
+                                horizontal-stretch: 1; text: blk.text;
                                 font-size: max(10.5px, Theme.editor-font-size - 0.5px);
-                                font-weight: 700;
-                                color: Theme.text;
-                                wrap: word-wrap;
+                                font-weight: blk.kind == "table_hdr" ? 700 : 400;
+                                color: Theme.text; wrap: word-wrap;
                             }
                         }
                     }
 
-                    if blk.kind == "table_row" : Rectangle {
-                        border-radius: 3px;
-                        background: Theme.bg-card;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
-                            padding-top: 4px;
-                            padding-bottom: 4px;
-                            Text {
-                                horizontal-stretch: 1;
-                                text: blk.text;
-                                font-size: max(10.5px, Theme.editor-font-size - 0.5px);
-                                color: Theme.text;
-                                wrap: word-wrap;
-                            }
-                        }
-                    }
-
-                    if blk.kind != "h1" && blk.kind != "h2" && blk.kind != "h3" && blk.kind != "todo" && blk.kind != "bullet" && blk.kind != "quote" && blk.kind != "hr" && blk.kind != "link" && blk.kind != "code" && blk.kind != "table_hdr" && blk.kind != "table_row" : RichBlockText {
-                        fallback-text: blk.text;
-                        spans: blk.spans;
+                    if blk.kind != "h1" && blk.kind != "h2" && blk.kind != "h3" && blk.kind != "h4" && blk.kind != "h5" && blk.kind != "h6"
+                        && blk.kind != "todo" && blk.kind != "bullet" && blk.kind != "ordered" && blk.kind != "quote" && blk.kind != "callout"
+                        && blk.kind != "hr" && blk.kind != "link" && blk.kind != "code" && blk.kind != "table_hdr" && blk.kind != "table_row" : RichBlockText {
+                        fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
                     }
                 }
             }

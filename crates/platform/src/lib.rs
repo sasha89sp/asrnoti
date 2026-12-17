@@ -32,7 +32,7 @@ pub use diagnostics::{
 };
 pub use windows_dialogs::{
     open_directory_in_shell, open_file_in_shell, open_url_in_browser, pick_folder, pick_open_file,
-    pick_save_file,
+    pick_open_files, pick_save_file,
 };
 pub use windows_drop::install_windows_drop_target;
 pub use windows_ducking::WindowsAutoDucker;
@@ -41,8 +41,8 @@ pub use windows_notifications::{show_windows_notification_with_options, show_win
 pub use clipboard_image::read_clipboard_image_png;
 pub use windows_paste::{
     capture_foreground_window, copy_text_to_clipboard, paste_into_window,
-    paste_into_window_with_options, read_table_clipboard_payload, read_text_from_clipboard,
-    send_shift_left_keys, ClipboardTablePayload,
+    paste_into_window_with_options, read_rich_clipboard_payload, read_table_clipboard_payload,
+    read_text_from_clipboard, send_shift_left_keys, ClipboardRichPayload, ClipboardTablePayload,
 };
 pub use windows_secrets::{
     load_dpapi_secrets, register_external_secret_hooks, save_dpapi_secrets, ExternalSecretHooks,
@@ -200,6 +200,7 @@ pub enum PlatformEvent {
     ShareInText(String),
     IncomingAudioFile(PathBuf),
     IncomingJexFile(PathBuf),
+    IncomingMarkdownFile(PathBuf),
     AttachDroppedFile(PathBuf),
     DroppedFolder(PathBuf),
     ProximityChanged(bool),

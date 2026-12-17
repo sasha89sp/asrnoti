@@ -94,7 +94,7 @@ export component NotesWorkspace inherits Rectangle {
     callback clear-tag-filter();
     callback cycle-sort();
     callback toggle-compact-list(bool);
-    callback trigger-sync();
+    callback trigger-sync(); callback import-plain-md();
     callback generate-daily-summary();
     callback generate-day-summary(string);
     callback recover-interrupted();
@@ -272,6 +272,7 @@ export component NotesWorkspace inherits Rectangle {
                             placeholder-text: I18n.ph-search;
                             edited(val) => { root.search-changed(val); }
                         }
+                        VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/upload.svg"); label: root.narrow-list ? "" : ".md"; compact: true; flat: true; tooltip: I18n.jpl-imp-md; clicked => { root.import-plain-md(); } } }
                         VerticalLayout { horizontal-stretch: 0; alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/sync.svg"); compact: true; flat: true; clicked => { root.trigger-sync(); } } }
                     }
 

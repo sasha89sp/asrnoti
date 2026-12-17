@@ -4,10 +4,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum MarkdownPreviewEngine {
-    /// Lightweight zero-dependency built-in preview parser (default).
-    #[default]
+    /// Lightweight zero-dependency built-in preview parser.
     BuiltIn,
-    /// Full CommonMark + GitHub Flavored Markdown AST parser (`comrak`).
+    /// Full CommonMark + GitHub Flavored Markdown AST parser (`comrak`, default).
+    #[default]
     Comrak,
     /// Fast streaming CommonMark + GFM pull parser (`pulldown-cmark`).
     PulldownCmark,
@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn engine_keys_roundtrip_and_default_to_builtin() {
         let def = EnginesConfig::default();
-        assert_eq!(def.markdown_preview, MarkdownPreviewEngine::BuiltIn);
+        assert_eq!(def.markdown_preview, MarkdownPreviewEngine::Comrak);
         assert_eq!(def.table_formula, TableFormulaEngine::BuiltIn);
         assert_eq!(def.excel_import, ExcelImportEngine::FastCalamine);
 

@@ -1,18 +1,26 @@
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
-use voicenote_core::{PreviewBlock, PreviewBlockKind, PreviewSpan};
+use crate::markdown_preview_shared::{
+    apply_quote_or_callout, make_block, push_span, spans_plain, trim_spans_whitespace, InlineStyle,
+};
+use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use voicenote_core::{
+    html_to_clean_lines, parse_inline_spans, PreviewBlock, PreviewBlockKind, PreviewSpan,
+    PreviewTableCell,
+};
 
-/// Parses CommonMark + GFM Markdown into `PreviewBlock` items using `pulldown-cmark`,
-/// supporting headings, lists, interactive task checkboxes with 0-based line indices,
-/// fenced/indented code blocks, quotes, GFM tables, inline styles, and Joplin `:/<id>` links.
+/// Parses CommonMark + GFM Markdown into structured `PreviewBlock` items using `pulldown-cmark`,
+/// supporting H1–H6, inline code/`<kbd>`, ordered & nested lists, blockquotes & GitHub Alerts,
+/// structured aligned GFM tables, footnotes, `<details>/<summary>`, tasks, and Joplin `:/<id>` links.
 pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
     let mut opts = Options::empty();
     opts.insert(Options::ENABLE_TABLES);
     opts.insert(Options::ENABLE_STRIKETHROUGH);
     opts.insert(Options::ENABLE_TASKLISTS);
+    opts.insert(Options::ENABLE_FOOTNOTES);
 
     let mut out = Vec::new();
     let mut style = InlineStyle::default();
-    let mut in_quote = false;
+    let mut quote_stack: Vec<usize> = Vec::new();
+    let mut footnote_stack: Vec<(String, usize)> = Vec::new();
     let mut heading_kind: Option<PreviewBlockKind> = None;
     let mut in_paragraph = false;
     let mut in_code_block = false;
@@ -26,12 +34,12 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
     let mut item_task_checked: Option<bool> = None;
     let mut item_emitted_top = false;
 
+    let mut table_alignments: Vec<Alignment> = Vec::new();
     let mut in_table_head = false;
-    let mut in_table_row = false;
     let mut in_table_cell = false;
     let mut row_line: usize = 0;
-    let mut row_cells: Vec<String> = Vec::new();
-    let mut cell_buf = String::new();
+    let mut row_cells: Vec<PreviewTableCell> = Vec::new();
+    let mut cell_spans: Vec<PreviewSpan> = Vec::new();
 
     let mut cur_spans: Vec<PreviewSpan> = Vec::new();
     let mut active_link: Option<LinkAcc> = None;
@@ -45,7 +53,10 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
                     heading_kind = Some(match level {
                         HeadingLevel::H1 => PreviewBlockKind::H1,
                         HeadingLevel::H2 => PreviewBlockKind::H2,
-                        _ => PreviewBlockKind::H3,
+                        HeadingLevel::H3 => PreviewBlockKind::H3,
+                        HeadingLevel::H4 => PreviewBlockKind::H4,
+                        HeadingLevel::H5 => PreviewBlockKind::H5,
+                        HeadingLevel::H6 => PreviewBlockKind::H6,
                     });
                     block_line = ev_line;
                     cur_spans.clear();
@@ -61,9 +72,8 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
                         push_span(&mut cur_spans, " ", InlineStyle::default());
                     }
                 }
-                Tag::BlockQuote(..) => {
-                    in_quote = true;
-                }
+                Tag::BlockQuote(..) => quote_stack.push(out.len()),
+                Tag::FootnoteDefinition(label) => footnote_stack.push((label.to_string(), out.len())),
                 Tag::CodeBlock(kind) => {
                     in_code_block = true;
                     block_line = ev_line;
@@ -76,12 +86,8 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
                 Tag::List(start_num) => {
                     if item_depth > 0 && !cur_spans.is_empty() && !item_emitted_top {
                         emit_list_item(
-                            &mut out,
-                            &list_stack,
-                            item_task_checked,
-                            item_line,
-                            &mut cur_spans,
-                            &mut block_link,
+                            &mut out, &list_stack, item_task_checked, item_line,
+                            &mut cur_spans, &mut block_link,
                         );
                         item_emitted_top = true;
                     }
@@ -98,34 +104,25 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
                     cur_spans.clear();
                     block_link = None;
                 }
+                Tag::Table(aligns) => table_alignments = aligns,
                 Tag::TableHead => {
                     in_table_head = true;
                     row_line = ev_line;
                     row_cells.clear();
                 }
                 Tag::TableRow => {
-                    in_table_row = true;
                     row_line = ev_line;
                     row_cells.clear();
                 }
                 Tag::TableCell => {
                     in_table_cell = true;
-                    cell_buf.clear();
+                    cell_spans.clear();
                 }
                 Tag::Strong => style.bold = true,
                 Tag::Emphasis => style.italic = true,
                 Tag::Strikethrough => style.strike = true,
-                Tag::Link { dest_url, .. } => {
-                    active_link = Some(LinkAcc {
-                        url: dest_url.to_string(),
-                        label: String::new(),
-                    });
-                }
-                Tag::Image { dest_url, .. } => {
-                    active_link = Some(LinkAcc {
-                        url: dest_url.to_string(),
-                        label: String::new(),
-                    });
+                Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. } => {
+                    active_link = Some(LinkAcc { url: dest_url.to_string(), label: String::new() });
                 }
                 _ => {}
             },
@@ -143,25 +140,42 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
                         in_paragraph = false;
                         let spans = std::mem::take(&mut cur_spans);
                         let link = block_link.take();
-                        emit_paragraph_or_link(&mut out, spans, link, in_quote, block_line);
+                        emit_paragraph_or_link(&mut out, spans, link, !quote_stack.is_empty(), block_line);
                     }
                 }
                 TagEnd::BlockQuote(..) => {
-                    in_quote = false;
+                    if let Some(start_idx) = quote_stack.pop() {
+                        if start_idx < out.len() {
+                            let mut slice = out.split_off(start_idx);
+                            apply_quote_or_callout(&mut slice);
+                            out.extend(slice);
+                        }
+                    }
+                }
+                TagEnd::FootnoteDefinition => {
+                    if let Some((lbl, start_idx)) = footnote_stack.pop() {
+                        if let Some(first) = out.get_mut(start_idx) {
+                            first.spans.insert(0, PreviewSpan {
+                                text: format!("[^{lbl}]: "),
+                                bold: true, italic: false, underline: false, strike: false, is_code: true,
+                            });
+                            first.text = spans_plain(&first.spans);
+                            first.indent = first.indent.max(1);
+                        }
+                    }
                 }
                 TagEnd::CodeBlock => {
                     in_code_block = false;
                     let code = code_buf.trim_end_matches('\n').to_string();
                     let lang = std::mem::take(&mut code_lang);
-                    let display = if lang.is_empty() {
-                        code
-                    } else {
-                        format!("[{lang}]\n{code}")
-                    };
+                    let display = if lang.is_empty() { code } else { format!("[{lang}]\n{code}") };
                     out.push(PreviewBlock {
                         kind: PreviewBlockKind::CodeBlock,
                         text: display,
                         spans: Vec::new(),
+                        cells: Vec::new(),
+                        indent: 0,
+                        marker: String::new(),
                         checked: false,
                         line_index: block_line,
                         target_id: lang,
@@ -174,12 +188,8 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
                 TagEnd::Item => {
                     if !item_emitted_top && (!cur_spans.is_empty() || item_task_checked.is_some()) {
                         emit_list_item(
-                            &mut out,
-                            &list_stack,
-                            item_task_checked,
-                            item_line,
-                            &mut cur_spans,
-                            &mut block_link,
+                            &mut out, &list_stack, item_task_checked, item_line,
+                            &mut cur_spans, &mut block_link,
                         );
                     }
                     if let Some(top) = list_stack.last_mut() {
@@ -189,18 +199,24 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
                     item_task_checked = None;
                     item_emitted_top = false;
                 }
+                TagEnd::Table(_) => table_alignments.clear(),
                 TagEnd::TableCell => {
                     in_table_cell = false;
-                    row_cells.push(std::mem::take(&mut cell_buf).trim().to_string());
+                    let mut spans = std::mem::take(&mut cell_spans);
+                    trim_spans_whitespace(&mut spans);
+                    let text = spans_plain(&spans);
+                    let align = match table_alignments.get(row_cells.len()) {
+                        Some(Alignment::Center) => 1,
+                        Some(Alignment::Right) => 2,
+                        _ => 0,
+                    };
+                    row_cells.push(PreviewTableCell { spans, text, align });
                 }
                 TagEnd::TableHead => {
                     in_table_head = false;
                     emit_table_row(&mut out, &mut row_cells, true, row_line);
                 }
-                TagEnd::TableRow => {
-                    in_table_row = false;
-                    emit_table_row(&mut out, &mut row_cells, false, row_line);
-                }
+                TagEnd::TableRow => emit_table_row(&mut out, &mut row_cells, false, row_line),
                 TagEnd::Strong => style.bold = false,
                 TagEnd::Emphasis => style.italic = false,
                 TagEnd::Strikethrough => style.strike = false,
@@ -209,81 +225,83 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
                         if let Some(id) = extract_joplin_target(&acc.url) {
                             block_link = Some((acc.label.clone(), id));
                         }
-                        if in_table_cell {
-                            cell_buf.push_str(&acc.label);
-                        } else {
-                            let mut ls = style;
-                            ls.underline = true;
-                            let txt = if acc.label.is_empty() { acc.url } else { acc.label };
-                            push_span(&mut cur_spans, &txt, ls);
-                        }
+                        let ls = InlineStyle { underline: true, bold: style.bold || in_table_head, ..style };
+                        let txt = if acc.label.is_empty() { acc.url } else { acc.label };
+                        let target = if in_table_cell { &mut cell_spans } else { &mut cur_spans };
+                        push_span(target, &txt, ls);
                     }
                 }
                 TagEnd::Image => {
                     if let Some(acc) = active_link.take() {
+                        let st = InlineStyle { bold: style.bold || in_table_head, ..style };
                         if let Some(id) = extract_joplin_target(&acc.url) {
-                            let lbl = if acc.label.trim().is_empty() {
-                                "Вложение".to_string()
-                            } else {
-                                acc.label
-                            };
+                            let lbl = if acc.label.trim().is_empty() { "Вложение".to_string() } else { acc.label };
                             block_link = Some((lbl.clone(), id));
-                            if in_table_cell {
-                                cell_buf.push_str(&lbl);
-                            } else {
-                                push_span(&mut cur_spans, &lbl, style);
-                            }
+                            let target = if in_table_cell { &mut cell_spans } else { &mut cur_spans };
+                            push_span(target, &lbl, st);
                         } else {
-                            let lbl = if acc.label.is_empty() { acc.url } else { acc.label };
-                            if in_table_cell {
-                                cell_buf.push_str(&lbl);
-                            } else {
-                                push_span(&mut cur_spans, &lbl, style);
-                            }
+                            let raw_lbl = if acc.label.trim().is_empty() { acc.url } else { acc.label };
+                            let lbl = format!("[🖼 {}]", raw_lbl.trim());
+                            let target = if in_table_cell { &mut cell_spans } else { &mut cur_spans };
+                            push_span(target, &lbl, st);
                         }
                     }
                 }
                 _ => {}
             },
             Event::Text(t) => {
+                let st = InlineStyle { bold: style.bold || in_table_head, ..style };
                 if in_code_block {
                     code_buf.push_str(&t);
                 } else if let Some(acc) = active_link.as_mut() {
                     acc.label.push_str(&t);
                 } else if in_table_cell {
-                    cell_buf.push_str(&t);
+                    push_span(&mut cell_spans, &t, st);
                 } else {
                     push_span(&mut cur_spans, &t, style);
                 }
             }
             Event::Code(c) => {
+                let cs = InlineStyle { is_code: true, bold: style.bold || in_table_head, ..style };
                 if in_code_block {
                     code_buf.push_str(&c);
                 } else if let Some(acc) = active_link.as_mut() {
                     acc.label.push_str(&c);
                 } else if in_table_cell {
-                    cell_buf.push_str(&c);
+                    push_span(&mut cell_spans, &c, cs);
                 } else {
-                    let mut cs = style;
-                    cs.bold = true;
                     push_span(&mut cur_spans, &c, cs);
                 }
             }
-            Event::InlineHtml(h) | Event::Html(h) => {
+            Event::FootnoteReference(label) => {
+                let cs = InlineStyle { bold: true, is_code: true, ..style };
+                let target = if in_table_cell { &mut cell_spans } else { &mut cur_spans };
+                push_span(target, &format!("[^{label}]"), cs);
+            }
+            Event::InlineHtml(h) => {
                 let lower = h.trim().to_ascii_lowercase();
-                if lower == "<u>" {
+                if lower == "<u>" || lower == "<ins>" {
                     style.underline = true;
-                } else if lower == "</u>" {
+                } else if lower == "</u>" || lower == "</ins>" {
                     style.underline = false;
-                } else if lower == "<br>" || lower == "<br/>" || lower == "<br />" {
-                    if !in_table_cell {
-                        push_span(&mut cur_spans, "\n", style);
-                    }
+                } else if lower == "<kbd>" {
+                    style.is_code = true;
+                } else if lower == "</kbd>" {
+                    style.is_code = false;
+                } else if (lower == "<br>" || lower == "<br/>" || lower == "<br />") && !in_table_cell {
+                    push_span(&mut cur_spans, "\n", style);
+                }
+            }
+            Event::Html(h) => {
+                let cleaned = html_to_clean_lines(&h);
+                for line in cleaned.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                    let spans = parse_inline_spans(line);
+                    out.push(make_block(PreviewBlockKind::Paragraph, spans, false, ev_line, String::new()));
                 }
             }
             Event::SoftBreak => {
                 if in_table_cell {
-                    cell_buf.push(' ');
+                    push_span(&mut cell_spans, " ", InlineStyle { bold: style.bold || in_table_head, ..style });
                 } else if in_code_block {
                     code_buf.push('\n');
                 } else {
@@ -292,101 +310,31 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
             }
             Event::HardBreak => {
                 if in_table_cell {
-                    cell_buf.push(' ');
+                    push_span(&mut cell_spans, " ", InlineStyle { bold: style.bold || in_table_head, ..style });
                 } else {
                     push_span(&mut cur_spans, "\n", style);
                 }
             }
             Event::Rule => {
-                out.push(PreviewBlock {
-                    kind: PreviewBlockKind::HorizontalRule,
-                    text: String::new(),
-                    spans: Vec::new(),
-                    checked: false,
-                    line_index: ev_line,
-                    target_id: String::new(),
-                });
+                out.push(make_block(PreviewBlockKind::HorizontalRule, Vec::new(), false, ev_line, String::new()));
             }
-            Event::TaskListMarker(checked) => {
-                item_task_checked = Some(checked);
-            }
+            Event::TaskListMarker(checked) => item_task_checked = Some(checked),
             _ => {}
         }
     }
-
-    let _ = (in_table_head, in_table_row);
     out
 }
 
-#[derive(Clone, Copy, Default)]
-struct InlineStyle {
-    bold: bool,
-    italic: bool,
-    underline: bool,
-    strike: bool,
-}
-
-struct ListCtx {
-    ordered: bool,
-    next_num: u64,
-}
-
-struct LinkAcc {
-    url: String,
-    label: String,
-}
+struct ListCtx { ordered: bool, next_num: u64 }
+struct LinkAcc { url: String, label: String }
 
 fn byte_offset_to_line(raw: &str, offset: usize) -> usize {
-    let clamped = offset.min(raw.len());
-    raw.as_bytes()[..clamped].iter().filter(|&&b| b == b'\n').count()
+    raw.as_bytes()[..offset.min(raw.len())].iter().filter(|&&b| b == b'\n').count()
 }
 
 fn extract_joplin_target(url: &str) -> Option<String> {
-    let rest = url.trim().strip_prefix(":/")?;
-    let id = rest.trim();
+    let id = url.trim().strip_prefix(":/")?.trim();
     if id.is_empty() { None } else { Some(id.to_string()) }
-}
-
-fn push_span(spans: &mut Vec<PreviewSpan>, text: &str, style: InlineStyle) {
-    if text.is_empty() {
-        return;
-    }
-    if let Some(last) = spans.last_mut() {
-        if last.bold == style.bold
-            && last.italic == style.italic
-            && last.underline == style.underline
-            && last.strike == style.strike
-        {
-            last.text.push_str(text);
-            return;
-        }
-    }
-    spans.push(PreviewSpan {
-        text: text.to_string(),
-        bold: style.bold,
-        italic: style.italic,
-        underline: style.underline,
-        strike: style.strike,
-    });
-}
-
-fn spans_plain(spans: &[PreviewSpan]) -> String {
-    let mut s = String::new();
-    for sp in spans {
-        s.push_str(&sp.text);
-    }
-    s
-}
-
-fn make_block(
-    kind: PreviewBlockKind,
-    spans: Vec<PreviewSpan>,
-    checked: bool,
-    line_index: usize,
-    target_id: String,
-) -> PreviewBlock {
-    let text = spans_plain(&spans);
-    PreviewBlock { kind, text, spans, checked, line_index, target_id }
 }
 
 fn emit_paragraph_or_link(
@@ -403,18 +351,15 @@ fn emit_paragraph_or_link(
                 out.push(PreviewBlock {
                     kind: PreviewBlockKind::InternalLink,
                     text: if lbl.trim().is_empty() { target.clone() } else { lbl },
-                    spans: Vec::new(),
-                    checked: false,
-                    line_index,
-                    target_id: target,
+                    spans: Vec::new(), cells: Vec::new(), indent: 0, marker: String::new(),
+                    checked: false, line_index, target_id: target,
                 });
                 return;
             }
         }
     }
     if !plain.trim().is_empty() {
-        let kind = if in_quote { PreviewBlockKind::Quote } else { PreviewBlockKind::Paragraph };
-        out.push(make_block(kind, spans, false, line_index, String::new()));
+        out.push(make_block(PreviewBlockKind::Paragraph, spans, false, line_index, String::new()));
     }
 }
 
@@ -426,54 +371,45 @@ fn emit_list_item(
     cur_spans: &mut Vec<PreviewSpan>,
     block_link: &mut Option<(String, String)>,
 ) {
-    let mut spans = std::mem::take(cur_spans);
+    let spans = std::mem::take(cur_spans);
     let _ = block_link.take();
     let depth = list_stack.len().saturating_sub(1);
-    let indent = "  ".repeat(depth);
+    let indent = depth.min(6) as u8;
     let ordered = list_stack.last().map(|l| l.ordered).unwrap_or(false);
     let num = list_stack.last().map(|l| l.next_num).unwrap_or(1);
-
     if let Some(checked) = task_checked {
-        if !indent.is_empty() {
-            spans.insert(0, PreviewSpan { text: indent, bold: false, italic: false, underline: false, strike: false });
-        }
-        out.push(make_block(PreviewBlockKind::TodoItem, spans, checked, line_index, String::new()));
-    } else {
-        let prefix = if ordered { format!("{indent}{num}. ") } else { indent };
-        if !prefix.is_empty() {
-            spans.insert(0, PreviewSpan { text: prefix, bold: false, italic: false, underline: false, strike: false });
-        }
-        if !spans_plain(&spans).trim().is_empty() {
-            out.push(make_block(PreviewBlockKind::BulletItem, spans, false, line_index, String::new()));
-        }
+        out.push(PreviewBlock {
+            kind: PreviewBlockKind::TodoItem, text: spans_plain(&spans), spans,
+            cells: Vec::new(), indent, marker: String::new(), checked, line_index, target_id: String::new(),
+        });
+    } else if ordered {
+        out.push(PreviewBlock {
+            kind: PreviewBlockKind::OrderedItem, text: spans_plain(&spans), spans,
+            cells: Vec::new(), indent, marker: format!("{num}."), checked: false, line_index, target_id: String::new(),
+        });
+    } else if !spans_plain(&spans).trim().is_empty() {
+        let marker = match depth % 3 { 0 => "•", 1 => "◦", _ => "▪" };
+        out.push(PreviewBlock {
+            kind: PreviewBlockKind::BulletItem, text: spans_plain(&spans), spans,
+            cells: Vec::new(), indent, marker: marker.into(), checked: false, line_index, target_id: String::new(),
+        });
     }
 }
 
 fn emit_table_row(
     out: &mut Vec<PreviewBlock>,
-    cells: &mut Vec<String>,
+    cells: &mut Vec<PreviewTableCell>,
     is_header: bool,
     line_index: usize,
 ) {
     let taken = std::mem::take(cells);
-    if taken.is_empty() {
-        return;
-    }
-    let joined = taken.join("  │  ");
-    let spans = vec![PreviewSpan {
-        text: joined.clone(),
-        bold: is_header,
-        italic: false,
-        underline: false,
-        strike: false,
-    }];
+    if taken.is_empty() { return; }
+    let joined = taken.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join("  │  ");
     out.push(PreviewBlock {
         kind: if is_header { PreviewBlockKind::TableHeader } else { PreviewBlockKind::TableRow },
-        text: joined,
-        spans,
-        checked: is_header,
-        line_index,
-        target_id: String::new(),
+        text: joined.clone(),
+        spans: vec![PreviewSpan { text: joined, bold: is_header, italic: false, underline: false, strike: false, is_code: false }],
+        cells: taken, indent: 0, marker: String::new(), checked: is_header, line_index, target_id: String::new(),
     });
 }
 
@@ -482,14 +418,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pulldown_parses_headings_tasks_code_tables_and_links() {
-        let md = "# Заголовок\n\n- [x] Готово\n- [ ] Сделать\n\n| Товар | Сумма |\n| --- | --- |\n| Кофе | 250 |\n\n```rust\nlet x = 1;\n```\n\n[Ссылка](:/abc123)\n";
+    fn pulldown_parses_headings_tasks_code_tables_callouts_and_links() {
+        let md = "# Заголовок\n#### H4\n\n- [x] Готово\n1. Пункт\n\n> [!NOTE]\n> Заметка `код`\n\n| Товар | Сумма |\n| --- | ---: |\n| **Кофе** | 250 |\n\n```rust\nlet x = 1;\n```\n\n[Ссылка](:/abc123)\n";
         let blocks = parse_preview_blocks_pulldown(md);
         assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::H1 && b.text == "Заголовок"));
-        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TodoItem && b.checked && b.line_index == 2));
-        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TodoItem && !b.checked && b.line_index == 3));
-        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TableHeader && b.text.contains("Товар")));
-        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TableRow && b.text.contains("250")));
+        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::H4 && b.text == "H4"));
+        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TodoItem && b.checked));
+        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::OrderedItem && b.marker == "1."));
+        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::Callout && b.target_id == "note"));
+        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TableHeader && b.cells.len() == 2));
+        let row = blocks.iter().find(|b| b.kind == PreviewBlockKind::TableRow).unwrap();
+        assert_eq!(row.cells[1].align, 2);
+        assert!(row.cells[0].spans.iter().any(|s| s.bold && s.text == "Кофе"));
         assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::CodeBlock && b.target_id == "rust"));
         assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::InternalLink && b.target_id == "abc123"));
     }

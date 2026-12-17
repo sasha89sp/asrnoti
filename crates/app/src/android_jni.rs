@@ -417,6 +417,7 @@ mod jni_exports {
             "proximity" => Some(AndroidIntentAction::ProximityNear(payload_str == "near")),
             "biometric_unlock" => Some(AndroidIntentAction::BiometricUnlockApproved),
             "saf_import_jex" => Some(AndroidIntentAction::SafImportJex(payload_str)),
+            "saf_import_md" => Some(AndroidIntentAction::SafImportMd(payload_str)),
             "saf_attach_file" => Some(AndroidIntentAction::SafAttachFile(payload_str)),
             "saf_export_done" => Some(AndroidIntentAction::SafExportResult(payload_str)),
             "complete_task" => Some(AndroidIntentAction::CompleteTask(payload_str)),

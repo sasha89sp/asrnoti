@@ -31,6 +31,7 @@ class MainActivity : NativeActivity(), SensorEventListener {
         private const val REQ_SAF_OPEN_JEX = 4101
         private const val REQ_SAF_ATTACH = 4102
         private const val REQ_SAF_EXPORT = 4103
+        private const val REQ_SAF_OPEN_MD = 4104
     }
 
     private var sensorManager: SensorManager? = null
@@ -177,6 +178,11 @@ class MainActivity : NativeActivity(), SensorEventListener {
                 copyUriToCache(uri, "saf_in", "import_${System.currentTimeMillis()}.jex", 100L * 1024L * 1024L)
                     ?.let { NativeBridge.pushAction("saf_import_jex", it) }
             }
+            REQ_SAF_OPEN_MD -> {
+                val displayName = queryDisplayName(uri) ?: "import_${System.currentTimeMillis()}.md"
+                copyUriToCache(uri, "saf_in", displayName, 20L * 1024L * 1024L)
+                    ?.let { NativeBridge.pushAction("saf_import_md", it) }
+            }
             REQ_SAF_ATTACH -> {
                 val displayName = queryDisplayName(uri) ?: "attachment_${System.currentTimeMillis()}.bin"
                 copyUriToCache(uri, "saf_in", displayName, 25L * 1024L * 1024L)
@@ -250,7 +256,11 @@ class MainActivity : NativeActivity(), SensorEventListener {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = mimeType.ifBlank { "*/*" }
                 }
-                val code = if (kind == "jex") REQ_SAF_OPEN_JEX else REQ_SAF_ATTACH
+                val code = when (kind) {
+                    "jex" -> REQ_SAF_OPEN_JEX
+                    "md" -> REQ_SAF_OPEN_MD
+                    else -> REQ_SAF_ATTACH
+                }
                 startActivityForResult(intent, code)
             } catch (_: Exception) {
             }

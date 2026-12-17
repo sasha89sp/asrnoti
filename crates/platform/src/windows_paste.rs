@@ -235,6 +235,22 @@ fn focus_hwnd(hwnd_raw: isize) {
     }
 }
 
+/// Rich clipboard payload returning both plain text (`CF_UNICODETEXT`) and optional `CF_HTML`.
+#[derive(Debug, Clone, Default)]
+pub struct ClipboardRichPayload {
+    pub text: Option<String>,
+    pub html: Option<String>,
+}
+
+/// Reads plain text and optional `HTML Format` (`CF_HTML`) from the OS clipboard.
+pub fn read_rich_clipboard_payload() -> ClipboardRichPayload {
+    let table = read_table_clipboard_payload();
+    ClipboardRichPayload {
+        text: table.text,
+        html: table.html,
+    }
+}
+
 /// Rich clipboard payload for spreadsheet paste: detects whether the clipboard originated
 /// from a spreadsheet application (LibreOffice Calc, Excel, Google Sheets) and extracts `CF_HTML`.
 #[derive(Debug, Clone, Default)]

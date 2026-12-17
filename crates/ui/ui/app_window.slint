@@ -7,7 +7,7 @@ import { ColorSwatchItem, SheetTabUiItem, TableCellUiItem, TableColHeaderItem, T
 import { AiActionChipUiItem, AiChatBlockUiItem, AiChatMsgUiItem, AiContextChipUiItem, AiCustomCmdUiItem, AiLocalModelUiItem, AiOverviewUiItem, AiPanelState, AiPickerUiItem, AiPreviewRowUiItem, AiProfileUiItem, AiQueuedReceiptUiItem, AiSessionUiItem, AiTargetOptionUiItem } from "ai_panel_state.slint";
 import { CodingCommandUiItem, CodingProposedFileUiItem, CodingRepoUiItem, CodingRunUiItem, CodingState, CodingTreeFileUiItem } from "coding_state.slint";
 import { GlobalSearchHitUiItem, GlobalSearchState } from "global_search_state.slint"; import { AppPrefsState, EngineOptionUiItem } from "app_prefs_state.slint"; import { AppUpdateState } from "update_state.slint"; import { DiagnosticsState, SlowOpUiItem } from "diagnostics_state.slint";
-import { ActionHistoryItem, AiChatItem, BackupItem, CalendarDayItem, CalendarWeekItem, CmdPaletteItem, ConflictItem, DictationHistoryItem, DraftTaskUiItem, FolderItem, InternalLinkItem, LocalLlmModelUiItem, LocalLlmStatusUi, NoteCardItem, NoteTagChipItem, OfflineModelItem, PreviewBlockItem, PreviewSpanItem, ResourceItem, RevisionItem, TagItem, TagRowItem, TaskWidgetItem, TocItem } from "types.slint";
+import { ActionHistoryItem, AiChatItem, BackupItem, CalendarDayItem, CalendarWeekItem, CmdPaletteItem, ConflictItem, DictationHistoryItem, DraftTaskUiItem, FolderItem, InternalLinkItem, LocalLlmModelUiItem, LocalLlmStatusUi, NoteCardItem, NoteTagChipItem, OfflineModelItem, PreviewBlockItem, PreviewSpanItem, PreviewSpanLineItem, PreviewTableCellItem, ResourceItem, RevisionItem, TagItem, TagRowItem, TaskWidgetItem, TocItem } from "types.slint";
 import { TasksWidgetWindow } from "tasks_widget_window.slint"; import { DetachedTableWindow } from "detached_table_window.slint";
 import { DesktopStatusBar, FluentButton, PanelSplitter } from "components/widgets.slint"; import { SidebarPanel } from "components/sidebar.slint";
 import { NotesWorkspace } from "components/notes_view.slint"; import { SettingsWorkspace } from "components/settings_view.slint";
@@ -19,7 +19,7 @@ export {
     WorkbookUiItem, SheetTabUiItem, TableColHeaderItem, TableCellUiItem, TableRowUiItem, ColorSwatchItem, SlowOpUiItem, EngineOptionUiItem,
     CodingTreeFileUiItem, CodingRepoUiItem, CodingRunUiItem, CodingProposedFileUiItem, CodingCommandUiItem,
     AiActionChipUiItem, AiChatBlockUiItem, AiChatMsgUiItem, AiContextChipUiItem, AiCustomCmdUiItem, AiLocalModelUiItem, AiOverviewUiItem, AiPickerUiItem, AiProfileUiItem, AiPreviewRowUiItem, AiQueuedReceiptUiItem, AiSessionUiItem, AiTargetOptionUiItem, GlobalSearchHitUiItem,
-    FolderItem, TagItem, TagRowItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem, PreviewSpanItem, OfflineModelItem, LocalLlmModelUiItem, LocalLlmStatusUi, RevisionItem, CmdPaletteItem, TocItem, TaskWidgetItem, ConflictItem, BackupItem, ResourceItem, InternalLinkItem, ActionHistoryItem, AiChatItem, DraftTaskUiItem, DictationHistoryItem, CalendarDayItem, CalendarWeekItem
+    FolderItem, TagItem, TagRowItem, NoteTagChipItem, NoteCardItem, PreviewBlockItem, PreviewSpanItem, PreviewSpanLineItem, PreviewTableCellItem, OfflineModelItem, LocalLlmModelUiItem, LocalLlmStatusUi, RevisionItem, CmdPaletteItem, TocItem, TaskWidgetItem, ConflictItem, BackupItem, ResourceItem, InternalLinkItem, ActionHistoryItem, AiChatItem, DraftTaskUiItem, DictationHistoryItem, CalendarDayItem, CalendarWeekItem
 }
 
 export component MainWindow inherits Window {
@@ -171,7 +171,7 @@ export component MainWindow inherits Window {
     callback unlock-vault-password(string); callback unlock-vault-recovery(string); callback unlock-vault-keystore();
     callback set-unlock-mode(string);
     callback create-backup(); callback restore-backup(string);
-    callback set-joplin-strategy(string); callback export-jex(); callback import-jex(); callback export-joplin-raw(); callback import-joplin-raw(); callback export-plain-md();
+    callback set-joplin-strategy(string); callback export-jex(); callback import-jex(); callback export-joplin-raw(); callback import-joplin-raw(); callback export-plain-md(); callback import-plain-md();
     callback refresh-diagnostics(); callback copy-diagnostic-report(); callback clear-crash-log();
     callback set-theme-mode(string); callback set-accent-choice(bool, string);
     callback set-editor-font-size(float); callback set-mobile-statusbar-pos(string);
@@ -317,7 +317,7 @@ export component MainWindow inherits Window {
                             create-from-template => { root.create-from-template(); } search-changed(q) => { root.search-changed(q); }
                             clear-tag-filter => { root.clear-tag-filter(); } cycle-sort => { root.cycle-sort(); }
                             toggle-compact-list(c) => { root.toggle-compact-list(c); }
-                            trigger-sync => { root.trigger-sync(); } generate-daily-summary => { root.generate-daily-summary(); }
+                            trigger-sync => { root.trigger-sync(); } import-plain-md => { root.import-plain-md(); } generate-daily-summary => { root.generate-daily-summary(); }
                             generate-day-summary(d) => { root.generate-day-summary(d); } recover-interrupted => { root.recover-interrupted(); }
                             resolve-conflict(id, mode) => { root.resolve-conflict(id, mode); }
                             open-all-notes => { root.select-scope("all"); }
@@ -409,7 +409,7 @@ export component MainWindow inherits Window {
                             download-local-llm-model(id) => { root.download-local-llm-model(id); } download-custom-gguf(u) => { root.download-custom-gguf(u); } select-local-llm-model(id) => { root.select-local-llm-model(id); } delete-local-llm-model(id) => { root.delete-local-llm-model(id); } browse-custom-gguf => { root.browse-custom-gguf(); }
                             set-webdav-preset(u) => { root.webdav-url = u; } test-webdav => { root.test-webdav(); } trigger-sync => { root.trigger-sync(); } set-unlock-mode(m) => { root.set-unlock-mode(m); } open-vault-setup => { root.vault-setup-error = ""; root.vault-setup-open = true; }
                             open-change-password => { root.change-pw-error = ""; root.change-pw-recovery = ""; root.change-pw-modal-open = true; } open-lock-screen => { root.lock-vault(); } create-backup => { root.create-backup(); } request-restore-backup(f) => { root.pending-restore-backup = f; root.confirm-restore-open = true; }
-                            set-joplin-strategy(s) => { root.joplin-import-strategy = s; root.set-joplin-strategy(s); } export-jex => { root.export-jex(); } import-jex => { root.import-jex(); } export-joplin-raw => { root.export-joplin-raw(); } import-joplin-raw => { root.import-joplin-raw(); } export-plain-md => { root.export-plain-md(); }
+                            set-joplin-strategy(s) => { root.joplin-import-strategy = s; root.set-joplin-strategy(s); } export-jex => { root.export-jex(); } import-jex => { root.import-jex(); } export-joplin-raw => { root.export-joplin-raw(); } import-joplin-raw => { root.import-joplin-raw(); } export-plain-md => { root.export-plain-md(); } import-plain-md => { root.import-plain-md(); }
                             refresh-diagnostics => { root.refresh-diagnostics(); } copy-diagnostic-report => { root.copy-diagnostic-report(); } clear-crash-log => { root.clear-crash-log(); } schedule-settings-autosave => { root.schedule-settings-autosave(); } flush-settings-autosave => { root.flush-settings-autosave(); } test-notification => { root.test-notification(); } check-and-resync-integrity => { root.check-and-resync-integrity(); } set-clipboard-history-retention(d) => { root.set-clipboard-history-retention(d); }
                             toggle-tasks-widget => { root.toggle-tasks-widget(); } set-widget-open-on-startup(v) => { root.set-widget-open-on-startup(v); } set-widget-placement(p) => { root.set-widget-placement(p); } set-widget-opacity(v) => { root.set-widget-opacity(v); }
                         }

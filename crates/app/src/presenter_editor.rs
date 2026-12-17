@@ -4,13 +4,13 @@ use chrono::{Local, TimeZone, Utc};
 use slint::{ModelRc, VecModel};
 use std::rc::Rc;
 use voicenote_core::{
-    compute_stats, extract_internal_links, extract_toc, Language, MarkupLanguage, NoteVariant,
-    PreviewBlockKind,
+    compute_stats, extract_internal_links, extract_toc, wrap_preview_spans, EditorViewMode,
+    Language, MarkupLanguage, NoteVariant, PreviewBlockKind, PreviewSpan,
 };
 use voicenote_infra::parse_preview_blocks_with_engine;
 use voicenote_ui::{
     InternalLinkItem, MainWindow, NoteTagChipItem, PreviewBlockItem, PreviewSpanItem,
-    ResourceItem, RevisionItem, TocItem,
+    PreviewSpanLineItem, PreviewTableCellItem, ResourceItem, RevisionItem, TocItem,
 };
 
 pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
@@ -65,32 +65,54 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
         .collect();
     ui.set_selected_tags(ModelRc::from(Rc::new(VecModel::from(tag_chips))));
 
-    if !matches!(state.view_mode, voicenote_core::EditorViewMode::Edit) {
+    if !matches!(state.view_mode, EditorViewMode::Edit) {
+        let wrap_cols = if state.platform.is_mobile()
+            || matches!(state.view_mode, EditorViewMode::Split)
+        {
+            42
+        } else {
+            76
+        };
         let blocks: Vec<PreviewBlockItem> =
             parse_preview_blocks_with_engine(body, is_html, state.config.engines.markdown_preview)
                 .into_iter()
-            .map(|b| {
-                let span_items: Vec<PreviewSpanItem> = b
-                    .spans
-                    .into_iter()
-                    .map(|sp| PreviewSpanItem {
-                        text: sp.text.into(),
-                        bold: sp.bold,
-                        italic: sp.italic,
-                        underline: sp.underline,
-                        strike: sp.strike,
-                    })
-                    .collect();
-                PreviewBlockItem {
-                    kind: preview_kind_key(b.kind).into(),
-                    text: b.text.into(),
-                    spans: ModelRc::from(Rc::new(VecModel::from(span_items))),
-                    checked: b.checked,
-                    line_index: b.line_index as i32,
-                    target_id: b.target_id.into(),
-                }
-            })
-            .collect();
+                .map(|b| {
+                    let wrapped_lines: Vec<PreviewSpanLineItem> =
+                        wrap_preview_spans(&b.spans, wrap_cols)
+                            .into_iter()
+                            .map(|ln| PreviewSpanLineItem {
+                                spans: ModelRc::from(Rc::new(VecModel::from(
+                                    ln.into_iter().map(to_preview_span_ui).collect::<Vec<_>>(),
+                                ))),
+                            })
+                            .collect();
+                    let cells: Vec<PreviewTableCellItem> = b
+                        .cells
+                        .into_iter()
+                        .map(|c| PreviewTableCellItem {
+                            spans: ModelRc::from(Rc::new(VecModel::from(
+                                c.spans.into_iter().map(to_preview_span_ui).collect::<Vec<_>>(),
+                            ))),
+                            text: c.text.into(),
+                            align: i32::from(c.align),
+                        })
+                        .collect();
+                    let span_items: Vec<PreviewSpanItem> =
+                        b.spans.into_iter().map(to_preview_span_ui).collect();
+                    PreviewBlockItem {
+                        kind: preview_kind_key(b.kind).into(),
+                        text: b.text.into(),
+                        spans: ModelRc::from(Rc::new(VecModel::from(span_items))),
+                        wrapped_lines: ModelRc::from(Rc::new(VecModel::from(wrapped_lines))),
+                        cells: ModelRc::from(Rc::new(VecModel::from(cells))),
+                        indent_level: i32::from(b.indent),
+                        marker: b.marker.into(),
+                        checked: b.checked,
+                        line_index: b.line_index as i32,
+                        target_id: b.target_id.into(),
+                    }
+                })
+                .collect();
         ui.set_preview_blocks(ModelRc::from(Rc::new(VecModel::from(blocks))));
     } else if switched_note {
         ui.set_preview_blocks(ModelRc::from(Rc::new(VecModel::<PreviewBlockItem>::default())));
@@ -248,13 +270,29 @@ pub fn project_selected_editor(state: &AppState, ui: &MainWindow) {
     ui.set_autosave_label(if en { "Saved" } else { "Сохранено" }.into());
 }
 
+fn to_preview_span_ui(sp: PreviewSpan) -> PreviewSpanItem {
+    PreviewSpanItem {
+        text: sp.text.into(),
+        bold: sp.bold,
+        italic: sp.italic,
+        underline: sp.underline,
+        strike: sp.strike,
+        is_code: sp.is_code,
+    }
+}
+
 fn preview_kind_key(kind: PreviewBlockKind) -> &'static str {
     match kind {
         PreviewBlockKind::H1 => "h1",
         PreviewBlockKind::H2 => "h2",
         PreviewBlockKind::H3 => "h3",
+        PreviewBlockKind::H4 => "h4",
+        PreviewBlockKind::H5 => "h5",
+        PreviewBlockKind::H6 => "h6",
         PreviewBlockKind::Quote => "quote",
+        PreviewBlockKind::Callout => "callout",
         PreviewBlockKind::BulletItem => "bullet",
+        PreviewBlockKind::OrderedItem => "ordered",
         PreviewBlockKind::TodoItem => "todo",
         PreviewBlockKind::HorizontalRule => "hr",
         PreviewBlockKind::InternalLink => "link",

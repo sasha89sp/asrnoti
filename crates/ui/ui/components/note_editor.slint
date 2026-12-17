@@ -339,7 +339,7 @@ export component NoteEditorPane inherits Rectangle {
             undo-edit => { root.undo-edit(); }
             redo-edit => { root.redo-edit(); }
             paste-text => {
-                if !AppPrefsState.try-paste-clipboard-image() {
+                if !AppPrefsState.prepare-smart-paste() {
                     if root.editor-view-mode == "preview" { root.set-view-mode("edit"); }
                     editor-input.paste();
                     root.body-edited(editor-input.text);

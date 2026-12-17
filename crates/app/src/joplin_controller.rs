@@ -3,12 +3,61 @@ use crate::note_actions::{open_resource_by_id, share_selected_note};
 use crate::state::AppState;
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
-use voicenote_core::JoplinImportStrategy;
+use voicenote_core::{JoplinImportStrategy, Language, ScopeFilter};
 use voicenote_infra::{
     export_jex_archive, export_joplin_raw_dir, export_plain_markdown_dir, import_jex_archive,
-    import_joplin_raw_dir,
+    import_joplin_raw_dir, import_markdown_files,
 };
 use voicenote_ui::MainWindow;
+
+pub fn import_markdown_paths(
+    s: &mut AppState,
+    paths: &[std::path::PathBuf],
+    source_label: &str,
+) {
+    let folder_id = s
+        .active_folder
+        .clone()
+        .unwrap_or_else(|| s.default_folder_id());
+    let before_notes = s.store.list_notes();
+    let before_nbs = s.store.list_notebooks();
+    let en = s.config.language == Language::En;
+    match import_markdown_files(s.store.as_mut(), paths, &folder_id) {
+        Ok((rep, first_id)) => {
+            crate::history_sync::record_bulk_import_diff(
+                s,
+                source_label.to_string(),
+                &before_notes,
+                &before_nbs,
+            );
+            if !matches!(s.active_scope, ScopeFilter::All | ScopeFilter::AiStudio) {
+                s.active_scope = ScopeFilter::All;
+                s.active_tag = None;
+            }
+            if let Some(nid) = first_id {
+                crate::editor_controller::select_note(s, &nid);
+            }
+            let msg = if en {
+                format!("Markdown import (.md): {} notes added", rep.inserted)
+            } else {
+                format!("Импорт Markdown (.md): добавлено заметок — {}", rep.inserted)
+            };
+            s.joplin_report_text = msg.clone();
+            s.mark_note_mutated();
+            s.push_log(msg.clone());
+            s.set_toast(msg, None);
+        }
+        Err(err) => {
+            let msg = if en {
+                format!("Markdown import error: {err}")
+            } else {
+                format!("Ошибка импорта .md: {err}")
+            };
+            s.joplin_report_text = msg.clone();
+            s.set_toast(msg, None);
+        }
+    }
+}
 
 pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     let st = state.clone();
@@ -235,6 +284,33 @@ pub fn bind_joplin_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
                 }
                 Err(err) => s.set_toast(format!("Ошибка экспорта .md: {err}"), None),
             }
+        }
+        refresh(&st, &weak);
+    });
+
+    let st = state.clone();
+    let weak = ui.as_weak();
+    ui.on_import_plain_md(move || {
+        if cfg!(target_os = "android") {
+            let ok = voicenote_platform::android::trigger_android_saf_open("md", "*/*");
+            if !ok {
+                if let Ok(mut s) = st.lock() {
+                    s.set_toast("Не удалось открыть Android SAF для импорта .md", None);
+                }
+                refresh(&st, &weak);
+            }
+            return;
+        }
+        let files = voicenote_platform::pick_open_files(
+            "Импорт Markdown (.md)",
+            "Markdown (*.md;*.markdown)",
+            "*.md;*.markdown",
+        );
+        if files.is_empty() {
+            return;
+        }
+        if let Ok(mut s) = st.lock() {
+            import_markdown_paths(&mut s, &files, "Импорт Markdown (.md)");
         }
         refresh(&st, &weak);
     });

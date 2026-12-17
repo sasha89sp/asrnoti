@@ -109,9 +109,16 @@ export component NoteTextArea inherits Rectangle {
                     label: I18n.clip-paste;
                     clicked => {
                         ctx-menu.close();
-                        if !AppPrefsState.try-paste-clipboard-image() {
+                        if !AppPrefsState.prepare-smart-paste() {
                             inp.focus(); inp.paste(); root.edited(inp.text);
                         }
+                    }
+                }
+                TextCtxRow {
+                    label: I18n.en ? "Paste plain text" : "Вставить без формата";
+                    clicked => {
+                        ctx-menu.close();
+                        inp.focus(); inp.paste(); root.edited(inp.text);
                     }
                 }
                 Rectangle { height: 1px; background: Theme.border; }
@@ -143,7 +150,7 @@ export component NoteTextArea inherits Rectangle {
             pointer-event(ev) => {
                 if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
                     root.ctx-x = max(4px, min(max(4px, root.width - 180px), self.mouse-x));
-                    root.ctx-y = max(4px, min(max(4px, root.height - 134px), self.mouse-y + flick.content-y));
+                    root.ctx-y = max(4px, min(max(4px, root.height - 162px), self.mouse-y + flick.content-y));
                     ctx-menu.show();
                 }
             }
@@ -165,11 +172,17 @@ export component NoteTextArea inherits Rectangle {
                 height: max(flick.height - 16px, inp.preferred-height + 8px);
 
                 capture-key-pressed(event) => {
-                    if event.modifiers.control && !event.modifiers.alt && (event.text == "v" || event.text == "V" || event.text == "м" || event.text == "М") {
-                        if AppPrefsState.try-paste-clipboard-image() { return accept; }
+                    if event.modifiers.control && !event.modifiers.alt && event.modifiers.shift && (event.text == "v" || event.text == "V" || event.text == "м" || event.text == "М") {
+                        inp.paste();
+                        root.edited(inp.text);
+                        return accept;
                     }
-                    if event.modifiers.shift && event.text == Key.Insert {
-                        if AppPrefsState.try-paste-clipboard-image() { return accept; }
+                    if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && (event.text == "v" || event.text == "V" || event.text == "м" || event.text == "М"))
+                        || (event.modifiers.shift && event.text == Key.Insert) {
+                        if AppPrefsState.prepare-smart-paste() { return accept; }
+                        inp.paste();
+                        root.edited(inp.text);
+                        return accept;
                     }
                     return reject;
                 }
@@ -199,7 +212,7 @@ export component NoteTextArea inherits Rectangle {
                     pointer-event(ev) => {
                         if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right {
                             root.ctx-x = max(4px, min(max(4px, root.width - 180px), self.mouse-x + 10px));
-                            root.ctx-y = max(4px, min(max(4px, root.height - 134px), self.mouse-y + 8px + flick.content-y));
+                            root.ctx-y = max(4px, min(max(4px, root.height - 162px), self.mouse-y + 8px + flick.content-y));
                             ctx-menu.show();
                         }
                     }

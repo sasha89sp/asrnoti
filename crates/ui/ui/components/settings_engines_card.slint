@@ -86,8 +86,8 @@ export component SettingsEnginesCard inherits Rectangle {
             }
             Text {
                 text: I18n.en
-                    ? "Built-in is lightweight (default). Comrak (AST) and pulldown-cmark (fast streaming pull parser) add full CommonMark + GFM tables, code blocks, and nested lists."
-                    : "Встроенный — лёгкий (по умолчанию). Comrak (AST) и pulldown-cmark (быстрый потоковый парсер) добавляют полный CommonMark + GFM: таблицы, блоки кода и списки.";
+                    ? "Comrak (AST, default) and pulldown-cmark (streaming) support full CommonMark + GFM: tables, callouts, footnotes, code blocks, and nested lists. Built-in is minimal."
+                    : "Comrak (AST, по умолчанию) и pulldown-cmark (потоковый) поддерживают полный CommonMark + GFM: таблицы, callouts, сноски, блоки кода и списки. Встроенный — минимальный.";
                 font-size: 11px;
                 color: Theme.text-dim;
                 wrap: word-wrap;

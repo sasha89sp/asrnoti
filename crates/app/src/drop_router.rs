@@ -142,6 +142,25 @@ pub fn handle_dropped_jex_file(
     }
 }
 
+pub fn handle_dropped_markdown_file(
+    path: PathBuf,
+    window: &MainWindow,
+    state: &Arc<Mutex<AppState>>,
+) {
+    if let Ok(mut s) = state.lock() {
+        if is_ai_studio_active(&s) {
+            match attach_dropped_file_to_ai_studio(&mut s, &path) {
+                Ok(name) => s.set_toast(format!("Файл «{name}» добавлен в ИИ-Студию"), None),
+                Err(err) => s.set_toast(err, None),
+            }
+            project_to_ui(&s, window);
+            return;
+        }
+        crate::joplin_controller::import_markdown_paths(&mut s, &[path], "Импорт .md (Drop)");
+        project_to_ui(&s, window);
+    }
+}
+
 pub fn handle_dropped_generic_file(
     path: PathBuf,
     window: &MainWindow,
@@ -156,6 +175,8 @@ pub fn handle_dropped_generic_file(
     let route = state.lock().ok().map(|s| {
         if is_ai_studio_active(&s) {
             "ai"
+        } else if matches!(ext.as_str(), "md" | "markdown") {
+            "md"
         } else if s.active_scope == ScopeFilter::Tables
             && matches!(ext.as_str(), "xlsx" | "xlsm" | "xls" | "ods" | "csv" | "tsv")
         {
@@ -176,6 +197,9 @@ pub fn handle_dropped_generic_file(
                 }
                 project_to_ui(&s, window);
             }
+        }
+        Some("md") => {
+            handle_dropped_markdown_file(path, window, state);
         }
         Some("tables") => {
             crate::table_io_controller::import_table_from_path(state, weak, path);

@@ -183,9 +183,12 @@ pub fn project_ai_panel_to_ui(state: &AppState, ui: &MainWindow) {
                         let kind = match b.kind {
                             PreviewBlockKind::H1 => "h1",
                             PreviewBlockKind::H2 => "h2",
-                            PreviewBlockKind::H3 => "h3",
-                            PreviewBlockKind::Quote => "quote",
-                            PreviewBlockKind::BulletItem => "bullet",
+                            PreviewBlockKind::H3
+                            | PreviewBlockKind::H4
+                            | PreviewBlockKind::H5
+                            | PreviewBlockKind::H6 => "h3",
+                            PreviewBlockKind::Quote | PreviewBlockKind::Callout => "quote",
+                            PreviewBlockKind::BulletItem | PreviewBlockKind::OrderedItem => "bullet",
                             PreviewBlockKind::TodoItem => if b.checked { "todo_done" } else { "todo" },
                             PreviewBlockKind::HorizontalRule => "hr",
                             PreviewBlockKind::CodeBlock => "code",

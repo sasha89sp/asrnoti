@@ -165,6 +165,9 @@ mod win_impl {
                 "jex" => {
                     push_platform_event(PlatformEvent::IncomingJexFile(path));
                 }
+                "md" | "markdown" => {
+                    push_platform_event(PlatformEvent::IncomingMarkdownFile(path));
+                }
                 _ => {
                     push_platform_event(PlatformEvent::AttachDroppedFile(path));
                 }

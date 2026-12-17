@@ -55,12 +55,27 @@ export struct PreviewSpanItem {
     italic: bool,
     underline: bool,
     strike: bool,
+    is_code: bool,
+}
+
+export struct PreviewSpanLineItem {
+    spans: [PreviewSpanItem],
+}
+
+export struct PreviewTableCellItem {
+    spans: [PreviewSpanItem],
+    text: string,
+    align: int,
 }
 
 export struct PreviewBlockItem {
     kind: string,
     text: string,
     spans: [PreviewSpanItem],
+    wrapped_lines: [PreviewSpanLineItem],
+    cells: [PreviewTableCellItem],
+    indent_level: int,
+    marker: string,
     checked: bool,
     line_index: int,
     target_id: string,

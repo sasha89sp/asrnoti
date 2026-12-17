@@ -127,6 +127,7 @@ pub fn project_lists_and_palette(state: &AppState, ui: &MainWindow) {
     let mut cmd_items = vec![
         CmdPaletteItem { id: "new_note".into(), kind: "cmd".into(), label: if en { "New Note" } else { "Создать новую заметку" }.into(), hint: if en { "Cmd" } else { "Команда" }.into() },
         CmdPaletteItem { id: "new_todo".into(), kind: "cmd".into(), label: if en { "New To-Do Task" } else { "Создать новую задачу (To-Do)" }.into(), hint: if en { "Cmd" } else { "Команда" }.into() },
+        CmdPaletteItem { id: "import_md".into(), kind: "cmd".into(), label: if en { "Import Markdown (.md)" } else { "Импорт Markdown (.md)" }.into(), hint: if en { "Import" } else { "Импорт" }.into() },
         CmdPaletteItem { id: "global_search".into(), kind: "cmd".into(), label: if en { "Global Search (Notes + Tables) · Ctrl+Shift+F" } else { "Поиск везде (заметки + таблицы) · Ctrl+Shift+F" }.into(), hint: if en { "Search" } else { "Поиск" }.into() },
         CmdPaletteItem { id: "daily_summary".into(), kind: "cmd".into(), label: if en { "Generate Daily Summary (Gemini)" } else { "Сформировать Итоги дня (Gemini)" }.into(), hint: "AI".into() },
         CmdPaletteItem { id: "open_settings".into(), kind: "cmd".into(), label: if en { "Open Settings" } else { "Открыть Настройки" }.into(), hint: if en { "View" } else { "Экран" }.into() },

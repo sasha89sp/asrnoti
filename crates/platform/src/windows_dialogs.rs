@@ -95,6 +95,88 @@ pub fn pick_open_file(title: &str, filter_desc: &str, filter_pattern: &str) -> O
     }
 }
 
+/// Opens a native OS Open-File dialog allowing selecting one or multiple files.
+pub fn pick_open_files(title: &str, filter_desc: &str, filter_pattern: &str) -> Vec<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        let title = title.to_string();
+        let filter_desc = filter_desc.to_string();
+        let filter_pattern = filter_pattern.to_string();
+        std::thread::spawn(move || {
+            use std::ffi::OsString;
+            use std::os::windows::ffi::OsStringExt;
+            use windows_sys::Win32::System::Com::{
+                CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
+            };
+            use windows_sys::Win32::UI::Controls::Dialogs::{
+                GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR,
+                OFN_PATHMUSTEXIST, OPENFILENAMEW,
+            };
+
+            const OFN_ALLOWMULTISELECT: u32 = 0x0000_0200;
+            let hr = unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) };
+            let mut filter_w: Vec<u16> = Vec::new();
+            filter_w.extend(filter_desc.encode_utf16());
+            filter_w.push(0);
+            filter_w.extend(filter_pattern.encode_utf16());
+            filter_w.push(0);
+            filter_w.extend("Все файлы (*.*)".encode_utf16());
+            filter_w.push(0);
+            filter_w.extend("*.*".encode_utf16());
+            filter_w.push(0);
+            filter_w.push(0);
+
+            let title_w: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+            let mut file_buf = vec![0u16; 32768];
+
+            let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+            ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+            ofn.lpstrFilter = filter_w.as_ptr();
+            ofn.lpstrFile = file_buf.as_mut_ptr();
+            ofn.nMaxFile = file_buf.len() as u32;
+            ofn.lpstrTitle = title_w.as_ptr();
+            ofn.Flags = OFN_EXPLORER
+                | OFN_ALLOWMULTISELECT
+                | OFN_FILEMUSTEXIST
+                | OFN_PATHMUSTEXIST
+                | OFN_NOCHANGEDIR;
+
+            let ok = unsafe { GetOpenFileNameW(&mut ofn) != 0 };
+            if hr >= 0 {
+                unsafe { CoUninitialize() };
+            }
+            if !ok {
+                return Vec::new();
+            }
+
+            let mut parts: Vec<OsString> = Vec::new();
+            let mut start = 0usize;
+            while start < file_buf.len() {
+                let rel_end = file_buf[start..].iter().position(|&c| c == 0).unwrap_or(0);
+                if rel_end == 0 {
+                    break;
+                }
+                parts.push(OsString::from_wide(&file_buf[start..start + rel_end]));
+                start += rel_end + 1;
+            }
+            match parts.len() {
+                0 => Vec::new(),
+                1 => vec![PathBuf::from(&parts[0])],
+                _ => {
+                    let dir = PathBuf::from(&parts[0]);
+                    parts[1..].iter().map(|name| dir.join(name)).collect()
+                }
+            }
+        })
+        .join()
+        .unwrap_or_default()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        pick_open_file(title, filter_desc, filter_pattern).into_iter().collect()
+    }
+}
+
 /// Opens a native OS Save-File dialog (Win32 `GetSaveFileNameW` on Windows).
 pub fn pick_save_file(
     title: &str,

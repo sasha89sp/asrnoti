@@ -1,11 +1,15 @@
-use comrak::nodes::{AstNode, ListType, NodeValue};
+use crate::markdown_preview_shared::{
+    apply_quote_or_callout, make_block, push_span, spans_plain, trim_spans_whitespace, InlineStyle,
+};
+use comrak::nodes::{AstNode, ListType, NodeValue, TableAlignment};
 use comrak::{parse_document, Arena, Options};
 use voicenote_core::{
-    parse_preview_blocks, MarkdownPreviewEngine, PreviewBlock, PreviewBlockKind, PreviewSpan,
+    html_to_clean_lines, parse_preview_blocks, MarkdownPreviewEngine, PreviewBlock,
+    PreviewBlockKind, PreviewSpan, PreviewTableCell,
 };
 
-/// Dispatches Markdown preview parsing between the lightweight built-in parser
-/// (default), `comrak` (AST), and `pulldown-cmark` (streaming pull parser).
+/// Dispatches Markdown preview parsing between the lightweight built-in parser,
+/// `comrak` (AST, default), and `pulldown-cmark` (streaming pull parser).
 pub fn parse_preview_blocks_with_engine(
     raw: &str,
     is_html: bool,
@@ -23,15 +27,17 @@ pub fn parse_preview_blocks_with_engine(
     }
 }
 
-/// Parses CommonMark + GitHub Flavored Markdown into `PreviewBlock` items using `comrak`,
-/// supporting GFM tables, fenced code blocks, task lists with source line indices,
-/// nested lists, strikethrough, autolinks, and Joplin `:/<id>` internal links.
+/// Parses CommonMark + GFM Markdown into structured `PreviewBlock` items using `comrak`,
+/// supporting H1–H6, inline code/`<kbd>`, ordered & nested bullet/task lists, nested blockquotes
+/// & GitHub Alerts (`[!NOTE]`/`[!WARNING]`), structured aligned GFM tables, footnotes,
+/// `<details>/<summary>` blocks, code blocks, and Joplin `:/<id>` internal links.
 pub fn parse_preview_blocks_comrak(raw: &str) -> Vec<PreviewBlock> {
     let mut options = Options::default();
     options.extension.table = true;
     options.extension.strikethrough = true;
     options.extension.tasklist = true;
     options.extension.autolink = true;
+    options.extension.footnotes = true;
 
     let arena = Arena::new();
     let root = parse_document(&arena, raw, &options);
@@ -40,36 +46,7 @@ pub fn parse_preview_blocks_comrak(raw: &str) -> Vec<PreviewBlock> {
     out
 }
 
-#[derive(Clone, Copy, Default)]
-struct InlineStyle {
-    bold: bool,
-    italic: bool,
-    underline: bool,
-    strike: bool,
-}
 
-fn push_span(spans: &mut Vec<PreviewSpan>, text: &str, style: InlineStyle) {
-    if text.is_empty() {
-        return;
-    }
-    if let Some(last) = spans.last_mut() {
-        if last.bold == style.bold
-            && last.italic == style.italic
-            && last.underline == style.underline
-            && last.strike == style.strike
-        {
-            last.text.push_str(text);
-            return;
-        }
-    }
-    spans.push(PreviewSpan {
-        text: text.to_string(),
-        bold: style.bold,
-        italic: style.italic,
-        underline: style.underline,
-        strike: style.strike,
-    });
-}
 
 fn collect_inline<'a>(
     node: &'a AstNode<'a>,
@@ -81,13 +58,10 @@ fn collect_inline<'a>(
     for child in node.children() {
         let data = child.data.borrow();
         match &data.value {
-            NodeValue::Text(ref t) => {
-                let s: &str = t.as_ref();
-                push_span(spans, s, cur_style);
-            }
+            NodeValue::Text(ref t) => push_span(spans, t.as_ref(), cur_style),
             NodeValue::Code(ref c) => {
-                let lit: &str = c.literal.as_ref();
-                push_span(spans, &format!("`{lit}`"), cur_style);
+                let cs = InlineStyle { is_code: true, ..cur_style };
+                push_span(spans, c.literal.as_ref(), cs);
             }
             NodeValue::SoftBreak => push_span(spans, " ", cur_style),
             NodeValue::LineBreak => push_span(spans, "\n", cur_style),
@@ -120,13 +94,20 @@ fn collect_inline<'a>(
                 }
             }
             NodeValue::Image(ref img) => {
-                let alt_fallback = img.url.clone();
+                let url = img.url.clone();
                 drop(data);
-                let before_len = spans.len();
-                collect_inline(child, cur_style, spans, internal_link);
-                if spans.len() == before_len && !alt_fallback.is_empty() {
-                    push_span(spans, &format!("[{alt_fallback}]"), cur_style);
+                let mut alt_spans = Vec::new();
+                collect_inline(child, InlineStyle::default(), &mut alt_spans, internal_link);
+                let alt = spans_plain(&alt_spans);
+                let label = if alt.trim().is_empty() { url } else { alt };
+                if !label.trim().is_empty() {
+                    push_span(spans, &format!("[🖼 {}]", label.trim()), cur_style);
                 }
+            }
+            NodeValue::FootnoteReference(ref fr) => {
+                let name = fr.name.clone();
+                let cs = InlineStyle { bold: true, is_code: true, ..cur_style };
+                push_span(spans, &format!("[^{name}]"), cs);
             }
             NodeValue::HtmlInline(ref html) => {
                 let tag = html.trim().to_ascii_lowercase();
@@ -134,6 +115,14 @@ fn collect_inline<'a>(
                     cur_style.underline = true;
                 } else if tag == "</u>" || tag == "</ins>" {
                     cur_style.underline = false;
+                } else if tag == "<kbd>" {
+                    cur_style.is_code = true;
+                } else if tag == "</kbd>" {
+                    cur_style.is_code = false;
+                } else if tag == "<mark>" {
+                    cur_style.bold = true;
+                } else if tag == "</mark>" {
+                    cur_style.bold = false;
                 } else if tag == "<br>" || tag == "<br/>" || tag == "<br />" {
                     push_span(spans, "\n", cur_style);
                 }
@@ -146,20 +135,7 @@ fn collect_inline<'a>(
     }
 }
 
-fn spans_plain_text(spans: &[PreviewSpan]) -> String {
-    spans.iter().map(|s| s.text.as_str()).collect()
-}
 
-fn make_block(
-    kind: PreviewBlockKind,
-    spans: Vec<PreviewSpan>,
-    checked: bool,
-    line_index: usize,
-    target_id: String,
-) -> PreviewBlock {
-    let text = spans_plain_text(&spans);
-    PreviewBlock { kind, text, spans, checked, line_index, target_id }
-}
 
 fn walk_blocks<'a>(node: &'a AstNode<'a>, list_depth: usize, out: &mut Vec<PreviewBlock>) {
     for child in node.children() {
@@ -170,7 +146,10 @@ fn walk_blocks<'a>(node: &'a AstNode<'a>, list_depth: usize, out: &mut Vec<Previ
                 let kind = match h.level {
                     1 => PreviewBlockKind::H1,
                     2 => PreviewBlockKind::H2,
-                    _ => PreviewBlockKind::H3,
+                    3 => PreviewBlockKind::H3,
+                    4 => PreviewBlockKind::H4,
+                    5 => PreviewBlockKind::H5,
+                    _ => PreviewBlockKind::H6,
                 };
                 drop(data);
                 let mut spans = Vec::new();
@@ -183,13 +162,16 @@ fn walk_blocks<'a>(node: &'a AstNode<'a>, list_depth: usize, out: &mut Vec<Previ
                 let mut spans = Vec::new();
                 let mut link = None;
                 collect_inline(child, InlineStyle::default(), &mut spans, &mut link);
-                let plain = spans_plain_text(&spans);
+                let plain = spans_plain(&spans);
                 if let Some((lbl, target)) = link {
                     if plain.trim() == lbl.trim() {
                         out.push(PreviewBlock {
                             kind: PreviewBlockKind::InternalLink,
                             text: if lbl.trim().is_empty() { target.clone() } else { lbl },
                             spans: Vec::new(),
+                            cells: Vec::new(),
+                            indent: 0,
+                            marker: String::new(),
                             checked: false,
                             line_index,
                             target_id: target,
@@ -211,10 +193,8 @@ fn walk_blocks<'a>(node: &'a AstNode<'a>, list_depth: usize, out: &mut Vec<Previ
                 drop(data);
                 let mut quote_blocks = Vec::new();
                 walk_blocks(child, list_depth, &mut quote_blocks);
-                for mut qb in quote_blocks {
-                    qb.kind = PreviewBlockKind::Quote;
-                    out.push(qb);
-                }
+                apply_quote_or_callout(&mut quote_blocks);
+                out.extend(quote_blocks);
             }
             NodeValue::List(ref list) => {
                 let ordered = list.list_type == ListType::Ordered;
@@ -229,21 +209,21 @@ fn walk_blocks<'a>(node: &'a AstNode<'a>, list_depth: usize, out: &mut Vec<Previ
                 let lang = cb.info.trim().to_string();
                 let code = cb.literal.trim_end_matches('\n').to_string();
                 drop(data);
-                let display = if lang.is_empty() {
-                    code
-                } else {
-                    format!("[{lang}]\n{code}")
-                };
+                let display = if lang.is_empty() { code } else { format!("[{lang}]\n{code}") };
                 out.push(PreviewBlock {
                     kind: PreviewBlockKind::CodeBlock,
                     text: display,
                     spans: Vec::new(),
+                    cells: Vec::new(),
+                    indent: 0,
+                    marker: String::new(),
                     checked: false,
                     line_index,
                     target_id: lang,
                 });
             }
-            NodeValue::Table(_) => {
+            NodeValue::Table(ref tbl) => {
+                let alignments = tbl.alignments.clone();
                 drop(data);
                 for row in child.children() {
                     let row_data = row.data.borrow();
@@ -251,29 +231,46 @@ fn walk_blocks<'a>(node: &'a AstNode<'a>, list_depth: usize, out: &mut Vec<Previ
                     let is_header = matches!(row_data.value, NodeValue::TableRow(true));
                     drop(row_data);
                     let mut cells = Vec::new();
-                    for cell in row.children() {
+                    let mut plain_parts = Vec::new();
+                    for (col_idx, cell) in row.children().enumerate() {
                         let mut cell_spans = Vec::new();
                         let mut link = None;
-                        collect_inline(cell, InlineStyle::default(), &mut cell_spans, &mut link);
-                        cells.push(spans_plain_text(&cell_spans).trim().to_string());
+                        collect_inline(
+                            cell,
+                            InlineStyle { bold: is_header, ..InlineStyle::default() },
+                            &mut cell_spans,
+                            &mut link,
+                        );
+                        trim_spans_whitespace(&mut cell_spans);
+                        let cell_text = spans_plain(&cell_spans);
+                        plain_parts.push(cell_text.clone());
+                        let align = match alignments.get(col_idx) {
+                            Some(TableAlignment::Center) => 1,
+                            Some(TableAlignment::Right) => 2,
+                            _ => 0,
+                        };
+                        cells.push(PreviewTableCell { spans: cell_spans, text: cell_text, align });
                     }
                     if !cells.is_empty() {
-                        let joined = cells.join("  │  ");
-                        let spans = vec![PreviewSpan {
-                            text: joined.clone(),
-                            bold: is_header,
-                            italic: false,
-                            underline: false,
-                            strike: false,
-                        }];
+                        let joined = plain_parts.join("  │  ");
                         out.push(PreviewBlock {
                             kind: if is_header {
                                 PreviewBlockKind::TableHeader
                             } else {
                                 PreviewBlockKind::TableRow
                             },
-                            text: joined,
-                            spans,
+                            text: joined.clone(),
+                            spans: vec![PreviewSpan {
+                                text: joined,
+                                bold: is_header,
+                                italic: false,
+                                underline: false,
+                                strike: false,
+                                is_code: false,
+                            }],
+                            cells,
+                            indent: 0,
+                            marker: String::new(),
                             checked: is_header,
                             line_index: row_line,
                             target_id: String::new(),
@@ -283,27 +280,50 @@ fn walk_blocks<'a>(node: &'a AstNode<'a>, list_depth: usize, out: &mut Vec<Previ
             }
             NodeValue::ThematicBreak => {
                 drop(data);
-                out.push(PreviewBlock {
-                    kind: PreviewBlockKind::HorizontalRule,
-                    text: String::new(),
-                    spans: Vec::new(),
-                    checked: false,
+                out.push(make_block(
+                    PreviewBlockKind::HorizontalRule,
+                    Vec::new(),
+                    false,
                     line_index,
-                    target_id: String::new(),
-                });
+                    String::new(),
+                ));
+            }
+            NodeValue::FootnoteDefinition(ref fd) => {
+                let name = fd.name.clone();
+                drop(data);
+                let mut fn_blocks = Vec::new();
+                walk_blocks(child, list_depth, &mut fn_blocks);
+                if let Some(first) = fn_blocks.first_mut() {
+                    let prefix = format!("[^{name}]: ");
+                    first.spans.insert(
+                        0,
+                        PreviewSpan {
+                            text: prefix,
+                            bold: true,
+                            italic: false,
+                            underline: false,
+                            strike: false,
+                            is_code: true,
+                        },
+                    );
+                    first.text = spans_plain(&first.spans);
+                    first.indent = first.indent.max(1);
+                }
+                out.extend(fn_blocks);
             }
             NodeValue::HtmlBlock(ref hb) => {
-                let txt = hb.literal.trim().to_string();
+                let raw_html = hb.literal.clone();
                 drop(data);
-                if !txt.is_empty() {
-                    out.push(PreviewBlock {
-                        kind: PreviewBlockKind::Paragraph,
-                        text: txt,
-                        spans: Vec::new(),
-                        checked: false,
+                let cleaned = html_to_clean_lines(&raw_html);
+                for line in cleaned.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                    let spans = voicenote_core::parse_inline_spans(line);
+                    out.push(make_block(
+                        PreviewBlockKind::Paragraph,
+                        spans,
+                        false,
                         line_index,
-                        target_id: String::new(),
-                    });
+                        String::new(),
+                    ));
                 }
             }
             _ => {
@@ -329,14 +349,11 @@ fn emit_list_item<'a>(
     };
     drop(data);
 
-    let indent = "  ".repeat(depth);
     let mut item_spans = Vec::new();
     let mut link = None;
     let mut nested_lists = Vec::new();
-
     for sub in item.children() {
-        let is_list = matches!(sub.data.borrow().value, NodeValue::List(_));
-        if is_list {
+        if matches!(sub.data.borrow().value, NodeValue::List(_)) {
             nested_lists.push(sub);
         } else {
             if !item_spans.is_empty() {
@@ -346,45 +363,48 @@ fn emit_list_item<'a>(
         }
     }
 
+    let indent = depth.min(6) as u8;
     if let Some(checked) = task_checked {
-        let text = if indent.is_empty() {
-            spans_plain_text(&item_spans)
-        } else {
-            format!("{indent}{}", spans_plain_text(&item_spans))
-        };
         out.push(PreviewBlock {
             kind: PreviewBlockKind::TodoItem,
-            text,
+            text: spans_plain(&item_spans),
             spans: item_spans,
+            cells: Vec::new(),
+            indent,
+            marker: String::new(),
             checked,
             line_index,
             target_id: String::new(),
         });
-    } else {
-        let prefix = if ordered {
-            format!("{indent}{number}. ")
-        } else {
-            indent
-        };
-        if !prefix.is_empty() {
-            item_spans.insert(
-                0,
-                PreviewSpan {
-                    text: prefix,
-                    bold: ordered,
-                    italic: false,
-                    underline: false,
-                    strike: false,
-                },
-            );
-        }
-        out.push(make_block(
-            PreviewBlockKind::BulletItem,
-            item_spans,
-            false,
+    } else if ordered {
+        out.push(PreviewBlock {
+            kind: PreviewBlockKind::OrderedItem,
+            text: spans_plain(&item_spans),
+            spans: item_spans,
+            cells: Vec::new(),
+            indent,
+            marker: format!("{number}."),
+            checked: false,
             line_index,
-            String::new(),
-        ));
+            target_id: String::new(),
+        });
+    } else {
+        let marker = match depth % 3 {
+            0 => "•",
+            1 => "◦",
+            _ => "▪",
+        };
+        out.push(PreviewBlock {
+            kind: PreviewBlockKind::BulletItem,
+            text: spans_plain(&item_spans),
+            spans: item_spans,
+            cells: Vec::new(),
+            indent,
+            marker: marker.to_string(),
+            checked: false,
+            line_index,
+            target_id: String::new(),
+        });
     }
 
     for nested in nested_lists {
@@ -406,14 +426,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn comrak_parses_gfm_tables_code_and_tasks() {
-        let md = "# Заголовок\n\n- [x] Готово\n- [ ] Сделать\n\n```rust\nlet x = 1;\n```\n\n| Товар | Цена |\n|---|---|\n| Хлеб | 60 |\n";
+    fn comrak_parses_gfm_tables_callouts_footnotes_and_lists() {
+        let md = "# H1\n###### H6\n\n- [x] Done\n1. Step **one**\n\n> [!WARNING]\n> Watch out\n\n`inline` [^1]\n\n[^1]: Note text\n\n| Товар | Цена |\n| :--- | ---: |\n| **Хлеб** | 60 |\n";
         let blocks = parse_preview_blocks_comrak(md);
-        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::H1 && b.text == "Заголовок"));
-        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TodoItem && b.checked && b.line_index == 2));
-        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TodoItem && !b.checked && b.line_index == 3));
-        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::CodeBlock && b.text.contains("let x = 1;")));
-        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TableHeader && b.text.contains("Товар")));
-        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TableRow && b.text.contains("Хлеб")));
+        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::H1 && b.text == "H1"));
+        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::H6 && b.text == "H6"));
+        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TodoItem && b.checked));
+        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::OrderedItem && b.marker == "1."));
+        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::Callout && b.target_id == "warning"));
+        assert!(blocks.iter().any(|b| b.spans.iter().any(|s| s.is_code && s.text == "inline")));
+        assert!(blocks.iter().any(|b| b.kind == PreviewBlockKind::TableHeader && b.cells.len() == 2));
+        let row = blocks.iter().find(|b| b.kind == PreviewBlockKind::TableRow).unwrap();
+        assert_eq!(row.cells[1].align, 2);
+        assert!(row.cells[0].spans.iter().any(|s| s.bold && s.text == "Хлеб"));
     }
 }

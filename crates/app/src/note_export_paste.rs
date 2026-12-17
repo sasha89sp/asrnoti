@@ -7,10 +7,40 @@ use chrono::Local;
 use slint::Weak;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use voicenote_core::{generate_joplin_id, Resource};
+use voicenote_core::{
+    generate_joplin_id, html_to_markdown, is_rich_html_worth_converting, Resource,
+};
 use voicenote_infra::{export_note_to_pdf, write_atomic};
-use voicenote_platform::{open_file_in_shell, pick_save_file, read_clipboard_image_png};
+use voicenote_platform::{
+    copy_text_to_clipboard, open_file_in_shell, pick_save_file, read_clipboard_image_png,
+    read_rich_clipboard_payload,
+};
 use voicenote_ui::MainWindow;
+
+/// Prepares note clipboard paste: returns `true` if a clipboard image was attached
+/// (so text paste should be skipped), or converts `CF_HTML` to clean Markdown in the
+/// clipboard and returns `false` so `TextInput.paste()` inserts it at the exact cursor.
+pub fn prepare_smart_paste(
+    state: &Arc<Mutex<AppState>>,
+    weak: &Weak<MainWindow>,
+) -> bool {
+    if try_paste_clipboard_image(state, weak) {
+        return true;
+    }
+    let payload = read_rich_clipboard_payload();
+    if let Some(html) = payload.html.as_deref() {
+        if is_rich_html_worth_converting(html, payload.text.as_deref()) {
+            let md = html_to_markdown(html);
+            if !md.trim().is_empty() && Some(md.as_str()) != payload.text.as_deref() {
+                let _ = copy_text_to_clipboard(&md);
+                if let Ok(mut s) = state.lock() {
+                    s.last_undo_snapshot_at = None;
+                }
+            }
+        }
+    }
+    false
+}
 
 /// Checks the OS clipboard for an image; if present, encrypts and attaches it to the active note
 /// as a Joplin Resource (`res_<id>.enc`, `image/png`) and inserts `![Снимок](:/<id>)`.
