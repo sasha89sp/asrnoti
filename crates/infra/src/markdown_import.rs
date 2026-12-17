@@ -214,7 +214,11 @@ mod tests {
         let (rep, first_id) = import_markdown_files(&mut store, &[f1, f2], &nb_id).unwrap();
         assert_eq!(rep.inserted, 2);
         assert!(first_id.is_some());
-        let notes = store.list_notes();
+        let notes: Vec<_> = store
+            .list_notes()
+            .into_iter()
+            .filter(|n| n.notebook_id == nb_id)
+            .collect();
         assert_eq!(notes.len(), 2);
         assert!(notes.iter().any(|n| n.title == "Первая" && n.body_smart.contains("Контент 1")));
         assert!(notes.iter().any(|n| n.title == "second" && n.tags == vec!["demo"]));

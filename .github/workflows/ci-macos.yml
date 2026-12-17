@@ -1,0 +1,87 @@
+name: CI macOS (Parallel Test & Build)
+
+on:
+  workflow_call:
+    inputs:
+      enable_sqlcipher:
+        required: false
+        type: boolean
+        default: false
+      publish_release:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test-macos:
+    name: test-macos
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: "macos-test"
+
+      - name: Run workspace unit tests (core, infra, platform, app)
+        run: |
+          cargo test --package voicenote-core --package voicenote-infra --package voicenote-platform
+          cargo test --package voicenote-app --lib
+
+  build-macos-arm64:
+    name: build-macos-arm64
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: "macos-build"
+
+      - name: Build macOS release binary
+        shell: bash
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ASRQ_BUILD_SHA: ${{ github.sha }}
+          ASRQ_BUILD_NUM: ${{ github.run_number }}
+          ASRQ_IS_RELEASE_TAG: ${{ inputs.publish_release }}
+        run: |
+          set -euo pipefail
+          EXTRA_FEATURES=""
+          if [ "${{ inputs.enable_sqlcipher }}" = "true" ]; then
+            EXTRA_FEATURES="--features voicenote-infra/sqlcipher"
+          fi
+          cargo build --release --package voicenote-app --bin voicenote ${EXTRA_FEATURES}
+
+      - name: Package AsrQ.app & AsrQ-macos.zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          mkdir -p dist-macos/AsrQ.app/Contents/MacOS dist-macos/AsrQ.app/Contents/Resources
+          cp target/release/voicenote dist-macos/AsrQ.app/Contents/MacOS/AsrQ
+          chmod +x dist-macos/AsrQ.app/Contents/MacOS/AsrQ
+          iconutil -c icns crates/app/assets/AppIcon.iconset -o dist-macos/AsrQ.app/Contents/Resources/AppIcon.icns
+          python3 -c 'import plistlib, re, sys; v = sys.argv[1]; m = re.match(r"(\d+)\.(\d+)\.(\d+)", v); code = str(int(m.group(1)) * 10000 + int(m.group(2)) * 100 + int(m.group(3))) if m else "801"; plistlib.dump({"CFBundleDevelopmentRegion":"ru","CFBundleDisplayName":"AsrQ","CFBundleExecutable":"AsrQ","CFBundleIconFile":"AppIcon","CFBundleIdentifier":"app.asrq","CFBundleInfoDictionaryVersion":"6.0","CFBundleName":"AsrQ","CFBundlePackageType":"APPL","CFBundleShortVersionString":v,"CFBundleVersion":code,"LSMinimumSystemVersion":"12.0","NSHighResolutionCapable":True,"NSMicrophoneUsageDescription":"AsrQ requires microphone access for voice notes and dictation."}, open("dist-macos/AsrQ.app/Contents/Info.plist","wb"))' "${VER}"
+          codesign --force --deep --sign - dist-macos/AsrQ.app
+          (cd dist-macos && ditto -c -k --sequesterRsrc --keepParent AsrQ.app AsrQ-macos.zip)
+
+      - name: Upload macOS app archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: asrq-macos-zip
+          path: dist-macos/AsrQ-macos.zip
+          if-no-files-found: error

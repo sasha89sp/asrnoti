@@ -11,8 +11,9 @@
 - `CHANGELOG.md` — единая история версий (вшивается в бинарник).
 - `Cargo.toml` — корневой манифест Cargo Workspace (5 крейтов, `v0.8.4`).
 - `.cargo/config.toml` — флаги сборки SQLite (`LIBSQLITE3_FLAGS = "-DSQLITE_ENABLE_FTS5"`) для Windows и Android NDK.
-- `.github/workflows/build-windows.yml` — standalone CI-сборка Windows `AsrQ-windows-x64.exe` и `checksums.txt`.
-- `.github/workflows/build-android.yml` — единый CI-конвейер AsrQ (Windows `.exe`, Android `.apk`, macOS `AsrQ-macos.zip`) и частичная публикация GitHub Releases с объединением `checksums.txt` при успехе хотя бы одной платформы.
+- `.github/workflows/build-windows.yml` — standalone CI-конвейер Windows (`test-windows` и `build-windows-x64` параллельно) с `AsrQ-windows-x64.exe` и `checksums.txt`.
+- `.github/workflows/ci-windows.yml`, `ci-android.yml`, `ci-macos.yml` — переиспользуемые (`workflow_call`) конвейеры с параллельным запуском `test-*` и `build-*` по каждой платформе.
+- `.github/workflows/build-android.yml` — единый оркестратор AsrQ (параллельные тесты и сборка для Windows `.exe`, Android `.apk`, macOS `AsrQ-macos.zip`) и частичная публикация GitHub Releases с объединением `checksums.txt` при успехе и тестов, и сборки хотя бы одной платформы.
 
 ## `crates/core` — Чистая бизнес-логика (0% ОС)
 - `crates/core/Cargo.toml` — манифест крейта `voicenote-core`.

@@ -12,7 +12,8 @@ permissions:
   contents: read
 
 jobs:
-  build-windows:
+  test-windows:
+    name: test-windows
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -25,11 +26,30 @@ jobs:
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: "win-standalone-test"
 
       - name: Run workspace unit tests (core, infra, platform, app)
         run: |
           cargo test --package voicenote-core --package voicenote-infra --package voicenote-platform
           cargo test --package voicenote-app --lib
+
+  build-windows-x64:
+    name: build-windows-x64
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (x86_64-pc-windows-msvc)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: "win-standalone-build"
 
       - name: Build Windows release portable binary (no console window)
         shell: pwsh

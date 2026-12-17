@@ -19,288 +19,26 @@ permissions:
 
 jobs:
   build-windows:
-    name: Build Windows Portable (.exe)
-    runs-on: windows-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain (x86_64-pc-windows-msvc)
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-
-      - name: Cache Cargo artifacts
-        uses: Swatinem/rust-cache@v2
-
-      - name: Run workspace unit tests (core, infra, platform, app)
-        run: |
-          cargo test --package voicenote-core --package voicenote-infra --package voicenote-platform
-          cargo test --package voicenote-app --lib
-
-      - name: Build Windows release portable binary (no console window)
-        shell: pwsh
-        env:
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          ASRQ_BUILD_SHA: ${{ github.sha }}
-          ASRQ_BUILD_NUM: ${{ github.run_number }}
-          ASRQ_IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) }}
-        run: |
-          $cargoArgs = @("build", "--release", "--package", "voicenote-app", "--bin", "voicenote", "--target", "x86_64-pc-windows-msvc")
-          if ("${{ inputs.enable_sqlcipher }}" -eq "true") {
-            $cargoArgs += @("--features", "voicenote-infra/sqlcipher")
-          }
-          & cargo @cargoArgs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Package portable distribution
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist-win/UserData | Out-Null
-          Copy-Item target/x86_64-pc-windows-msvc/release/voicenote.exe dist-win/AsrQ-windows-x64.exe
-          Copy-Item dist-win/AsrQ-windows-x64.exe AsrQ-windows-x64.exe
-          Copy-Item CHANGELOG.md dist-win/CHANGELOG.md
-          Compress-Archive -Path dist-win/* -DestinationPath AsrQ-windows-x64-portable.zip -Force
-
-      - name: Upload Windows portable artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: asrq-windows-x64
-          path: |
-            AsrQ-windows-x64.exe
-            AsrQ-windows-x64-portable.zip
-          if-no-files-found: error
+    name: build-windows
+    uses: ./.github/workflows/ci-windows.yml
+    with:
+      enable_sqlcipher: ${{ inputs.enable_sqlcipher == true }}
+      publish_release: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) }}
 
   build-android:
-    name: Build Android APK (arm64-v8a)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Install Android SDK components & unify NDK
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          SDKMANAGER=$(ls -d "${SDK_ROOT}"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)
-          if [ -z "${SDKMANAGER}" ] || [ ! -x "${SDKMANAGER}" ]; then
-            echo "ERROR: sdkmanager not found under ${SDK_ROOT}"
-            ls -la "${SDK_ROOT}" || true
-            exit 1
-          fi
-          yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses > /dev/null 2>&1 || true
-          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0" < /dev/null
-
-          NDK_DIR=$(ls -d "${SDK_ROOT}"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)
-          if [ -z "${NDK_DIR}" ] || [ ! -d "${NDK_DIR}" ]; then
-            "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --install "ndk;27.2.12479018" < /dev/null
-            NDK_DIR="${SDK_ROOT}/ndk/27.2.12479018"
-          fi
-          NDK_VER=$(basename "${NDK_DIR}")
-          LLVM_BIN="${NDK_DIR}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          echo "Using unified NDK ${NDK_VER} at ${NDK_DIR}"
-
-          JAR_PATH="${SDK_ROOT}/platforms/android-35/android.jar"
-          if [ ! -f "${JAR_PATH}" ]; then
-            JAR_PATH=$(find "${SDK_ROOT}/platforms" -maxdepth 2 -name "android.jar" 2>/dev/null | sort -V | tail -n 1 || true)
-          fi
-          [ -n "${JAR_PATH}" ] && [ -f "${JAR_PATH}" ]
-          PLATFORM_NAME=$(basename "$(dirname "${JAR_PATH}")")
-
-          D8_JAR="${SDK_ROOT}/build-tools/35.0.0/lib/d8.jar"
-          if [ ! -f "${D8_JAR}" ]; then
-            D8_JAR=$(find "${SDK_ROOT}/build-tools" -maxdepth 3 -name "d8.jar" 2>/dev/null | sort -V | tail -n 1 || true)
-          fi
-          BT_VER="35.0.0"
-          BT_DIR="${SDK_ROOT}/build-tools/${BT_VER}"
-          if [ -n "${D8_JAR}" ] && [ -f "${D8_JAR}" ]; then
-            BT_DIR=$(dirname "$(dirname "${D8_JAR}")")
-            BT_VER=$(basename "${BT_DIR}")
-          fi
-
-          {
-            echo "NDK_VER=${NDK_VER}"
-            echo "ANDROID_HOME=${SDK_ROOT}"
-            echo "ANDROID_SDK_ROOT=${SDK_ROOT}"
-            echo "ANDROID_NDK_HOME=${NDK_DIR}"
-            echo "ANDROID_NDK_ROOT=${NDK_DIR}"
-            echo "ANDROID_NDK_LATEST_HOME=${NDK_DIR}"
-            echo "NDK_HOME=${NDK_DIR}"
-            echo "CC_aarch64_linux_android=${LLVM_BIN}/aarch64-linux-android26-clang"
-            echo "CXX_aarch64_linux_android=${LLVM_BIN}/aarch64-linux-android26-clang++"
-            echo "AR_aarch64_linux_android=${LLVM_BIN}/llvm-ar"
-            echo "ANDROID_PLATFORM=${PLATFORM_NAME}"
-            echo "ANDROID_JAR=${JAR_PATH}"
-            echo "ANDROID_BUILD_TOOLS_VERSION=${BT_VER}"
-            if [ -n "${D8_JAR}" ] && [ -f "${D8_JAR}" ]; then
-              echo "ANDROID_D8_JAR=${D8_JAR}"
-            fi
-          } >> "$GITHUB_ENV"
-          echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
-          echo "${BT_DIR}" >> "$GITHUB_PATH"
-
-      - name: Install Rust toolchain (aarch64-linux-android)
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-
-      - name: Cache Cargo artifacts
-        uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: "android-arm64-${{ env.NDK_VER }}-v4"
-
-      - name: Install cargo-ndk
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-ndk
-
-      - name: Run Rust unit tests on host
-        run: cargo test --package voicenote-core --package voicenote-infra --package voicenote-platform
-
-      - name: Compile Rust + Slint native library (arm64-v8a)
-        shell: bash
-        env:
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          ASRQ_BUILD_SHA: ${{ github.sha }}
-          ASRQ_BUILD_NUM: ${{ github.run_number }}
-          ASRQ_IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) }}
-        run: |
-          set -euo pipefail
-          rm -rf android/app/src/main/jniLibs/arm64-v8a
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          EXTRA_FEATURES=""
-          if [ "${{ inputs.enable_sqlcipher }}" = "true" ]; then
-            EXTRA_FEATURES="--features voicenote-infra/sqlcipher"
-          fi
-          RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" \
-            cargo ndk -t arm64-v8a --platform 26 -o android/app/src/main/jniLibs \
-            build --release --package voicenote-app --lib ${EXTRA_FEATURES}
-          SO_PATH="android/app/src/main/jniLibs/arm64-v8a/libvoicenote_app.so"
-          LIBCXX_NDK="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
-          LIBCXX_DST="android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so"
-          LLVM_NM="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
-          cp -f "${LIBCXX_NDK}" "${LIBCXX_DST}"
-          readelf --dyn-syms -W "${SO_PATH}" | grep -q 'ANativeActivity_onCreate'
-          readelf --dyn-syms -W "${SO_PATH}" | grep -q 'android_main'
-          readelf --dyn-syms -W "${SO_PATH}" | grep -q 'Java_app_voicenote_NativeBridge_nativeInitHost'
-          python3 -c 'import subprocess, sys; nm, so, cxx = sys.argv[1:4]; syms = lambda a: {l.strip().split()[-1].split("@")[0] for l in subprocess.check_output([nm]+a, text=True).splitlines() if l.strip()}; u = {s for s in syms(["--undefined-only","--dynamic",so]) if s.startswith("_Z")}; d = syms(["--defined-only","--dynamic",cxx]); m = sorted(u-d); print(f"Verified {len(u)} undefined C++ symbols against {cxx}"); m and print("ERROR unresolved C++ symbols:", m); sys.exit(1 if m else 0)' "${LLVM_NM}" "${SO_PATH}" "${LIBCXX_DST}"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.10.2"
-
-      - name: Configure APK signing (release keystore or debug fallback)
-        shell: bash
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          set -euo pipefail
-          if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
-            echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/release.keystore"
-            echo "ANDROID_KEYSTORE_PATH=${RUNNER_TEMP}/release.keystore" >> "$GITHUB_ENV"
-            echo "Using release signing keystore from CI secret"
-          else
-            mkdir -p "$HOME/.android"
-            if [ ! -f "$HOME/.android/debug.keystore" ]; then
-              keytool -genkey -v -keystore "$HOME/.android/debug.keystore" \
-                -storepass android -alias androiddebugkey -keypass android \
-                -keyalg RSA -keysize 2048 -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
-            echo "Using debug signing keystore fallback"
-          fi
-
-      - name: Resolve versionName and monotonic versionCode from Cargo.toml
-        shell: bash
-        env:
-          ASRQ_BUILD_NUM: ${{ github.run_number }}
-          ASRQ_IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) }}
-        run: |
-          python3 -c 'import os, re; m = re.search(r"^version\s*=\s*\"(\d+)\.(\d+)\.(\d+)", open("Cargo.toml", encoding="utf-8").read(), re.M); maj, mn, pat = map(int, m.groups()); run = int(os.environ.get("ASRQ_BUILD_NUM", "0") or 0); is_rel = os.environ.get("ASRQ_IS_RELEASE_TAG", "") == "true"; ver = f"{maj}.{mn}.{pat}" if is_rel else f"{maj}.{mn}.{pat}-dev.{run}"; code = (maj * 10000 + mn * 100 + pat) * 1000 + (999 if is_rel else (run % 999)); open(os.environ["GITHUB_ENV"], "a").write(f"ASRQ_VERSION_NAME={ver}\nASRQ_VERSION_CODE={code}\n"); print(f"Android versionName={ver} versionCode={code}")'
-
-      - name: Assemble Android APK
-        working-directory: android
-        env:
-          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
-        run: gradle assembleRelease
-
-      - name: Stage AsrQ-android.apk
-        run: |
-          mkdir -p dist-android
-          cp android/app/build/outputs/apk/release/app-release.apk dist-android/AsrQ-android.apk
-
-      - name: Upload Android APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: asrq-android-apk
-          path: dist-android/AsrQ-android.apk
-          if-no-files-found: error
+    name: build-android
+    uses: ./.github/workflows/ci-android.yml
+    with:
+      enable_sqlcipher: ${{ inputs.enable_sqlcipher == true }}
+      publish_release: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) }}
+    secrets: inherit
 
   build-macos:
-    name: Build macOS App (.zip)
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Cargo artifacts
-        uses: Swatinem/rust-cache@v2
-
-      - name: Run workspace unit tests (core, infra, platform, app)
-        run: |
-          cargo test --package voicenote-core --package voicenote-infra --package voicenote-platform
-          cargo test --package voicenote-app --lib
-
-      - name: Build macOS release binary
-        shell: bash
-        env:
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          ASRQ_BUILD_SHA: ${{ github.sha }}
-          ASRQ_BUILD_NUM: ${{ github.run_number }}
-          ASRQ_IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) }}
-        run: |
-          set -euo pipefail
-          EXTRA_FEATURES=""
-          if [ "${{ inputs.enable_sqlcipher }}" = "true" ]; then
-            EXTRA_FEATURES="--features voicenote-infra/sqlcipher"
-          fi
-          cargo build --release --package voicenote-app --bin voicenote ${EXTRA_FEATURES}
-
-      - name: Package AsrQ.app & AsrQ-macos.zip
-        shell: bash
-        run: |
-          set -euo pipefail
-          VER=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
-          mkdir -p dist-macos/AsrQ.app/Contents/MacOS dist-macos/AsrQ.app/Contents/Resources
-          cp target/release/voicenote dist-macos/AsrQ.app/Contents/MacOS/AsrQ
-          chmod +x dist-macos/AsrQ.app/Contents/MacOS/AsrQ
-          iconutil -c icns crates/app/assets/AppIcon.iconset -o dist-macos/AsrQ.app/Contents/Resources/AppIcon.icns
-          python3 -c 'import plistlib, re, sys; v = sys.argv[1]; m = re.match(r"(\d+)\.(\d+)\.(\d+)", v); code = str(int(m.group(1)) * 10000 + int(m.group(2)) * 100 + int(m.group(3))) if m else "801"; plistlib.dump({"CFBundleDevelopmentRegion":"ru","CFBundleDisplayName":"AsrQ","CFBundleExecutable":"AsrQ","CFBundleIconFile":"AppIcon","CFBundleIdentifier":"app.asrq","CFBundleInfoDictionaryVersion":"6.0","CFBundleName":"AsrQ","CFBundlePackageType":"APPL","CFBundleShortVersionString":v,"CFBundleVersion":code,"LSMinimumSystemVersion":"12.0","NSHighResolutionCapable":True,"NSMicrophoneUsageDescription":"AsrQ requires microphone access for voice notes and dictation."}, open("dist-macos/AsrQ.app/Contents/Info.plist","wb"))' "${VER}"
-          codesign --force --deep --sign - dist-macos/AsrQ.app
-          (cd dist-macos && ditto -c -k --sequesterRsrc --keepParent AsrQ.app AsrQ-macos.zip)
-
-      - name: Upload macOS app archive
-        uses: actions/upload-artifact@v4
-        with:
-          name: asrq-macos-zip
-          path: dist-macos/AsrQ-macos.zip
-          if-no-files-found: error
+    name: build-macos
+    uses: ./.github/workflows/ci-macos.yml
+    with:
+      enable_sqlcipher: ${{ inputs.enable_sqlcipher == true }}
+      publish_release: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true) }}
 
   release:
     name: Publish GitHub Release (partial-safe APK/EXE/macOS)
@@ -334,8 +72,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets prev-checksums
-          if [ -d release-staging ]; then
-            find release-staging -type f \( -name 'AsrQ-windows-x64.exe' -o -name 'AsrQ-android.apk' -o -name 'AsrQ-macos.zip' \) -exec cp -f {} release-assets/ \;
+          if [ "${WIN_RES}" = "success" ] && [ -d release-staging/asrq-windows-x64 ]; then
+            find release-staging/asrq-windows-x64 -type f -name 'AsrQ-windows-x64.exe' -exec cp -f {} release-assets/ \;
+          fi
+          if [ "${AND_RES}" = "success" ] && [ -d release-staging/asrq-android-apk ]; then
+            find release-staging/asrq-android-apk -type f -name 'AsrQ-android.apk' -exec cp -f {} release-assets/ \;
+          fi
+          if [ "${MAC_RES}" = "success" ] && [ -d release-staging/asrq-macos-zip ]; then
+            find release-staging/asrq-macos-zip -type f -name 'AsrQ-macos.zip' -exec cp -f {} release-assets/ \;
           fi
 
           BUILT_FILES=()
@@ -345,7 +89,7 @@ jobs:
             fi
           done
           if [ "${#BUILT_FILES[@]}" -eq 0 ]; then
-            echo "No platform artifacts available to publish."
+            echo "No platform artifacts passed both tests and build."
             exit 1
           fi
 
@@ -420,4 +164,3 @@ jobs:
           fail_on_unmatched_files: false
           files: |
             release-assets/*
-
