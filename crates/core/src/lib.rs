@@ -6,6 +6,7 @@ pub mod coding_workspace;
 pub mod config;
 pub mod config_sync;
 pub mod dictation_history;
+pub mod display_prefs;
 pub mod editor_state;
 pub mod engine_config;
 pub mod events;
@@ -58,6 +59,11 @@ pub use config_sync::{merge_portable_configs, ConfigMergeOutcome, PortableSyncCo
 pub use dictation_history::{
     format_retention_label, prune_dictation_history, push_and_prune_dictation_history,
     ClipboardDictationEntry,
+};
+pub use display_prefs::{
+    clamp_notes_line_height_pct, cycle_tables_font_family, font_preset_label, html_to_plain_text,
+    normalize_font_family_key, strip_markdown_to_plain_text, DisplayPrefs, NOTES_FONT_PRESETS,
+    TABLES_FONT_PRESETS,
 };
 pub use editor_state::{
     estimate_byte_offset_from_cursor_px, find_closest_occurrence, EditorViewMemory,

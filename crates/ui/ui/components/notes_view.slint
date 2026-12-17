@@ -252,8 +252,8 @@ export component NotesWorkspace inherits Rectangle {
                 y: 0px;
                 width: Theme.is-mobile ? parent.width : root.list-pane-width;
                 height: parent.height;
-                background: Theme.bg-card;
-                border-radius: Theme.radius-md;
+                background: Theme.notes-clean-mode ? Theme.bg-panel : Theme.bg-card;
+                border-radius: Theme.notes-clean-mode ? Theme.radius-sm : Theme.radius-md;
                 border-width: 1px;
                 border-color: Theme.border;
                 clip: true;
@@ -382,7 +382,7 @@ export component NotesWorkspace inherits Rectangle {
                             padding-right: 4px;
                             padding-bottom: 10px;
                             alignment: start;
-                            spacing: 6px;
+                            spacing: Theme.notes-clean-mode ? 2px : 6px;
                             for note in root.notes : NoteCardRow {
                                 note: note;
                                 compact-card: root.list-pane-width < 340px;

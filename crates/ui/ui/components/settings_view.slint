@@ -199,7 +199,7 @@ export component SettingsWorkspace inherits Rectangle {
                 height: 36px;
                 alignment: start;
                 SegmentedBar {
-                    if AppPrefsState.settings-search-match(root.settings-search, "внешний вид тема акцент цвет шрифт язык рабочее пространство задачи блокноты версии движки comrak pulldown pulldown-cmark ironcalc umya markdown формулы таблицы excel стили gfm appearance theme accent font language workspace engines formulas") : SegmentedBtn {
+                    if AppPrefsState.settings-search-match(root.settings-search, "внешний вид тема акцент цвет шрифт consolas georgia язык рабочее пространство задачи блокноты версии движки comrak pulldown pulldown-cmark ironcalc umya markdown формулы таблицы excel стили gfm сетка чёрный фон интервал отступы joplin calc appearance theme accent font language workspace engines formulas grid black spacing") : SegmentedBtn {
                         label: I18n.en ? "Appearance" : "Внешний вид";
                         has-icon: !Theme.is-mobile;
                         icon: @image-url("../icons/sun.svg");

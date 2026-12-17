@@ -126,8 +126,13 @@ pub fn bind_engine_popover_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState
     });
 
     let (st, w) = (state.clone(), weak.clone());
-    g.on_prepare_smart_paste(move || {
-        crate::note_export_paste::prepare_smart_paste(&st, &w)
+    g.on_prepare_paste_mode(move |mode| {
+        crate::note_export_paste::prepare_paste_mode(&st, &w, mode.as_str())
+    });
+
+    let st = state.clone();
+    g.on_finish_paste_restore(move || {
+        crate::note_export_paste::finish_paste_restore(&st);
     });
 
     let (st, w) = (state.clone(), weak.clone());

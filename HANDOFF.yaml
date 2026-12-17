@@ -1,6 +1,6 @@
 project: AsrQ
 version: 0.8.4
-current_step: 50
+current_step: 51
 step_status: completed
 last_updated: "2026-12-17"
 
@@ -391,14 +391,22 @@ completed_milestones:
       - "Импорт плоских .md/.markdown заметок (crates/infra/src/markdown_import.rs, crates/core/src/lib.rs, crates/platform/src/windows_dialogs.rs, windows_drop.rs, android.rs, crates/app/src/joplin_controller.rs, drop_router.rs, platform_controller.rs, presenter_lists.rs, modal_controller.rs, android_jni.rs, MainActivity.kt, notes_view.slint, settings_view.slint, i18n.slint, app_window.slint): парсинг UTF-8 BOM + CRLF + YAML frontmatter (title, tags) + # H1 fallback; мультивыбор файлов ПК, Android SAF (REQ_SAF_OPEN_MD), кнопка .md в Заметках, Настройки, Ctrl+K, Drag & Drop и CLI args"
       - "Фикс сборки CI и статический аудит: добавлен недостающий реэкспорт voicenote_core::html_to_clean_lines в crates/core/src/lib.rs, UTF-8 boundary guard в crates/infra/src/markdown_preview_shared.rs и исправлен unit-вариант TagEnd::Table в crates/infra/src/markdown_pulldown.rs (pulldown-cmark 0.12)"
 
+  - id: step_51_display_ergonomics_paste_plain_umya_fix
+    title: "Эргономика отображения Calc/Joplin (шрифты, сетка, чёрный фон, перенос на соседей, отступы, чистый вид), двойная вставка в ПКМ и фикс подчёркивания .xlsx"
+    deliverables:
+      - "Core (crates/core/src/display_prefs.rs, lib.rs, config.rs, config_sync.rs): DisplayPrefs (notes_font_family, notes_line_height_pct 100..170%, notes_clean_mode, tables_font_family, tables_show_grid, tables_pure_black_bg, tables_text_overflow) с синхронизацией в PortableSyncConfig; чистые функции strip_markdown_to_plain_text и html_to_plain_text для вставки голого текста со знаками препинания (с сохранением snake_case)"
+      - "Infra (crates/infra/src/table_excel_umya.rs): исправлен ложноположительный импорт подчёркивания ячеек .xlsx через строгую проверку is_explicit_underline (single/double/singleaccounting/doubleaccounting/true/1) + регрессионные тесты"
+      - "App (display_prefs_controller.rs, table_presenter_overflow.rs, note_export_paste.rs, engine_popover_controller.rs, prefs_controller.rs, presenter.rs, table_controller.rs, table_presenter.rs, table_window_controller.rs): проекция DisplayPrefs в Theme/AppPrefsState/TablesState (включая DetachedTableWindow), горизонтальный перенос длинного текста на пустые соседние ячейки справа (apply_horizontal_overflow) и двухрежимная вставка prepare_paste_mode(smart|plain) + finish_paste_restore без перезаписи системного буфера обмена"
+      - "Slint UI (theme.slint, app_prefs_state.slint, tables_state.slint, tables_toolbar.slint, tables_grid.slint, note_text_area.slint, note_editor.slint, note_preview.slint, note_card.slint, notes_view.slint, settings_typography_card.slint, settings_general.slint, settings_view.slint): выбор шрифтов Заметок и Таблиц (Consolas, Cascadia Mono, Segoe UI, Calibri, Georgia, Courier New, Arial, Системный), тумблеры Сетка / Чёрный (#000000) / Перенос на соседей, межстрочный интервал 100..170% и переключаемый Чистый вид (Joplin), а также два пункта ПКМ («Вставить (Markdown)» и «Вставить как обычный текст») в NoteTextArea"
+
 next_step:
   id: ci_build_and_release_084
   title: "Сборка и проверка AsrQ v0.8.4 через GitHub Actions"
   tasks:
     - "Запушить изменения v0.8.4 и проверить сборку Windows .exe, Android .apk и macOS .zip вместе с тестами всех крейтов (включая voicenote-app) в GitHub Actions"
-    - "Проверить на тестовом файле вставку HTML/Markdown через Ctrl+V и Ctrl+Shift+V, отображение таблиц/списков/callouts во всех 3 движках предпросмотра (Comrak, pulldown-cmark, Встроенный) и импорт .md через кнопку, Настройки, Ctrl+K и Drag & Drop"
+    - "Проверить на реальном .xlsx (umya) отсутствие паразитного подчёркивания, тумблеры Таблиц (Шрифт, Сетка, Чёрный, выход текста на соседние ячейки), настройки Заметок (Шрифт, интервал, Чистый вид Joplin) и оба режима вставки ПКМ/хоткеями с сохранением исходного буфера обмена"
 
 verification_notes:
-  - "Все этапы по Шаг 50 (v0.8.4) реализованы и синхронизированы между Core, Infra, Platform, App, UI, Android, CI и 5 документами."
-  - "Все исходные файлы (.rs, .slint, .kt) проверены на лимит <= 500 строк (AGENTS.md), 0 заглушек todo!/unimplemented!, точное совпадение Slint-коллбэков и реэкспортов."
+  - "Все этапы по Шаг 51 (v0.8.4) реализованы и синхронизированы между Core, Infra, Platform, App, UI и документацией."
+  - "Все изменённые и созданные исходные файлы (.rs, .slint) проверены через wc -l (максимум 491 строка в config.rs — строго <= 500 по AGENTS.md), 0 заглушек todo!/unimplemented!, 0 устаревших ссылок prepare-smart-paste."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc, Android NDK и macOS SDK; компиляция и прогон Rust-тестов выполняются в GitHub Actions ([ENV-001])."

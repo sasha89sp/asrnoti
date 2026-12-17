@@ -6,6 +6,7 @@ import { SegmentedBar, SegmentedBtn, ToggleSwitch } from "form_controls.slint";
 import { SettingsNotificationsCard } from "settings_notifications.slint";
 import { SettingsWorkspaceCard } from "settings_workspace_card.slint";
 import { SettingsEnginesCard } from "settings_engines_card.slint";
+import { SettingsTypographyCard } from "settings_typography_card.slint";
 import { SettingsDivider, SettingsSectionHeader } from "settings_ui_kit.slint";
 
 /// Focused Appearance & Workspace (`section == "appearance"`) and
@@ -128,6 +129,7 @@ export component SettingsGeneralPane inherits VerticalLayout {
             }
         }
 
+        SettingsTypographyCard {}
         SettingsWorkspaceCard {}
         SettingsEnginesCard {}
     }

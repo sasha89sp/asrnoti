@@ -446,6 +446,8 @@ pub struct AppConfig {
     pub engines: crate::engine_config::EnginesConfig,
     #[serde(default)]
     pub ai_coding: CodingWorkspaceConfig,
+    #[serde(default)]
+    pub display: crate::display_prefs::DisplayPrefs,
 }
 
 impl Default for AppConfig {
@@ -483,6 +485,7 @@ impl Default for AppConfig {
             last_installed_update_id: String::new(),
             engines: crate::engine_config::EnginesConfig::default(),
             ai_coding: CodingWorkspaceConfig::default(),
+            display: crate::display_prefs::DisplayPrefs::default(),
         }
     }
 }

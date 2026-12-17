@@ -55,6 +55,8 @@ export struct TableCellUiItem {
     wrap: bool,
     border-mode: string,
     is-merge-continuation: bool,
+    overflow-w-px: int,
+    overflow-covered: bool,
 }
 
 export struct TableRowUiItem {
@@ -184,6 +186,11 @@ export global TablesState {
     // Smart AutoSum pick-target-cell mode
     in-out property <bool> autosum-pick-mode: false;
     in-out property <string> autosum-pick-formula: "";
+    in-out property <string> font-family: "";
+    in-out property <string> font-label: "Системный";
+    in-out property <bool> show-grid: true;
+    in-out property <bool> pure-black-bg: false;
+    in-out property <bool> text-overflow: true;
 
     callback toggle-selection-mode();
     callback toggle-workbook-checked(string);
@@ -294,4 +301,8 @@ export global TablesState {
     callback open-row-attachments(int);
     callback create-task-from-row(int);
     callback open-ai-for-tables();
+    callback toggle-show-grid();
+    callback toggle-pure-black-bg();
+    callback toggle-text-overflow();
+    callback cycle-font-family();
 }

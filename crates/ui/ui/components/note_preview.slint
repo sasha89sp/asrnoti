@@ -16,6 +16,7 @@ component RichBlockText inherits VerticalLayout {
 
     if root.spans.length == 0 : Text {
         text: root.fallback-text;
+        font-family: Theme.notes-font-family;
         font-size: root.font-size;
         font-weight: root.base-weight;
         color: root.text-color;
@@ -24,6 +25,7 @@ component RichBlockText inherits VerticalLayout {
 
     if root.spans.length == 1 && !root.spans[0].underline && !root.spans[0].strike && !root.spans[0].is_code : Text {
         text: root.spans[0].text;
+        font-family: Theme.notes-font-family;
         font-size: root.font-size;
         font-weight: root.spans[0].bold ? 700 : root.base-weight;
         font-italic: root.spans[0].italic;
@@ -36,6 +38,7 @@ component RichBlockText inherits VerticalLayout {
         single-t := Text {
             width: parent.width;
             text: root.spans[0].text;
+            font-family: Theme.notes-font-family;
             font-size: root.font-size;
             font-weight: root.spans[0].bold ? 700 : root.base-weight;
             font-italic: root.spans[0].italic;
@@ -51,7 +54,7 @@ component RichBlockText inherits VerticalLayout {
     }
 
     if root.spans.length > 1 || (root.spans.length == 1 && root.spans[0].is_code) : VerticalLayout {
-        spacing: 2px;
+        spacing: (2.0 + (Theme.notes-line-height - 1.0) * 8.0) * 1px;
 
         for ln in root.wrapped-lines : HorizontalLayout {
             alignment: start;
@@ -88,6 +91,7 @@ component RichBlockText inherits VerticalLayout {
 
                     sp-t := Text {
                         text: sp.text;
+                        font-family: Theme.notes-font-family;
                         font-size: root.font-size;
                         font-weight: sp.bold ? 700 : root.base-weight;
                         font-italic: sp.italic;
@@ -113,9 +117,9 @@ export component NotePreviewPane inherits Rectangle {
     callback open-internal-link(string);
     callback request-edit();
 
-    background: Theme.bg-input;
-    border-radius: Theme.radius-sm;
-    border-width: 1px;
+    background: Theme.notes-clean-mode ? Theme.bg-panel : Theme.bg-input;
+    border-radius: Theme.notes-clean-mode ? 0px : Theme.radius-sm;
+    border-width: Theme.notes-clean-mode ? 0px : 1px;
     border-color: Theme.border;
     clip: true;
 
@@ -143,10 +147,13 @@ export component NotePreviewPane inherits Rectangle {
             }
 
             content-col := VerticalLayout {
-                x: 0px; y: 0px; width: parent.width; padding: 12px; alignment: start; spacing: 7px;
+                x: 0px; y: 0px; width: parent.width;
+                padding: Theme.notes-clean-mode ? 18px : 12px;
+                alignment: start;
+                spacing: (6.0 * Theme.notes-line-height) * 1px;
 
                 if root.blocks.length == 0 : Text {
-                    text: root.fallback-body; font-size: Theme.editor-font-size; color: Theme.text; wrap: word-wrap;
+                    text: root.fallback-body; font-family: Theme.notes-font-family; font-size: Theme.editor-font-size; color: Theme.text; wrap: word-wrap;
                 }
 
                 for blk in root.blocks : VerticalLayout {
@@ -309,6 +316,7 @@ export component NotePreviewPane inherits Rectangle {
                                 cell-t := Text {
                                     width: parent.width;
                                     text: cell.text;
+                                    font-family: Theme.notes-font-family;
                                     font-size: max(10.5px, Theme.editor-font-size - 0.5px);
                                     font-weight: (blk.kind == "table_hdr" || (cell.spans.length > 0 && cell.spans[0].bold)) ? 700 : 400;
                                     font-italic: cell.spans.length > 0 && cell.spans[0].italic;
@@ -322,6 +330,7 @@ export component NotePreviewPane inherits Rectangle {
                             padding-left: 8px; padding-right: 8px; padding-top: 4px; padding-bottom: 4px;
                             Text {
                                 horizontal-stretch: 1; text: blk.text;
+                                font-family: Theme.notes-font-family;
                                 font-size: max(10.5px, Theme.editor-font-size - 0.5px);
                                 font-weight: blk.kind == "table_hdr" ? 700 : 400;
                                 color: Theme.text; wrap: word-wrap;

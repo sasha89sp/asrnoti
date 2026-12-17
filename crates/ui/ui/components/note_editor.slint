@@ -130,8 +130,8 @@ export component NoteEditorPane inherits Rectangle {
         editor-input.apply-selection(sel-start, sel-end);
     }
 
-    background: Theme.bg-card;
-    border-radius: Theme.radius-md;
+    background: Theme.notes-clean-mode ? Theme.bg-panel : Theme.bg-card;
+    border-radius: Theme.notes-clean-mode ? Theme.radius-sm : Theme.radius-md;
     border-width: 1px;
     border-color: Theme.border;
     clip: true;
@@ -146,8 +146,8 @@ export component NoteEditorPane inherits Rectangle {
         }
         VerticalLayout {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
-            padding: 10px;
-            spacing: 7px;
+            padding: Theme.notes-clean-mode ? 14px : 10px;
+            spacing: Theme.notes-clean-mode ? 8px : 7px;
 
         HorizontalLayout {
             spacing: 6px;
@@ -339,10 +339,11 @@ export component NoteEditorPane inherits Rectangle {
             undo-edit => { root.undo-edit(); }
             redo-edit => { root.redo-edit(); }
             paste-text => {
-                if !AppPrefsState.prepare-smart-paste() {
+                if !AppPrefsState.prepare-paste-mode("smart") {
                     if root.editor-view-mode == "preview" { root.set-view-mode("edit"); }
                     editor-input.paste();
                     root.body-edited(editor-input.text);
+                    AppPrefsState.finish-paste-restore();
                 }
             }
             apply-md(a) => {

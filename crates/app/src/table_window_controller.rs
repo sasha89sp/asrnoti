@@ -90,5 +90,6 @@ pub fn sync_detached_table_window(state: &AppState, win: &DetachedTableWindow) {
     } else {
         "ru".into()
     });
+    crate::display_prefs_controller::project_display_prefs_to_detached(state, win);
     project_tables_to_global(state, &win.global::<TablesState>());
 }

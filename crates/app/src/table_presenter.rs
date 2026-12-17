@@ -281,6 +281,11 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
     ts.set_voice_target_ref(tbl.voice_target_cell.as_ref().map(|(_, _, r, c)| format_cell_ref(*r, *c)).unwrap_or_default().into());
     ts.set_selection_mode(tbl.selection_mode);
     ts.set_checked_tables_count(tbl.checked_tables_count() as i32);
+    crate::display_prefs_controller::project_table_display_to_global(
+        state,
+        ts,
+        state.config.language == voicenote_core::Language::En,
+    );
 
     let recent_swatches: Vec<ColorSwatchItem> = tbl.view_memory.recent_colors.iter().filter_map(|hex| {
         parse_hex_slint_color(hex).map(|c| ColorSwatchItem { hex: hex.clone().into(), swatch_color: c })
@@ -446,8 +451,14 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
                 align: align_str.into(), wrap: style.map(|s| s.wrap).unwrap_or(false),
                 border_mode: style.map(|s| s.border.as_str()).unwrap_or("none").into(),
                 is_merge_continuation: is_merge_cont,
+                overflow_w_px: cell_w,
+                overflow_covered: false,
             });
         }
+        crate::table_presenter_overflow::apply_horizontal_overflow(
+            &mut cell_items,
+            state.config.display.tables_text_overflow,
+        );
         cur_y_px += row_h;
         row_items.push(TableRowUiItem {
             row: r as i32, row_label: format!("{}", r + 1).into(), height_px: row_h,

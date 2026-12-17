@@ -1,0 +1,149 @@
+import { Theme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
+import { AppPrefsState } from "../app_prefs_state.slint";
+import { FluentButton } from "widgets.slint";
+import { SegmentedBar, SegmentedBtn, ToggleSwitch } from "form_controls.slint";
+import { SettingsDivider } from "settings_ui_kit.slint";
+
+/// Modular Settings card for Notes (Joplin-style font, line-height, clean view)
+/// and Tables (LibreOffice Calc-style font, gridlines, pure-black dark canvas, text overflow).
+export component SettingsTypographyCard inherits Rectangle {
+    background: Theme.bg-card;
+    border-radius: Theme.radius-md;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        Text {
+            text: I18n.en ? "Notes & Tables Ergonomics (Joplin / Calc)" : "Шрифты и вид заметок / таблиц (Joplin / Calc)";
+            font-size: 13px;
+            font-weight: 600;
+            color: Theme.text;
+        }
+        SettingsDivider {}
+
+        // --- Notes section (Joplin familiarity) ---
+        Text {
+            text: I18n.en ? "Notes font family" : "Шрифт текста заметок";
+            font-size: 12px;
+            color: Theme.text-muted;
+        }
+        notes-font-flick := Flickable {
+            height: 28px;
+            content-width: max(self.width, nf-row.preferred-width);
+            content-height: self.height;
+            nf-row := HorizontalLayout {
+                x: 0px; y: 0px; width: notes-font-flick.content-width; height: 28px;
+                spacing: 5px; alignment: start;
+                FluentButton { label: I18n.en ? "System" : "Системный"; compact: true; active: AppPrefsState.notes-font-family == ""; clicked => { AppPrefsState.set-notes-font-family(""); } }
+                FluentButton { label: "Segoe UI"; compact: true; active: AppPrefsState.notes-font-family == "Segoe UI"; clicked => { AppPrefsState.set-notes-font-family("Segoe UI"); } }
+                FluentButton { label: "Calibri"; compact: true; active: AppPrefsState.notes-font-family == "Calibri"; clicked => { AppPrefsState.set-notes-font-family("Calibri"); } }
+                FluentButton { label: "Georgia"; compact: true; active: AppPrefsState.notes-font-family == "Georgia"; clicked => { AppPrefsState.set-notes-font-family("Georgia"); } }
+                FluentButton { label: "Consolas"; compact: true; active: AppPrefsState.notes-font-family == "Consolas"; clicked => { AppPrefsState.set-notes-font-family("Consolas"); } }
+                FluentButton { label: "Cascadia Mono"; compact: true; active: AppPrefsState.notes-font-family == "Cascadia Mono"; clicked => { AppPrefsState.set-notes-font-family("Cascadia Mono"); } }
+                FluentButton { label: "Arial"; compact: true; active: AppPrefsState.notes-font-family == "Arial"; clicked => { AppPrefsState.set-notes-font-family("Arial"); } }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: I18n.en ? "Line & paragraph spacing" : "Межстрочный интервал и отступы (просмотр)";
+                font-size: 12px;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            SegmentedBar {
+                SegmentedBtn { label: "100%"; active: AppPrefsState.notes-line-height-pct <= 105; accent-active: true; clicked => { AppPrefsState.set-notes-line-height-pct(100); } }
+                SegmentedBtn { label: "120%"; active: AppPrefsState.notes-line-height-pct > 105 && AppPrefsState.notes-line-height-pct <= 132; accent-active: true; clicked => { AppPrefsState.set-notes-line-height-pct(120); } }
+                SegmentedBtn { label: "145%"; active: AppPrefsState.notes-line-height-pct > 132 && AppPrefsState.notes-line-height-pct <= 158; accent-active: true; clicked => { AppPrefsState.set-notes-line-height-pct(145); } }
+                SegmentedBtn { label: "170%"; active: AppPrefsState.notes-line-height-pct > 158; accent-active: true; clicked => { AppPrefsState.set-notes-line-height-pct(170); } }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: I18n.en ? "Notes layout style" : "Оформление заметок и списка";
+                font-size: 12px;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            SegmentedBar {
+                SegmentedBtn { label: I18n.en ? "Classic" : "Обычный"; active: !AppPrefsState.notes-clean-mode; accent-active: true; clicked => { AppPrefsState.set-notes-clean-mode(false); } }
+                SegmentedBtn { label: I18n.en ? "Clean (Joplin)" : "Чистый (Joplin)"; active: AppPrefsState.notes-clean-mode; accent-active: true; clicked => { AppPrefsState.set-notes-clean-mode(true); } }
+            }
+        }
+
+        SettingsDivider {}
+
+        // --- Tables section (LibreOffice Calc familiarity) ---
+        Text {
+            text: I18n.en ? "Tables font family (Calc)" : "Шрифт таблиц (как в LibreOffice Calc)";
+            font-size: 12px;
+            color: Theme.text-muted;
+        }
+        tables-font-flick := Flickable {
+            height: 28px;
+            content-width: max(self.width, tf-row.preferred-width);
+            content-height: self.height;
+            tf-row := HorizontalLayout {
+                x: 0px; y: 0px; width: tables-font-flick.content-width; height: 28px;
+                spacing: 5px; alignment: start;
+                FluentButton { label: I18n.en ? "System" : "Системный"; compact: true; active: AppPrefsState.tables-font-family == ""; clicked => { AppPrefsState.set-tables-font-family(""); } }
+                FluentButton { label: "Consolas"; compact: true; active: AppPrefsState.tables-font-family == "Consolas"; clicked => { AppPrefsState.set-tables-font-family("Consolas"); } }
+                FluentButton { label: "Cascadia Mono"; compact: true; active: AppPrefsState.tables-font-family == "Cascadia Mono"; clicked => { AppPrefsState.set-tables-font-family("Cascadia Mono"); } }
+                FluentButton { label: "Courier New"; compact: true; active: AppPrefsState.tables-font-family == "Courier New"; clicked => { AppPrefsState.set-tables-font-family("Courier New"); } }
+                FluentButton { label: "Segoe UI"; compact: true; active: AppPrefsState.tables-font-family == "Segoe UI"; clicked => { AppPrefsState.set-tables-font-family("Segoe UI"); } }
+                FluentButton { label: "Calibri"; compact: true; active: AppPrefsState.tables-font-family == "Calibri"; clicked => { AppPrefsState.set-tables-font-family("Calibri"); } }
+                FluentButton { label: "Arial"; compact: true; active: AppPrefsState.tables-font-family == "Arial"; clicked => { AppPrefsState.set-tables-font-family("Arial"); } }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: I18n.en ? "Show internal cell gridlines" : "Показывать внутреннюю сетку в таблицах";
+                font-size: 12px;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            ToggleSwitch { checked: AppPrefsState.tables-show-grid; toggled => { AppPrefsState.set-tables-show-grid(!AppPrefsState.tables-show-grid); } }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: I18n.en ? "Deep black table background in dark theme" : "Глубокий чёрный фон таблиц в тёмной теме (#000000)";
+                font-size: 12px;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            ToggleSwitch { checked: AppPrefsState.tables-pure-black-bg; toggled => { AppPrefsState.set-tables-pure-black-bg(!AppPrefsState.tables-pure-black-bg); } }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: I18n.en ? "Allow long cell text to overflow into empty cells on the right" : "Выход длинного текста на пустые соседние ячейки справа";
+                font-size: 12px;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            ToggleSwitch { checked: AppPrefsState.tables-text-overflow; toggled => { AppPrefsState.set-tables-text-overflow(!AppPrefsState.tables-text-overflow); } }
+        }
+    }
+}

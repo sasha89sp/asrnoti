@@ -219,6 +219,7 @@ pub fn bind_app_prefs_callbacks(ui: &MainWindow, state: &Arc<Mutex<AppState>>) {
     });
 
     crate::engine_popover_controller::bind_engine_popover_callbacks(ui, state);
+    crate::display_prefs_controller::bind_display_prefs_callbacks(ui, state);
 }
 
 /// Joplin-style version history snapshot: captures a full note snapshot every 10 minutes

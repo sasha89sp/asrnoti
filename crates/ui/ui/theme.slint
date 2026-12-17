@@ -7,6 +7,11 @@ export global Theme {
     in-out property <bool> has-windows-ops: true;
     in-out property <bool> has-android-ops: false;
     in-out property <length> editor-font-size: 12.5px;
+    in-out property <string> notes-font-family: "";
+    in-out property <float> notes-line-height: 1.2;
+    in-out property <bool> notes-clean-mode: false;
+    in-out property <string> tables-font-family: "";
+    in-out property <bool> tables-pure-black: false;
 
     // Configurable interactive accent color (default Fluent Blue #2563eb)
     in-out property <color> accent: #2563eb;
@@ -18,6 +23,8 @@ export global Theme {
     out property <color> bg-card: is-dark ? #1c1c20 : #ffffff;
     out property <color> bg-hover: is-dark ? #26262c : #f1f1f4;
     out property <color> bg-input: is-dark ? #121215 : #f3f3f6;
+    out property <color> bg-table-canvas: (is-dark && tables-pure-black) ? #000000 : bg-card;
+    out property <color> bg-table-header: (is-dark && tables-pure-black) ? #0c0c0e : bg-panel;
 
     out property <color> border: is-dark ? #28282e : #e2e2e8;
     out property <color> border-strong: is-dark ? #3c3c44 : #d1d1da;

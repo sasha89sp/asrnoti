@@ -33,6 +33,13 @@ export global AppPrefsState {
     in-out property <string> markdown-engine-key: "comrak";
     in-out property <string> formula-engine-key: "builtin";
     in-out property <string> excel-import-engine-key: "fast";
+    in-out property <string> notes-font-family: "";
+    in-out property <int> notes-line-height-pct: 120;
+    in-out property <bool> notes-clean-mode: false;
+    in-out property <string> tables-font-family: "";
+    in-out property <bool> tables-show-grid: true;
+    in-out property <bool> tables-pure-black-bg: false;
+    in-out property <bool> tables-text-overflow: true;
 
     callback set-show-tasks-in-all-notes(bool);
     callback set-show-tasks-in-notebooks(bool);
@@ -50,8 +57,16 @@ export global AppPrefsState {
     pure callback settings-search-match(string, string) -> bool;
     callback export-note-pdf();
     callback try-paste-clipboard-image() -> bool;
-    callback prepare-smart-paste() -> bool;
+    callback prepare-paste-mode(string) -> bool;
+    callback finish-paste-restore();
     callback set-markdown-engine(string);
     callback set-formula-engine(string);
     callback set-excel-import-engine(string);
+    callback set-notes-font-family(string);
+    callback set-notes-line-height-pct(int);
+    callback set-notes-clean-mode(bool);
+    callback set-tables-font-family(string);
+    callback set-tables-show-grid(bool);
+    callback set-tables-pure-black-bg(bool);
+    callback set-tables-text-overflow(bool);
 }

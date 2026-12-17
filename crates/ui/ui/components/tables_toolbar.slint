@@ -299,6 +299,10 @@ export component TablesToolbar inherits Rectangle {
             FluentButton { has-icon: true; icon: @image-url("../icons/freeze.svg"); compact: true; active: TablesState.freeze-header; tooltip: I18nTables.freeze-panes; clicked => { TablesState.toggle-freeze-header(); } }
             FluentButton { has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; active: TablesState.formula-protection; tooltip: I18nTables.formula-lock; clicked => { TablesState.toggle-formula-protection(); } }
             FluentButton { has-icon: true; icon: @image-url("../icons/search.svg"); compact: true; active: TablesState.find-replace-open; tooltip: I18nTables.find-replace; clicked => { TablesState.find-replace-open = !TablesState.find-replace-open; } }
+            ToolbarDivider {}
+            FluentButton { label: TablesState.font-label; compact: true; active: TablesState.font-family != ""; tooltip: "Шрифт таблицы (нажмите для смены: Consolas, Cascadia Mono, Segoe UI…)"; clicked => { TablesState.cycle-font-family(); } }
+            FluentButton { label: "Сетка"; compact: true; active: TablesState.show-grid; tooltip: "Показать / скрыть линии сетки"; clicked => { TablesState.toggle-show-grid(); } }
+            if Theme.is-dark : FluentButton { label: "Чёрный"; compact: true; active: TablesState.pure-black-bg; tooltip: "Глубокий чёрный фон как в LibreOffice Calc"; clicked => { TablesState.toggle-pure-black-bg(); } }
             }
         }
 

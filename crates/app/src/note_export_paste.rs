@@ -8,7 +8,8 @@ use slint::Weak;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use voicenote_core::{
-    generate_joplin_id, html_to_markdown, is_rich_html_worth_converting, Resource,
+    generate_joplin_id, html_to_markdown, html_to_plain_text, is_rich_html_worth_converting,
+    strip_markdown_to_plain_text, Resource,
 };
 use voicenote_infra::{export_note_to_pdf, write_atomic};
 use voicenote_platform::{
@@ -17,29 +18,70 @@ use voicenote_platform::{
 };
 use voicenote_ui::MainWindow;
 
-/// Prepares note clipboard paste: returns `true` if a clipboard image was attached
-/// (so text paste should be skipped), or converts `CF_HTML` to clean Markdown in the
-/// clipboard and returns `false` so `TextInput.paste()` inserts it at the exact cursor.
-pub fn prepare_smart_paste(
+/// Prepares note clipboard paste without permanently clobbering the OS clipboard:
+/// - `mode == "smart"`: attaches clipboard image (`true` -> skip `inp.paste()`), or converts
+///   `CF_HTML` to clean GFM Markdown temporarily in clipboard.
+/// - `mode == "plain"`: strips HTML and Markdown syntax down to bare readable text + punctuation.
+/// Call `finish_paste_restore` immediately after `TextInput.paste()` to restore the original clipboard.
+pub fn prepare_paste_mode(
     state: &Arc<Mutex<AppState>>,
     weak: &Weak<MainWindow>,
+    mode: &str,
 ) -> bool {
-    if try_paste_clipboard_image(state, weak) {
+    if mode != "plain" && try_paste_clipboard_image(state, weak) {
         return true;
     }
     let payload = read_rich_clipboard_payload();
-    if let Some(html) = payload.html.as_deref() {
+    let replacement = if mode == "plain" {
+        let stripped = if let Some(raw_txt) = payload.text.as_deref().filter(|t| !t.trim().is_empty()) {
+            strip_markdown_to_plain_text(raw_txt)
+        } else if let Some(html) = payload.html.as_deref() {
+            html_to_plain_text(html)
+        } else {
+            String::new()
+        };
+        if !stripped.is_empty() && Some(stripped.as_str()) != payload.text.as_deref() {
+            Some(stripped)
+        } else {
+            None
+        }
+    } else if let Some(html) = payload.html.as_deref() {
         if is_rich_html_worth_converting(html, payload.text.as_deref()) {
             let md = html_to_markdown(html);
             if !md.trim().is_empty() && Some(md.as_str()) != payload.text.as_deref() {
-                let _ = copy_text_to_clipboard(&md);
-                if let Ok(mut s) = state.lock() {
-                    s.last_undo_snapshot_at = None;
-                }
+                Some(md)
+            } else {
+                None
             }
+        } else {
+            None
         }
+    } else {
+        None
+    };
+
+    if let Some(next_text) = replacement {
+        let orig = payload.text.unwrap_or_default();
+        if let Ok(mut s) = state.lock() {
+            s.saved_clipboard_before_md = Some(orig);
+            s.last_undo_snapshot_at = None;
+        }
+        let _ = copy_text_to_clipboard(&next_text);
+    } else if let Ok(mut s) = state.lock() {
+        s.saved_clipboard_before_md = None;
     }
     false
+}
+
+/// Restores the original clipboard text if `prepare_paste_mode` replaced it temporarily.
+pub fn finish_paste_restore(state: &Arc<Mutex<AppState>>) {
+    let orig = state
+        .lock()
+        .ok()
+        .and_then(|mut s| s.saved_clipboard_before_md.take());
+    if let Some(prev) = orig {
+        let _ = copy_text_to_clipboard(&prev);
+    }
 }
 
 /// Checks the OS clipboard for an image; if present, encrypts and attaches it to the active note

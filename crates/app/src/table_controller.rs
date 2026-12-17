@@ -262,6 +262,7 @@ pub fn bind_table_callbacks_on_global(
     crate::table_resize_controller::bind_table_resize_cbs(ts, state, weak);
     crate::table_io_controller::bind_table_io_and_links(ts, state, weak);
     crate::table_workbook_ops::bind_workbook_menu_cbs(ts, state, weak);
+    crate::display_prefs_controller::bind_table_display_callbacks_on_global(ts, state, weak);
 }
 
 fn bind_workbook_and_sheet_cbs(

@@ -2,6 +2,7 @@ use crate::config::{
     AppConfig, AudioPolicyConfig, EditorFontSize, GeminiConfig, JoplinImportStrategy, Language,
     NotificationConfig, ThemeMode,
 };
+use crate::display_prefs::DisplayPrefs;
 use crate::engine_config::EnginesConfig;
 use crate::local_llm_config::LocalLlmUsageMode;
 use serde::{Deserialize, Serialize};
@@ -57,6 +58,8 @@ pub struct PortableSyncConfig {
     pub github_update_include_prereleases: bool,
     #[serde(default)]
     pub engines: EnginesConfig,
+    #[serde(default)]
+    pub display: DisplayPrefs,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,6 +106,7 @@ impl AppConfig {
             github_update_repo: self.github_update_repo.clone(),
             github_update_include_prereleases: self.github_update_include_prereleases,
             engines: self.engines,
+            display: self.display.clone(),
         }
     }
 
@@ -137,6 +141,7 @@ impl AppConfig {
         self.github_update_repo = remote.github_update_repo.clone();
         self.github_update_include_prereleases = remote.github_update_include_prereleases;
         self.engines = remote.engines;
+        self.display = remote.display.clone();
     }
 }
 

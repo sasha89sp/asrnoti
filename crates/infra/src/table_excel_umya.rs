@@ -205,8 +205,8 @@ fn extract_cell_style(st: &umya_spreadsheet::Style) -> CellStyle {
         out.bold = *font.get_bold();
         out.italic = *font.get_italic();
         out.strike = *font.get_strikethrough();
-        let ul = font.get_underline();
-        out.underline = !ul.is_empty() && !ul.eq_ignore_ascii_case("none");
+        let ul = font.get_underline().trim().to_ascii_lowercase();
+        out.underline = is_explicit_underline(&ul);
         let sz = *font.get_size();
         if sz >= 7.0 && sz <= 36.0 && (sz - 11.0).abs() > 0.4 {
             out.font_size = sz.round().clamp(8.0, 32.0) as u8;
@@ -240,6 +240,13 @@ fn extract_cell_style(st: &umya_spreadsheet::Style) -> CellStyle {
     }
 
     out
+}
+
+fn is_explicit_underline(val: &str) -> bool {
+    matches!(
+        val.trim().to_ascii_lowercase().as_str(),
+        "single" | "double" | "singleaccounting" | "doubleaccounting" | "true" | "1"
+    )
 }
 
 fn has_border_style(s: &str) -> bool {
@@ -289,5 +296,10 @@ mod tests {
             parse_merge_range_str("A1:C3"),
             Some(SheetMergeRange { r1: 0, c1: 0, r2: 2, c2: 2 })
         );
+        assert!(!is_explicit_underline("none"));
+        assert!(!is_explicit_underline("false"));
+        assert!(!is_explicit_underline("0"));
+        assert!(is_explicit_underline("single"));
+        assert!(is_explicit_underline("Double"));
     }
 }
