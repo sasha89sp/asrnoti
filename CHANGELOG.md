@@ -4,10 +4,12 @@
 Этот файл вшивается в нативный бинарник на этапе компиляции и отображается в «Настройки → Диагностика».
 
 ## [0.8.4] - 2026-12-17
-### Улучшено и исправлено (Параллельные тесты и сборка CI для всех платформ + фикс теста `markdown_import`)
+### Улучшено и исправлено (Параллельные тесты CI, фикс `markdown_import` и зависания самообновления Windows)
+- **Устранено зависание при самообновлении на Windows**:
+  - Исправлен взаимный дедлок `Mutex<AppState>` в `finish_apply_verified_update` (`crates/app/src/update_worker.rs`): вызов `w.invoke_capture_editor_view()` (который синхронно запускает `begin-md-selection-capture` и `save-editor-view-state` с повторным захватом `state.lock()`) и остановка аудиозаписи вынесены из-под блокировки `state.lock()`; добавлено ожидание чистого выхода цикла событий Slint (`is_event_loop_exited()` в `crates/app/src/lib.rs`) перед резервным `process::exit(0)`, корректное закрытие иконки трея из его потока (`windows_tray.rs`), `read_timeout(30s)` при скачивании релиза (`self_update.rs`) и скрытие кнопки «Обновить» во время фаз проверки/установки (`settings_about_card.slint`).
 - **Параллельные тесты и сборка по всем платформам в GitHub Actions**:
   - Сборка и прогон тестов вынесены в переиспользуемые конвейеры (`ci-windows.yml`, `ci-android.yml`, `ci-macos.yml` и `build-windows.yml`), чтобы `test-windows` / `build-windows-x64`, `test-android` / `build-android-arm64` и `test-macos` / `build-macos-arm64` запускались **одновременно и параллельно** без последовательной задержки и с независимыми кэшами `rust-cache`; релиз `build-android.yml` публикует бинарник платформы только при успехе и её тестов, и её сборки.
-- **Исправлен тест `markdown_import::tests::imports_multiple_markdown_files_into_store`**: фильтрация импортированных заметок в тесте привязана к целевому `notebook_id` (ранее `assert_eq!(notes.len(), 2)` учитывал 4 стартовые демо-заметки `SqliteNoteStore::open_in_memory()`, возвращая `6`).
+- **Исправлен тест `markdown_import::tests::imports_multiple_markdown_files_into_store`**: фильтрация импортированных заметок в тесте переведена на `n.folder_id == nb_id` (ранее `assert_eq!(notes.len(), 2)` учитывал 4 стартовые демо-заметки `SqliteNoteStore::open_in_memory()`, возвращая `6`, а затем падало из-за поля `notebook_id`).
 
 ### Добавлено и исправлено (Эргономика LibreOffice Calc и Joplin, двухрежимная вставка в ПКМ и фикс подчёркивания Excel)
 - **Таблицы — привычный вид как в LibreOffice Calc**:

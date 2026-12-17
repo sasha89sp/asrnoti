@@ -82,6 +82,12 @@ use voicenote_platform::{
 };
 use voicenote_ui::MainWindow;
 
+static EVENT_LOOP_EXITED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn is_event_loop_exited() -> bool {
+    EVENT_LOOP_EXITED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 #[cfg(target_os = "android")]
 fn boot_stage(msg: &str) {
     android_boot::record_android_boot_stage(msg);
@@ -255,6 +261,7 @@ pub fn run_app(
         }
         let res = slint::run_event_loop_until_quit();
         voicenote_infra::shutdown_local_llm_server();
+        EVENT_LOOP_EXITED.store(true, std::sync::atomic::Ordering::SeqCst);
         res
     } else {
         boot_stage("boot: entering Slint Android window.run()");

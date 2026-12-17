@@ -72,7 +72,7 @@ export component SettingsAboutCard inherits Rectangle {
                     compact: true;
                     clicked => { if !AppUpdateState.busy { AppUpdateState.check-updates(); } }
                 }
-                if AppUpdateState.has-update && AppUpdateState.phase != "downloading" : FluentButton {
+                if AppUpdateState.has-update && AppUpdateState.phase != "downloading" && AppUpdateState.phase != "verifying" && AppUpdateState.phase != "applying" : FluentButton {
                     label: AppUpdateState.is-en
                         ? "Update to " + AppUpdateState.latest-version
                         : "Обновить до " + AppUpdateState.latest-version;

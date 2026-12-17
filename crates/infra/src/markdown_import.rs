@@ -217,7 +217,7 @@ mod tests {
         let notes: Vec<_> = store
             .list_notes()
             .into_iter()
-            .filter(|n| n.notebook_id == nb_id)
+            .filter(|n| n.folder_id == nb_id)
             .collect();
         assert_eq!(notes.len(), 2);
         assert!(notes.iter().any(|n| n.title == "Первая" && n.body_smart.contains("Контент 1")));

@@ -26,11 +26,6 @@ pub fn shutdown_windows_tray() {
         if raw_hwnd != 0 {
             let hwnd = raw_hwnd as HWND;
             unsafe {
-                let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
-                nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
-                nid.hWnd = hwnd;
-                nid.uID = 1;
-                Shell_NotifyIconW(NIM_DELETE, &nid);
                 PostMessageW(hwnd, WM_USER + WM_TRAY_SHUTDOWN_OFFSET, 0, 0);
             }
             for _ in 0..25 {
@@ -38,6 +33,15 @@ pub fn shutdown_windows_tray() {
                     break;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            if TRAY_ALIVE.load(Ordering::SeqCst) {
+                unsafe {
+                    let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
+                    nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
+                    nid.hWnd = hwnd;
+                    nid.uID = 1;
+                    Shell_NotifyIconW(NIM_DELETE, &nid);
+                }
             }
         }
     }

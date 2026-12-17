@@ -224,6 +224,13 @@ pub(crate) fn finish_apply_verified_update(
     state: &Arc<Mutex<AppState>>,
     weak: &Weak<MainWindow>,
 ) {
+    // Must run outside `state.lock()`: `capture-editor-view` synchronously invokes
+    // `begin-md-selection-capture` / `save-editor-view-state`, both of which lock `AppState`.
+    if let Some(w) = weak.upgrade() {
+        w.invoke_capture_editor_view();
+    }
+
+    let mut need_stop_capture = false;
     let ok_ui_prep = if let Ok(mut s) = state.lock() {
         s.update.cancel_flag = None;
         s.update.phase = UpdatePhase::Applying;
@@ -231,7 +238,6 @@ pub(crate) fn finish_apply_verified_update(
         s.update.verified_artifact = Some(verified_path.clone());
         s.update.status_text = "Резервная копия и установка обновления…".into();
         if let Some(w) = weak.upgrade() {
-            w.invoke_capture_editor_view();
             crate::appearance_controller::capture_and_save_window_geometry(&w, &mut s);
             project_update_to_ui(&s, &w);
         }
@@ -239,7 +245,7 @@ pub(crate) fn finish_apply_verified_update(
         if s.is_recording {
             s.is_recording = false;
             s.recording_started_at = None;
-            stop_active_capture_on_ui_thread();
+            need_stop_capture = true;
         }
         s.persist_editor_memory();
         crate::widget_controller::capture_widget_geometry(&mut s);
@@ -249,6 +255,10 @@ pub(crate) fn finish_apply_verified_update(
     };
     if !ok_ui_prep {
         return;
+    }
+
+    if need_stop_capture {
+        stop_active_capture_on_ui_thread();
     }
 
     if !cfg!(target_os = "android") {
@@ -343,7 +353,13 @@ pub(crate) fn finish_apply_verified_update(
                 let _ = slint::invoke_from_event_loop(|| {
                     let _ = slint::quit_event_loop();
                 });
-                std::thread::sleep(std::time::Duration::from_millis(250));
+                for _ in 0..75 {
+                    if crate::is_event_loop_exited() {
+                        std::thread::sleep(std::time::Duration::from_millis(120));
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
                 std::process::exit(0);
             }
 

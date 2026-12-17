@@ -87,6 +87,7 @@ fn build_download_client(proxy_url: &str) -> Result<Client, UpdateError> {
     let mut builder = Client::builder()
         .user_agent("AsrQ/0.8 (SelfUpdater)")
         .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(30))
         .tcp_keepalive(Some(Duration::from_secs(15)))
         .timeout(Duration::from_secs(480));
     let trimmed = proxy_url.trim();
