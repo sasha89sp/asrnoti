@@ -199,7 +199,7 @@ pub fn parse_preview_blocks_pulldown(raw: &str) -> Vec<PreviewBlock> {
                     item_task_checked = None;
                     item_emitted_top = false;
                 }
-                TagEnd::Table(_) => table_alignments.clear(),
+                TagEnd::Table => table_alignments.clear(),
                 TagEnd::TableCell => {
                     in_table_cell = false;
                     let mut spans = std::mem::take(&mut cell_spans);
