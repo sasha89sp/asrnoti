@@ -34,11 +34,20 @@ export global AppPrefsState {
     in-out property <string> formula-engine-key: "builtin";
     in-out property <string> excel-import-engine-key: "fast";
     in-out property <string> notes-font-family: "";
+    in-out property <string> notes-font-label: "Системный";
     in-out property <int> notes-line-height-pct: 120;
     in-out property <bool> notes-clean-mode: false;
+    in-out property <string> notes-bg-mode: "grey";
+    in-out property <string> notes-bg-label: "Серый";
+    in-out property <length> notes-font-size: 12.5px;
+    in-out property <string> notes-font-size-label: "12.5";
     in-out property <string> tables-font-family: "";
+    in-out property <string> tables-font-label: "Системный";
     in-out property <bool> tables-show-grid: true;
     in-out property <bool> tables-pure-black-bg: false;
+    in-out property <string> tables-bg-mode: "grey";
+    in-out property <string> tables-bg-label: "Серый";
+    in-out property <int> tables-font-size: 11;
     in-out property <bool> tables-text-overflow: true;
 
     callback set-show-tasks-in-all-notes(bool);
@@ -65,8 +74,14 @@ export global AppPrefsState {
     callback set-notes-font-family(string);
     callback set-notes-line-height-pct(int);
     callback set-notes-clean-mode(bool);
+    callback set-notes-bg-mode(string);
+    callback set-notes-font-size-px(float);
+    callback set-notes-font-size-text(string);
     callback set-tables-font-family(string);
     callback set-tables-show-grid(bool);
     callback set-tables-pure-black-bg(bool);
+    callback set-tables-bg-mode(string);
+    callback set-tables-font-size-pt(int);
+    callback set-tables-font-size-text(string);
     callback set-tables-text-overflow(bool);
 }

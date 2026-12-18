@@ -1,7 +1,9 @@
 import { Theme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
+import { AppPrefsState } from "../app_prefs_state.slint";
 import { FluentButton } from "widgets.slint";
-import { MiniCheckBox, SegmentedBar, SegmentedBtn } from "form_controls.slint";
+import { MiniCheckBox } from "form_controls.slint";
+import { FontDropdownButton, BgDropdownButton, FontSizeDropdownButton } from "appearance_menus.slint";
 
 export component EditorToolbar inherits Rectangle {
     in property <bool> narrow-editor: false;
@@ -59,12 +61,34 @@ export component EditorToolbar inherits Rectangle {
             }
             HorizontalLayout {
                 horizontal-stretch: 0;
-                spacing: 6px;
+                spacing: 4px;
                 alignment: center;
-                SegmentedBar {
-                    SegmentedBtn { label: "S"; active: Theme.editor-font-size == 11px; clicked => { root.set-font-size(11px); } }
-                    SegmentedBtn { label: "M"; active: Theme.editor-font-size == 12.5px; clicked => { root.set-font-size(12.5px); } }
-                    SegmentedBtn { label: "L"; active: Theme.editor-font-size == 14.5px; clicked => { root.set-font-size(14.5px); } }
+
+                FontDropdownButton {
+                    current-family: AppPrefsState.notes-font-family;
+                    current-label: AppPrefsState.notes-font-label;
+                    is-tables: false;
+                    tooltip-text: "Шрифт заметок и задач (Segoe UI, Calibri, Georgia…)";
+                    selected(family) => {
+                        AppPrefsState.set-notes-font-family(family);
+                    }
+                }
+                BgDropdownButton {
+                    current-mode: AppPrefsState.notes-bg-mode;
+                    current-label: AppPrefsState.notes-bg-label;
+                    tooltip-text: "Фон редактора (Чёрный, Серый, Светлый)";
+                    selected(mode) => {
+                        AppPrefsState.set-notes-bg-mode(mode);
+                    }
+                }
+                FontSizeDropdownButton {
+                    current-size-label: AppPrefsState.notes-font-size-label;
+                    unit-label: "px";
+                    is-tables: false;
+                    tooltip-text: "Размер шрифта заметок и задач (выбор из списка или ввод значения)";
+                    selected(val) => {
+                        AppPrefsState.set-notes-font-size-text(val);
+                    }
                 }
                 MiniCheckBox { label: "To-Do"; checked <=> root.selected-is-todo; toggled => { root.toggle-is-todo(root.selected-is-todo); } }
             }
@@ -98,12 +122,33 @@ export component EditorToolbar inherits Rectangle {
                 }
                 HorizontalLayout {
                     horizontal-stretch: 0;
-                    spacing: 6px;
+                    spacing: 4px;
                     alignment: center;
-                    SegmentedBar {
-                        SegmentedBtn { label: "S"; active: Theme.editor-font-size == 11px; clicked => { root.set-font-size(11px); } }
-                        SegmentedBtn { label: "M"; active: Theme.editor-font-size == 12.5px; clicked => { root.set-font-size(12.5px); } }
-                        SegmentedBtn { label: "L"; active: Theme.editor-font-size == 14.5px; clicked => { root.set-font-size(14.5px); } }
+                    FontDropdownButton {
+                        current-family: AppPrefsState.notes-font-family;
+                        current-label: AppPrefsState.notes-font-label;
+                        is-tables: false;
+                        tooltip-text: "Шрифт заметок и задач";
+                        selected(family) => {
+                            AppPrefsState.set-notes-font-family(family);
+                        }
+                    }
+                    BgDropdownButton {
+                        current-mode: AppPrefsState.notes-bg-mode;
+                        current-label: AppPrefsState.notes-bg-label;
+                        tooltip-text: "Фон редактора";
+                        selected(mode) => {
+                            AppPrefsState.set-notes-bg-mode(mode);
+                        }
+                    }
+                    FontSizeDropdownButton {
+                        current-size-label: AppPrefsState.notes-font-size-label;
+                        unit-label: "px";
+                        is-tables: false;
+                        tooltip-text: "Размер шрифта";
+                        selected(val) => {
+                            AppPrefsState.set-notes-font-size-text(val);
+                        }
                     }
                     MiniCheckBox { label: "To-Do"; checked <=> root.selected-is-todo; toggled => { root.toggle-is-todo(root.selected-is-todo); } }
                 }

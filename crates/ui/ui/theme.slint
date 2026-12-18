@@ -10,8 +10,10 @@ export global Theme {
     in-out property <string> notes-font-family: "";
     in-out property <float> notes-line-height: 1.2;
     in-out property <bool> notes-clean-mode: false;
+    in-out property <string> notes-bg-mode: "grey";
     in-out property <string> tables-font-family: "";
     in-out property <bool> tables-pure-black: false;
+    in-out property <string> tables-bg-mode: "grey";
 
     // Configurable interactive accent color (default Fluent Blue #2563eb)
     in-out property <color> accent: #2563eb;
@@ -23,8 +25,23 @@ export global Theme {
     out property <color> bg-card: is-dark ? #1c1c20 : #ffffff;
     out property <color> bg-hover: is-dark ? #26262c : #f1f1f4;
     out property <color> bg-input: is-dark ? #121215 : #f3f3f6;
-    out property <color> bg-table-canvas: (is-dark && tables-pure-black) ? #000000 : bg-card;
-    out property <color> bg-table-header: (is-dark && tables-pure-black) ? #0c0c0e : bg-panel;
+
+    // Notes and Markdown surfaces
+    out property <color> bg-notes-editor: notes-bg-mode == "black" ? #000000 : (notes-bg-mode == "light" ? #ffffff : (notes-clean-mode ? bg-panel : bg-card));
+    out property <color> bg-notes-input: notes-bg-mode == "black" ? #0c0c0e : (notes-bg-mode == "light" ? #fbfbfd : (notes-clean-mode ? bg-panel : bg-input));
+    out property <color> bg-notes-surface: notes-bg-mode == "black" ? #121215 : (notes-bg-mode == "light" ? #f1f2f6 : bg-panel);
+    out property <color> border-notes: notes-bg-mode == "light" ? #d4d4d8 : border;
+    out property <color> text-notes: notes-bg-mode == "light" ? #09090b : text;
+    out property <color> text-notes-muted: notes-bg-mode == "light" ? #52525b : text-muted;
+
+    // Tables surfaces and text contrast
+    out property <color> bg-table-canvas: tables-bg-mode == "black" ? #000000 : (tables-bg-mode == "light" ? #ffffff : ((is-dark && tables-pure-black) ? #000000 : bg-card));
+    out property <color> bg-table-header: tables-bg-mode == "black" ? #0c0c0e : (tables-bg-mode == "light" ? #f1f1f5 : ((is-dark && tables-pure-black) ? #0c0c0e : bg-panel));
+    out property <color> bg-table-input: tables-bg-mode == "black" ? #121215 : (tables-bg-mode == "light" ? #ffffff : bg-input);
+    out property <color> border-table: tables-bg-mode == "light" ? #d4d4d8 : border;
+    out property <color> border-table-strong: tables-bg-mode == "light" ? #a1a1aa : border-strong;
+    out property <color> text-table: tables-bg-mode == "light" ? #09090b : text;
+    out property <color> text-table-muted: tables-bg-mode == "light" ? #52525b : text-muted;
 
     out property <color> border: is-dark ? #28282e : #e2e2e8;
     out property <color> border-strong: is-dark ? #3c3c44 : #d1d1da;

@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const MAX_TABLE_SHEETS_PER_WORKBOOK: usize = 20;
+pub const MAX_TABLE_SHEETS_PER_WORKBOOK: usize = 64;
 pub const MAX_TABLE_ROWS: u32 = 5_000;
 pub const MAX_TABLE_COLS: u16 = 64;
 pub const DEFAULT_TABLE_ROWS: u32 = 100;

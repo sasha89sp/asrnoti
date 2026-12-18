@@ -216,71 +216,104 @@ export component TablesWorkspace inherits Rectangle {
                 border-width: 1px;
                 border-color: Theme.border;
 
-                sheets-flick := Flickable {
+                HorizontalLayout {
                     x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    content-width: max(self.width, sheets-bar.preferred-width);
-                    content-height: self.height;
-                    sheets-bar := HorizontalLayout {
-                        x: 0px; y: 0px;
-                        width: sheets-flick.content-width;
-                        height: sheets-flick.height;
-                        padding-left: 8px; padding-right: 8px; spacing: 6px;
-                        alignment: space-between;
+                    padding-left: 6px; padding-right: 6px; spacing: 4px;
 
+                    // Navigation buttons for scrolling sheet tabs
                     HorizontalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 5px;
-                        alignment: start;
+                        horizontal-stretch: 0;
+                        spacing: 2px;
+                        alignment: center;
 
-                        for sh in TablesState.sheets : HorizontalLayout {
-                            horizontal-stretch: 0;
-                            spacing: 3px;
-                            alignment: center;
-                            if TablesState.selection-mode || TablesState.checked-tables-count > 0 : VerticalLayout {
-                                alignment: center;
-                                MiniCheckBox {
-                                    checked: sh.is-checked;
-                                    toggled => { TablesState.toggle-sheet-checked(sh.id); }
-                                }
-                            }
-                            VerticalLayout {
-                                alignment: center;
-                                Rectangle {
-                                    height: 26px;
-                                    border-radius: 6px;
-                                    border-width: 1px;
-                                    border-color: sh.is-checked ? Theme.accent : (sh.is-active ? Theme.accent : Theme.border);
-                                    background: sh.is-active ? Theme.accent-soft : Theme.bg-card;
-                                    HorizontalLayout {
-                                        padding-left: 10px; padding-right: 10px; spacing: 5px;
-                                        Text {
-                                            text: sh.name;
-                                            font-size: 11.5px;
-                                            font-weight: sh.is-active ? 700 : 500;
-                                            color: sh.is-active ? Theme.accent : Theme.text;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-                                    TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { TablesState.inline-editing = false; TablesState.ctx-menu-open = false; TablesState.select-sheet(sh.id); }
-                                    }
-                                }
+                        FluentButton {
+                            label: "◀";
+                            compact: true;
+                            flat: true;
+                            tooltip: "Прокрутить листы влево";
+                            clicked => {
+                                sheets-flick.content-x = min(0px, sheets-flick.content-x + 180px);
                             }
                         }
-
-                        VerticalLayout {
-                            horizontal-stretch: 0;
-                            alignment: center;
-                            FluentButton {
-                                label: I18nTables.add-sheet;
-                                compact: true;
-                                accent: true;
-                                clicked => { TablesState.inline-editing = false; TablesState.add-sheet(); }
+                        FluentButton {
+                            label: "▶";
+                            compact: true;
+                            flat: true;
+                            tooltip: "Прокрутить листы вправо";
+                            clicked => {
+                                sheets-flick.content-x = max(sheets-flick.width - sheets-flick.content-width, sheets-flick.content-x - 180px);
                             }
                         }
                     }
 
+                    // Horizontally scrollable sheet tabs area
+                    sheets-flick := Flickable {
+                        horizontal-stretch: 1;
+                        height: parent.height;
+                        content-width: max(self.width, sheets-row.preferred-width);
+                        content-height: self.height;
+
+                        sheets-row := HorizontalLayout {
+                            x: 0px; y: 0px;
+                            width: sheets-flick.content-width;
+                            height: sheets-flick.height;
+                            spacing: 5px;
+                            alignment: start;
+
+                            for sh in TablesState.sheets : HorizontalLayout {
+                                horizontal-stretch: 0;
+                                spacing: 3px;
+                                alignment: center;
+                                if TablesState.selection-mode || TablesState.checked-tables-count > 0 : VerticalLayout {
+                                    alignment: center;
+                                    MiniCheckBox {
+                                        checked: sh.is-checked;
+                                        toggled => { TablesState.toggle-sheet-checked(sh.id); }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        height: 26px;
+                                        border-radius: 6px;
+                                        border-width: 1px;
+                                        border-color: sh.is-checked ? Theme.accent : (sh.is-active ? Theme.accent : Theme.border);
+                                        background: sh.is-active ? Theme.accent-soft : Theme.bg-card;
+                                        HorizontalLayout {
+                                            padding-left: 10px; padding-right: 10px; spacing: 5px;
+                                            Text {
+                                                text: sh.name;
+                                                font-size: 11.5px;
+                                                font-weight: sh.is-active ? 700 : 500;
+                                                color: sh.is-active ? Theme.accent : Theme.text;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { TablesState.inline-editing = false; TablesState.ctx-menu-open = false; TablesState.select-sheet(sh.id); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 0;
+                                alignment: center;
+                                FluentButton {
+                                    label: I18nTables.add-sheet;
+                                    compact: true;
+                                    accent: true;
+                                    clicked => { TablesState.inline-editing = false; TablesState.add-sheet(); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Separator before actions
+                    VerticalLayout { alignment: center; Rectangle { width: 1px; height: 20px; background: Theme.border; } }
+
+                    // Pinned sheet actions on the right (always visible)
                     HorizontalLayout {
                         horizontal-stretch: 0;
                         spacing: 4px;
@@ -325,7 +358,6 @@ export component TablesWorkspace inherits Rectangle {
                         VerticalLayout { alignment: center; FluentButton { label: I18nTables.new-month-sheet; compact: true; clicked => { TablesState.create-new-month-sheet(); } } }
                         VerticalLayout { alignment: center; FluentButton { label: I18nTables.duplicate-sheet; compact: true; clicked => { TablesState.duplicate-active-sheet(); } } }
                         VerticalLayout { alignment: center; FluentButton { has-icon: true; icon: @image-url("../icons/trash.svg"); compact: true; danger: true; tooltip: I18nTables.delete-sheet; clicked => { TablesState.trash-active-sheet(); } } }
-                    }
                     }
                 }
             }

@@ -1,0 +1,374 @@
+import { Theme } from "../theme.slint";
+import { FluentButton, UiIcon } from "widgets.slint";
+import { StyledInput } from "form_controls.slint";
+
+component MenuItem inherits Rectangle {
+    in property <string> text;
+    in property <string> subtext: "";
+    in property <string> font-family: "";
+    in property <bool> is-active: false;
+    in property <bool> has-swatch: false;
+    in property <color> swatch-color: #000000;
+    callback clicked();
+
+    height: root.subtext != "" ? 32px : 26px;
+    border-radius: Theme.radius-sm;
+    background: root.is-active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-hover : Colors.transparent);
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+            alignment: start;
+
+            if root.has-swatch : VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                Rectangle {
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 7px;
+                    background: root.swatch-color;
+                    border-width: 1px;
+                    border-color: Theme.border-strong;
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 1px;
+
+                Text {
+                    text: root.text;
+                    font-family: root.font-family;
+                    font-size: 11.5px;
+                    font-weight: root.is-active ? 700 : 500;
+                    color: root.is-active ? Theme.accent : Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                if root.subtext != "" : Text {
+                    text: root.subtext;
+                    font-size: 9.5px;
+                    color: Theme.text-dim;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        if root.is-active : VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
+            UiIcon {
+                source: @image-url("../icons/check.svg");
+                size: 12px;
+                tint: Theme.accent;
+            }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component FontDropdownButton inherits Rectangle {
+    in property <string> current-family: "";
+    in property <string> current-label: "Системный";
+    in property <bool> is-tables: true;
+    in property <bool> compact: true;
+    in property <string> tooltip-text: "Выбор шрифта";
+    callback selected(string);
+
+    width: btn.preferred-width;
+    height: 26px;
+    background: Colors.transparent;
+
+    btn := FluentButton {
+        label: root.current-label + " ▾";
+        compact: root.compact;
+        active: root.current-family != "";
+        tooltip: root.tooltip-text;
+        clicked => {
+            menu.show();
+        }
+    }
+
+    menu := PopupWindow {
+        x: 0px;
+        y: parent.height + 2px;
+        width: 176px;
+        height: menu-card.preferred-height;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        menu-card := Rectangle {
+            width: parent.width;
+            height: menu-col.preferred-height;
+            border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            background: Theme.bg-panel;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: #00000077;
+            drop-shadow-offset-y: 4px;
+
+            menu-col := VerticalLayout {
+                padding: 5px;
+                spacing: 2px;
+
+                Text {
+                    text: "Шрифт";
+                    font-size: 10px;
+                    font-weight: 700;
+                    color: Theme.text-dim;
+                    horizontal-alignment: left;
+                }
+                Rectangle { height: 1px; background: Theme.border; }
+
+                MenuItem {
+                    text: "Системный";
+                    is-active: root.current-family == "";
+                    clicked => { menu.close(); root.selected(""); }
+                }
+
+                if root.is-tables : VerticalLayout {
+                    spacing: 2px;
+                    MenuItem { text: "Consolas"; font-family: "Consolas"; is-active: root.current-family == "Consolas"; clicked => { menu.close(); root.selected("Consolas"); } }
+                    MenuItem { text: "Cascadia Mono"; font-family: "Cascadia Mono"; is-active: root.current-family == "Cascadia Mono"; clicked => { menu.close(); root.selected("Cascadia Mono"); } }
+                    MenuItem { text: "Courier New"; font-family: "Courier New"; is-active: root.current-family == "Courier New"; clicked => { menu.close(); root.selected("Courier New"); } }
+                    MenuItem { text: "Segoe UI"; font-family: "Segoe UI"; is-active: root.current-family == "Segoe UI"; clicked => { menu.close(); root.selected("Segoe UI"); } }
+                    MenuItem { text: "Calibri"; font-family: "Calibri"; is-active: root.current-family == "Calibri"; clicked => { menu.close(); root.selected("Calibri"); } }
+                    MenuItem { text: "Arial"; font-family: "Arial"; is-active: root.current-family == "Arial"; clicked => { menu.close(); root.selected("Arial"); } }
+                }
+
+                if !root.is-tables : VerticalLayout {
+                    spacing: 2px;
+                    MenuItem { text: "Segoe UI"; font-family: "Segoe UI"; is-active: root.current-family == "Segoe UI"; clicked => { menu.close(); root.selected("Segoe UI"); } }
+                    MenuItem { text: "Calibri"; font-family: "Calibri"; is-active: root.current-family == "Calibri"; clicked => { menu.close(); root.selected("Calibri"); } }
+                    MenuItem { text: "Georgia"; font-family: "Georgia"; is-active: root.current-family == "Georgia"; clicked => { menu.close(); root.selected("Georgia"); } }
+                    MenuItem { text: "Consolas"; font-family: "Consolas"; is-active: root.current-family == "Consolas"; clicked => { menu.close(); root.selected("Consolas"); } }
+                    MenuItem { text: "Cascadia Mono"; font-family: "Cascadia Mono"; is-active: root.current-family == "Cascadia Mono"; clicked => { menu.close(); root.selected("Cascadia Mono"); } }
+                    MenuItem { text: "Arial"; font-family: "Arial"; is-active: root.current-family == "Arial"; clicked => { menu.close(); root.selected("Arial"); } }
+                }
+            }
+        }
+    }
+}
+
+export component BgDropdownButton inherits Rectangle {
+    in property <string> current-mode: "grey";
+    in property <string> current-label: "Серый";
+    in property <bool> compact: true;
+    in property <string> tooltip-text: "Выбор фона рабочей области";
+    callback selected(string);
+
+    width: btn.preferred-width;
+    height: 26px;
+    background: Colors.transparent;
+
+    btn := FluentButton {
+        label: root.current-label + " ▾";
+        compact: root.compact;
+        active: root.current-mode == "black" || root.current-mode == "light";
+        tooltip: root.tooltip-text;
+        clicked => {
+            menu.show();
+        }
+    }
+
+    menu := PopupWindow {
+        x: 0px;
+        y: parent.height + 2px;
+        width: 195px;
+        height: menu-card.preferred-height;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        menu-card := Rectangle {
+            width: parent.width;
+            height: menu-col.preferred-height;
+            border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            background: Theme.bg-panel;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: #00000077;
+            drop-shadow-offset-y: 4px;
+
+            menu-col := VerticalLayout {
+                padding: 5px;
+                spacing: 3px;
+
+                Text {
+                    text: "Фон рабочей области";
+                    font-size: 10px;
+                    font-weight: 700;
+                    color: Theme.text-dim;
+                    horizontal-alignment: left;
+                }
+                Rectangle { height: 1px; background: Theme.border; }
+
+                MenuItem {
+                    text: "Чёрный";
+                    subtext: "Глубокий чёрный (#000000)";
+                    has-swatch: true;
+                    swatch-color: #000000;
+                    is-active: root.current-mode == "black";
+                    clicked => { menu.close(); root.selected("black"); }
+                }
+                MenuItem {
+                    text: "Серый";
+                    subtext: "Стандартный тёмный (#1c1c20)";
+                    has-swatch: true;
+                    swatch-color: #1c1c20;
+                    is-active: root.current-mode == "grey" || root.current-mode == "";
+                    clicked => { menu.close(); root.selected("grey"); }
+                }
+                MenuItem {
+                    text: "Светлый";
+                    subtext: "Классический светлый (#ffffff)";
+                    has-swatch: true;
+                    swatch-color: #ffffff;
+                    is-active: root.current-mode == "light";
+                    clicked => { menu.close(); root.selected("light"); }
+                }
+            }
+        }
+    }
+}
+
+export component FontSizeDropdownButton inherits Rectangle {
+    in property <string> current-size-label: "11";
+    in property <string> unit-label: "pt";
+    in property <bool> is-tables: true;
+    in property <bool> compact: true;
+    in property <string> tooltip-text: "Размер шрифта текста";
+    property <string> custom-input: root.current-size-label;
+    callback selected(string);
+
+    width: btn.preferred-width;
+    height: 26px;
+    background: Colors.transparent;
+
+    btn := FluentButton {
+        label: root.current-size-label + (root.unit-label != "" ? (" " + root.unit-label) : "") + " ▾";
+        compact: root.compact;
+        tooltip: root.tooltip-text;
+        clicked => {
+            root.custom-input = root.current-size-label;
+            menu.show();
+        }
+    }
+
+    menu := PopupWindow {
+        x: 0px;
+        y: parent.height + 2px;
+        width: 172px;
+        height: menu-card.preferred-height;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        menu-card := Rectangle {
+            width: parent.width;
+            height: menu-col.preferred-height;
+            border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            background: Theme.bg-panel;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: #00000077;
+            drop-shadow-offset-y: 4px;
+
+            menu-col := VerticalLayout {
+                padding: 6px;
+                spacing: 4px;
+
+                Text {
+                    text: "Размер шрифта (" + root.unit-label + ")";
+                    font-size: 10px;
+                    font-weight: 700;
+                    color: Theme.text-dim;
+                    horizontal-alignment: left;
+                }
+
+                // Custom input row
+                HorizontalLayout {
+                    spacing: 4px;
+                    StyledInput {
+                        horizontal-stretch: 1;
+                        height: 24px;
+                        compact: true;
+                        text <=> root.custom-input;
+                        placeholder-text: "Размер";
+                        accepted(val) => {
+                            menu.close();
+                            root.selected(val);
+                        }
+                    }
+                    FluentButton {
+                        has-icon: true;
+                        icon: @image-url("../icons/check.svg");
+                        compact: true;
+                        accent: true;
+                        tooltip: "Применить произвольный размер";
+                        clicked => {
+                            menu.close();
+                            root.selected(root.custom-input);
+                        }
+                    }
+                }
+
+                Rectangle { height: 1px; background: Theme.border; }
+
+                // Quick presets list
+                flick := Flickable {
+                    height: 150px;
+                    content-width: self.width;
+                    content-height: list-col.preferred-height;
+
+                    list-col := VerticalLayout {
+                        spacing: 1px;
+
+                        if root.is-tables : VerticalLayout {
+                            spacing: 1px;
+                            MenuItem { text: "8 pt"; is-active: root.current-size-label == "8"; clicked => { menu.close(); root.selected("8"); } }
+                            MenuItem { text: "9 pt"; is-active: root.current-size-label == "9"; clicked => { menu.close(); root.selected("9"); } }
+                            MenuItem { text: "10 pt"; is-active: root.current-size-label == "10"; clicked => { menu.close(); root.selected("10"); } }
+                            MenuItem { text: "11 pt"; is-active: root.current-size-label == "11"; clicked => { menu.close(); root.selected("11"); } }
+                            MenuItem { text: "12 pt"; is-active: root.current-size-label == "12"; clicked => { menu.close(); root.selected("12"); } }
+                            MenuItem { text: "13 pt"; is-active: root.current-size-label == "13"; clicked => { menu.close(); root.selected("13"); } }
+                            MenuItem { text: "14 pt"; is-active: root.current-size-label == "14"; clicked => { menu.close(); root.selected("14"); } }
+                            MenuItem { text: "16 pt"; is-active: root.current-size-label == "16"; clicked => { menu.close(); root.selected("16"); } }
+                            MenuItem { text: "18 pt"; is-active: root.current-size-label == "18"; clicked => { menu.close(); root.selected("18"); } }
+                            MenuItem { text: "20 pt"; is-active: root.current-size-label == "20"; clicked => { menu.close(); root.selected("20"); } }
+                            MenuItem { text: "24 pt"; is-active: root.current-size-label == "24"; clicked => { menu.close(); root.selected("24"); } }
+                            MenuItem { text: "28 pt"; is-active: root.current-size-label == "28"; clicked => { menu.close(); root.selected("28"); } }
+                            MenuItem { text: "32 pt"; is-active: root.current-size-label == "32"; clicked => { menu.close(); root.selected("32"); } }
+                        }
+
+                        if !root.is-tables : VerticalLayout {
+                            spacing: 1px;
+                            MenuItem { text: "10 px"; is-active: root.current-size-label == "10"; clicked => { menu.close(); root.selected("10"); } }
+                            MenuItem { text: "11 px"; is-active: root.current-size-label == "11"; clicked => { menu.close(); root.selected("11"); } }
+                            MenuItem { text: "12 px"; is-active: root.current-size-label == "12"; clicked => { menu.close(); root.selected("12"); } }
+                            MenuItem { text: "12.5 px"; is-active: root.current-size-label == "12.5"; clicked => { menu.close(); root.selected("12.5"); } }
+                            MenuItem { text: "13 px"; is-active: root.current-size-label == "13"; clicked => { menu.close(); root.selected("13"); } }
+                            MenuItem { text: "14 px"; is-active: root.current-size-label == "14"; clicked => { menu.close(); root.selected("14"); } }
+                            MenuItem { text: "15 px"; is-active: root.current-size-label == "15"; clicked => { menu.close(); root.selected("15"); } }
+                            MenuItem { text: "16 px"; is-active: root.current-size-label == "16"; clicked => { menu.close(); root.selected("16"); } }
+                            MenuItem { text: "18 px"; is-active: root.current-size-label == "18"; clicked => { menu.close(); root.selected("18"); } }
+                            MenuItem { text: "20 px"; is-active: root.current-size-label == "20"; clicked => { menu.close(); root.selected("20"); } }
+                            MenuItem { text: "24 px"; is-active: root.current-size-label == "24"; clicked => { menu.close(); root.selected("24"); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

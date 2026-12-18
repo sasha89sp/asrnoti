@@ -48,7 +48,12 @@ pub fn apply_theme_and_accent_to_ui(state: &AppState, ui: &MainWindow) {
     let (c, soft) = parse_hex_color(&hex);
     theme.set_accent(c);
     theme.set_accent_soft(soft);
-    theme.set_editor_font_size(state.config.editor_font_size.as_px());
+    theme.set_editor_font_size(
+        state
+            .config
+            .display
+            .effective_notes_font_size_px(state.config.editor_font_size.as_px()),
+    );
 }
 
 /// Restores saved Windows size and on-screen position safely, ignoring corrupted/minimized coordinates.
@@ -184,6 +189,7 @@ pub fn bind_appearance_and_autostart(ui: &MainWindow, state: &Arc<Mutex<AppState
     let weak = ui.as_weak();
     ui.on_set_editor_font_size(move |px| {
         if let (Ok(mut s), Some(w)) = (st.lock(), weak.upgrade()) {
+            s.config.display.set_notes_font_size_px(px);
             s.config.editor_font_size = if px < 11.8 {
                 EditorFontSize::Small
             } else if px > 13.5 {

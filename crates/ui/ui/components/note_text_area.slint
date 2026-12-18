@@ -72,8 +72,8 @@ export component NoteTextArea inherits Rectangle {
 
     border-radius: Theme.notes-clean-mode ? 0px : Theme.radius-sm;
     border-width: Theme.notes-clean-mode ? 0px : 1px;
-    border-color: inp.has-focus ? Theme.accent : Theme.border;
-    background: Theme.notes-clean-mode ? Theme.bg-panel : Theme.bg-input;
+    border-color: inp.has-focus ? Theme.accent : Theme.border-notes;
+    background: Theme.bg-notes-input;
     clip: true;
 
     ctx-menu := PopupWindow {
@@ -233,7 +233,7 @@ export component NoteTextArea inherits Rectangle {
                         text <=> root.text;
                         font-family: Theme.notes-font-family;
                         font-size: root.font-size;
-                        color: Theme.text;
+                        color: Theme.text-notes;
                         selection-background-color: Theme.accent;
                         selection-foreground-color: #ffffff;
                         single-line: false;

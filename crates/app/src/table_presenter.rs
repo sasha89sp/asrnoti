@@ -33,17 +33,22 @@ pub fn compute_row_height_px(
     eval_map: &HashMap<(u32, u16), EvaluatedCell>,
     zoom_pct: u16,
     text_scale_pct: u16,
+    default_font_size: u8,
 ) -> i32 {
     let ts = clamp_table_text_scale(i32::from(text_scale_pct)) as f32 / 100.0;
+    let def_fs = f32::from(default_font_size.max(6));
     let mut base = sheet
         .row_heights
         .get(&row)
         .copied()
         .map(f32::from)
         .unwrap_or(if is_frozen { 30.0 } else { 28.0 });
+    if def_fs * ts > 14.0 {
+        base = base.max(def_fs * ts * 1.85 + 4.0);
+    }
     for &c in vis_cols {
         if let Some(cell) = sheet.get_cell(row, c) {
-            let fs = (if cell.style.font_size > 0 { f32::from(cell.style.font_size) } else { 12.0 }) * ts;
+            let fs = (if cell.style.font_size > 0 { f32::from(cell.style.font_size) } else { def_fs }) * ts;
             if fs > 14.0 {
                 base = base.max(fs * 1.85 + 4.0);
             }
@@ -171,15 +176,16 @@ pub fn hit_grid_fallback(s: &AppState, x_px: f32, y_px: f32) -> Option<(u32, u16
         col_right = scaled_px(sheet.col_width_px(hit_col) as f32, zoom) as f32;
     }
 
+    let def_fs_u8 = s.config.display.tables_font_size;
     let (mut cy, mut hit_row, mut row_bottom) = (0.0f32, vis_rows.last()?.0, 0.0f32);
     for &(r, is_frozen) in &vis_rows {
-        row_bottom = cy + compute_row_height_px(&sheet, r, is_frozen, &vis_cols, &eval_map, zoom, text_scale) as f32;
+        row_bottom = cy + compute_row_height_px(&sheet, r, is_frozen, &vis_cols, &eval_map, zoom, text_scale, def_fs_u8) as f32;
         if y_px < row_bottom { hit_row = r; break; }
         cy = row_bottom;
     }
     if y_px < 0.0 {
         hit_row = vis_rows[0].0;
-        row_bottom = compute_row_height_px(&sheet, hit_row, vis_rows[0].1, &vis_cols, &eval_map, zoom, text_scale) as f32;
+        row_bottom = compute_row_height_px(&sheet, hit_row, vis_rows[0].1, &vis_cols, &eval_map, zoom, text_scale, def_fs_u8) as f32;
     }
 
     if let Some(m) = sheet.merges.iter().find(|m| m.contains(hit_row, hit_col)) {
@@ -340,7 +346,8 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
     ts.set_cur_italic(cur_style.map(|s| s.italic).unwrap_or(false));
     ts.set_cur_underline(cur_style.map(|s| s.underline).unwrap_or(false));
     ts.set_cur_strike(cur_style.map(|s| s.strike).unwrap_or(false));
-    ts.set_cur_font_size(cur_style.map(|s| if s.font_size > 0 { s.font_size as i32 } else { 12 }).unwrap_or(12));
+    let def_sz = state.config.display.tables_font_size.max(8) as i32;
+    ts.set_cur_font_size(cur_style.map(|s| if s.font_size > 0 { s.font_size as i32 } else { def_sz }).unwrap_or(def_sz));
     ts.set_cur_align(cur_style.map(|s| s.align.as_str()).unwrap_or("auto").into());
     ts.set_cur_wrap(cur_style.map(|s| s.wrap).unwrap_or(false));
     ts.set_cur_format(cur_style.map(|s| s.format.as_str()).unwrap_or("plain").into());
@@ -385,9 +392,11 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
     let mut row_bounds = Vec::with_capacity(vis_rows_idx.len());
     let mut cur_y_px = 0i32;
     let mut found_active_rect = None::<(i32, i32, i32, i32)>;
+    let def_fs_u8 = state.config.display.tables_font_size;
+    let def_fs = f32::from(def_fs_u8.max(6));
 
     for (r, is_frozen) in vis_rows_idx {
-        let row_h = compute_row_height_px(sheet, r, is_frozen, &vis_cols_idx, &eval_map, zoom, text_scale);
+        let row_h = compute_row_height_px(sheet, r, is_frozen, &vis_cols_idx, &eval_map, zoom, text_scale, def_fs_u8);
         let att_count = sheet.row_attachments.get(&r).map(|v| v.len() as i32).unwrap_or(0);
         row_bounds.push((r, cur_y_px as f32, (cur_y_px + row_h) as f32, att_count > 0));
         let mut cell_items = Vec::with_capacity(vis_cols_idx.len());
@@ -430,7 +439,7 @@ pub fn project_tables_to_global(state: &AppState, ts: &TablesState<'_>) {
                     if eval.and_then(|e| e.numeric).is_some() { "right" } else { "left" }
                 } else { s.align.as_str() }
             }).unwrap_or("left");
-            let base_fs = style.map(|s| if s.font_size > 0 { f32::from(s.font_size) } else { 12.0 }).unwrap_or(12.0);
+            let base_fs = style.map(|s| if s.font_size > 0 { f32::from(s.font_size) } else { def_fs }).unwrap_or(def_fs);
 
             cell_items.push(TableCellUiItem {
                 row: r as i32, col: c as i32, width_px: cell_w,

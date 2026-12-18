@@ -80,11 +80,12 @@ pub fn bind_format_and_ops_cbs(
     ts.on_adjust_font_size(move |delta| {
         if let Ok(mut s) = st.lock() {
             let coords = s.tables.selected_cells_vec();
+            let def_sz = s.config.display.tables_font_size.max(6);
             mutate_active_sheet(&mut s, true, |sh| {
                 for (r, c) in coords {
                     let mut cell = sh.get_cell(r, c).cloned().unwrap_or_default();
-                    let base = if cell.style.font_size == 0 { 12 } else { cell.style.font_size };
-                    cell.style.font_size = (base as i32 + delta).clamp(8, 28) as u8;
+                    let base = if cell.style.font_size == 0 { def_sz } else { cell.style.font_size };
+                    cell.style.font_size = (base as i32 + delta).clamp(6, 48) as u8;
                     sh.set_cell(r, c, cell);
                 }
             });

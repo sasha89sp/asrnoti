@@ -3,6 +3,7 @@ import { I18n } from "../i18n.slint";
 import { AppPrefsState } from "../app_prefs_state.slint";
 import { FluentButton } from "widgets.slint";
 import { SegmentedBar, SegmentedBtn, ToggleSwitch } from "form_controls.slint";
+import { FontSizeDropdownButton } from "appearance_menus.slint";
 import { SettingsDivider } from "settings_ui_kit.slint";
 
 /// Modular Settings card for Notes (Joplin-style font, line-height, clean view)
@@ -52,6 +53,25 @@ export component SettingsTypographyCard inherits Rectangle {
             spacing: 8px;
             Text {
                 horizontal-stretch: 1;
+                text: I18n.en ? "Notes & tasks font size" : "Размер шрифта заметок и задач";
+                font-size: 12px;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            FontSizeDropdownButton {
+                current-size-label: AppPrefsState.notes-font-size-label;
+                unit-label: "px";
+                is-tables: false;
+                tooltip-text: I18n.en ? "Notes & tasks font size" : "Размер шрифта заметок и задач (выбор или ввод)";
+                selected(val) => { AppPrefsState.set-notes-font-size-text(val); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
                 text: I18n.en ? "Line & paragraph spacing" : "Межстрочный интервал и отступы (просмотр)";
                 font-size: 12px;
                 color: Theme.text-muted;
@@ -63,6 +83,23 @@ export component SettingsTypographyCard inherits Rectangle {
                 SegmentedBtn { label: "120%"; active: AppPrefsState.notes-line-height-pct > 105 && AppPrefsState.notes-line-height-pct <= 132; accent-active: true; clicked => { AppPrefsState.set-notes-line-height-pct(120); } }
                 SegmentedBtn { label: "145%"; active: AppPrefsState.notes-line-height-pct > 132 && AppPrefsState.notes-line-height-pct <= 158; accent-active: true; clicked => { AppPrefsState.set-notes-line-height-pct(145); } }
                 SegmentedBtn { label: "170%"; active: AppPrefsState.notes-line-height-pct > 158; accent-active: true; clicked => { AppPrefsState.set-notes-line-height-pct(170); } }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: I18n.en ? "Notes background theme" : "Фон заметок и задач";
+                font-size: 12px;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            SegmentedBar {
+                SegmentedBtn { label: I18n.en ? "Black" : "Чёрный"; active: AppPrefsState.notes-bg-mode == "black"; accent-active: true; clicked => { AppPrefsState.set-notes-bg-mode("black"); } }
+                SegmentedBtn { label: I18n.en ? "Grey" : "Серый"; active: AppPrefsState.notes-bg-mode == "grey" || AppPrefsState.notes-bg-mode == ""; accent-active: true; clicked => { AppPrefsState.set-notes-bg-mode("grey"); } }
+                SegmentedBtn { label: I18n.en ? "Light" : "Светлый"; active: AppPrefsState.notes-bg-mode == "light"; accent-active: true; clicked => { AppPrefsState.set-notes-bg-mode("light"); } }
             }
         }
 
@@ -111,6 +148,25 @@ export component SettingsTypographyCard inherits Rectangle {
             spacing: 8px;
             Text {
                 horizontal-stretch: 1;
+                text: I18n.en ? "Default table font size" : "Размер шрифта таблиц по умолчанию";
+                font-size: 12px;
+                color: Theme.text-muted;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            FontSizeDropdownButton {
+                current-size-label: "\{AppPrefsState.tables-font-size}";
+                unit-label: "pt";
+                is-tables: true;
+                tooltip-text: I18n.en ? "Tables font size" : "Размер шрифта таблиц (выбор или ввод)";
+                selected(val) => { AppPrefsState.set-tables-font-size-text(val); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
                 text: I18n.en ? "Show internal cell gridlines" : "Показывать внутреннюю сетку в таблицах";
                 font-size: 12px;
                 color: Theme.text-muted;
@@ -124,13 +180,17 @@ export component SettingsTypographyCard inherits Rectangle {
             spacing: 8px;
             Text {
                 horizontal-stretch: 1;
-                text: I18n.en ? "Deep black table background in dark theme" : "Глубокий чёрный фон таблиц в тёмной теме (#000000)";
+                text: I18n.en ? "Tables background theme" : "Фон таблиц";
                 font-size: 12px;
                 color: Theme.text-muted;
                 vertical-alignment: center;
                 wrap: word-wrap;
             }
-            ToggleSwitch { checked: AppPrefsState.tables-pure-black-bg; toggled => { AppPrefsState.set-tables-pure-black-bg(!AppPrefsState.tables-pure-black-bg); } }
+            SegmentedBar {
+                SegmentedBtn { label: I18n.en ? "Black" : "Чёрный"; active: AppPrefsState.tables-bg-mode == "black"; accent-active: true; clicked => { AppPrefsState.set-tables-bg-mode("black"); } }
+                SegmentedBtn { label: I18n.en ? "Grey" : "Серый"; active: AppPrefsState.tables-bg-mode == "grey" || AppPrefsState.tables-bg-mode == ""; accent-active: true; clicked => { AppPrefsState.set-tables-bg-mode("grey"); } }
+                SegmentedBtn { label: I18n.en ? "Light" : "Светлый"; active: AppPrefsState.tables-bg-mode == "light"; accent-active: true; clicked => { AppPrefsState.set-tables-bg-mode("light"); } }
+            }
         }
 
         HorizontalLayout {

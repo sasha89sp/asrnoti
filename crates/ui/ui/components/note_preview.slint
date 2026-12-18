@@ -12,7 +12,7 @@ component RichBlockText inherits VerticalLayout {
     in property <[PreviewSpanLineItem]> wrapped-lines;
     in property <length> font-size: Theme.editor-font-size;
     in property <int> base-weight: 400;
-    in property <color> text-color: Theme.text;
+    in property <color> text-color: Theme.text-notes;
 
     if root.spans.length == 0 : Text {
         text: root.fallback-text;
@@ -49,7 +49,7 @@ component RichBlockText inherits VerticalLayout {
             x: 0px; y: parent.height - 1px; width: min(parent.width, single-t.preferred-width); height: 1px; background: root.text-color;
         }
         if root.spans[0].strike : Rectangle {
-            x: 0px; y: parent.height / 2; width: min(parent.width, single-t.preferred-width); height: 1px; background: Theme.text-muted;
+            x: 0px; y: parent.height / 2; width: min(parent.width, single-t.preferred-width); height: 1px; background: Theme.text-notes-muted;
         }
     }
 
@@ -67,9 +67,9 @@ component RichBlockText inherits VerticalLayout {
                 if sp.is_code : Rectangle {
                     horizontal-stretch: 0;
                     border-radius: 4px;
-                    background: Theme.bg-panel;
+                    background: Theme.bg-notes-surface;
                     border-width: 1px;
-                    border-color: Theme.border;
+                    border-color: Theme.border-notes;
                     width: code-t.preferred-width + 8px;
                     height: code-t.preferred-height + 2px;
                     code-t := Text {
@@ -101,7 +101,7 @@ component RichBlockText inherits VerticalLayout {
                         x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.accent;
                     }
                     if sp.strike : Rectangle {
-                        x: 0px; y: parent.height / 2; width: parent.width; height: 1px; background: Theme.text-muted;
+                        x: 0px; y: parent.height / 2; width: parent.width; height: 1px; background: Theme.text-notes-muted;
                     }
                 }
             }
@@ -117,10 +117,10 @@ export component NotePreviewPane inherits Rectangle {
     callback open-internal-link(string);
     callback request-edit();
 
-    background: Theme.notes-clean-mode ? Theme.bg-panel : Theme.bg-input;
+    background: Theme.bg-notes-input;
     border-radius: Theme.notes-clean-mode ? 0px : Theme.radius-sm;
     border-width: Theme.notes-clean-mode ? 0px : 1px;
-    border-color: Theme.border;
+    border-color: Theme.border-notes;
     clip: true;
 
     psv := ScrollView {
@@ -153,7 +153,7 @@ export component NotePreviewPane inherits Rectangle {
                 spacing: (6.0 * Theme.notes-line-height) * 1px;
 
                 if root.blocks.length == 0 : Text {
-                    text: root.fallback-body; font-family: Theme.notes-font-family; font-size: Theme.editor-font-size; color: Theme.text; wrap: word-wrap;
+                    text: root.fallback-body; font-family: Theme.notes-font-family; font-size: Theme.editor-font-size; color: Theme.text-notes; wrap: word-wrap;
                 }
 
                 for blk in root.blocks : VerticalLayout {
@@ -163,7 +163,7 @@ export component NotePreviewPane inherits Rectangle {
                             fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
                             font-size: Theme.editor-font-size + 6px; base-weight: 700;
                         }
-                        Rectangle { height: 1px; background: Theme.border; }
+                        Rectangle { height: 1px; background: Theme.border-notes; }
                     }
 
                     if blk.kind == "h2" : VerticalLayout {
@@ -172,7 +172,7 @@ export component NotePreviewPane inherits Rectangle {
                             fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
                             font-size: Theme.editor-font-size + 3.5px; base-weight: 700;
                         }
-                        Rectangle { height: 1px; background: Theme.border; opacity: 0.65; }
+                        Rectangle { height: 1px; background: Theme.border-notes; opacity: 0.65; }
                     }
 
                     if blk.kind == "h3" : RichBlockText {
@@ -187,7 +187,7 @@ export component NotePreviewPane inherits Rectangle {
 
                     if blk.kind == "h5" : RichBlockText {
                         fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
-                        font-size: Theme.editor-font-size; base-weight: 600; text-color: Theme.text-muted;
+                        font-size: Theme.editor-font-size; base-weight: 600; text-color: Theme.text-notes-muted;
                     }
 
                     if blk.kind == "h6" : RichBlockText {
@@ -205,7 +205,7 @@ export component NotePreviewPane inherits Rectangle {
                         RichBlockText {
                             horizontal-stretch: 1;
                             fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
-                            text-color: blk.checked ? Theme.text-dim : Theme.text;
+                            text-color: blk.checked ? Theme.text-dim : Theme.text-notes;
                         }
                     }
 
@@ -240,14 +240,14 @@ export component NotePreviewPane inherits Rectangle {
                         padding-left: max(0, blk.indent_level - 1) * 14px;
                         Rectangle {
                             horizontal-stretch: 1;
-                            border-radius: 4px; background: Theme.bg-panel;
+                            border-radius: 4px; background: Theme.bg-notes-surface;
                             HorizontalLayout {
                                 padding: 7px; spacing: 8px;
                                 Rectangle { width: 3px; border-radius: 2px; background: Theme.accent; }
                                 RichBlockText {
                                     horizontal-stretch: 1;
                                     fallback-text: blk.text; spans: blk.spans; wrapped-lines: blk.wrapped_lines;
-                                    text-color: Theme.text-muted;
+                                    text-color: Theme.text-notes-muted;
                                 }
                             }
                         }
@@ -255,7 +255,7 @@ export component NotePreviewPane inherits Rectangle {
 
                     if blk.kind == "callout" : Rectangle {
                         border-radius: 5px;
-                        background: (blk.target_id == "warning" || blk.target_id == "caution") ? Theme.warning-bg : Theme.bg-panel;
+                        background: (blk.target_id == "warning" || blk.target_id == "caution") ? Theme.warning-bg : Theme.bg-notes-surface;
                         border-width: 1px;
                         border-color: (blk.target_id == "warning" || blk.target_id == "caution") ? Theme.warning : Theme.accent;
                         HorizontalLayout {
@@ -282,7 +282,7 @@ export component NotePreviewPane inherits Rectangle {
                         }
                     }
 
-                    if blk.kind == "hr" : Rectangle { height: 1px; background: Theme.border-strong; }
+                    if blk.kind == "hr" : Rectangle { height: 1px; background: Theme.border-notes; }
 
                     if blk.kind == "link" : HorizontalLayout {
                         alignment: start;
@@ -293,21 +293,21 @@ export component NotePreviewPane inherits Rectangle {
                     }
 
                     if blk.kind == "code" : Rectangle {
-                        border-radius: 5px; background: Theme.bg-panel; border-width: 1px; border-color: Theme.border;
+                        border-radius: 5px; background: Theme.bg-notes-surface; border-width: 1px; border-color: Theme.border-notes;
                         VerticalLayout {
                             padding: 8px;
                             Text {
                                 text: blk.text; font-size: max(10px, Theme.editor-font-size - 1px);
-                                color: Theme.text; wrap: word-wrap;
+                                color: Theme.text-notes; wrap: word-wrap;
                             }
                         }
                     }
 
                     if blk.kind == "table_hdr" || blk.kind == "table_row" : Rectangle {
                         border-radius: blk.kind == "table_hdr" ? 4px : 3px;
-                        background: blk.kind == "table_hdr" ? Theme.accent-soft : Theme.bg-card;
+                        background: blk.kind == "table_hdr" ? Theme.accent-soft : Theme.bg-notes-surface;
                         border-width: 1px;
-                        border-color: blk.kind == "table_hdr" ? Theme.accent : Theme.border;
+                        border-color: blk.kind == "table_hdr" ? Theme.accent : Theme.border-notes;
                         if blk.cells.length > 0 : HorizontalLayout {
                             padding-left: 6px; padding-right: 6px; padding-top: 4px; padding-bottom: 4px; spacing: 6px;
                             for cell in blk.cells : Rectangle {
@@ -320,7 +320,7 @@ export component NotePreviewPane inherits Rectangle {
                                     font-size: max(10.5px, Theme.editor-font-size - 0.5px);
                                     font-weight: (blk.kind == "table_hdr" || (cell.spans.length > 0 && cell.spans[0].bold)) ? 700 : 400;
                                     font-italic: cell.spans.length > 0 && cell.spans[0].italic;
-                                    color: (cell.spans.length == 1 && cell.spans[0].is_code) ? Theme.accent : Theme.text;
+                                    color: (cell.spans.length == 1 && cell.spans[0].is_code) ? Theme.accent : Theme.text-notes;
                                     horizontal-alignment: cell.align == 1 ? TextHorizontalAlignment.center : (cell.align == 2 ? TextHorizontalAlignment.right : TextHorizontalAlignment.left);
                                     wrap: word-wrap;
                                 }
@@ -333,7 +333,7 @@ export component NotePreviewPane inherits Rectangle {
                                 font-family: Theme.notes-font-family;
                                 font-size: max(10.5px, Theme.editor-font-size - 0.5px);
                                 font-weight: blk.kind == "table_hdr" ? 700 : 400;
-                                color: Theme.text; wrap: word-wrap;
+                                color: Theme.text-notes; wrap: word-wrap;
                             }
                         }
                     }

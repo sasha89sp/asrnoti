@@ -8,6 +8,23 @@ fn default_notes_line_height_pct() -> u16 {
     120
 }
 
+fn default_bg_mode() -> String {
+    "grey".to_string()
+}
+
+fn default_tables_font_size() -> u8 {
+    11
+}
+
+pub const BG_MODES: &[(&str, &str, &str)] = &[
+    ("grey", "Серый", "Grey"),
+    ("black", "Чёрный", "Black"),
+    ("light", "Светлый", "Light"),
+];
+
+pub const TABLES_FONT_SIZE_PRESETS: &[u8] = &[8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32];
+pub const NOTES_FONT_SIZE_PRESETS_PX10: &[u16] = &[100, 110, 120, 125, 130, 140, 150, 160, 180, 200, 240];
+
 pub const NOTES_FONT_PRESETS: &[(&str, &str)] = &[
     ("", "Системный"),
     ("Segoe UI", "Segoe UI"),
@@ -36,14 +53,22 @@ pub struct DisplayPrefs {
     pub notes_line_height_pct: u16,
     #[serde(default)]
     pub notes_clean_mode: bool,
+    #[serde(default = "default_bg_mode")]
+    pub notes_bg_mode: String,
+    #[serde(default)]
+    pub notes_font_size_px10: u16,
     #[serde(default)]
     pub tables_font_family: String,
     #[serde(default = "default_true")]
     pub tables_show_grid: bool,
     #[serde(default)]
     pub tables_pure_black_bg: bool,
+    #[serde(default = "default_bg_mode")]
+    pub tables_bg_mode: String,
     #[serde(default = "default_true")]
     pub tables_text_overflow: bool,
+    #[serde(default = "default_tables_font_size")]
+    pub tables_font_size: u8,
 }
 
 impl Default for DisplayPrefs {
@@ -52,11 +77,69 @@ impl Default for DisplayPrefs {
             notes_font_family: String::new(),
             notes_line_height_pct: default_notes_line_height_pct(),
             notes_clean_mode: false,
+            notes_bg_mode: default_bg_mode(),
+            notes_font_size_px10: 0,
             tables_font_family: String::new(),
             tables_show_grid: true,
             tables_pure_black_bg: false,
+            tables_bg_mode: default_bg_mode(),
             tables_text_overflow: true,
+            tables_font_size: default_tables_font_size(),
         }
+    }
+}
+
+impl DisplayPrefs {
+    pub fn effective_tables_bg_mode(&self) -> &'static str {
+        if self.tables_pure_black_bg && (self.tables_bg_mode.is_empty() || self.tables_bg_mode == "grey") {
+            "black"
+        } else {
+            normalize_bg_mode(&self.tables_bg_mode)
+        }
+    }
+
+    pub fn effective_notes_bg_mode(&self) -> &'static str {
+        normalize_bg_mode(&self.notes_bg_mode)
+    }
+
+    pub fn effective_notes_font_size_px(&self, legacy_px: f32) -> f32 {
+        if self.notes_font_size_px10 == 0 { legacy_px } else { (self.notes_font_size_px10 as f32) / 10.0 }
+    }
+
+    pub fn notes_font_size_px(&self) -> f32 {
+        self.effective_notes_font_size_px(12.5)
+    }
+
+    pub fn set_notes_font_size_px(&mut self, px: f32) {
+        let val = if px.is_finite() && (6.0..=48.0).contains(&px) { px } else { 12.5 };
+        self.notes_font_size_px10 = (val * 10.0).round().clamp(60.0, 480.0) as u16;
+    }
+}
+
+pub fn parse_font_size_input(raw: &str) -> Option<f32> {
+    let mut s = raw.trim().to_ascii_lowercase();
+    for suffix in ["pt", "px", "пт", "пкс"] {
+        if let Some(stripped) = s.strip_suffix(suffix) {
+            s = stripped.trim().to_string();
+        }
+    }
+    let val = s.replace(',', ".").parse::<f32>().ok()?;
+    if val.is_finite() && val > 0.0 { Some(val.clamp(6.0, 48.0)) } else { None }
+}
+
+pub fn normalize_bg_mode(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "black" | "pure_black" => "black",
+        "light" | "white" => "light",
+        _ => "grey",
+    }
+}
+
+pub fn bg_mode_label(mode: &str, en: bool) -> &'static str {
+    match normalize_bg_mode(mode) {
+        "black" => if en { "Black" } else { "Чёрный" },
+        "light" => if en { "Light" } else { "Светлый" },
+        _ => if en { "Grey" } else { "Серый" },
     }
 }
 
@@ -392,5 +475,20 @@ mod tests {
         assert_eq!(cycle_tables_font_family(""), "Consolas");
         assert_eq!(cycle_tables_font_family("Consolas"), "Cascadia Mono");
         assert_eq!(cycle_tables_font_family("Arial"), "");
+    }
+
+    #[test]
+    fn normalizes_bg_modes_and_font_sizes() {
+        assert_eq!(normalize_bg_mode("black"), "black");
+        assert_eq!(normalize_bg_mode("white"), "light");
+        assert_eq!(normalize_bg_mode("other"), "grey");
+        assert_eq!(bg_mode_label("black", false), "Чёрный");
+        let mut p = DisplayPrefs::default();
+        assert_eq!(p.effective_notes_font_size_px(14.5), 14.5);
+        p.set_notes_font_size_px(16.0);
+        assert_eq!(p.effective_notes_font_size_px(14.5), 16.0);
+        assert_eq!(parse_font_size_input("14,5 px"), Some(14.5));
+        assert_eq!(parse_font_size_input("18pt"), Some(18.0));
+        assert_eq!(parse_font_size_input("abc"), None);
     }
 }

@@ -188,6 +188,8 @@ export global TablesState {
     in-out property <string> autosum-pick-formula: "";
     in-out property <string> font-family: "";
     in-out property <string> font-label: "Системный";
+    in-out property <string> bg-mode: "grey";
+    in-out property <string> bg-label: "Серый";
     in-out property <bool> show-grid: true;
     in-out property <bool> pure-black-bg: false;
     in-out property <bool> text-overflow: true;
@@ -305,4 +307,8 @@ export global TablesState {
     callback toggle-pure-black-bg();
     callback toggle-text-overflow();
     callback cycle-font-family();
+    callback set-font-family(string);
+    callback set-bg-mode(string);
+    callback set-font-size(int);
+    callback set-font-size-text(string);
 }

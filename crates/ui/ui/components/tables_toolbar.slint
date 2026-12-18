@@ -3,6 +3,7 @@ import { I18nTables } from "../i18n_tables.slint";
 import { TablesState } from "../tables_state.slint";
 import { FluentButton, UiIcon } from "widgets.slint";
 import { MiniCheckBox, StyledInput } from "form_controls.slint";
+import { FontDropdownButton, BgDropdownButton, FontSizeDropdownButton } from "appearance_menus.slint";
 
 component ToolbarDivider inherits VerticalLayout {
     horizontal-stretch: 0;
@@ -239,6 +240,15 @@ export component TablesToolbar inherits Rectangle {
             FluentButton { label: "U"; compact: true; label-underline: true; active: TablesState.cur-underline; tooltip: "Подчёркнутый"; clicked => { TablesState.toggle-style("underline"); } }
             FluentButton { label: "S"; compact: true; label-strike: true; active: TablesState.cur-strike; tooltip: "Зачёркнутый"; clicked => { TablesState.toggle-style("strike"); } }
             FluentButton { label: "A−"; compact: true; tooltip: "Уменьшить шрифт"; clicked => { TablesState.adjust-font-size(-1); } }
+            FontSizeDropdownButton {
+                current-size-label: "\{TablesState.cur-font-size}";
+                unit-label: "pt";
+                is-tables: true;
+                tooltip-text: "Размер шрифта текста (выбор из списка или ввод значения)";
+                selected(val) => {
+                    TablesState.set-font-size-text(val);
+                }
+            }
             FluentButton { label: "A+"; compact: true; tooltip: "Увеличить шрифт"; clicked => { TablesState.adjust-font-size(1); } }
             FluentButton {
                 has-icon: true; icon: @image-url("../icons/fill_color.svg");
@@ -300,9 +310,24 @@ export component TablesToolbar inherits Rectangle {
             FluentButton { has-icon: true; icon: @image-url("../icons/lock.svg"); compact: true; active: TablesState.formula-protection; tooltip: I18nTables.formula-lock; clicked => { TablesState.toggle-formula-protection(); } }
             FluentButton { has-icon: true; icon: @image-url("../icons/search.svg"); compact: true; active: TablesState.find-replace-open; tooltip: I18nTables.find-replace; clicked => { TablesState.find-replace-open = !TablesState.find-replace-open; } }
             ToolbarDivider {}
-            FluentButton { label: TablesState.font-label; compact: true; active: TablesState.font-family != ""; tooltip: "Шрифт таблицы (нажмите для смены: Consolas, Cascadia Mono, Segoe UI…)"; clicked => { TablesState.cycle-font-family(); } }
+            FontDropdownButton {
+                current-family: TablesState.font-family;
+                current-label: TablesState.font-label;
+                is-tables: true;
+                tooltip-text: "Шрифт таблицы (Consolas, Cascadia Mono, Segoe UI…)";
+                selected(family) => {
+                    TablesState.set-font-family(family);
+                }
+            }
+            BgDropdownButton {
+                current-mode: TablesState.bg-mode;
+                current-label: TablesState.bg-label;
+                tooltip-text: "Фон таблицы (Чёрный, Серый, Светлый)";
+                selected(mode) => {
+                    TablesState.set-bg-mode(mode);
+                }
+            }
             FluentButton { label: "Сетка"; compact: true; active: TablesState.show-grid; tooltip: "Показать / скрыть линии сетки"; clicked => { TablesState.toggle-show-grid(); } }
-            if Theme.is-dark : FluentButton { label: "Чёрный"; compact: true; active: TablesState.pure-black-bg; tooltip: "Глубокий чёрный фон как в LibreOffice Calc"; clicked => { TablesState.toggle-pure-black-bg(); } }
             }
         }
 

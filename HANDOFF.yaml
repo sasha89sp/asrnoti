@@ -1,6 +1,6 @@
 project: AsrQ
 version: 0.8.4
-current_step: 51
+current_step: 52
 step_status: completed
 last_updated: "2026-12-17"
 
@@ -400,6 +400,15 @@ completed_milestones:
       - "Slint UI (theme.slint, app_prefs_state.slint, tables_state.slint, tables_toolbar.slint, tables_grid.slint, note_text_area.slint, note_editor.slint, note_preview.slint, note_card.slint, notes_view.slint, settings_typography_card.slint, settings_general.slint, settings_view.slint): выбор шрифтов Заметок и Таблиц (Consolas, Cascadia Mono, Segoe UI, Calibri, Georgia, Courier New, Arial, Системный), тумблеры Сетка / Чёрный (#000000) / Перенос на соседей, межстрочный интервал 100..170% и переключаемый Чистый вид (Joplin), а также два пункта ПКМ («Вставить (Markdown)» и «Вставить как обычный текст») в NoteTextArea"
       - "Фикс теста markdown_import, самообновления Windows и параллельный CI (crates/infra/src/markdown_import.rs, crates/platform/src/windows_tray.rs, crates/app/src/update_worker.rs, lib.rs, settings_about_card.slint, .github/workflows/*.yml): фильтр по folder_id в imports_multiple_markdown_files_into_store; устранён дедлок Mutex<AppState> в finish_apply_verified_update (capture_editor_view и остановка записи вынесены из-под lock), добавлено чистое закрытие трея и ожидание is_event_loop_exited() перед process::exit(0); тесты и сборка Windows/Android/macOS переведены на параллельное выполнение"
 
+  - id: step_52_dropdown_fonts_and_bg
+    title: "Выпадающие списки шрифтов и фона (Чёрный, Серый, Светлый), произвольный размер шрифта в Таблицах/Заметках/Задачах, навигация по листам (◀ / ▶) и точный импорт Excel (64 листа)"
+    deliverables:
+      - "Core (crates/core/src/display_prefs.rs, table_models.rs, lib.rs): расширение DisplayPrefs (notes_bg_mode, tables_bg_mode, notes_font_size_px10, tables_font_size), effective_notes_font_size_px, parse_font_size_input (поддержка запятой/точки и суффиксов pt/px, 6..48) и расширение MAX_TABLE_SHEETS_PER_WORKBOOK с 20 до 64 листов"
+      - "UI меню и светлая контрастность (appearance_menus.slint, theme.slint, tables_state.slint, app_prefs_state.slint): FontDropdownButton, BgDropdownButton (Чёрный #000000, Серый #1c1c20, Светлый #ffffff), FontSizeDropdownButton с пресетами и произвольным вводом через set-*-font-size-text; светло-адаптивные токены bg-notes-surface, border-notes, bg-table-input, border-table, border-table-strong, text-notes, text-table и text-table-muted"
+      - "Таблицы (tables_toolbar.slint, tables_workspace.slint, tables_grid.slint, tables_grid_header.slint, table_presenter.rs, table_format_controller.rs): выпадающие списки шрифта, фона и размера шрифта ячеек, динамическая высота строк от tables_font_size, горизонтальная прокрутка листов ◀ и ▶ (64 листа) с закреплёнными действиями справа"
+      - "Заметки, Задачи и Настройки (editor_toolbar.slint, note_editor.slint, note_text_area.slint, note_preview.slint, settings_typography_card.slint, settings_general.slint): выпадающие списки гарнитуры, фона и произвольного размера шрифта без отката к S/M/L"
+      - "Импорт и контроллеры (table_excel_umya.rs, appearance_controller.rs, display_prefs_controller.rs): точный импорт 11pt и 6..48pt из LibreOffice Calc / Excel (.xlsx), 64 листа на книгу и двусторонняя синхронизация с Theme/AppPrefsState/TablesState/DetachedTableWindow"
+
 next_step:
   id: ci_build_and_release_084
   title: "Сборка и проверка AsrQ v0.8.4 через GitHub Actions"
@@ -408,6 +417,6 @@ next_step:
     - "Проверить самообновление на Windows (полный цикл скачивания, SHA-256, бэкапа .vnbak, подмены .exe и перезапуска без зависания) и новые настройки Таблиц/Заметок"
 
 verification_notes:
-  - "Все этапы по Шаг 51 (v0.8.4), фикс теста markdown_import, устранение дедлока самообновления Windows и параллельный конвейер GitHub Actions синхронизированы между кодом, CI и документацией."
-  - "Все изменённые и созданные исходные файлы (.rs, .slint) проверены через wc -l (максимум 418 строк среди правленых и 491 строка в config.rs — строго <= 500 по AGENTS.md), 0 заглушек todo!/unimplemented!, 0 устаревших ссылок notebook_id на Note."
+  - "Все этапы по Шаг 52 (v0.8.4) синхронизированы между кодом, CI и документацией."
+  - "Все изменённые файлы (.rs, .slint) проверены через wc -l (максимум 497 строк в table_format_controller.rs и 496 в table_presenter.rs — строго <= 500 по AGENTS.md), 0 заглушек todo!/unimplemented!, полная согласованность имён Rust <-> Slint."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc, Android NDK и macOS SDK; компиляция и прогон Rust-тестов выполняются в GitHub Actions ([ENV-001])."

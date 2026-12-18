@@ -61,9 +61,10 @@ pub use dictation_history::{
     ClipboardDictationEntry,
 };
 pub use display_prefs::{
-    clamp_notes_line_height_pct, cycle_tables_font_family, font_preset_label, html_to_plain_text,
-    normalize_font_family_key, strip_markdown_to_plain_text, DisplayPrefs, NOTES_FONT_PRESETS,
-    TABLES_FONT_PRESETS,
+    bg_mode_label, clamp_notes_line_height_pct, cycle_tables_font_family, font_preset_label,
+    html_to_plain_text, normalize_bg_mode, normalize_font_family_key, parse_font_size_input,
+    strip_markdown_to_plain_text, DisplayPrefs, BG_MODES, NOTES_FONT_PRESETS,
+    NOTES_FONT_SIZE_PRESETS_PX10, TABLES_FONT_PRESETS, TABLES_FONT_SIZE_PRESETS,
 };
 pub use editor_state::{
     estimate_byte_offset_from_cursor_px, find_closest_occurrence, EditorViewMemory,

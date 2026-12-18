@@ -208,8 +208,8 @@ fn extract_cell_style(st: &umya_spreadsheet::Style) -> CellStyle {
         let ul = font.get_underline().trim().to_ascii_lowercase();
         out.underline = is_explicit_underline(&ul);
         let sz = *font.get_size();
-        if sz >= 7.0 && sz <= 36.0 && (sz - 11.0).abs() > 0.4 {
-            out.font_size = sz.round().clamp(8.0, 32.0) as u8;
+        if sz >= 6.0 && sz <= 48.0 {
+            out.font_size = sz.round().clamp(6.0, 48.0) as u8;
         }
         out.fg_hex = normalize_argb_hex(font.get_color().get_argb(), true);
     }
