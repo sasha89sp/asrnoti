@@ -55,6 +55,7 @@ fn hit_row_edge(s: &AppState, y_px: f32) -> i32 {
     let Some(sheet) = s.store.get_sheet(&s.tables.active_sheet_id) else { return -1 };
     let zoom = clamp_table_zoom(i32::from(s.tables.zoom_pct));
     let ts = clamp_table_text_scale(i32::from(s.tables.text_scale_pct));
+    let def_fs = s.config.display.tables_font_size;
     let vis_cols = compute_visible_cols(&sheet, s.tables.scroll_col);
     let eval_map = s
         .tables
@@ -66,7 +67,7 @@ fn hit_row_edge(s: &AppState, y_px: f32) -> i32 {
     let vis_rows = compute_visible_rows(&sheet, &eval_map, s.tables.scroll_row, s.tables.active_col, &s.tables.col_filter_query);
     let mut cy = 0.0f32;
     for &(r, is_frozen) in &vis_rows {
-        cy += compute_row_height_px(&sheet, r, is_frozen, &vis_cols, &eval_map, zoom, ts) as f32;
+        cy += compute_row_height_px(&sheet, r, is_frozen, &vis_cols, &eval_map, zoom, ts, def_fs) as f32;
         if (y_px - cy).abs() <= 5.0 {
             return r as i32;
         }
@@ -83,6 +84,7 @@ fn hit_row_body(s: &AppState, y_px: f32) -> Option<(u32, bool)> {
     let sheet = s.store.get_sheet(&s.tables.active_sheet_id)?;
     let zoom = clamp_table_zoom(i32::from(s.tables.zoom_pct));
     let ts = clamp_table_text_scale(i32::from(s.tables.text_scale_pct));
+    let def_fs = s.config.display.tables_font_size;
     let vis_cols = compute_visible_cols(&sheet, s.tables.scroll_col);
     let eval_map = s
         .tables
@@ -94,7 +96,7 @@ fn hit_row_body(s: &AppState, y_px: f32) -> Option<(u32, bool)> {
     let vis_rows = compute_visible_rows(&sheet, &eval_map, s.tables.scroll_row, s.tables.active_col, &s.tables.col_filter_query);
     let mut cy = 0.0f32;
     for &(r, is_frozen) in &vis_rows {
-        cy += compute_row_height_px(&sheet, r, is_frozen, &vis_cols, &eval_map, zoom, ts) as f32;
+        cy += compute_row_height_px(&sheet, r, is_frozen, &vis_cols, &eval_map, zoom, ts, def_fs) as f32;
         if y_px < cy {
             let has_att = sheet.row_attachments.get(&r).map(|v| !v.is_empty()).unwrap_or(false);
             return Some((r, has_att));
@@ -227,6 +229,7 @@ pub fn bind_table_resize_cbs(
             if let Some(sh) = s.store.get_sheet(&s.tables.active_sheet_id) {
                 let vis_cols = compute_visible_cols(&sh, s.tables.scroll_col);
                 let ts_pct = clamp_table_text_scale(i32::from(s.tables.text_scale_pct));
+                let def_fs = s.config.display.tables_font_size;
                 let eval_map = s
                     .tables
                     .eval_cache
@@ -235,7 +238,7 @@ pub fn bind_table_resize_cbs(
                     .map(|mut cache| cache.get_or_eval(s.store.as_ref(), &s.tables.active_workbook_id, &sh, s.config.engines.table_formula))
                     .unwrap_or_default();
                 let is_frozen = sh.frozen_rows > 0 && r == 0;
-                let cur_h = compute_row_height_px(&sh, r, is_frozen, &vis_cols, &eval_map, 100, ts_pct) as u16;
+                let cur_h = compute_row_height_px(&sh, r, is_frozen, &vis_cols, &eval_map, 100, ts_pct, def_fs) as u16;
                 s.tables.resizing_row_start = Some((r, cur_h));
                 s.tables.pre_resize_sheet = Some(sh.clone());
                 if let Ok(mut cache) = s.tables.eval_cache.lock() {

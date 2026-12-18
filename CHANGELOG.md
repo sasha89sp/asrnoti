@@ -24,6 +24,7 @@
 - **Параллельные тесты и сборка по всем платформам в GitHub Actions**:
   - Сборка и прогон тестов вынесены в переиспользуемые конвейеры (`ci-windows.yml`, `ci-android.yml`, `ci-macos.yml` и `build-windows.yml`), чтобы `test-windows` / `build-windows-x64`, `test-android` / `build-android-arm64` и `test-macos` / `build-macos-arm64` запускались **одновременно и параллельно** без последовательной задержки и с независимыми кэшами `rust-cache`; релиз `build-android.yml` публикует бинарник платформы только при успехе и её тестов, и её сборки.
 - **Исправлен тест `markdown_import::tests::imports_multiple_markdown_files_into_store`**: фильтрация импортированных заметок в тесте переведена на `n.folder_id == nb_id` (ранее `assert_eq!(notes.len(), 2)` учитывал 4 стартовые демо-заметки `SqliteNoteStore::open_in_memory()`, возвращая `6`, а затем падало из-за поля `notebook_id`).
+- **Исправлена сигнатура вызовов `compute_row_height_px` в `table_resize_controller.rs`**: добавлен 8-й аргумент `default_font_size` (`s.config.display.tables_font_size`) во все 3 места вызова (`hit_row_edge`, `hit_row_body`, `on_begin_row_resize`), устранив ошибку компиляции `E0061`.
 
 ### Добавлено и исправлено (Эргономика LibreOffice Calc и Joplin, двухрежимная вставка в ПКМ и фикс подчёркивания Excel)
 - **Таблицы — привычный вид как в LibreOffice Calc**:

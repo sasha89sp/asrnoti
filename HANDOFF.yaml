@@ -418,5 +418,6 @@ next_step:
 
 verification_notes:
   - "Все этапы по Шаг 52 (v0.8.4) синхронизированы между кодом, CI и документацией."
+  - "Исправлена ошибка E0061 в table_resize_controller.rs (добавлен 8-й аргумент tables_font_size в compute_row_height_px)."
   - "Все изменённые файлы (.rs, .slint) проверены через wc -l (максимум 497 строк в table_format_controller.rs и 496 в table_presenter.rs — строго <= 500 по AGENTS.md), 0 заглушек todo!/unimplemented!, полная согласованность имён Rust <-> Slint."
   - "В контейнере Google AI Studio Build отсутствует cargo/rustc, Android NDK и macOS SDK; компиляция и прогон Rust-тестов выполняются в GitHub Actions ([ENV-001])."
